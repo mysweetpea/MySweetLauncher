@@ -1,0 +1,21 @@
+scan ms: 49 entries: 66 perPlatform: {"3ds":4,"nds":12,"gbc":2,"gba":3,"ps1":2,"ps3":8,"switch":10,"wii":3,"xbox360":22}
+warnings: ["7 packaged PS3 games (.pkg, not installed in RPCS3) were skipped — install them in RPCS3 first"]
+preview: {"total":66,"new":19,"linked":47,"existing":0,"missing":0}
+newNames: ["Mario Party DS","Pokemon Blaze Black v3.1 - Vanilla","Super Mario 64 DS","Pokemon - Yellow Version","Call of Duty - Modern Warfare 2","Call of Duty - Black Ops","Destiny","Call of Duty - Ghosts","Skyrim","Dragon's Dogma - Dark Arisen","Need for Speed - Most Wanted","Need for Speed Rivals","Forza Motorsport 3","Halo - Reach","Halo 4","Batman - Arkham Asylum","Grand Theft Auto IV","Monday Night Combat","Xbox 360 584E07D2"]
+import: {"total":66,"imported":19,"linked":47,"existing":0,"missing":0,"missingInstalls":0}
+games: 1806 -> 1825
+external_entries: [{"source":"rom:3ds","n":4,"installed":4},{"source":"rom:gba","n":3,"installed":3},{"source":"rom:gbc","n":2,"installed":2},{"source":"rom:nds","n":12,"installed":12},{"source":"rom:ps1","n":2,"installed":2},{"source":"rom:ps3","n":8,"installed":8},{"source":"rom:switch","n":10,"installed":10},{"source":"rom:wii","n":3,"installed":3},{"source":"rom:xbox360","n":22,"installed":22},{"source":"steam","n":7,"installed":7}]
+detected: {"duckstation":"/usr/sbin/duckstation-qt","rpcs3":"/mnt/software/appimages/rpcs3.appimage_0.appimage","dolphin":"/usr/sbin/dolphin-emu","mgba":"/usr/sbin/mgba-qt","melonds":"/usr/sbin/melonDS","azahar":"/usr/sbin/azahar","ryujinx":"/usr/sbin/ryujinx","xenia":"/mnt/software/appimages/xenia_canary.appimage"}
+profiles updated: ["ps1","ps3","gamecube","wii","gb","gbc","gba","nds","3ds","switch","xbox360"]
+  profile: 3ds | Azahar | /usr/sbin/azahar | {rom} | ["/home/mysweetpea/.local/share/azahar-emu/nand"]
+  profile: gamecube | Dolphin | /usr/sbin/dolphin-emu | -b -e {rom} | ["/home/mysweetpea/.local/share/dolphin-emu/Wii","/home/mysweetpea/.local/share/dolphin-emu/GC"]
+  profile: gb | mGBA | /usr/sbin/mgba-qt | -f {rom} | []
+  profile: gba | mGBA | /usr/sbin/mgba-qt | -f {rom} | []
+  profile: gbc | mGBA | /usr/sbin/mgba-qt | -f {rom} | []
+  profile: nds | melonDS | /usr/sbin/melonDS | -f {rom} | []
+  profile: ps1 | DuckStation | /usr/sbin/duckstation-qt | -batch {rom} | ["/home/mysweetpea/.config/duckstation/memcards"]
+  profile: ps3 | RPCS3 | /mnt/software/appimages/rpcs3.appimage_0.appimage | --no-gui {rom} | ["/home/mysweetpea/.config/rpcs3/dev_hdd0/home/00000001/savedata"]
+  profile: switch | Ryujinx | /usr/sbin/ryujinx | {rom} | ["/home/mysweetpea/.config/Ryujinx/bis/user/save"]
+  profile: wii | Dolphin | /usr/sbin/dolphin-emu | -b -e {rom} | ["/home/mysweetpea/.local/share/dolphin-emu/Wii","/home/mysweetpea/.local/share/dolphin-emu/GC"]
+  profile: xbox360 | Xenia Canary | /mnt/software/appimages/xenia_canary.appimage | {rom} | ["/home/mysweetpea/.local/share/Xenia/content"]
+rescan preview: {"new":0,"linked":0,"existing":66,"missing":0}

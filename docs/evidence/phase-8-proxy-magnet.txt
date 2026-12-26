@@ -1,0 +1,9 @@
+ENGINE: gopeed 2.0.0 (linux/amd64)
+DIRECT: done ip=208.70.222.136
+TOR (socks5h 127.0.0.1:9050): done ip=185.129.61.7 (differs from direct — traffic went through Tor)
+MAGNET Big Buck Bunny (webtorrent demo): status=running size=0 downloaded=0 speed=0
+MAGNET Big Buck Bunny (webtorrent demo): status=running size=276445467 downloaded=0 speed=93387
+MAGNET Big Buck Bunny (webtorrent demo): status=running size=276445467 downloaded=0 speed=326487
+MAGNET Big Buck Bunny (webtorrent demo): status=running size=276445467 downloaded=1572864 speed=626780
+MAGNET Big Buck Bunny (webtorrent demo): WORKED — magnet task resolved metadata and downloaded bytes
+PROBE DONE

@@ -1,0 +1,666 @@
+/**
+ * MySweetLauncher game-detail smoke test (offline, CI-safe).
+ *
+ * Covers the redesigned library detail page (Playnite library → click a tile):
+ *  - hero (title, in-game badge, stats strip), tab bar
+ *  - overview: media viewer (trailer stage + screenshot thumbs), HLTB bar,
+ *    ProtonDB / Steam Deck, compare-versions, related games, news
+ *  - technical cards: controller support, languages table, requirement tabs
+ *  - achievements / reviews / activity / trainers tabs
+ *
+ * The discovery service is replaced by a local mock (`msp:servicesUrl`).
+ * The soundtrack tab is not exercised here: KHInsider is fetched by the main
+ * process over the real network and Cloudflare blocks CI runners.
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import http from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { _electron as electron } from "playwright";
+
+const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const workDir = fs.mkdtempSync(path.join(tmpdir(), "msp-e2e-detail-"));
+const home = path.join(workDir, "home");
+const PNG_1PX = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64"
+);
+
+const DETAIL = {
+  appid: 367520,
+  name: "Hollow Knight",
+  shortDescription: "A hand-drawn 2D action adventure.",
+  synopsis: "Descend into a vast ruined kingdom of insects and heroes.",
+  aboutHtml:
+    '<p class="bb_paragraph">A hand-drawn 2D action adventure.</p>' +
+    '<p class="bb_paragraph"><strong>DESCEND INTO THE KINGDOM</strong></p>' +
+    '<p class="bb_paragraph">Descend into a vast ruined kingdom of <strong>insects</strong> and heroes.</p>' +
+    '<p class="bb_paragraph"><span class="bb_img_ctn"><video autoplay muted loop playsinline poster="https://cdn.example/clip.poster.jpg" width=1170 height=404>' +
+    '<source src="https://cdn.example/clip.mp4" type="video/mp4"></video></span>Watch the trailer.</p>' +
+    '<ul class="bb_ul"><li><p>Explore twisting caverns.</p></li><li>Battle tainted creatures.</li></ul>' +
+    Array.from({ length: 8 }, (_, i) => `<p class="bb_paragraph">Lore paragraph ${i + 1} fills the page so the About clamp engages.</p>`).join(""),
+  releaseDate: "Feb 24, 2017",
+  developers: ["Team Cherry"],
+  publishers: ["Team Cherry"],
+  genres: ["Metroidvania", "Action"],
+  screenshots: ["https://cdn.example/shot1.jpg", "https://cdn.example/shot2.jpg", "https://cdn.example/shot3.jpg"],
+  movies: [],
+  controllerSupport: "partial",
+  languages: ["English", "French"],
+  languagesDetailed: [
+    { name: "English", audio: true },
+    { name: "French", audio: false },
+  ],
+  systemRequirements: {
+    minimum: ["Minimum:", "OS: Windows 7", "Memory: 8 GB RAM"],
+    recommended: ["Recommended:", "OS: Windows 10", "Memory: 16 GB RAM"],
+  },
+  hltb: { main: 38.0, mainExtra: 52.5, completionist: 110.4, url: "https://howlongtobeat.com/game/1234" },
+  proton: { tier: "gold", score: 77, total: 653 },
+  steamDeck: { category: "verified", label: "Verified" },
+  build: { buildId: "99999999", label: "Build 99999999", updatedAt: 1797116701 },
+  ratings: { metacritic: 87, steamRecommendations: 100000 },
+  categories: ["Single-player"],
+  fetchedAt: "2026-12-21T12:00:00Z",
+  sources: {},
+};
+
+const EXTRAS = {
+  appid: 367520,
+  name: "Hollow Knight",
+  news: [{ title: "Silksong update", url: "https://store.steampowered.com/news/1", source: "Steam News", date: 1700000000, contents: "A short news blurb." }],
+  players: 4321,
+  reviews: {
+    summary: "Overwhelmingly Positive",
+    tooltips: ["97% of the 100,000 user reviews are positive."],
+    reviews: [
+      { author: "HorusZA", votedUp: true, hours: 39.7, posted: "November 5, 2020", helpful: 921, text: "great game" },
+      { author: "LongPlayer", votedUp: false, hours: 120.5, posted: "March 2, 2021", helpful: 14, text: "long review ".repeat(80) },
+    ],
+  },
+  trailers: [{ name: "Launch Trailer", thumbnail: null, hls: null, mp4: "http://127.0.0.1:9/never.mp4", webm: null }],
+  igdb: null,
+  sources: { news: "ok", players: "ok", reviews: "ok", trailers: "ok", igdb: "unconfigured" },
+  fetchedAt: "2026-12-21T12:00:00Z",
+};
+
+const TRAINERS = {
+  query: "Hollow Knight",
+  supported: true,
+  trainer: {
+    title: "Hollow Knight Trainer",
+    pageUrl: "https://flingtrainer.com/trainer/hollow-knight-trainer/",
+    downloadUrl: "https://flingtrainer.com/downloads/abc,,",
+    options: 12,
+    version: "v1.0",
+  },
+  searchUrl: "https://flingtrainer.com/?s=Hollow+Knight",
+};
+
+function startMock() {
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, "http://127.0.0.1");
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Content-Type", "application/json");
+    if (url.pathname === "/api/game/367520") return res.end(JSON.stringify(DETAIL));
+    if (url.pathname === "/api/game/367520/extras") return res.end(JSON.stringify(EXTRAS));
+    if (url.pathname === "/api/trainers") return res.end(JSON.stringify(TRAINERS));
+    if (url.pathname === "/api/search") {
+      const port = req.headers.host;
+      return res.end(
+        JSON.stringify({
+          query: url.searchParams.get("q") || "",
+          results: [
+            {
+              appid: 291550,
+              name: "Brawlhalla",
+              image: `http://${port}/img.png`,
+              metascore: 85,
+              platforms: { windows: true, linux: true },
+              price: null,
+            },
+          ],
+        })
+      );
+    }
+    if (url.pathname === "/api/game/291550") {
+      return res.end(
+        JSON.stringify({
+          appid: 291550,
+          name: "Brawlhalla",
+          releaseDate: "Nov 3, 2015",
+          developers: ["Blue Mammoth Games"],
+          publishers: ["Ubisoft"],
+          shortDescription: "A free platform fighter.",
+          genres: ["Action", "Fighting"],
+        })
+      );
+    }
+    if (url.pathname === "/api/game/291550/extras") return res.end(JSON.stringify({ ...EXTRAS, appid: 291550, name: "Brawlhalla" }));
+    if (url.pathname === "/api/ign/search") {
+      return res.end(JSON.stringify({ results: [{ slug: "brawlhalla", name: "Brawlhalla", region: "us", platforms: ["PC"] }] }));
+    }
+    if (url.pathname === "/api/ign/game/brawlhalla") {
+      const host = req.headers.host;
+      return res.end(
+        JSON.stringify({
+          name: "Brawlhalla",
+          description: "An eternal battle arena where the greatest warriors in history brawl.",
+          producers: ["Blue Mammoth Games"],
+          publishers: ["Ubisoft"],
+          releaseDate: "2015-11-03",
+          genres: ["Action", "Fighting"],
+          features: [],
+          url: "https://www.ign.com/games/brawlhalla",
+          image: `http://${host}/img.png`,
+          steamAppId: "291550",
+        })
+      );
+    }
+    if (url.pathname === "/api/how-to-play") {
+      return res.end(
+        JSON.stringify({
+          matched: true,
+          appid: "291550",
+          name: "Brawlhalla",
+          genres: ["Action", "Fighting"],
+          tags: ["2D Fighter", "Multiplayer"],
+          mode: "multiplayer",
+          sub: "casual",
+          dlc: ["Mega Bundle"],
+          version: "Build 27349014",
+          build: "27349014",
+        })
+      );
+    }
+    if (url.pathname === "/api/art/search") return res.end(JSON.stringify({ results: [] }));
+    if (url.pathname === "/img.png") {
+      res.setHeader("Content-Type", "image/png");
+      return res.end(PNG_1PX);
+    }
+    res.statusCode = 404;
+    res.end(JSON.stringify({ detail: "not found" }));
+  });
+  return new Promise(resolve => server.listen(0, "127.0.0.1", () => resolve({ server, port: server.address().port })));
+}
+
+const errors = [];
+let appRef = null;
+
+async function main() {
+  fs.mkdirSync(home, { recursive: true });
+  // A detected other-launcher prefix must not block saving metadata edits on existing entries
+  // (regression: empty-prefix rows lost their own prefix and GameForm waited for a data choice).
+  const ascPrefix = path.join(home, ".ascendara", "compatdata", "Hollow_Knight", "pfx");
+  fs.mkdirSync(path.join(ascPrefix, "drive_c", "users", "steamuser", "Saved Games"), { recursive: true });
+  fs.writeFileSync(path.join(ascPrefix, "drive_c", "users", "steamuser", "Saved Games", "save.dat"), Buffer.alloc(64 * 1024, 3));
+  const { server, port } = await startMock();
+  globalThis.__mockServer = server;
+  const env = { ...process.env, MSP_DISABLE_ONBOARDING: "1", MSP_DISABLE_AUTO_ACH: "1", HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), XDG_DATA_HOME: path.join(home, ".local", "share"), XDG_CACHE_HOME: path.join(home, ".cache") };
+  delete env.ELECTRON_RUN_AS_NODE;
+  const app = await electron.launch({ args: [path.join(appRoot, "electron/app.js"), "--no-sandbox"], cwd: appRoot, env, timeout: 90000 });
+  appRef = app;
+  const page = await app.firstWindow({ timeout: 90000 });
+  page.on("pageerror", error => errors.push(`pageerror: ${error.message}`));
+  page.on("console", message => {
+    if (message.type() === "error" && !/Failed to load resource|net::ERR/.test(message.text())) errors.push(`console.error: ${message.text()}`);
+  });
+  const text = async selector => (await page.textContent(selector)).replace(/\s+/g, " ").trim();
+  const go = async hash => page.evaluate(value => { window.location.hash = value; }, hash);
+  await page.waitForFunction(() => Boolean(window.electron?.msp?.library?.create), null, { timeout: 20000 });
+  await page.waitForSelector(".topbar nav", { timeout: 30000 });
+  await page.evaluate(url => localStorage.setItem("msp:servicesUrl", url), `http://127.0.0.1:${port}`);
+
+  // fixture: the game (Steam link → appid 367520, outdated build), a related title, artwork
+  const hkInstallDir = path.join(workDir, "hollow-knight");
+  fs.mkdirSync(hkInstallDir, { recursive: true });
+  const hk = await page.evaluate(dir =>
+    window.electron.msp.library.create({
+      name: "Hollow Knight",
+      series: "Hollow Knight Saga",
+      developer: "Team Cherry",
+      platform: "PC",
+      version: "Build 11111111",
+      playtimeSeconds: 7800,
+      installDir: dir,
+      categories: ["Single-player", "Playable: Single Player"],
+      links: [{ kind: "community", url: "https://steamcommunity.com/app/367520", label: "Community Hub" }],
+      launchConfig: {
+        runner: "proton",
+        executable: `${dir}/HollowKnight.exe`,
+        args: "",
+        workingDir: "",
+        env: {},
+        prefix: "",
+        prefixSource: "",
+        prefixCopiedAt: "",
+      },
+    }),
+    hkInstallDir
+  );
+  const silksong = await page.evaluate(() =>
+    window.electron.msp.library.create({ name: "Hollow Knight: Silksong", series: "Hollow Knight Saga", developer: "Team Cherry", platform: "PC" })
+  );
+  const artBase = `http://127.0.0.1:${port}/img.png`;
+  await page.evaluate(({ id, url }) => window.electron.msp.library.artworkFromUrl(id, "cover", url).catch(() => null), { id: hk.id, url: artBase });
+  await page.evaluate(({ id, url }) => window.electron.msp.library.artworkFromUrl(id, "background", url).catch(() => null), { id: hk.id, url: artBase });
+
+  // ---------- open the detail from the Playnite library (tile click, not a deep link)
+  await go("#/library");
+  await page.waitForSelector('[data-testid="pnl-page"]', { timeout: 30000 });
+  await page.fill('[data-testid="pnl-search"]', "Hollow Knight");
+  await page.waitForTimeout(700);
+  await page.locator(".pnl-tile").first().click();
+  await page.waitForSelector('[data-testid="pnd-pane"]', { timeout: 15000 });
+  await page.waitForSelector(".gd-hero", { timeout: 15000 });
+
+  // hero: title, in-game badge, stats strip, tabs
+  assert.equal((await text('[data-testid="pnd-title"]')).trim(), "Hollow Knight");
+  await page.waitForSelector('[data-testid="pnd-ingame"]', { timeout: 15000 });
+  assert.match(await text('[data-testid="pnd-ingame"]'), /4,321 players in-game/);
+  assert.equal(await page.locator('[data-testid="pnd-ingame"]').evaluate(el => el.tagName), "BUTTON", "live player count is a link");
+  assert.match(await page.locator('[data-testid="pnd-ingame"]').getAttribute("title"), /SteamDB/);
+  // the live count sits above the artwork logo / title, not in the metadata line
+  const heroGeom = await page.evaluate(() => {
+    const live = document.querySelector('[data-testid="pnd-ingame"]').getBoundingClientRect();
+    const titleRow = document.querySelector(".gd-title-row").getBoundingClientRect();
+    return { liveBottom: live.bottom, titleTop: titleRow.top };
+  });
+  assert.ok(heroGeom.liveBottom <= heroGeom.titleTop + 1, "players chip sits above the title/logo");
+  assert.match(await text(".gd-byline"), /Released/);
+  assert.match((await text('[data-testid="pnd-statcard"]')).toLowerCase(), /build 11111111/);
+  assert.equal(await page.locator('[data-testid^="pnd-tab-"]').count(), 6, "six detail tabs");
+
+  // clean hero: no subline (play style / play time / status line gone), favourite heart replaced by
+  // the status dropdown in the action row; favourite moved into the More menu
+  assert.equal(await page.locator('[data-testid="pnd-subline"]').count(), 0, "hero subline removed");
+  assert.equal(await page.locator('[data-testid="pnd-hero-playtime"]').count(), 0, "hero play time removed");
+  assert.equal(await page.locator('[data-testid="pnd-style"]').count(), 0, "hero play style removed");
+  assert.equal(await page.locator('[data-testid="pnd-favorite"]').count(), 0, "favourite heart replaced");
+  assert.equal(await page.locator('.gd-actions [data-testid="pnd-status-btn"]').count(), 1, "status dropdown in the action row");
+  await page.click('[data-testid="pnd-more"]');
+  await page.waitForSelector('[data-testid="pnd-menu"]', { timeout: 5000 });
+  assert.equal(await page.locator('[data-testid="pnd-menu-favorite"]').count(), 1, "favourite lives in the More menu");
+  const readFav = () => page.evaluate(async id => Boolean((await window.electron.msp.library.get(id))?.favorite), hk.id);
+  await page.locator('[data-testid="pnd-menu-favorite"]').click();
+  for (let i = 0; i < 20 && !(await readFav()); i++) await page.waitForTimeout(150);
+  assert.equal(await readFav(), true, "More menu sets favourite");
+  await page.click('[data-testid="pnd-more"]');
+  await page.waitForSelector('[data-testid="pnd-menu"]', { timeout: 4000 });
+  await page.locator('[data-testid="pnd-menu-favorite"]').click();
+  for (let i = 0; i < 20 && (await readFav()); i++) await page.waitForTimeout(150);
+  assert.equal(await readFav(), false, "More menu clears favourite again");
+  await page.click('[data-testid="pnd-status-btn"]');
+  await page.waitForSelector('[data-testid="pnd-status-menu"]', { timeout: 5000 });
+  assert.equal(await page.locator('[data-testid^="pnd-status-opt-"]').count(), 4, "trimmed status list");
+  assert.equal(await page.locator('[data-testid="pnd-status-opt-playing"]').count(), 0, "Playing is gone");
+  assert.equal(await page.locator('[data-testid="pnd-status-opt-not-played"]').count(), 0, "Not Played is gone");
+  await page.click('[data-testid="pnd-status-opt-completed"]');
+  await page.waitForFunction(() => /Completed/.test(document.querySelector('[data-testid="pnd-status-label"]')?.innerText || ""));
+  const now = new Date();
+  const expectedPeriod = `${now.getFullYear()} Q${Math.floor(now.getMonth() / 3) + 1}`;
+  assert.ok((await text('[data-testid="pnd-status-when"]')).includes(expectedPeriod), "Completed defaults to this quarter");
+  assert.equal(await page.locator('[data-testid="pnd-status-period"]').count(), 1, "year/quarter row appears for Completed");
+  await page.click('[data-testid="pnd-status-opt-on-hold"]');
+  await page.waitForFunction(() => document.querySelector('[data-testid="pnd-status-label"]')?.innerText.trim() === "On Hold");
+  assert.equal(await page.locator('[data-testid="pnd-status-when"]').count(), 0, "On Hold clears the quarter");
+
+  // overview: media viewer (trailer stage, then a screenshot from the strip)
+  await page.waitForSelector('[data-testid="pnd-video-el"]', { timeout: 10000 });
+  assert.equal(await page.locator('[data-testid="pnd-shot-thumb"]').count(), 3, "screenshot strip");
+  await page.locator('[data-testid="pnd-shot-thumb"]').first().click();
+  await page.waitForSelector(".gd-media-shot img", { timeout: 5000 });
+  assert.equal((await text('[data-testid="gd-media-count"]')).trim(), "2 / 4");
+  await page.locator('[data-testid="pnd-shot-thumb"]').nth(1).click();
+  assert.equal((await text('[data-testid="gd-media-count"]')).trim(), "3 / 4");
+
+  // keyboard browsing: arrow keys step the media viewer when it has focus
+  await page.locator('[data-testid="pnd-media"]').focus();
+  await page.keyboard.press("ArrowRight");
+  await page.waitForTimeout(250);
+  assert.equal((await text('[data-testid="gd-media-count"]')).trim(), "4 / 4", "ArrowRight advances the media viewer");
+  await page.keyboard.press("ArrowLeft");
+  await page.waitForTimeout(250);
+  assert.equal((await text('[data-testid="gd-media-count"]')).trim(), "3 / 4", "ArrowLeft goes back");
+
+  // stats rail sits between the media viewer and the sidebar: playtime, last played, achievements, HLTB
+  await page.waitForSelector('[data-testid="pnd-rail"]', { timeout: 8000 });
+  for (const id of ["pnd-rail-playtime", "pnd-rail-lastplayed", "pnd-rail-ach"]) {
+    assert.equal(await page.locator(`[data-testid="${id}"]`).count(), 1, `${id} card renders`);
+  }
+  assert.equal(await page.locator('.gd-rail [data-testid="pnd-hltb"]').count(), 1, "HLTB lives in the stats rail");
+
+  // overview: Steam "About this game" (headings + clip), HLTB bar, news, related
+  assert.match(await text('[data-testid="pnd-description"]'), /hand-drawn 2D action adventure/);
+  assert.equal((await text('[data-testid="pnd-about"] .gd-about-h')).trim(), "DESCEND INTO THE KINGDOM", "bold Steam lines become section headings");
+  assert.equal(await page.locator('[data-testid="pnd-about"] .gd-about-media video').count(), 1, "about clip renders");
+  const aboutSources = await page.locator('[data-testid="pnd-about"] .gd-about-media video source').evaluateAll(els => els.map(el => el.getAttribute("src")));
+  assert.ok(aboutSources[0] && aboutSources[0].endsWith("/clip.webm"), "VP9 .webm is offered first (HEVC mp4 cannot decode)");
+  assert.ok(aboutSources.includes("https://cdn.example/clip.mp4"), "the mp4 stays as fallback");
+  assert.match(await text('[data-testid="pnd-about"]'), /Watch the trailer\./);
+  assert.equal(await page.locator('[data-testid="pnd-about"] .gd-about-list li').count(), 2, "bb_ul list items render");
+  assert.equal(await page.locator('[data-testid="pnd-about"] .gd-about-list li p').count(), 1, "a <p> inside <li> keeps its block");
+  // clamp + Read more toggle (content taller than the 520px clamp)
+  await page.waitForSelector('[data-testid="pnd-desc-more"]', { timeout: 4000 });
+  assert.equal(await page.locator('[data-testid="pnd-desc-more"]').getAttribute("aria-expanded"), "false", "about starts collapsed");
+  assert.match(await text('[data-testid="pnd-desc-more"]'), /Read more/);
+  assert.equal(await page.locator(".gd-about-clip").evaluate(el => el.classList.contains("is-clamped")), true, "about clip is clamped by default");
+  assert.ok(await page.locator(".gd-about-clip").evaluate(el => el.style.maxHeight), "clip carries the maxHeight clamp");
+  await page.locator('[data-testid="pnd-desc-more"]').click();
+  assert.equal(await page.locator('[data-testid="pnd-desc-more"]').getAttribute("aria-expanded"), "true", "Read more expands");
+  assert.match(await text('[data-testid="pnd-desc-more"]'), /Show less/);
+  assert.equal(await page.locator(".gd-about-clip").evaluate(el => el.classList.contains("is-clamped")), false, "expanded about is unclamped");
+  await page.locator('[data-testid="pnd-desc-more"]').click();
+  assert.equal(await page.locator('[data-testid="pnd-desc-more"]').getAttribute("aria-expanded"), "false", "Show less re-clamps");
+  assert.equal(await page.locator(".gd-about-clip").evaluate(el => el.classList.contains("is-clamped")), true, "about clip is clamped again");
+  assert.match(await text('[data-testid="pnd-hltb"]'), /Main/);
+  assert.match(await text('[data-testid="pnd-hltb"]'), /38h/);
+  assert.match(await text('[data-testid="pnd-hltb"]'), /52\.5h/);
+  await page.waitForSelector('[data-testid="pnd-news-item"]', { timeout: 10000 });
+  assert.match(await text('[data-testid="pnd-news"]'), /Silksong update/);
+  await page.waitForSelector('[data-testid="pnd-related-item"]', { timeout: 8000 });
+  assert.match(await text('[data-testid="pnd-related"]'), /Hollow Knight: Silksong/);
+
+  // the old always-open sidebar now lives in a Details slide-over opened from the hero
+  await page.locator('[data-testid="pnd-details-open"]').click();
+  await page.waitForSelector('[data-testid="gd-sheet"]', { timeout: 5000 });
+  assert.match(await text('[data-testid="gd-compare-installed"]'), /Build 11111111/);
+  assert.match(await text('[data-testid="gd-compare-latest"]'), /Build 99999999/);
+  assert.match(await text('[data-testid="gd-compare-state"]'), /Newer official build available/);
+  assert.match(await text('[data-testid="pnd-proton"]'), /GOLD/);
+  assert.match(await text('[data-testid="pnd-proton"]'), /Verified/);
+  assert.equal(await page.locator('[data-testid="pnd-proton"] .gd-sec-head .gd-link').count(), 1, "Compatibility heading carries the ProtonDB link");
+  assert.ok((await page.locator(".gd-sheet .gd-sec-title").allTextContents()).includes("Compatibility"), "sections share one heading system");
+  assert.equal(await page.locator('[data-testid="pnd-links"] button svg').count(), 1, "link chips carry an external-link icon");
+  const catChips = await page.locator(".gd-sheet .gd-cat-chip").allTextContents();
+  assert.ok(catChips.includes("Single-player"), "categories render as chips");
+  assert.equal(await page.locator('[data-testid="gd-copy-path"]').count(), 1, "install path offers a copy action");
+  assert.equal(await page.locator('[data-testid="gd-open-folder"]').count(), 1, "install path offers an open action");
+  await page.locator('[data-testid="gd-copy-path"]').click();
+  await page.waitForFunction(() => /Copied|Copy failed/.test(document.querySelector('[data-testid="gd-copy-path"]')?.textContent || ""), null, { timeout: 3000 });
+
+  // technical: controller support, languages table, requirement level switch
+  await page.waitForSelector('[data-testid="gd-tech"]', { timeout: 10000 });
+  assert.equal(await page.locator('.gd-sheet [data-testid="gd-tech"]').count(), 1, "technical details live in the Details sheet");
+  assert.match(await text('[data-testid="gd-controller"]'), /Partial support/);
+  assert.match(await text('[data-testid="gd-languages"]'), /English/);
+  assert.equal(await page.locator('[data-testid="gd-languages"] tbody tr').count(), 2, "language rows");
+  assert.match(await text('[data-testid="gd-requirements"]'), /8 GB RAM/);
+  await page.locator('[data-testid="gd-req-rec"]').click();
+  await page.waitForFunction(() => /16 GB RAM/.test(document.querySelector('[data-testid="gd-requirements"]')?.textContent || ""), null, { timeout: 5000 });
+
+  // sheet closes on Escape and on the close button; focus returns to the hero pill
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector('[data-testid="gd-sheet"]'), null, { timeout: 3000 });
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.getAttribute("data-testid") || ""),
+    "pnd-details-open",
+    "focus returns to the Details pill after Escape"
+  );
+  await page.locator('[data-testid="pnd-details-open"]').click();
+  await page.waitForSelector('[data-testid="gd-sheet"]', { timeout: 5000 });
+  await page.locator('[data-testid="gd-sheet-close"]').click();
+  await page.waitForFunction(() => !document.querySelector('[data-testid="gd-sheet"]'), null, { timeout: 3000 });
+
+  // achievements tab: panel renders for the linked Steam appid
+  await page.locator('[data-testid="pnd-tab-achievements"]').click();
+  await page.waitForSelector('[data-testid="ach-section"]', { timeout: 8000 });
+  // the Goldberg Steam-emulator card sits in the live detail achievements panel (PlayniteDetail)
+  await page.waitForSelector('[data-testid="gd-ach-panel"] [data-testid="goldberg-card"]', { timeout: 8000 });
+  assert.match(await text('[data-testid="goldberg-card"]'), /Steam emulator/);
+  await page.waitForFunction(() => /appid 367520/.test(document.querySelector('[data-testid="ach-count"]')?.textContent || ""), null, { timeout: 8000 });
+
+  // regression: Select filters inside the detail pane must not bubble a click-outside into the
+  // library split pane (which used to close the detail and return to the Library).
+  await page.evaluate(async ({ id }) => {
+    const save = achievement => window.electron.msp.achievements.save({ gameId: id, achievement });
+    await save({ apiName: "A_ZETA", name: "E2E Zeta", description: "", rarity: 40, rarityLabel: "Common", trophyType: "bronze" });
+    await save({ apiName: "Z_ALPHA", name: "E2E Alpha", description: "", rarity: 2, rarityLabel: "UltraRare", trophyType: "gold" });
+  }, { id: hk.id });
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="ach-row"]').length >= 2, null, { timeout: 12000 });
+  const hashBefore = await page.evaluate(() => window.location.hash);
+  const pick = async (testId, name) => {
+    await page.locator(`[data-testid="${testId}"]`).click();
+    await page.getByRole("option", { name }).click();
+    await page.waitForTimeout(250);
+    assert.equal(await page.evaluate(() => window.location.hash), hashBefore, `${testId} selection stays in the detail`);
+    assert.equal(await page.locator('[data-testid="pnd-pane"]').count(), 1, `${testId} keeps the detail pane open`);
+  };
+  await pick("ach-filter-rarity", /^Ultra rare/);
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="ach-row"]').length === 1, null, { timeout: 4000 });
+  assert.match(await text('[data-testid="ach-row-name"]'), /E2E Alpha/);
+  await pick("ach-filter-rarity", /^All$/);
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="ach-row"]').length === 2, null, { timeout: 4000 });
+  await pick("ach-filter-trophy", /^gold$/i);
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="ach-row"]').length === 1, null, { timeout: 4000 });
+  await pick("ach-filter-trophy", /^All$/);
+  await pick("ach-sort", /^Name$/);
+  assert.match(await text('[data-testid="ach-row-name"]'), /E2E Alpha/);
+
+  // reviews tab
+  await page.locator('[data-testid="pnd-tab-reviews"]').click();
+  await page.waitForSelector('[data-testid="pnd-review-summary"]', { timeout: 8000 });
+  assert.match(await text('[data-testid="pnd-review-summary"]'), /Overwhelmingly Positive/);
+  assert.match(await text('[data-testid="pnd-review-card"]'), /great game/);
+  assert.equal(await page.locator('[data-testid="pnd-review-filter-all"]').count(), 1, "review filter pills render");
+
+  // long reviews clamp behind a Read more toggle (measured against the 6-line clamp)
+  await page.waitForSelector('[data-testid="pnd-review-expand"]', { timeout: 5000 });
+  assert.equal(await page.locator('[data-testid="pnd-review-expand"]').count(), 1, "only the overflowing review gets a toggle");
+  const expand = page.locator('[data-testid="pnd-review-expand"]').first();
+  assert.equal(await expand.getAttribute("aria-expanded"), "false");
+  assert.match(await expand.textContent(), /Read more/);
+  const clampState = () =>
+    page.evaluate(() => {
+      const body = document.querySelectorAll(".gd-review-text")[1];
+      return body.scrollHeight > body.clientHeight + 2;
+    });
+  assert.equal(await clampState(), true, "long review is visually clamped");
+  await expand.click();
+  assert.equal(await expand.getAttribute("aria-expanded"), "true");
+  assert.match(await expand.textContent(), /Show less/);
+  assert.equal(await clampState(), false, "expanded review shows the full text");
+  await expand.click();
+  assert.equal(await expand.getAttribute("aria-expanded"), "false");
+  assert.match(await expand.textContent(), /Read more/);
+
+  // activity tab
+  await page.locator('[data-testid="pnd-tab-activity"]').click();
+  await page.waitForSelector('[data-testid="pnd-activity"]', { timeout: 8000 });
+
+  // trainers tab (mocked FLiNG endpoint)
+  await page.locator('[data-testid="pnd-tab-trainers"]').click();
+  await page.waitForSelector('[data-testid="gd-trainer"], .gd-trainer', { timeout: 10000 });
+  assert.match(await text(".gd-trainer, [data-testid='gd-trainer']"), /Hollow Knight Trainer/);
+
+  // More menu is portalled above the hero stats: items must be hit-testable, not covered
+  await page.locator('[data-testid="pnd-more"]').click();
+  await page.waitForSelector('[data-testid="pnd-menu"]', { timeout: 5000 });
+  const menuHit = await page.evaluate(() => {
+    const menu = document.querySelector('[data-testid="pnd-menu"]');
+    const item = menu.querySelector("button");
+    const r = item.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return { inside: menu.contains(hit), viewport: innerHeight, top: Math.round(r.top), bottom: Math.round(r.bottom) };
+  });
+  assert.equal(menuHit.inside, true, `menu item must be on top (${JSON.stringify(menuHit)})`);
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector('[data-testid="pnd-menu"]'), null, { timeout: 3000 });
+
+  // Edit game → Search metadata: IGN search, pick the match, replace the entry's metadata
+  await page.locator('[data-testid="pnd-more"]').click();
+  await page.waitForSelector('[data-testid="pnd-menu"]', { timeout: 5000 });
+  await page.locator('[data-testid="pnd-menu-edit"]').click();
+  await page.waitForSelector('[data-testid="game-form"]', { timeout: 5000 });
+  assert.equal(await page.locator('[data-testid="gf-save"]').isDisabled(), true, "Save stays disabled until an edit is made");
+  await page.locator('[data-testid="gf-tab-launch"]').click();
+  await page.waitForSelector('[data-testid="gf-data-choices"]', { timeout: 8000 });
+  assert.match(await text('[data-testid="gf-data-choices"]'), /Hollow Knight/, "other-launcher prefix detected in the picker");
+  await page.waitForSelector('[data-testid="gf-data-own"]', { timeout: 8000 });
+  await page.locator('[data-testid="gf-tab-basics"]').click();
+  await page.locator('[data-testid="gf-meta-open"]').click();
+  await page.waitForSelector('[data-testid="meta-match-result"]', { timeout: 8000 });
+  assert.match(await text('[data-testid="meta-match-result"]'), /Brawlhalla/);
+  await page.locator('[data-testid="meta-match-result"]').first().click();
+  await page.waitForSelector('[data-testid="meta-review"]', { timeout: 15000 });
+  assert.match(await text('[data-testid="meta-review-count"]'), /changes? differ from the fetched metadata/);
+  assert.equal(await page.locator('[data-testid="meta-review-name"]').isChecked(), true, "auto fields are ticked");
+  assert.equal(await page.locator('[data-testid="meta-review-artwork"]').count(), 1, "manual artwork gets a review row");
+  assert.equal(await page.locator('[data-testid="meta-review-artwork"]').isChecked(), false, "manifest artwork starts unticked");
+  assert.match(await text('[data-testid="meta-review-row-artwork"]'), /Custom cover, Custom background/);
+  // Clicking the row label (not just the checkbox) must toggle it without closing the detail pane.
+  const artLabel = page.locator('[data-testid="meta-review-row-artwork"]').getByText("Artwork", { exact: true });
+  await artLabel.click();
+  assert.equal(await page.locator('[data-testid="meta-review-artwork"]').isChecked(), true, "artwork label toggles the checkbox");
+  assert.equal(await page.locator('[data-testid="pnd-pane"]').count(), 1, "portal label click keeps the detail pane open");
+  assert.equal(await page.locator('[data-testid="game-form"]').count(), 1, "portal label click keeps the edit dialog open");
+  await artLabel.click();
+  assert.equal(await page.locator('[data-testid="meta-review-artwork"]').isChecked(), false, "artwork label untoggles");
+  await page.locator('[data-testid="meta-review-apply"]').click();
+  await page.waitForSelector('[data-testid="gf-meta-note"]', { timeout: 15000 });
+  const note = await text('[data-testid="gf-meta-note"]');
+  assert.match(note, /Replaced \d+ fields? from Brawlhalla/);
+  assert.match(note, /Press Save changes to apply/, "note says the form still needs saving");
+  assert.equal(await page.locator('[data-testid="gf-save"]').isDisabled(), false, "metadata edits enable Save even with another launcher's data detected");
+  assert.equal(await page.inputValue('[data-testid="gf-name"]'), "Brawlhalla", "picked name replaces the old one");
+  assert.match(await page.inputValue('[data-testid="gf-links"]'), /store\.steampowered\.com\/app\/291550/);
+  assert.match(await page.inputValue('[data-testid="gf-links"]'), /ign\.com\/games\/brawlhalla/, "IGN link added");
+  assert.match(await page.inputValue('[data-testid="gf-release"]'), /^\d{4}-\d{2}-\d{2}$/, "release date normalized from metadata");
+  const pickedPublisher = await page.inputValue('[data-testid="gf-publisher"]');
+  assert.ok(pickedPublisher && pickedPublisher !== "Team Cherry", "publisher replaced from metadata");
+  const pickedDeveloper = await page.inputValue('[data-testid="gf-developer"]');
+  assert.ok(pickedDeveloper && pickedDeveloper !== "Team Cherry", "developer replaced from metadata");
+  assert.match(
+    await page.inputValue('[data-testid="gf-version"]'),
+    /^(?:Build \d+|v?\d+\.\d+)/,
+    "version filled from the metadata service"
+  );
+  assert.equal(
+    await page.locator('[data-testid="gf-tag-2d-fighter"]').getAttribute("aria-pressed"),
+    "true",
+    "Steam tags filled from how-to-play"
+  );
+  await page.locator('[data-testid="gf-save"]').click();
+  await page.waitForFunction(() => !document.querySelector('[data-testid="game-form"]'), null, { timeout: 8000 });
+  const savedGame = await page.evaluate(id => window.electron.msp.library.get(id), hk.id);
+  const savedLinks = savedGame.links.map(l => l.url);
+  assert.ok(savedLinks.some(url => url.includes("/app/291550")), "Steam link persisted on the game");
+  assert.equal(savedGame.name, "Brawlhalla", "picked name persisted");
+  assert.equal(savedGame.developer && savedGame.developer.name, "Blue Mammoth Games", "picked developer persisted");
+  assert.equal(savedGame.publisher && savedGame.publisher.name, "Ubisoft", "picked publisher persisted");
+  assert.ok(savedGame.genres.map(g => g.name).includes("Fighting"), "picked genres persisted");
+  assert.ok(savedGame.tags.map(t => t.name).includes("2D Fighter"), "picked tags persisted");
+  assert.match(savedGame.description, /eternal battle arena/, "picked description persisted");
+  assert.equal(savedGame.manual && savedGame.manual.fields && savedGame.manual.fields.description, undefined, "metadata-replaced fields return to automatic");
+  assert.equal(savedGame.launchConfig.prefix, "", "own prefix stays empty-string after save");
+  assert.equal(savedGame.launchConfig.prefixSource, "", "own prefix keeps no source after save");
+
+  // Achievements tab: the game now links 291550, so the store search shows as "Change Steam match"
+  await page.locator('[data-testid="pnd-tab-achievements"]').click();
+  await page.waitForSelector('[data-testid="ach-change-steam"]', { timeout: 8000 });
+  assert.match(await text('[data-testid="ach-change-steam"]'), /Change Steam match/);
+
+  // narrow window: the focused detail pane must fill the single-column split
+  // (regression: with .pnl-left display:none, grid auto-flow dropped .pnd into the 0fr column)
+  assert.equal(await page.locator(".pnl-page.focused").count(), 1, "still in focus mode before the narrow check");
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 704, height: 771, deviceScaleFactor: 1, mobile: false });
+  await page.waitForTimeout(450);
+  const narrow = await page.evaluate(() => {
+    const split = document.querySelector(".pnl-split");
+    const pane = document.querySelector(".gd");
+    return {
+      split: Math.round(split.getBoundingClientRect().width),
+      pane: Math.round(pane.getBoundingClientRect().width),
+    };
+  });
+  assert.ok(narrow.pane >= narrow.split - 1, `narrow window: detail pane fills the split (${narrow.pane}px of ${narrow.split}px)`);
+  await cdp.send("Emulation.clearDeviceMetricsOverride");
+  await page.waitForTimeout(300);
+
+  // back closes the detail and returns to the search results grid (hub collections, no split view)
+  await page.locator('[data-testid="pnd-back"]').click();
+  await page.waitForFunction(() => !document.querySelector(".pnl-page.focused"), null, { timeout: 8000 });
+  await page.waitForSelector('[data-testid="hub-search"]', { timeout: 8000 });
+  assert.equal(await page.locator('[data-testid="pnd-pane"]').count(), 0, "detail closes on back");
+  assert.ok((await page.locator(".hub-tile").count()) >= 1, "search results grid returns");
+  assert.equal(await page.locator('[data-testid="pnl-search"]').inputValue(), "Hollow Knight", "search query kept");
+  // a tile with no playtime and no status still explains itself instead of leaving the row blank
+  const silkTile = page.locator(`[data-testid="pnl-tile-${silksong.id}"]`);
+  await silkTile.waitFor({ timeout: 8000 });
+  assert.equal((await silkTile.locator(".hub-tile-status").count()), 0, "no status → no status chip");
+  assert.equal((await silkTile.locator(".hub-tile-played").innerText()).trim(), "No playtime recorded");
+  assert.ok(await silkTile.locator(".hub-tile-played.is-empty").count(), "empty playtime uses the muted state");
+  // tile caption: name, genre, then the meta row (status set earlier + play time from the fixture).
+  // The metadata-review step renamed this entry to "Brawlhalla", so search for it again to surface
+  // the windowed tile.
+  await page.fill('[data-testid="pnl-search"]', "Brawlhalla");
+  await page.waitForTimeout(600);
+  await page.evaluate(() => { const scroller = document.querySelector(".hub-scroll"); if (scroller) scroller.scrollTop = 0; });
+  await page.waitForSelector(`[data-testid="pnl-tile-${hk.id}"]`, { timeout: 8000 });
+  const hkTile = page.locator(`[data-testid="pnl-tile-${hk.id}"]`);
+  assert.equal((await hkTile.locator(".hub-tile-name").innerText()).trim(), "Brawlhalla");
+  assert.equal((await hkTile.locator(".hub-tile-sub").innerText()).trim(), "Single Player");
+  assert.equal((await hkTile.locator(".hub-tile-status").innerText()).trim(), "On Hold", "tile shows the set status");
+  assert.equal((await hkTile.locator(".hub-tile-status .gd-statusdot").getAttribute("data-status")), "On Hold");
+  assert.match((await hkTile.locator(".hub-tile-played").innerText()).trim(), /^2h 10m$/, "tile shows play time");
+  await page.fill('[data-testid="pnl-search"]', "Hollow Knight");
+  await page.waitForTimeout(400);
+
+  // a bare entry (no description, media, links or install folder) renders no empty sections
+  const emptyId = await page.evaluate(async () => (await window.electron.msp.library.create({ name: "Empty Entry" })).id);
+  await page.reload();
+  await page.waitForSelector(".topbar nav", { timeout: 30000 });
+  await page.waitForSelector('[data-testid="hub-hero"]', { timeout: 30000 });
+  await page.locator('[data-testid="hub-hero"]').click();
+  await page.waitForSelector(".pnl-tile", { timeout: 15000 });
+  await page.locator(".pnl-tile", { hasText: "Empty Entry" }).first().click();
+  await page.waitForSelector('[data-testid="pnd-pane"]', { timeout: 15000 });
+  await page.waitForSelector('[data-testid="pnd-rail"]', { timeout: 15000 });
+  // The bridge object is frozen (window.electron.msp.updates cannot be wrapped), so the renderer's
+  // own status call cannot be observed directly: assert the payload's contract, then give the
+  // local IPC time to answer before checking the rendered DOM.
+  const bareStatus = await page.evaluate(id => window.electron.msp.updates.status(id), emptyId);
+  assert.equal(bareStatus.installed, false, "a bare entry reports no installed state");
+  await page.waitForTimeout(900);
+  const bareBlocks = await page.evaluate(() => ({
+    description: Boolean(document.querySelector('[data-testid="pnd-description"]')),
+    media: Boolean(document.querySelector('[data-testid="pnd-media"]')),
+    updates: Boolean(document.querySelector('[data-testid="gd-updates-sec"]')),
+  }));
+  assert.deepEqual(
+    bareBlocks,
+    { description: false, media: false, updates: false },
+    `a bare entry hides its empty sections: ${JSON.stringify(bareBlocks)}`
+  );
+
+  assert.deepEqual(errors, [], `console/page errors:\n${errors.join("\n")}`);
+  console.log("detail smoke: PASS — hero + stats + tabs, media viewer, HLTB, compare versions, ProtonDB/Deck, technical cards, achievements/reviews/activity/trainers tabs, back to search results");
+  try {
+    await app.evaluate(({ app: electronApp }) => setTimeout(() => electronApp.quit(), 30));
+  } catch {}
+  server.close();
+  server.closeAllConnections?.();
+  await new Promise(resolve => setTimeout(resolve, 900));
+  fs.rmSync(workDir, { recursive: true, force: true });
+  process.exit(0);
+}
+
+main()
+  .catch(async error => {
+    console.error("detail smoke: FAIL");
+    console.error(error);
+    if (errors.length) console.error(`page/console errors:\n${errors.join("\n")}`);
+    if (appRef) {
+      try {
+        await appRef.evaluate(({ app }) => setTimeout(() => app.quit(), 30));
+      } catch {}
+    }
+    process.exit(1); // live Electron child would otherwise keep node alive
+    setTimeout(() => process.exit(1), 400).unref();
+  })
+  .finally(() => {
+    setTimeout(() => fs.rmSync(workDir, { recursive: true, force: true }), 800).unref();
+  });

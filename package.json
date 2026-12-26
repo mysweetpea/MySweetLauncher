@@ -1,0 +1,336 @@
+{
+  "name": "mysweetlauncher",
+  "productName": "MySweetLauncher",
+  "version": "0.1.1",
+  "main": "electron/app.js",
+  "description": "Linux-first game launcher: unified library, discovery, emulation and achievements.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mysweetpea/MySweetLauncher.git",
+    "baseUrl": "https://github.com/mysweetpea/MySweetLauncher"
+  },
+  "license": "AGPL-3.0-only",
+  "licenseFilename": "LICENSE",
+  "readmeFilename": "README.md",
+  "author": "mysweetpea",
+  "keywords": [
+    "electron",
+    "vite",
+    "setup",
+    "installer",
+    "automation",
+    "onboarding",
+    "user-experience",
+    "cross-platform",
+    "desktop-app",
+    "productivity",
+    "hassle-free",
+    "quick-start",
+    "packaging",
+    "software-launcher",
+    "configuration"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.cjs tests/*.test.mjs",
+    "test:e2e": "node tests/e2e/shell-smoke.mjs && node tests/e2e/library-smoke.mjs && node tests/e2e/library-select-smoke.mjs && node tests/e2e/library-zoom-smoke.mjs && node tests/e2e/playnite-import-smoke.mjs && node tests/e2e/launch-smoke.mjs && node tests/e2e/import-smoke.mjs && node tests/e2e/emulation-smoke.mjs && node tests/e2e/discover-smoke.mjs && node tests/e2e/downloads-smoke.mjs && node tests/e2e/achievements-smoke.mjs && node tests/e2e/overlay-smoke.mjs && node tests/e2e/hyprland-shortcut-smoke.mjs && node tests/e2e/plugins-smoke.mjs && node tests/e2e/plugin-system-smoke.mjs && node tests/e2e/detail-smoke.mjs && node tests/e2e/folder-data-notice.mjs && node tests/e2e/epic-metadata.mjs && node tests/e2e/store-accounts-smoke.mjs && node tests/e2e/store-view-smoke.mjs",
+    "plugins:index": "node scripts/build-plugin-index.cjs",
+    "audit:code": "node scripts/audit-code.cjs",
+    "lint": "eslint src electron binaries/AscendaraAchievementWatcher/src scripts/*.cjs tests/*.cjs",
+    "dev": "vite --mode development",
+    "build": "vite build",
+    "build-react": "vite build && electron-builder --config.extraMetadata.main=electron/app.js",
+    "electron": "electron ./electron/app.js --no-sandbox",
+    "start": "concurrently \"vite\" \"wait-on tcp:5173 && electron ./electron/app.js --no-sandbox\"",
+    "dist": "python3 ./scripts/build_ascendara.py",
+    "dist-linux": "python3 ./scripts/build_ascendara_linux.py",
+    "buildwithelectron": "electron-builder --config.extraMetadata.main=electron/app.js",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "prepare": "husky",
+    "lint-staged": "lint-staged",
+    "dist-mac": "python3 ./scripts/build_ascendara_mac.py",
+    "setup-highball": "python3 ./scripts/build_highball.py",
+    "test-downloader": "cargo test --manifest-path binaries/AscendaraDownloader/Cargo.toml --locked",
+    "dist-mac-arm64": "python3 ./scripts/build_ascendara_mac.py --arch arm64",
+    "dist-mac-intel": "python3 ./scripts/build_ascendara_mac.py --arch x64",
+    "dist-mac-all": "python3 ./scripts/build_ascendara_mac.py --arch both"
+  },
+  "dependencies": {
+    "axios": "^1.13.5",
+    "discord-rpc": "^4.0.1",
+    "dotenv": "^17.3.1",
+    "electron-dl": "^4.0.0",
+    "electron-updater": "^6.8.11",
+    "fs-extra": "^11.3.3",
+    "jszip": "^3.10.1",
+    "node-machine-id": "^1.1.12",
+    "qrcode": "^1.5.4",
+    "unzipper": "^0.12.1",
+    "winreg": "^1.2.5"
+  },
+  "devDependencies": {
+    "@babel/parser": "7",
+    "@babel/traverse": "7",
+    "@eslint/js": "9",
+    "@vitejs/plugin-react": "^5.1.4",
+    "autoprefixer": "^10.4.24",
+    "baseline-browser-mapping": "^2.11.21",
+    "caniuse-lite": "^1.0.30001810",
+    "concurrently": "^9.2.1",
+    "electron": "^40.6.0",
+    "electron-builder": "^26.8.1",
+    "eslint": "9",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^7.0.1",
+    "eslint-plugin-react-refresh": "^0.5.2",
+    "globals": "^17.4.0",
+    "html-to-image": "^1.11.11",
+    "husky": "^9.1.7",
+    "jsdom": "26",
+    "lint-staged": "^16.2.7",
+    "playwright": "^1.66.1",
+    "postcss": "8",
+    "prettier": "^3.8.1",
+    "prettier-plugin-sort-json": "4.1.1",
+    "prettier-plugin-tailwindcss": "^0.6.14",
+    "tailwindcss": "^3.4.19",
+    "vite": "^7.3.1",
+    "wait-on": "^9.0.5",
+    "@radix-ui/react-accordion": "^1.2.3",
+    "@radix-ui/react-alert-dialog": "^1.1.2",
+    "@radix-ui/react-aspect-ratio": "^1.1.0",
+    "@radix-ui/react-context-menu": "^2.2.4",
+    "@radix-ui/react-dialog": "^1.1.2",
+    "@radix-ui/react-dropdown-menu": "^2.1.2",
+    "@radix-ui/react-label": "^2.1.0",
+    "@radix-ui/react-popover": "^1.1.6",
+    "@radix-ui/react-progress": "^1.1.0",
+    "@radix-ui/react-radio-group": "^1.2.1",
+    "@radix-ui/react-scroll-area": "^1.2.1",
+    "@radix-ui/react-select": "^2.1.2",
+    "@radix-ui/react-separator": "^1.1.0",
+    "@radix-ui/react-slider": "^1.3.2",
+    "@radix-ui/react-switch": "^1.1.1",
+    "@radix-ui/react-tabs": "^1.1.1",
+    "@radix-ui/react-tooltip": "^1.1.4",
+    "archiver": "^7.0.1",
+    "babel-plugin-react-compiler": "^19.0.0-beta-27714ef-20250124",
+    "cheerio": "^1.2.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "dompurify": "^3.4.15",
+    "firebase": "^12.9.0",
+    "framer-motion": "^12.34.3",
+    "gifenc": "1.0.3",
+    "hls.js": "^1.7.5",
+    "i18next": "^25.8.13",
+    "lucide-react": "^0.575.0",
+    "next-themes": "^0.4.4",
+    "react": "^19.2.4",
+    "react-dnd": "^16.0.1",
+    "react-dnd-html5-backend": "^16.0.1",
+    "react-dom": "^19.2.4",
+    "react-i18next": "^16.5.4",
+    "react-router-dom": "^7.13.1",
+    "recharts": "^3.7.0",
+    "sonner": "^2.0.7",
+    "tailwind-merge": "^3.5.0",
+    "tailwindcss-animate": "^1.0.7",
+    "zustand": "^5.0.11"
+  },
+  "build": {
+    "asar": true,
+    "appId": "com.mysweetpea.mysweetlauncher",
+    "files": [
+      "build/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "src/public",
+        "to": "public"
+      }
+    ],
+    "extraMetadata": {
+      "main": "electron/app.js"
+    },
+    "protocols": [
+      {
+        "name": "MySweetLauncher",
+        "schemes": [
+          "mysweetlauncher"
+        ]
+      }
+    ],
+    "portable": {
+      "artifactName": "MySweetLauncher-Portable-${version}.${ext}"
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "extraResources": [
+        {
+          "from": "readme/logo/ico/ascendara_64x.ico",
+          "to": "icon.ico"
+        },
+        {
+          "from": "THIRD_PARTY_NOTICES.md",
+          "to": "THIRD_PARTY_NOTICES.md"
+        },
+        {
+          "from": "binaries/AscendaraDownloader/target/release/AscendaraDownloader.exe",
+          "to": "."
+        },
+        {
+          "from": "binaries/AscendaraGameHandler/target/release/AscendaraGameHandler.exe",
+          "to": "."
+        },
+        {
+          "from": "binaries/AscendaraCrashReporter/target/release/AscendaraCrashReporter.exe",
+          "to": "."
+        },
+        {
+          "from": "binaries/AscendaraNotificationHelper/dist/AscendaraNotificationHelper.exe",
+          "to": "."
+        },
+        {
+          "from": "binaries/AscendaraAchievementWatcher/dist/AscendaraAchievementWatcher.exe",
+          "to": "."
+        },
+        {
+          "from": "binaries/goldberg",
+          "to": "goldberg"
+        }
+      ]
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.utilities",
+      "icon": "readme/logo/icns/icon.icns",
+      "artifactName": "${productName}-${version}-mac-${arch}.${ext}",
+      "extraResources": [
+        {
+          "from": "readme/logo/png/ascendara_512x.png",
+          "to": "icon.png"
+        },
+        {
+          "from": "THIRD_PARTY_NOTICES.md",
+          "to": "THIRD_PARTY_NOTICES.md"
+        },
+        {
+          "from": "binaries/AscendaraDownloader/target/release/AscendaraDownloader",
+          "to": "."
+        },
+        {
+          "from": "binaries/AscendaraGameHandler/target/release/AscendaraGameHandler",
+          "to": "."
+        },
+        {
+          "from": "binaries/AscendaraCrashReporter/target/release/AscendaraCrashReporter",
+          "to": "."
+        },
+        {
+          "from": "binaries/AscendaraNotificationHelper/dist/AscendaraNotificationHelper",
+          "to": "."
+        },
+        {
+          "from": "binaries/AscendaraAchievementWatcher/dist/AscendaraAchievementWatcher",
+          "to": "."
+        },
+        {
+          "from": "binaries/goldberg",
+          "to": "goldberg"
+        }
+      ],
+      "protocols": [
+        {
+          "name": "MySweetLauncher",
+          "schemes": [
+            "mysweetlauncher"
+          ]
+        }
+      ],
+      "hardenedRuntime": true
+    },
+    "dmg": {
+      "background": "readme/logo/png/dmg-background.png",
+      "window": {
+        "width": 640,
+        "height": 400
+      },
+      "iconSize": 96,
+      "iconTextSize": 13,
+      "contents": [
+        {
+          "x": 170,
+          "y": 250,
+          "type": "file"
+        },
+        {
+          "x": 470,
+          "y": 250,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "readme/logo/png/mysweetlauncher_512x.png",
+      "category": "Utility",
+      "maintainer": "mysweetpea",
+      "vendor": "mysweetpea",
+      "synopsis": "Linux-first game launcher",
+      "description": "MySweetLauncher is a Linux-first game launcher with a unified library, discovery, emulation and achievements.",
+      "extraResources": [
+        {
+          "from": "readme/logo/png/mysweetlauncher_512x.png",
+          "to": "icon.png"
+        },
+        {
+          "from": "THIRD_PARTY_NOTICES.md",
+          "to": "THIRD_PARTY_NOTICES.md"
+        },
+        {
+          "from": "binaries/goldberg",
+          "to": "goldberg"
+        }
+      ]
+    },
+    "productName": "MySweetLauncher",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "mysweetpea",
+      "repo": "MySweetLauncher",
+      "private": true
+    }
+  },
+  "lint-staged": {
+    "*.{js,jsx,json,md,html,css}": [
+      "prettier --write"
+    ]
+  }
+}

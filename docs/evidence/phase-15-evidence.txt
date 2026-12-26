@@ -1,0 +1,29 @@
+== Part 1 — installed-version detection on the real library (read-only)
+  BattleBlock Theater :: version=1.4 files=1738 sizeLabel=1.85 GB
+  Kingdom Come Deliverance II :: version=1.5.6 files=228 sizeLabel=91.19 GB
+  Horizon Zero Dawn Remastered :: version=1.0.42.0 files=215 sizeLabel=107.13 GB
+  S.T.A.L.K.E.R. 2: Heart of Chornobyl :: version=2.0.3 4 files=0 sizeLabel=201.80 GB
+  007 First Light :: version=1.3.0 files=87 sizeLabel=53.44 GB
+  Mafia The Old Country :: version=20951841 files=110 sizeLabel=45.56 GB
+== update plans (installed state + target release)
+  BattleBlock Theater -> 1.5-demo (extract-overwrite): update — Extract the folder over the install dir (scene/P2P style).
+  Kingdom Come Deliverance II -> 1.5.7 (extract-overwrite): update — Extract the folder over the install dir (scene/P2P style).
+  Horizon Zero Dawn Remastered -> 1.5.89 (installer): reinstall — setup.exe / PATCH.exe pack — needs a Windows installer under a Wine prefix; not auto-applied.
+  Horizon Zero Dawn Remastered -> 1.5.89 (xdelta): reinstall — Binary delta (xdelta3) pack — needs the exact base build + the xdelta binary; not auto-applied.
+  007 First Light -> 1.4.1 (full-only): reinstall — Source only ships full builds — reinstall the new release.
+== Part 2 — prototype update on a copy of BattleBlock Theater (v1.4, 1.85 GB)
+  copy: /home/mysweetpea/.hermes/cache/scratch/msp-update-ev/BattleBlock Theater
+  before: version=1.4 files=1738 totalBytes=
+  update pack: 2 changed, 1 added, 1 deleted; raw=2173250 bytes, zip=1221467 bytes
+  install bytes (from filemap): 1986608741
+  patch share of install: 0.06% of the 1.85 GB install
+  dry-run: would change=Game/BBT.exe,Game/GameData/Sounds/editor_01.wma add=Game/GameData/UpdateContent.bin delete=Game/GameData/Sounds/hub_2_campaign.wma
+  apply: ok=true id=1797726116040-1.5-demo from=1.4 to=1.5-demo verified=true
+  after: version=1.5-demo history=1
+  verify full manifest: ok=true files=1738 missing=0 sizeMismatch=0
+  changed file hash differs: true · added exists: true · deleted gone: true
+  rollback: ok=true restoredVersion=1.4
+  rollback hash proof: all 3 original files sha256-identical, added file removed = true
+  verify after rollback: ok=true version=1.4
+  re-apply: ok=true version=1.5-demo history=2
+  history: [ { "id": "1797726116040-1.5-demo", "at": "2026-12-20T00:21:56.044Z", "from": "1.4", "to": "1.5-demo", "kind": "extract-overwrite", "changed": 2, "added": 1, "deleted": 1, "patchedBytes": 2173250, "backupDir": ".msp-update-backups/1797726116040-1.5-demo", "rolledBackAt": "2026-12-20T00:21:56.112Z" }

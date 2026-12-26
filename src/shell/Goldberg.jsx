@@ -1,0 +1,315 @@
+import { useCallback, useEffect, useState } from "react";
+
+const api = () => window.electron?.msp?.goldberg;
+
+/**
+ * Game detail → Achievements card: shows which Steam emulator a game uses and whether the
+ * achievement watcher can read it (Active), and can switch a Windows game to the bundled
+ * Goldberg ColdClientLoader (with backup + restore) when nothing trackable is present.
+ */
+export function GoldBergCard({ gameId }) {
+  const [status, setStatus] = useState(null);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+
+  const refresh = useCallback(async () => {
+    if (!api()) return;
+    try {
+      const s = await api().status(gameId);
+      setStatus(s);
+      setError("");
+    } catch (e) {
+      setError(e.message || String(e));
+    }
+  }, [gameId]);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  const uplayR2 = Boolean(status && status.ready && status.emulator && status.emulator.id === "uplay_r2");
+  const [uplayInfo, setUplayInfo] = useState(null);
+  const [uplayBusy, setUplayBusy] = useState(false);
+  const [uplayMessage, setUplayMessage] = useState("");
+  const [uplayError, setUplayError] = useState("");
+
+  const loadUplay = useCallback(async () => {
+    if (!window.electron?.msp?.uplay) return;
+    try {
+      setUplayInfo(await window.electron.msp.uplay.status(gameId));
+    } catch {
+      setUplayInfo(null);
+    }
+  }, [gameId]);
+
+  useEffect(() => {
+    if (!uplayR2) return;
+    loadUplay();
+  }, [uplayR2, loadUplay]);
+
+  const enableUplay = async () => {
+    if (!window.electron?.msp?.uplay) return;
+    setUplayBusy(true);
+    setUplayMessage("");
+    setUplayError("");
+    try {
+      const r = await window.electron.msp.uplay.enable(gameId);
+      setUplayMessage((r && r.message) || "Uplay achievements are on.");
+      if (r && r.status) setUplayInfo(r.status);
+      else await loadUplay();
+    } catch (e) {
+      setUplayError(e.message || String(e));
+    } finally {
+      setUplayBusy(false);
+    }
+  };
+
+  if (!api() || !status) return null;
+  if (!status.ready) {
+    // Steam-library games are tracked by Steam (and non-exe launches have nothing to switch).
+    if (status.exempt || !/\.exe/.test(status.reason || "")) return null;
+    return (
+      <div className="card gb-card" data-testid="goldberg-card">
+        <h2 className="card-title">Steam emulator</h2>
+        <p className="muted-text" data-testid="goldberg-hint">{status.reason}</p>
+      </div>
+    );
+  }
+
+  const prepare = async () => {
+    if (
+      !window.confirm(
+        "Switch this game to the Goldberg Steam emulator?\n\nIt copies the Goldberg loader (plus steamclient / overlay DLLs) into the game folder, replaces any existing steam emulator DLLs there, and changes this game's launch executable to the loader. Original files are backed up so you can restore them from this card."
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      const r = await api().prepare(gameId);
+      setMessage(r.message || "Goldberg emulator installed");
+      await refresh();
+    } catch (e) {
+      setError(e.message || String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const restore = async () => {
+    if (
+      !window.confirm(
+        "Restore the original emulator files in the game folder and point the launch back at the game executable?"
+      )
+    ) {
+      return;
+    }
+    setRestoring(true);
+    setMessage("");
+    try {
+      const r = await api().restore(gameId);
+      setMessage(r.message || "Original emulator files restored");
+      await refresh();
+    } catch (e) {
+      setError(e.message || String(e));
+    } finally {
+      setRestoring(false);
+    }
+  };
+
+  const alerts = (
+    <>
+      {error && <div className="form-error" data-testid="goldberg-error">{error}</div>}
+      {message && <p className="muted-text" data-testid="goldberg-message">{message}</p>}
+    </>
+  );
+
+  const emulator = status.emulator || null;
+  const active = Boolean(status.active);
+  // Ubisoft Connect emulators (R2 / R1) record achievements on Ubisoft's API — a Goldberg Steam
+  // switch tracks nothing there. LumaPlay stays switchable: those games still ship a Steam API.
+  const ubisoftEmu = Boolean(uplayR2 || (status.emulator && status.emulator.id === "uplay_r1"));
+  const cardTitle = ubisoftEmu ? "Ubisoft Connect emulator" : "Steam emulator";
+  const appidNote = emulator && emulator.appid ? ` (appid ${emulator.appid})` : "";
+  const prepareLabel = busy ? "Installing…" : status.tenokePending ? "Finish Goldberg switch" : "Use Goldberg emulator";
+  const actions = (
+    <div className="gb-actions">
+      {/* Ubisoft Connect games have no Steam achievements path — switching to Goldberg would track nothing */}
+      {!ubisoftEmu && (
+        <button
+          type="button"
+          className="btn btn-sm"
+          data-testid="goldberg-prepare"
+          disabled={busy || restoring || !status.payload}
+          onClick={prepare}
+        >
+          {prepareLabel}
+        </button>
+      )}
+      {status.backup && (
+        <button
+          type="button"
+          className="btn btn-sm"
+          data-testid="goldberg-restore"
+          disabled={busy || restoring}
+          onClick={restore}
+        >
+          {restoring ? "Restoring…" : "Restore original emulator"}
+        </button>
+      )}
+    </div>
+  );
+
+  let uplayText = "";
+  if (uplayInfo) {
+    if (!uplayInfo.present) uplayText = "No Uplay emulator settings file found next to the game exe.";
+    else if (!uplayInfo.loaderSupports) {
+      uplayText =
+        "This release's Uplay emulator build has no achievements layer — unlocks cannot be recorded on this copy.";
+    } else if (uplayInfo.ready && uplayInfo.staleSchema) {
+      uplayText =
+        "Uplay achievements are on, but the game's achievement list has grown since it was written. Update the list so the emulator records the new ones.";
+    } else if (uplayInfo.ready) {
+      uplayText = "Uplay achievements are on — the emulator records unlocks and the watcher reads them automatically.";
+    } else if (uplayInfo.enabled) {
+      uplayText =
+        "Achievements are switched on in the emulator settings, but the game has no achievements list yet. Link it on Steam (Edit game → Find on Steam), refresh its achievements, then enable again.";
+    } else if (uplayInfo.schemaExists || uplayInfo.mappedCount > 0) {
+      uplayText = "Achievements are off in this release's Uplay emulator settings — enable them to start tracking.";
+    } else {
+      uplayText =
+        "Tracking needs the game's Steam achievement list first — link it on Steam (Edit game → Find on Steam) and refresh, then enable.";
+    }
+  }
+
+  let uplayButtonLabel = "Enable Uplay achievements";
+  if (uplayInfo && uplayInfo.enabled) {
+    uplayButtonLabel = uplayInfo.staleSchema ? "Update achievements list" : "Add achievements list";
+  }
+
+  if (status.usingLoader) {
+    return (
+      <div className="card gb-card" data-testid="goldberg-card">
+        <div className="gb-head">
+          <h2 className="card-title">Steam emulator</h2>
+          <span className="gb-pill is-on" data-testid="goldberg-state">Active · Goldberg</span>
+        </div>
+        <p className="muted-text" data-testid="goldberg-state-text">
+          This game launches through the Goldberg Steam emulator ({status.exeName}). Achievements unlock into Goldberg's
+          own saves and the watcher tracks them automatically.
+        </p>
+        {status.backup && (
+          <p className="muted-text gb-note" data-testid="goldberg-backup-note">
+            Original emulator files are backed up in <code>_msp-goldberg-backup</code> inside the game folder — you can
+            switch back at any time.
+          </p>
+        )}
+        {alerts}
+        {status.backup && (
+          <div className="gb-actions">
+            <button
+              type="button"
+              className="btn btn-sm"
+              data-testid="goldberg-restore"
+              disabled={restoring || busy}
+              onClick={restore}
+            >
+              {restoring ? "Restoring…" : "Restore original emulator"}
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (active) {
+    return (
+      <div className="card gb-card" data-testid="goldberg-card">
+        <div className="gb-head">
+          <h2 className="card-title">{cardTitle}</h2>
+          <span className="gb-pill is-on" data-testid="goldberg-state">Active · {emulator.label}</span>
+        </div>
+        <p className="muted-text" data-testid="goldberg-state-text">
+          Detected the {emulator.label} emulator{appidNote} — the achievement watcher reads its state files, so
+          achievements track automatically.
+        </p>
+        {status.appidMismatch && (
+          <p className="muted-text gb-note" data-testid="goldberg-mismatch">
+            This executable advertises appid {status.detectedAppid}, but this game is {status.expectedAppid}. Check the
+            launch executable in Edit game — the watcher ignores emulator state from another appid.
+          </p>
+        )}
+        {status.tenokePending && (
+          <p className="muted-text gb-note" data-testid="goldberg-hint">
+            The Goldberg loader is installed but this TENOKE release still runs its own emulator DLL; tracking works
+            through TENOKE. Finish the switch if you want Goldberg.
+          </p>
+        )}
+        {status.backup && (
+          <p className="muted-text gb-note" data-testid="goldberg-backup-note">
+            Original emulator files are backed up in <code>_msp-goldberg-backup</code> inside the game folder — you can
+            switch back at any time.
+          </p>
+        )}
+        {uplayR2 && uplayInfo && (
+          <div className="gb-uplay" data-testid="uplay-box">
+            <p className="muted-text gb-note" data-testid="uplay-state-text">{uplayText}</p>
+            {uplayError && <div className="form-error" data-testid="uplay-error">{uplayError}</div>}
+            {uplayMessage && <p className="muted-text gb-note" data-testid="uplay-message">{uplayMessage}</p>}
+            {uplayInfo.canEnable && (
+              <div className="gb-actions">
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  data-testid="uplay-enable"
+                  disabled={uplayBusy}
+                  onClick={enableUplay}
+                >
+                  {uplayBusy ? "Enabling…" : uplayButtonLabel}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+        {alerts}
+        {(status.backup || !ubisoftEmu) && actions}
+      </div>
+    );
+  }
+
+  let hint;
+  if (emulator && emulator.id === "flt") {
+    hint =
+      "This release uses the FLT emulator, which doesn't record achievements. Switching to Goldberg runs the game through the Goldberg Steam emulator (no Steam client needed) so the achievement watcher can track unlocks.";
+  } else if (emulator && emulator.id !== "unknown" && !emulator.supported) {
+    hint = `Detected the ${emulator.label} emulator${appidNote}, which the achievement watcher can't read — switch to Goldberg to track achievements.`;
+  } else if (emulator && emulator.id === "unknown") {
+    hint =
+      "Found a Steam app id but no emulator the watcher understands — switch to Goldberg (no Steam client needed) so achievements get tracked.";
+  } else if (!status.payload) {
+    hint = "The Goldberg payload is missing from this build (expected in binaries/goldberg).";
+  } else {
+    hint =
+      "No Steam emulator detected in this game folder. If this is a Windows Steam build, switch to Goldberg (no Steam client needed) so achievements get tracked. Existing saves keep working — the previous emulator's Steam ID is carried over.";
+  }
+
+  return (
+    <div className="card gb-card" data-testid="goldberg-card">
+      <div className="gb-head">
+        <h2 className="card-title">Steam emulator</h2>
+        <span className="gb-pill" data-testid="goldberg-state">Not active</span>
+      </div>
+      <p className="muted-text game-updates-line" data-testid="goldberg-hint">{hint}</p>
+      {status.backup && (
+        <p className="muted-text gb-note" data-testid="goldberg-backup-note">
+          A Goldberg backup already exists in <code>_msp-goldberg-backup</code>; restoring it first is safe.
+        </p>
+      )}
+      {alerts}
+      {actions}
+    </div>
+  );
+}

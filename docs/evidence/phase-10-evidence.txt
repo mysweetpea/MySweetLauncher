@@ -1,0 +1,15 @@
+HOME hero: ★ From your favouritesBrawlhallaPC (Windows) · 3.35/5 · 1552.6 h played · last played 2026-10-11OpenLibrary
+HOME rows present: hm-row-continue, hm-row-recent, hm-row-favourites, hm-row-collections, hm-row-wishlist, hm-row-deals, hm-row-trending
+continue cards=12 recent=12 favourites=10 collections=5 wishlist=0
+HOME deals: -35%ELDEN RING$59.99 $38.99-35%Baldur's Gate 3$59.99 $38.99-25%Bodycam$33.32 $24.99-70%Cyberpunk 2077$59.99 $17.99-75%Red Dead Redemption 2$59.99 $14.
+HOME trending: Steam Frame$1059.00Steam Frame$1059.00Steam Deck$399.00Steam Deck$399.00Steam Machine$1049.00Steam Machine$1049.00-35%EL
+THEME default: data-theme=obsidian --bg=#0b0d11 --accent=#6ee7b7
+THEME mythic live: --bg=#111214 --surface=#1b1e25 --accent=#8ab4f8
+THEME aniki live: --bg=#080c13 --surface=#111820 --accent=#d6b16f
+ACCENT override: --accent=#ff8800 --accent-dim=rgba(255, 136, 0, 0.14)
+DENSITY compact: body font-size=13px
+EXPORT: {"path":"/home/mysweetpea/.hermes/cache/scratch/msp-p10-evidence-0boNM8/theme-export.json","appearance":{"theme":"aniki","accent":"","density":"comfortable","homeRows":null,"sidebarCollapsed":false}}
+EXPORT FILE: { "app": "MySweetLauncher", "kind": "theme-export", "version": 1, "exportedAt": "2026-12-19T22:37:51.854Z", "appearance": { "theme": "aniki", "accent": "", "density": "comfortable", "homeRows": null, "sidebarCollapsed": false } }
+IMPORT applied: {"theme":"aniki","accent":"","density":"comfortable","sidebarCollapsed":false}
+AFTER IMPORT: data-theme=aniki --accent=#d6b16f density=comfortable
+ERRORS: []

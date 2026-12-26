@@ -1,0 +1,196 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { openDatabase } = require("../electron/modules/core/msp-db.js");
+const library = require("../electron/modules/core/library.js");
+
+test("playtimeOverview aggregates totals, ranking and sessions", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-playtime-"));
+  const db = openDatabase(path.join(dir, "test.db"));
+  t.after(() => {
+    try { db.close(); } catch {}
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const empty = library.playtimeOverview(db);
+  assert.equal(empty.totalSeconds, 0);
+  assert.equal(empty.trackedSeconds, 0);
+  assert.equal(empty.importedSeconds, 0);
+  assert.equal(empty.sessionCount, 0);
+  assert.equal(empty.lastSessionAt, null);
+  assert.deepEqual(empty.sessionStats, { count: 0, avgSeconds: 0, longestSeconds: 0, activeDays: 0 });
+  assert.equal(empty.playedGames, 0);
+  assert.equal(empty.launches, 0);
+  assert.deepEqual(empty.games, []);
+  assert.deepEqual(empty.sessions, []);
+  assert.deepEqual(empty.stores, []);
+  assert.deepEqual(empty.genres, []);
+  assert.deepEqual(empty.styles, []);
+
+  const a = library.createGame(db, { name: "Alpha", playtimeSeconds: 7200, playCount: 3 });
+  const b = library.createGame(db, { name: "Beta", playtimeSeconds: 3600, playCount: 1 });
+  library.createGame(db, { name: "Never Played" });
+  db.prepare("INSERT INTO play_sessions (game_id, started_at, ended_at, seconds) VALUES (?, ?, ?, ?)").run(
+    a.id, "2026-12-19T20:00:00.000Z", "2026-12-19T21:00:00.000Z", 3600
+  );
+  db.prepare("INSERT INTO play_sessions (game_id, started_at, ended_at, seconds) VALUES (?, ?, ?, ?)").run(
+    b.id, "2026-12-20T10:00:00.000Z", "2026-12-20T10:30:00.000Z", 1800
+  );
+  const out = library.playtimeOverview(db);
+  assert.equal(out.totalSeconds, 10800);
+  assert.equal(out.trackedSeconds, 5400, "sessions recorded by the launcher");
+  assert.equal(out.importedSeconds, 5400, "playtime with no session history (imported)");
+  assert.equal(out.importedGames, 2);
+  assert.equal(out.sessionCount, 2);
+  assert.equal(out.lastSessionAt, "2026-12-20T10:00:00.000Z");
+  assert.deepEqual(out.sessionStats, { count: 2, avgSeconds: 2700, longestSeconds: 3600, activeDays: 2 });
+  assert.equal(out.playedGames, 2);
+  assert.equal(out.launches, 4);
+  assert.deepEqual(out.games.map(g => [g.name, g.seconds]), [["Alpha", 7200], ["Beta", 3600]]);
+  assert.equal(out.sessions.length, 2);
+  assert.equal(out.sessions[0].name, "Beta", "newest session first");
+  assert.equal(out.sessions[1].seconds, 3600);
+  // summaries now carry source too
+  assert.equal(library.listGames(db, { q: "Alpha" })[0].source, "");
+});
+
+test("playtimeOverview: all-sessions option, store/genre/platform breakdowns", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-playtime-break-"));
+  const db = openDatabase(path.join(dir, "test.db"));
+  t.after(() => {
+    try { db.close(); } catch {}
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const a = library.createGame(db, {
+    name: "Alpha",
+    playtimeSeconds: 7200,
+    platform: "PC",
+    categories: ["Store: 🔵Steam🔵", "Playable: 👤Singleplayer ⚔️Combat⚔️"],
+  });
+  const b = library.createGame(db, {
+    name: "Beta",
+    playtimeSeconds: 3600,
+    platform: "PC",
+    categories: ["Store: 🔵Steam🔵", "Playable: 👥Multiplayer 🐉Casual🐉"],
+  });
+  const insert = db.prepare("INSERT INTO play_sessions (game_id, started_at, ended_at, seconds) VALUES (?, ?, ?, ?)");
+  for (let i = 0; i < 25; i += 1) {
+    insert.run(a.id, `2026-12-${String((i % 20) + 1).padStart(2, "0")}T10:00:00.000Z`, null, 600);
+  }
+  const limited = library.playtimeOverview(db);
+  assert.equal(limited.sessions.length, 20, "default limit stays 20");
+  assert.equal(limited.sessionCount, 25);
+  assert.equal(library.playtimeOverview(db, { all: true }).sessions.length, 25);
+  assert.deepEqual(library.playtimeOverview(db, { all: true }).stores, [{ label: "Steam", seconds: 10800 }]);
+  // Beta's category has only mode/sub-mode words, so it has no genre bucket (mode goes to play style)
+  assert.deepEqual(library.playtimeOverview(db).genres, [
+    { label: "Combat", seconds: 7200 },
+    { label: "Uncategorised", seconds: 3600 },
+  ]);
+  assert.deepEqual(library.playtimeOverview(db).styles, [
+    { label: "Singleplayer", seconds: 7200 },
+    { label: "Multiplayer", seconds: 3600 },
+  ]);
+});
+
+test("playtimeBreakdowns adds an uncategorised remainder so percentages add up", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-playtime-rest-"));
+  const db = openDatabase(path.join(dir, "test.db"));
+  t.after(() => {
+    try { db.close(); } catch {}
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  library.createGame(db, {
+    name: "Categorised",
+    playtimeSeconds: 3600,
+    categories: ["Store: 🔵Steam🔵", "Playable: 👤Singleplayer ⚔️Combat⚔️"],
+  });
+  library.createGame(db, { name: "Loose", playtimeSeconds: 1800 });
+  const out = library.playtimeOverview(db);
+  assert.deepEqual(out.stores, [
+    { label: "Steam", seconds: 3600 },
+    { label: "No store", seconds: 1800 },
+  ]);
+  assert.deepEqual(out.genres, [
+    { label: "Combat", seconds: 3600 },
+    { label: "Uncategorised", seconds: 1800 },
+  ]);
+  assert.deepEqual(out.styles, [
+    { label: "Singleplayer", seconds: 3600 },
+    { label: "Uncategorised", seconds: 1800 },
+  ]);
+});
+
+test("setPlaytime and addPlaySession correct totals and add dated sessions", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-playtime-edit-"));
+  const db = openDatabase(path.join(dir, "test.db"));
+  t.after(() => {
+    try { db.close(); } catch {}
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const game = library.createGame(db, { name: "Edit Game", playtimeSeconds: 5000, playCount: 0 });
+
+  const set = library.setPlaytime(db, game.id, 7000);
+  assert.equal(set.playtimeSeconds, 7000);
+  assert.throws(() => library.setPlaytime(db, game.id, -1), /non-negative/);
+  assert.throws(() => library.setPlaytime(db, "missing", 10), /Game not found/);
+
+  const added = library.addPlaySession(db, game.id, { date: "2026-12-01", seconds: 1800 });
+  assert.equal(added.playtimeSeconds, 8800);
+  assert.equal(added.playCount, 1);
+  assert.equal(added.lastPlayedAt, "2026-12-01T12:30:00.000Z");
+  assert.equal(added.sessions[0].startedAt, "2026-12-01T12:00:00.000Z");
+  assert.equal(added.sessions[0].endedAt, "2026-12-01T12:30:00.000Z");
+  assert.equal(added.sessions[0].seconds, 1800);
+
+  assert.throws(() => library.addPlaySession(db, game.id, { date: "2026-02-31", seconds: 60 }), /real calendar day/);
+  assert.throws(() => library.addPlaySession(db, game.id, { date: "2026-12-01", seconds: 0 }), /at least one second/);
+  assert.throws(() => library.addPlaySession(db, game.id, { date: "2999-01-01", seconds: 60 }), /future/);
+  assert.throws(() => library.addPlaySession(db, game.id, { date: "2026-12-01", seconds: 8 * 24 * 3600 }), /one week/);
+});
+
+
+test("yearReview separates imported playtime from recorded sessions", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-year-imported-"));
+  const db = openDatabase(path.join(dir, "test.db"));
+  t.after(() => {
+    try { db.close(); } catch {}
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const game = library.createGame(db, { name: "Imported", playtimeSeconds: 5400, createdAt: "2025-01-01T00:00:00.000Z" });
+  db.prepare("INSERT INTO play_sessions (game_id, started_at, ended_at, seconds) VALUES (?, ?, ?, ?)").run(
+    game.id,
+    "2026-06-01T10:00:00.000Z",
+    "2026-06-01T10:30:00.000Z",
+    1800
+  );
+  const review = library.yearReview(db, 2026);
+  assert.equal(review.totalSeconds, 1800);
+  assert.equal(review.importedSeconds, 3600, "total minus recorded sessions");
+});
+
+test("version and dlc round-trip through create/update/get and updateMany", () => {
+  const { test } = require("node:test");
+  const assert = require("node:assert/strict");
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const { openDatabase } = require("../electron/modules/core/msp-db.js");
+  const library = require("../electron/modules/core/library.js");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-verdlc-"));
+  const db = openDatabase(path.join(dir, "test.db"));
+  try {
+    const g = library.createGame(db, { name: "Ver Test", version: "v1.0.12", dlc: "Season Pass, Skin Pack" });
+    assert.equal(library.getGame(db, g.id).version, "v1.0.12");
+    assert.equal(library.getGame(db, g.id).dlc, "Season Pass, Skin Pack");
+    library.updateGame(db, g.id, { version: "Build 204.2", dlc: "" });
+    assert.equal(library.getGame(db, g.id).version, "Build 204.2");
+    assert.equal(library.getGame(db, g.id).dlc, "");
+    library.updateMany(db, [g.id], { version: "v2.0" });
+    assert.equal(library.getGame(db, g.id).version, "v2.0");
+  } finally {
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

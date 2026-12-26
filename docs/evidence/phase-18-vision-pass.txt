@@ -1,0 +1,46 @@
+MySweetLauncher — Phase 18 pass 2 (vision completion) evidence
+================================================================
+Date: 2026-12-20
+Repo: mysweetpea/MySweetLauncher (main)
+Base commit before pass: 72d15218 (docs: vision-gap audit)
+Commits:
+  37371864  feat(vision): schema v6 — categories, filter presets, logo media,
+            achievement richness, bulk edit, duplicates, launch behaviour (VG-05/06/07/08/13/15)
+  33242551  feat(vision): RecompLauncher source (VG-01), game-updates IPC+UI (VG-02),
+            Goldberg ColdClientLoader runner (VG-14)
+  68b165a3  feat(vision): theme depth — 3 more themes + custom token overrides + export (VG-11);
+            Lutris importer (VG-03); Heroic GOG achievements cache provider (VG-04)
+  362e345b  feat(vision): first-run onboarding + accessibility pass (VG-10);
+            console mode 10-foot UI with keyboard/gamepad nav (VG-09)
+
+Unit tests (per-file loop, node --test): 106 files, 577 pass, 0 fail.
+  New test files: tests/visionCompletion.test.cjs (4 tests: schema v6, Playnite
+  categories/presets/logo import, bulk edit, category filter + Lutris importer),
+  tests/recomp.test.cjs (4 tests: manifest normalize/chooseProgram/templates/validate,
+  github linux asset + digest, goldberg ini+prepare), tests/gogAchievements.test.cjs
+  (2 tests: Heroic cache parser, merge into a gog-linked game).
+  Updated: tests/achievements.test.cjs (schema 6), tests/libraryRepo.test.cjs (media.logo),
+  tests/playniteExtensions.test.cjs (PA richness columns), tests/appearance.test.mjs
+  (6 themes + token overrides), tests/e2e/*.mjs (MSP_DISABLE_ONBOARDING=1 guard).
+Renderer build: yarn build OK (vite, 2.3s).
+
+QEMU distro harness (scripts/test-vm/test-vm.sh):
+  $ scripts/test-vm/test-vm.sh ubuntu-24.04 --appimage dist/MySweetLauncher-0.1.0.AppImage
+  ==> Booting ubuntu-24.04 (KVM, 4 vCPU, 4096 MB, ssh :2222)…
+  ==> Waiting for SSH (up to 240s)…
+  ==> Installing test packages (apt)…
+  ==> Running app smoke test in the VM…
+  PASS: ubuntu-24.04 — renderer answered on the DevTools port
+  Evidence: ~/.cache/msp-test-vm/logs/ubuntu-24.04-cdp.json (DevTools targets:
+  page "localhost:…", title loaded), serial log ubuntu-24.04-serial.log.
+  (Image cached at ~/.cache/msp-test-vm/images/ubuntu-24.04.qcow2; overlay +8G.)
+
+Owner decisions recorded:
+  - VG-12 (IGDB live metadata; needs Twitch client id/secret) — NOT done.
+  - VG-16 (Playnite Web-style web companion) — NOT done (post-v1, after Phase 12).
+  - Playnite plugin bridge / conversion layer — DROP closed by owner (88fb1b9c).
+  - RecompLauncher lazy source approved and built (VG-01).
+  - Cross-distro testing: QEMU VM tier chosen (owner) over distrobox.
+  Notes: VG-04 GOG/Ubisoft — Heroic GOG cache merged locally; full GOG/Ubisoft store
+  sync needs store-account auth → Phase 12. VG-03 EA/Ubisoft arrive via Lutris prefixes
+  or folder scan; Xodus (Xbox PC on Linux) has no library contract yet; itch not added.

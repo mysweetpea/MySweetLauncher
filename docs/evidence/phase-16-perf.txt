@@ -1,0 +1,21 @@
+A. seeded 5,000 games in 17060 ms · DB 2.9 MB (WAL)
+B. library query timings (5,000 games):
+   listGames default (limit 60)                   avg   11.30 ms · min 9.81 · max 33.20
+   listGames limit 2000                           avg   10.21 ms · min 9.86 · max 10.72
+   listGames search 'Dragon 4'                    avg    0.57 ms · min 0.51 · max 0.83
+   listGames search 'zzzz-none'                   avg    0.29 ms · min 0.26 · max 0.39
+   listGames genre+status filter                  avg    0.64 ms · min 0.55 · max 0.84
+   homeRows()                                     avg    5.59 ms · min 5.27 · max 6.44
+   lookups()                                      avg    0.16 ms · min 0.13 · max 0.25
+   yearReview(2026)                               avg    1.94 ms · min 1.77 · max 2.63
+   rendered list size for default query: 5000 (limit 60)
+C. packaged app startup (unpacked build):
+   fresh HOME      : CDP reachable 343 ms · shell (.sidebar nav) 524 ms
+   5,000-game HOME : CDP reachable 312 ms · shell (.sidebar nav) 498 ms
+D. Library page with 5,000 games:
+   library page ready in 1263 ms · count label "5000 games" · cards in DOM 5000
+   search "Dragon 4": count "94 games" after 433 ms (debounce included)
+   Home page renders in 42 ms
+   memory: fresh HOME 889 MB · 5,000-game HOME 1304 MB across 5 processes (289 + 56 + 56 + 305 + 598 MB)
+E. offline behaviour (discovery service URL pointed at a closed port):
+   error shown in 32 ms: "Discovery service unavailablethe discovery service is unreachable. Nothing is shown rather than stale guesses — try again in a moment.Retry"

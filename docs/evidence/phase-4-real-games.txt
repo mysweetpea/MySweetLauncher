@@ -1,0 +1,20 @@
+Phase 4 real-game evidence (isolated profile)
+[
+ {
+  "name": "osu! native",
+  "playtime": "14s",
+  "playCount": "1"
+ },
+ {
+  "name": "Bad North (Proton)",
+  "playtime": "20s",
+  "playCount": "1"
+ },
+ {
+  "name": "Command entry",
+  "playtime": "3s",
+  "playCount": "1",
+  "outputFile": "command-entry-ok"
+ }
+]
+console/page errors: []

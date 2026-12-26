@@ -1,0 +1,119 @@
+[
+  {
+    "name": "Celeste",
+    "platform": "PC",
+    "status": "Completed",
+    "rating": 5,
+    "releaseDate": "2018-01-25",
+    "developer": "Maddy Makes Games",
+    "genres": [
+      "Platformer",
+      "Indie"
+    ],
+    "tags": [
+      "favorite"
+    ],
+    "features": [
+      "Singleplayer"
+    ],
+    "source": "Steam",
+    "notes": "Strawberry jam."
+  },
+  {
+    "name": "Hollow Knight",
+    "platform": "PC",
+    "status": "Plan to Play",
+    "rating": 4.5,
+    "releaseDate": "2017-02-24",
+    "developer": "Team Cherry",
+    "genres": [
+      "Metroidvania",
+      "Action"
+    ],
+    "tags": [
+      "favorite",
+      "indie"
+    ],
+    "playtimeSeconds": 5400,
+    "playCount": 3
+  },
+  {
+    "name": "Hades",
+    "platform": "PC",
+    "status": "Beaten",
+    "rating": 4,
+    "releaseDate": "2020-09-17",
+    "developer": "Supergiant Games",
+    "genres": [
+      "Roguelike",
+      "Action"
+    ],
+    "playtimeSeconds": 7200,
+    "playCount": 12
+  },
+  {
+    "name": "Stardew Valley",
+    "platform": "PC",
+    "status": "Plan to Play",
+    "rating": 5,
+    "releaseDate": "2016-02-26",
+    "developer": "ConcernedApe",
+    "genres": [
+      "Simulation",
+      "Indie"
+    ],
+    "tags": [
+      "cozy"
+    ],
+    "playtimeSeconds": 36000
+  },
+  {
+    "name": "DOOM Eternal",
+    "platform": "Steam Deck",
+    "status": "Abandoned",
+    "releaseDate": "2020-03-20",
+    "developer": "id Software",
+    "genres": [
+      "Shooter",
+      "Action"
+    ]
+  },
+  {
+    "name": "A Short Hike",
+    "platform": "PC",
+    "status": "Completed",
+    "rating": 4,
+    "releaseDate": "2019-04-05",
+    "genres": [
+      "Adventure",
+      "Indie"
+    ],
+    "tags": [
+      "cozy"
+    ],
+    "hidden": true
+  },
+  {
+    "name": "Factorio",
+    "platform": "PC",
+    "status": "On Hold",
+    "rating": 3.5,
+    "releaseDate": "2020-08-14",
+    "developer": "Wube Software",
+    "genres": [
+      "Simulation",
+      "Strategy"
+    ],
+    "playtimeSeconds": 18000
+  },
+  {
+    "name": "Tunic",
+    "platform": "PC",
+    "status": "On Hold",
+    "releaseDate": "2022-03-16",
+    "genres": [
+      "Adventure",
+      "Puzzle"
+    ]
+  }
+]

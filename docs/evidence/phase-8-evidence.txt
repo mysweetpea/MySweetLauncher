@@ -1,0 +1,27 @@
+ENGINE: running · v2.0.0 — binary /home/mysweetpea/.hermes/cache/scratch/msp-p8-evidence-9TgKkn/home/.local/share/MySweetLauncher/bin/gopeed
+EXTENSION: File-hoster resolversFile Hosters · v2.0.2 (mysweetpea@gopeed-extension-filehosters)*://filesyard.com/f/**://www.filesyard.com/f/**://*/api/dl/**://fileditchfiles.st/**://itsfileditchfiles.st/**://fil
+EXTENSION PATTERNS: *://filesyard.com/f/* | *://www.filesyard.com/f/* | *://*/api/dl/* | *://fileditchfiles.st/* | *://itsfileditchfiles.st/* | *://fileditchfiles.me/* | *://fileditchvids.st/* | *://vikingfile.com/f/* | *://vik1ngfile.site/f/* | *://dropdrive.rip/d/* | *://0807.st/* | *://fileq.net/*
+RESOLVED: RealQuest.zip · 11.0 KB
+TASK: RealQuest.zipdone · extracted100% · 11.0 KB / 11.0 KB · 11.0 KB/sAdd to libraryRemove from list
+DISK AFTER EXTRACT:
+/home/mysweetpea/.hermes/cache/scratch/msp-p8-evidence-9TgKkn/home/.local/share/MySweetLauncher/downloads
+/home/mysweetpea/.hermes/cache/scratch/msp-p8-evidence-9TgKkn/home/.local/share/MySweetLauncher/downloads/RealQuest.zip
+/home/mysweetpea/.hermes/cache/scratch/msp-p8-evidence-9TgKkn/home/.local/share/MySweetLauncher/downloads/RealQuest.zip/RealQuest.zip
+/home/mysweetpea/.hermes/cache/scratch/msp-p8-evidence-9TgKkn/home/.local/share/MySweetLauncher/downloads/RealQuest.zip/RealQuest
+/home/mysweetpea/.hermes/cache/scratch/msp-p8-evidence-9TgKkn/home/.local/share/MySweetLauncher/downloads/RealQuest.zip/RealQuest/RealQuest.exe
+/home/mysweetpea/.hermes/cache/scratch/msp-p8-evidence-9TgKkn/home/.local/share/MySweetLauncher/downloads/RealQuest.zip/RealQuest/README.txt
+DETECT: name="RealQuest" exe="/home/mysweetpea/.hermes/cache/scratch/msp-p8-evidence-9TgKkn/home/.local/share/MySweetLauncher/downloads/RealQuest.zip/RealQuest/RealQuest.exe" runner=proton
+NOTICE: Download started.
+LIBRARY GAME: RealQuest id=018ea44e-8f83-4f8b-811e-9636c9909422 source=download runner=proton exe=/home/mysweetpea/.hermes/cache/scratch/msp-p8-evidence-9TgKkn/home/.local/share/MySweetLauncher/downloads/RealQuest.zip/RealQuest/RealQuest.exe
+PROTON LAUNCH: session running (Stop button visible)
+PROTON LAUNCH: playCount=1 playtimeSeconds=17 lastPlayedAt=2026-12-19T21:03:07.963Z
+PAUSED: 5% · 1.5 MB / 30.0 MB · 439 KB/s
+DISK WHILE PAUSED:
+/home/mysweetpea/.hermes/cache/scratch/msp-p8-evidence-9TgKkn/home/.local/share/MySweetLauncher/downloads/slowfile.bin
+/home/mysweetpea/.hermes/cache/scratch/msp-p8-evidence-9TgKkn/home/.local/share/MySweetLauncher/downloads/slowfile.bin/slowfile.bin
+RESUMED: 8% · 2.5 MB / 30.0 MB · 697 KB/s
+DISK AFTER CANCEL:
+/home/mysweetpea/.hermes/cache/scratch/msp-p8-evidence-9TgKkn/home/.local/share/MySweetLauncher/downloads/slowfile.bin
+FAILURE (readable): Error invoking remote method 'msp:downloads:resolve': Error: http request fail, code:404
+PROXY TEST (http 127.0.0.1:8888): exit IP 81.171.74.62 · 1103 ms
+ERRORS: []

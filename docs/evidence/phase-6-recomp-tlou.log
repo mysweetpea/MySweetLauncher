@@ -1,0 +1,2 @@
+Running: /home/mysweetpea/.hermes/cache/scratch/recomp-probe/TLOU-Remastered-linux/python/bin/python3 tools/probe_tlou.py --boot --seconds 25 --game=/mnt/games/decomp/games/The Last of Us Remastered/CUSA00552
+Log: /home/mysweetpea/.hermes/cache/scratch/recomp-probe/TLOU-Remastered-linux/analysis/tlou/launcher-run.log

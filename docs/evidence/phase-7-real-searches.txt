@@ -1,0 +1,28 @@
+SEARCH "Hades": 10 results — Hades II | Hades | Hades II Original Soundtrack | Hades' Star
+DETAIL 1145350 "Hades II": proton=[ProtonDBplatinum87% · 230 reports] hltb=[HowLongToBeat32h main · 53.9h + extras · 105.7h completionist] ratings=[RatingsMetacritic 94 · 117,475 Steam recommendations] ctrl=[Controller supportFull] ach=[Achievements50] langs=[LanguagesEnglish, French, Italian, German, Spanish - Spain, Greek, Japanese, Korean, Polish, Portuguese - Brazil, Russia] shots=8 reqLines=14
+  prices: steam=[Steam−40%$29.99$17.99USD] epic=[Epic Games Store−30%$29.99$20.99USD] gog=[GOGNot listed]
+  crack=[Not available — no crack-status source configured.]
+  size=[Install sizeNot published] updated=[Last updatedNot published] sources=[Sources: Steam · ProtonDB · HowLongToBeat · Epic Games Store · fetched 2026-12-19 20:23:06 UTC]
+SEARCH "Hollow Knight": 5 results — Hollow Knight | Hollow Knight: Silksong | Hollow Knight: Silksong - Official Soundtrack | Hollow Knight - Official Soundtrack
+DETAIL 367520 "Hollow Knight": proton=[ProtonDBplatinum92% · 387 reports] hltb=[HowLongToBeat27h main · 41.6h + extras · 65.7h completionist] ratings=[RatingsMetacritic 87 · 514,729 Steam recommendations] ctrl=[Controller supportFull] ach=[Achievements63] langs=[LanguagesEnglish, French, German, Spanish - Spain, Korean, Simplified Chinese, Italian, Portuguese - Brazil, Russian, Ja] shots=8 reqLines=16
+  prices: steam=[Steam−50%$14.99$7.49USD] epic=[Epic Games StoreNot listed] gog=[GOG−50%$14.99$7.49USD]
+  crack=[Not available — no crack-status source configured.]
+  size=[Install sizeNot published] updated=[Last updatedNot published] sources=[Sources: Steam · ProtonDB · HowLongToBeat · GOG · fetched 2026-12-19 20:23:07 UTC]
+SEARCH "Baldur's Gate 3": 3 results — Baldur's Gate 3 | Baldur's Gate 3 - Digital Deluxe Edition DLC | Baldur's Gate 3 Toolkit Data
+DETAIL 1086940 "Baldur's Gate 3": proton=[ProtonDBgold84% · 1,541 reports] hltb=[HowLongToBeat73.2h main · 117.4h + extras · 181.2h completionist] ratings=[RatingsMetacritic 96 · 772,047 Steam recommendations] ctrl=[Controller supportFull] ach=[Achievements54] langs=[LanguagesEnglish, French, German, Spanish - Spain, Polish, Russian, Simplified Chinese, Turkish, Portuguese - Brazil, It] shots=8 reqLines=18
+  prices: steam=[Steam−35%$59.99$38.99USD] epic=[Epic Games StoreNot listed] gog=[GOG−35%$59.99$38.99USD]
+  crack=[Not available — no crack-status source configured.]
+  size=[Install sizeNot published] updated=[Last updatedNot published] sources=[Sources: Steam · ProtonDB · HowLongToBeat · GOG · fetched 2026-12-19 20:23:08 UTC]
+SEARCH "Disco Elysium": 3 results — Disco Elysium - The Final Cut | Disco Elysium - Soundtrack and Artbooklet | Disco Elysium - The Final Cut Soundtrack
+DETAIL 632470 "Disco Elysium - The Final Cut": proton=[ProtonDBgold81% · 539 reports] hltb=[HowLongToBeat23.7h main · 33.3h + extras · 48.5h completionist] ratings=[RatingsMetacritic 97 · 120,269 Steam recommendations] ctrl=[Controller supportFull] ach=[Achievements45] langs=[LanguagesEnglish, Simplified Chinese, Spanish - Spain, Korean, Portuguese - Brazil, French, German, Traditional Chinese,] shots=8 reqLines=16
+  prices: steam=[Steam−90%$39.99$3.99USD] epic=[Epic Games Store−75%$39.99$9.99USD] gog=[GOG−75%$39.99$9.99USD]
+  crack=[Not available — no crack-status source configured.]
+  size=[Install sizeNot published] updated=[Last updatedNot published] sources=[Sources: Steam · ProtonDB · HowLongToBeat · GOG · Epic Games Store · fetched 2026-12-19 20:23:08 UTC]
+SEARCH "The Last of Us Part I": 3 results — The Last of Us™ Part I | The Last of Us™ Part I - Upgrade to Digital Deluxe Edition | The Last of Us™ Part II Remastered
+DETAIL 1888930 "The Last of Us™ Part I": proton=[ProtonDBgold74% · 364 reports] hltb=[HowLongToBeat14.3h main · 18h + extras · 24.5h completionist] ratings=[Ratings69,296 Steam recommendations] ctrl=[Controller supportFull] ach=[Achievements29] langs=[LanguagesEnglish, Italian, Spanish - Spain, Czech, Dutch, Greek, French, German, Danish, Finnish, Hungarian, Japanese, K] shots=8 reqLines=16
+  prices: steam=[Steam−50%$59.99$29.99USD] epic=[Epic Games Store−50%$59.99$29.99USD] gog=[GOGNot listed]
+  crack=[Not available — no crack-status source configured.]
+  size=[Install sizeNot published] updated=[Last updatedNot published] sources=[Sources: Steam · ProtonDB · HowLongToBeat · Epic Games Store · fetched 2026-12-19 20:23:08 UTC]
+WISHLIST: Hollow Knight$7.49 · added 2026-12-19Remove
+GUIDES: 5 — Check how a game runs before you buy | What DRM-free means for your library | Verify what you download | Safe-sailing basics | Wishlist and price watching
+ERRORS: []

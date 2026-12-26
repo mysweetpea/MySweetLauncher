@@ -1,0 +1,725 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+const ach = require("../electron/modules/core/achievements.js");
+const { openDatabase, SCHEMA_VERSION } = require("../electron/modules/core/msp-db.js");
+
+const FIXTURE_HTML = `<html><body><script type="application/json" id="valve-ssr-data">${fs.readFileSync(
+  path.join(__dirname, "fixtures", "steam-achievements-367520.json"),
+  "utf8"
+)}</script></body></html>`;
+
+test("achievements: parseIni + appidFromIni (steam_emu AppId, OnlineFix RealAppId wins over fake 480)", () => {
+  const emu = ach.parseIni("[Settings]\nAppId=1196590\nPlayerName=steamuser\n");
+  assert.deepEqual(ach.appidFromIni(emu), { appid: "1196590", onlinefix: false });
+
+  const onlinefix = ach.parseIni("[Main]\nRealAppId=284160\nFakeAppId=480\n");
+  assert.deepEqual(ach.appidFromIni(onlinefix), { appid: "284160", onlinefix: true });
+
+  const spacewar = ach.parseIni("[Settings]\nAppId=480\n");
+  assert.equal(ach.appidFromIni(spacewar), null);
+});
+
+test("achievements: detectEmulator finds Goldberg, steam_emu, OnlineFix and nothing", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-detect-"));
+  try {
+    // Goldberg: steam_settings/steam_appid.txt nested two levels down
+    const goldberg = path.join(root, "goldberg", "Game", "Binaries");
+    fs.mkdirSync(path.join(goldberg, "steam_settings"), { recursive: true });
+    fs.writeFileSync(path.join(goldberg, "steam_settings", "steam_appid.txt"), "1175460\n");
+    assert.deepEqual(ach.detectEmulator(path.join(root, "goldberg")), { appid: "1175460", emulator: "goldberg" });
+
+    // steam_emu.ini at the game root
+    const rune = path.join(root, "rune");
+    fs.mkdirSync(rune, { recursive: true });
+    fs.writeFileSync(path.join(rune, "steam_emu.ini"), "[Settings]\nAppId=1196590\n");
+    assert.deepEqual(ach.detectEmulator(rune), { appid: "1196590", emulator: "steam_emu" });
+
+    // OnlineFix pair: OnlineFix.ini RealAppId beats steam_emu.ini's fake id
+    const of = path.join(root, "onlinefix");
+    fs.mkdirSync(path.join(of, "Bin64"), { recursive: true });
+    fs.writeFileSync(path.join(of, "Bin64", "steam_emu.ini"), "[Settings]\nAppId=480\n");
+    fs.writeFileSync(path.join(of, "Bin64", "OnlineFix.ini"), "[Main]\nRealAppId=284160\nFakeAppId=480\n");
+    assert.deepEqual(ach.detectEmulator(of), { appid: "284160", emulator: "onlinefix" });
+
+    // Goldberg ColdClientLoader installed by "Prepare Goldberg launch" (ColdClientLoader.ini AppId)
+    const ccl = path.join(root, "ccl");
+    fs.mkdirSync(ccl, { recursive: true });
+    fs.writeFileSync(
+      path.join(ccl, "ColdClientLoader.ini"),
+      "[SteamClient]\nExe=GoW.exe\nAppId=1593500\nSteamClient64Dll=steamclient64.dll\n"
+    );
+    assert.deepEqual(ach.detectEmulator(ccl), { appid: "1593500", emulator: "goldberg" });
+
+    // plain folder → null
+    const empty = path.join(root, "empty");
+    fs.mkdirSync(empty, { recursive: true });
+    assert.equal(ach.detectEmulator(empty), null);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("achievements: detectEmulator identifies RUNE/CODEX/EMPRESS/FLT markers and emulator support flags", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-emufam-"));
+  try {
+    const makeGame = (name, files) => {
+      const dir = path.join(root, name);
+      fs.mkdirSync(dir, { recursive: true });
+      for (const [file, content] of Object.entries(files)) fs.writeFileSync(path.join(dir, file), content);
+      return dir;
+    };
+    // RUNE: steam_emu.ini banner + Valve original kept as steam_api.rne
+    const rune = makeGame("rune", {
+      "steam_emu.ini": "### -RUNE- ###\n### Game data is stored at %SystemDrive%\\Users\\Public\\Documents\\Steam\\RUNE\\2849080\n[Settings]\nAppId=2849080\nUserName=STEAMRIP\n",
+      "steam_api.rne": "valve",
+    });
+    assert.deepEqual(ach.detectEmulator(rune), { appid: "2849080", emulator: "rune" });
+    // the .rne marker alone still identifies RUNE and falls back to steam_appid.txt for the id
+    const rneOnly = makeGame("rne", { "steam_api64.rne": "valve", "steam_appid.txt": "2849080" });
+    assert.deepEqual(ach.detectEmulator(rneOnly), { appid: "2849080", emulator: "rune" });
+    // CODEX + EMPRESS banners in steam_emu.ini
+    const codex = makeGame("codex", { "steam_emu.ini": "### CODEX ###\n[Settings]\nAppId=1196590\n" });
+    assert.deepEqual(ach.detectEmulator(codex), { appid: "1196590", emulator: "codex" });
+    const empress = makeGame("empress", { "steam_emu.ini": "### EMPRESS ###\n[Settings]\nAppId=1091500\n" });
+    assert.deepEqual(ach.detectEmulator(empress), { appid: "1091500", emulator: "empress" });
+    // FLT is detected (unsupported) with its appid
+    const flt = makeGame("flt", { "flt.ini": "[GameSettings]\nAppId=1593500\nUserName=STEAMRIP\n" });
+    assert.deepEqual(ach.detectEmulator(flt), { appid: "1593500", emulator: "flt" });
+    assert.equal(ach.emulatorInfo("flt").supported, false);
+    // steam_settings folder without steam_appid.txt is still Goldberg; appid from steam_appid.txt beside it
+    const gs = makeGame("gs", { "steam_appid.txt": "1175460" });
+    fs.mkdirSync(path.join(gs, "steam_settings"), { recursive: true });
+    assert.deepEqual(ach.detectEmulator(gs), { appid: "1175460", emulator: "goldberg" });
+    // support table
+    assert.deepEqual(ach.emulatorInfo("rune"), { id: "rune", label: "RUNE", supported: true });
+    assert.deepEqual(ach.emulatorInfo("tenoke"), { id: "tenoke", label: "TENOKE", supported: true });
+    assert.equal(ach.emulatorInfo("skidrow").supported, false);
+    assert.equal(ach.emulatorInfo("mystery").supported, false);
+    assert.equal(ach.emulatorInfo("mystery").label, "MYSTERY");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("achievements: stateFiles lists the Goldberg prefix path and native Linux paths", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-files-"));
+  try {
+    const prefix = path.join(root, "prefix");
+    const driveC = path.join(prefix, "pfx", "drive_c");
+    fs.mkdirSync(path.join(driveC, "users", "steamuser"), { recursive: true });
+    fs.mkdirSync(path.join(driveC, "users", "bob"), { recursive: true });
+    const files = ach.stateFiles({ prefix, home: root, appid: "1175460" });
+    const paths = files.map(f => f.path);
+    assert.ok(paths.includes(path.join(driveC, "users", "steamuser", "AppData", "Roaming", "Goldberg SteamEmu Saves", "1175460", "achievements.json")));
+    assert.ok(paths.includes(path.join(driveC, "users", "bob", "AppData", "Roaming", "Goldberg SteamEmu Saves", "1175460", "achievements.json")));
+    assert.ok(paths.includes(path.join(driveC, "users", "Public", "Documents", "Steam", "RUNE", "1175460", "achievements.ini")));
+    // GSE (Goldberg fork) saves live under Roaming/GSE Saves — what the ColdClientLoader payload writes
+    assert.ok(paths.includes(path.join(driveC, "users", "steamuser", "AppData", "Roaming", "GSE Saves", "1175460", "achievements.json")));
+    assert.ok(paths.includes(path.join(root, ".config", "Goldberg SteamEmu Saves", "1175460", "achievements.json")));
+    const kinds = new Map(files.map(f => [f.path, f.kind]));
+    assert.equal(kinds.get(path.join(driveC, "users", "steamuser", "AppData", "Roaming", "Goldberg SteamEmu Saves", "1175460", "achievements.json")), "goldberg");
+    // no appid → nothing appid-gated; only the appid-free candidates (LumaPlay's registry) remain
+    assert.deepEqual(ach.stateFiles({ prefix, home: root, appid: "" }).filter(f => f.kind !== "lumaplay"), []);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("achievements: parseGoldbergJson handles the gse_fork format, ms timestamps and legacy shapes", () => {
+  const parsed = ach.parseAchievementJson(
+    JSON.stringify({
+      CHARMED: { earned: true, earned_time: 1700000000 },
+      LOCKED: { earned: false, earned_time: 0 },
+      FUTURE: { earned: true, earned_time: 1700000000000 },
+      OLD: { earned: true, earned_time: 123 },
+    })
+  );
+  const byApi = Object.fromEntries(parsed.map(item => [item.apiName, item]));
+  assert.equal(byApi.CHARMED.earned, true);
+  assert.equal(byApi.CHARMED.unlockTime, 1700000000);
+  assert.equal(byApi.LOCKED.earned, false);
+  assert.equal(byApi.FUTURE.unlockTime, 1700000000, "milliseconds normalised to seconds");
+  assert.equal(byApi.OLD.unlockTime, 0, "pre-2000 timestamps invalidated");
+
+  const nested = ach.parseAchievementJson(JSON.stringify({ earned: { ACH_A: true, ACH_A_time: 1690000000 } }));
+  assert.deepEqual(nested, [{ apiName: "ACH_A", earned: true, unlockTime: 1690000000 }]);
+});
+
+test("achievements: RUNE achievements.ini parses per-achievement sections and ignores the Count index", () => {
+  const text = [
+    "[FIELD_TRIP_RUINER]",
+    "Achieved=1",
+    "CurProgress=0",
+    "MaxProgress=0",
+    "UnlockTime=1798073074",
+    "",
+    "[LEARNING_THE_ROPES]",
+    "Achieved=1",
+    "CurProgress=0",
+    "MaxProgress=0",
+    "UnlockTime=1798073158",
+    "",
+    "[SteamAchievements]",
+    "00000=TIPPING_THE_SCALES",
+    "00001=FIELD_TRIP_RUINER",
+    "00002=LEARNING_THE_ROPES",
+    "Count=3",
+    "",
+    "[LOCKED_ONE]",
+    "Achieved=0",
+    "UnlockTime=0",
+    "",
+  ].join("\r\n");
+  const parsed = ach.parseRuneAchievements(text);
+  const byApi = Object.fromEntries(parsed.map(item => [item.apiName, item]));
+  assert.deepEqual(parsed.map(p => p.apiName).sort(), ["FIELD_TRIP_RUINER", "LEARNING_THE_ROPES", "LOCKED_ONE"]);
+  assert.equal(byApi.FIELD_TRIP_RUINER.earned, true);
+  assert.equal(byApi.FIELD_TRIP_RUINER.unlockTime, 1798073074);
+  assert.equal(byApi.LEARNING_THE_ROPES.unlockTime, 1798073158);
+  assert.equal(byApi.LOCKED_ONE.earned, false);
+  assert.equal(byApi.Count, undefined, "Count index is never an achievement");
+  // parseAchievementIni routes RUNE files through the same parser
+  assert.equal(ach.parseAchievementIni(text).length, 3);
+  // a RUNE file with only the index block yields no fake achievements
+  assert.deepEqual(ach.parseAchievementIni("[SteamAchievements]\r\n00000=A\r\nCount=1\r\n"), []);
+});
+
+test("achievements: parseAchievementIni reads [Achievements] + [AchievementsUnlockTimes]", () => {
+  const ini = "[Achievements]\nACH_1=1\nACH_2=0\n[AchievementsUnlockTimes]\nACH_1=1700000000\n";
+  const parsed = ach.parseAchievementIni(ini);
+  const byApi = Object.fromEntries(parsed.map(item => [item.apiName, item]));
+  assert.equal(byApi.ACH_1.earned, true);
+  assert.equal(byApi.ACH_1.unlockTime, 1700000000);
+  assert.equal(byApi.ACH_2.earned, false);
+});
+
+test("achievements: parseStateFile reads real files from disk (json and ini)", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-parse-"));
+  try {
+    const jsonPath = path.join(root, "achievements.json");
+    fs.writeFileSync(jsonPath, JSON.stringify({ WON: { earned: true, earned_time: 1700000100 } }));
+    assert.deepEqual(ach.parseStateFile(jsonPath), [{ apiName: "WON", earned: true, unlockTime: 1700000100 }]);
+
+    const iniPath = path.join(root, "achievements.ini");
+    fs.writeFileSync(iniPath, "[Achievements]\nFIRST=1\n[AchievementsUnlockTimes]\nFIRST=1700000200\n");
+    assert.deepEqual(ach.parseStateFile(iniPath), [{ apiName: "FIRST", earned: true, unlockTime: 1700000200 }]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("achievements: parseSteamSchemaHtml extracts names, icons, hidden flags and rarity from the Steam page", () => {
+  const parsed = ach.parseSteamSchemaHtml(FIXTURE_HTML);
+  assert.ok(parsed, "schema parsed");
+  assert.equal(parsed.appid, "367520");
+  assert.equal(parsed.achievements.length, 63);
+  const charmed = parsed.achievements.find(a => a.apiName === "CHARMED");
+  assert.equal(charmed.name, "Charmed");
+  assert.equal(charmed.description, "Acquire your first Charm");
+  assert.equal(charmed.hidden, 0);
+  assert.match(charmed.iconUnlocked, /^https:\/\/shared\.akamai\.steamstatic\.com\/community_assets\/images\/apps\/367520\/[a-f0-9]+\.jpg$/);
+  assert.ok(charmed.rarity > 70 && charmed.rarity < 80, `rarity ${charmed.rarity}`);
+  const hidden = parsed.achievements.find(a => a.hidden === 1);
+  assert.ok(hidden, "has hidden achievements");
+  assert.equal(ach.parseSteamSchemaHtml("<html>no data</html>"), null);
+});
+
+test("achievements: TENOKE detection, state file and user_stats.ini parser", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-tenoke-"));
+  try {
+    fs.writeFileSync(
+      path.join(root, "tenoke.ini"),
+      "[TENOKE]\n# appid\nid = 4259190 # Kingdom Rush 6: Genesis TD\nuser = \"AnkerGames\"\naccount = 0x1234\naccount_type = 1\n"
+    );
+    assert.deepEqual(ach.parseTenokeIni(fs.readFileSync(path.join(root, "tenoke.ini"), "utf8")), {
+      appid: "4259190",
+      account: "0x1234",
+      accountType: 1,
+      user: "AnkerGames",
+    });
+    assert.deepEqual(ach.detectEmulator(root), { appid: "4259190", emulator: "tenoke" });
+
+    const stats = [
+      "# achievement 'time' field is UTC Unix epoch (seconds)",
+      "[STATS]",
+      "",
+      "[ACHIEVEMENTS]",
+      '"coward_spies" = {unlocked = true, time = 1798070994, unlocked_at_iso = "2026-12-24T00:09:54Z"}',
+      '"not_yet" = {unlocked = false, time = 0}',
+      "",
+    ].join("\r\n");
+    fs.mkdirSync(path.join(root, "SteamData"), { recursive: true });
+    fs.writeFileSync(path.join(root, "SteamData", "user_stats.ini"), stats);
+    assert.deepEqual(ach.parseTenokeStats(stats), [
+      { apiName: "coward_spies", earned: true, unlockTime: 1798070994 },
+      { apiName: "not_yet", earned: false, unlockTime: 0 },
+    ]);
+    const files = ach.stateFiles({ prefix: "", home: "", appid: "4259190", gameDir: root });
+    assert.deepEqual(files, [{ path: path.join(root, "SteamData", "user_stats.ini"), kind: "tenoke" }]);
+    const parsed = ach.parseStateFile(files[0].path);
+    assert.equal(parsed.length, 2);
+    assert.equal(parsed[0].earned, true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("achievements: TENOKE lowercase api names map onto the canonical schema row (no duplicate)", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-tenoke-db-"));
+  try {
+    const db = openDatabase(path.join(root, "test.db"));
+    const now = new Date().toISOString();
+    db.prepare("INSERT INTO games (id, name, sort_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run("g2", "Kingdom Rush", "kingdom rush", now, now);
+    ach.upsertDefinitions(db, "g2", [
+      { apiName: "COWARD_SPIES", name: "COW-ARD SPIES", description: "", hidden: 0, sortOrder: 0 },
+      { apiName: "DOC_IM_FROM_THE_FUTURE", name: "DOC, I'M FROM THE FUTURE", description: "", hidden: 0, sortOrder: 1 },
+    ]);
+    const fresh = ach.recordUnlocks(
+      db,
+      "g2",
+      [{ apiName: "coward_spies", earned: true, unlockTime: 1798070994 }],
+      "tenoke"
+    );
+    assert.deepEqual(fresh.map(f => f.apiName), ["COWARD_SPIES"]);
+    const rows = ach.getGameAchievements(db, "g2");
+    assert.equal(rows.length, 2, "no lowercase duplicate row");
+    assert.equal(rows.find(r => r.apiName === "COWARD_SPIES").unlockedAt, new Date(1798070994 * 1000).toISOString());
+    assert.equal(rows.find(r => r.apiName === "COWARD_SPIES").unlockSource, "tenoke");
+    db.close();
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("achievements: DB repo records definitions, unlocks (fresh only) and hub summary", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-db-"));
+  try {
+    const db = openDatabase(path.join(root, "test.db"));
+    assert.equal(db.prepare("PRAGMA user_version").get().user_version, SCHEMA_VERSION);
+    const now = new Date().toISOString();
+    db.prepare("INSERT INTO games (id, name, sort_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run("g1", "RealQuest", "realquest", now, now);
+
+    // unlock arrives before metadata exists
+    const first = ach.recordUnlocks(db, "g1", [{ apiName: "ACH_1", earned: true, unlockTime: 1700000000 }], "goldberg");
+    assert.equal(first.length, 1);
+    assert.equal(first[0].unlockedAt, new Date(1700000000 * 1000).toISOString());
+
+    // metadata upsert fills the name without clearing unlocked_at
+    ach.upsertDefinitions(db, "g1", [
+      { apiName: "ACH_1", name: "Your Lucky Day", description: "Learn the ropes", hidden: 0, iconLocked: "l.jpg", iconUnlocked: "u.jpg", rarity: 80.6, sortOrder: 0 },
+      { apiName: "ACH_2", name: "Second", description: "Do more", hidden: 1, iconLocked: "l2.jpg", iconUnlocked: "u2.jpg", rarity: 3.2, sortOrder: 1 },
+    ], "steam");
+    const items = ach.getGameAchievements(db, "g1");
+    assert.equal(items.length, 2);
+    const one = items.find(i => i.apiName === "ACH_1");
+    assert.equal(one.name, "Your Lucky Day");
+    assert.equal(one.unlockedAt, new Date(1700000000 * 1000).toISOString());
+    assert.equal(one.unlockSource, "goldberg");
+    assert.equal(items.find(i => i.apiName === "ACH_2").unlockedAt, null);
+    assert.equal(items.find(i => i.apiName === "ACH_2").hidden, true);
+
+    // re-reading the same file adds nothing; a new unlock is reported once
+    assert.equal(ach.recordUnlocks(db, "g1", [{ apiName: "ACH_1", earned: true, unlockTime: 1700000000 }], "goldberg").length, 0);
+    assert.equal(ach.recordUnlocks(db, "g1", [{ apiName: "ACH_2", earned: true, unlockTime: 1700000300 }], "goldberg").length, 1);
+    // state from another game/appid must not append ghost rows once definitions exist
+    assert.equal(ach.recordUnlocks(db, "g1", [{ apiName: "foreign_ach", earned: true, unlockTime: 1700000400 }], "tenoke").length, 0);
+    assert.deepEqual(ach.achievementCounts(db, "g1"), { total: 2, unlocked: 2, pointsEarned: 0, pointsTotal: 0 });
+
+    db.prepare("UPDATE games SET playtime_seconds = 7260 WHERE id = 'g1'").run();
+    const hub = ach.hubSummary(db);
+    assert.equal(hub.length, 1);
+    assert.equal(hub[0].name, "RealQuest");
+    assert.equal(hub[0].total, 2);
+    assert.equal(hub[0].unlocked, 2);
+    assert.equal(hub[0].playtimeSeconds, 7260);
+    db.close();
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("achievements: stateFiles finds OnlineFix's mixed-case Achievements.ini on Linux", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-onlinefix-"));
+  try {
+    const prefix = path.join(root, "prefix");
+    const driveC = path.join(prefix, "pfx", "drive_c");
+    const stats = path.join(driveC, "users", "Public", "Documents", "OnlineFix", "4001890", "Stats");
+    fs.mkdirSync(stats, { recursive: true });
+    const stateFile = path.join(stats, "Achievements.ini");
+    fs.writeFileSync(stateFile, "[A01_FirstCreature]\r\nachieved=true\r\ntimestamp=1798152875\r\n");
+    const files = ach.stateFiles({ prefix, home: root, appid: "4001890" });
+    const onlinefix = files.find(file => file.kind === "onlinefix");
+    assert.equal(onlinefix.path.toLowerCase(), stateFile.toLowerCase());
+    if (process.platform === "linux") assert.equal(onlinefix.path, stateFile, "real casing on case-sensitive filesystems");
+    assert.ok(fs.existsSync(onlinefix.path), "candidate path exists with its real casing");
+    assert.deepEqual(ach.parseStateFile(onlinefix.path), [
+      { apiName: "A01_FirstCreature", earned: true, unlockTime: 1798152875 },
+    ]);
+    const missing = ach.stateFiles({ prefix, home: root, appid: "999" });
+    const missingOnlineFix = missing.find(file => file.kind === "onlinefix");
+    assert.equal(
+      missingOnlineFix.path,
+      path.join(driveC, "users", "Public", "Documents", "OnlineFix", "999", "Stats", "achievements.ini"),
+      "a missing state file falls back to the raw lowercase candidate"
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("achievements: parseAchievementIni reads OnlineFix per-achievement sections", () => {
+  const parsed = ach.parseAchievementIni(
+    "[A01_FirstCreature]\r\nachieved=true\r\ntimestamp=1798152875\r\n\r\n[A02_Seagull]\r\nachieved=false\r\ntimestamp=0\r\n"
+  );
+  assert.deepEqual(parsed, [
+    { apiName: "A01_FirstCreature", earned: true, unlockTime: 1798152875 },
+    { apiName: "A02_Seagull", earned: false, unlockTime: 0 },
+  ]);
+});
+
+test("achievements: parseAchievementIni merges legacy and per-achievement sections; timestamp-only counts as earned", () => {
+  const mixed = ach.parseAchievementIni(
+    "[Achievements]\r\nLEGACY=1\r\n[A01_FirstCreature]\r\nachieved=true\r\ntimestamp=1798152875\r\n[A02_OnlyTime]\r\ntimestamp=1798152900\r\n[A03_ExplicitNo]\r\nachieved=false\r\ntimestamp=1798152950\r\n[A04_UnknownFlag]\r\nachieved=maybe\r\ntimestamp=1798152960\r\n"
+  );
+  const byApi = Object.fromEntries(mixed.map(item => [item.apiName, item]));
+  assert.equal(byApi.LEGACY.earned, true);
+  assert.equal(byApi.A01_FirstCreature.earned, true);
+  assert.equal(byApi.A02_OnlyTime.earned, true, "a positive timestamp alone means earned");
+  assert.equal(byApi.A03_ExplicitNo.earned, false, "explicit achieved=false stays locked");
+  assert.equal(byApi.A04_UnknownFlag.earned, false, "an unrecognized explicit flag stays locked");
+  const rune = ach.parseAchievementIni(
+    "[SteamAchievements]\r\n00000=A01_FirstCreature\r\nCount=1\r\n[A01_FirstCreature]\r\nAchieved=1\r\nUnlockTime=1798152875\r\n"
+  );
+  assert.deepEqual(rune, [{ apiName: "A01_FirstCreature", earned: true, unlockTime: 1798152875 }], "the SteamAchievements index is skipped");
+});
+
+test("achievements: Goldberg Uplay R2 — detects upc_r2.ini, reads UplayEmu saves, maps numeric ids to the Steam schema", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-uplay-"));
+  try {
+    const game = path.join(root, "game");
+    fs.mkdirSync(game, { recursive: true });
+    fs.writeFileSync(path.join(game, "upc_r2.ini"), "[Settings]\nUsername = STEAMRIP\nAchievements = 1\n");
+    assert.deepEqual(ach.detectEmulator(game), { appid: "", emulator: "uplay_r2" });
+    assert.deepEqual(ach.emulatorInfo("uplay_r2"), { id: "uplay_r2", label: "Goldberg Uplay R2", supported: true });
+
+    const saves = path.join(
+      root,
+      "prefix",
+      "pfx",
+      "drive_c",
+      "users",
+      "steamuser",
+      "AppData",
+      "Roaming",
+      "Goldberg UplayEmu Saves",
+      "66088"
+    );
+    fs.mkdirSync(saves, { recursive: true });
+    const stateFile = path.join(saves, "achievements.json");
+    fs.writeFileSync(
+      stateFile,
+      JSON.stringify({
+        "23": { description: "Get a tour of Havana", displayName: "Lively Havana", earned: 1, earned_time: 1798215172 },
+        "4": { description: "Fill all slots", displayName: "Dilettante", earned: 0 },
+      })
+    );
+    const files = ach.stateFiles({ prefix: path.join(root, "prefix"), home: root, appid: "3751950", gameDir: game });
+    const hit = files.find(f => f.path === stateFile);
+    assert.ok(hit, "UplayEmu saves file is listed for the prefix");
+    assert.equal(hit.kind, "uplay_r2");
+    // a Ubisoft-only folder has no Steam appid — the UplayEmu saves must still be found
+    const noAppid = ach.stateFiles({ prefix: path.join(root, "prefix"), home: root, appid: "", gameDir: game });
+    assert.deepEqual(noAppid.filter(f => f.kind === "uplay_r2").map(f => [f.path, f.kind]), [[stateFile, "uplay_r2"]]);
+    const states = ach.parseStateFile(stateFile);
+    assert.deepEqual(states.map(s => [s.apiName, s.earned]), [
+      ["4", false],
+      ["23", true],
+    ]);
+
+    const db = openDatabase(path.join(root, "test.db"));
+    const now = new Date().toISOString();
+    db.prepare("INSERT INTO games (id, name, sort_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run("g3", "AC Black Flag", "ac black flag", now, now);
+    ach.upsertDefinitions(db, "g3", [
+      { apiName: "ACObsidian_Ach_4", name: "Dilettante", description: "", hidden: 0, sortOrder: 0 },
+      { apiName: "ACObsidian_Ach_23", name: "Lively Havana", description: "", hidden: 0, sortOrder: 1 },
+      { apiName: "ACObsidian_Ach_123", name: "Other", description: "", hidden: 0, sortOrder: 2 },
+    ]);
+    const fresh = ach.recordUnlocks(db, "g3", states, "uplay_r2");
+    assert.deepEqual(fresh.map(f => f.apiName), ["ACObsidian_Ach_23"], "numeric id maps to the _23 schema row, not _123");
+    const row = ach.getGameAchievements(db, "g3").find(r => r.apiName === "ACObsidian_Ach_23");
+    assert.equal(row.unlockedAt, new Date(1798215172 * 1000).toISOString());
+    assert.equal(row.unlockSource, "uplay_r2");
+    // an unmatched numeric id never creates a ghost row named "99"
+    const unknown = ach.recordUnlocks(db, "g3", [{ apiName: "99", earned: true, unlockTime: 0 }], "uplay_r2");
+    assert.equal(unknown.length, 0);
+    assert.equal(ach.getGameAchievements(db, "g3").length, 3);
+    db.close();
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("achievements: reads SKIDROW, ALI213, RLD!/3DM and LumaPlay state formats", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-formats-"));
+  try {
+    const write = (name, body) => {
+      const file = path.join(root, name);
+      fs.writeFileSync(file, body);
+      return file;
+    };
+    // SKIDROW: achieve.dat is an INI with the achievement map under [ACHIEVE_DATA]
+    assert.deepEqual(
+      ach.parseStateFile(write("achieve.dat", "[ACHIEVE_DATA]\r\nACH_1=1\r\nACH_2=0\r\n")).map(s => [s.apiName, s.earned]),
+      [["ACH_1", true]]
+    );
+    // ALI213: per-achievement sections with HaveAchieved / HaveAchievedTime
+    assert.deepEqual(
+      ach.parseStateFile(write("ali213.ini", "[ACH_2]\nHaveAchieved=1\nHaveAchievedTime=1700000000\n")).map(s => [s.apiName, s.earned, s.unlockTime]),
+      [["ACH_2", true, 1700000000]]
+    );
+    // RELOADED: state and time are 5-byte little-endian hex blobs (0x6553F100 = 1700000000)
+    assert.equal(ach.decodeRldBlob("00f1536500"), 1700000000);
+    assert.deepEqual(
+      ach.parseStateFile(write("achiev.ini", "[ACH_3]\nState=0100000000\nTime=00f1536500\n")).map(s => [s.apiName, s.earned, s.unlockTime]),
+      [["ACH_3", true, 1700000000]]
+    );
+    // 3DM: [State] holds "0101" flags and [Time] the blobs, keyed by api name
+    assert.deepEqual(
+      ach.parseStateFile(write("3dm.ini", "[State]\nACH_4=0101\nACH_5=0000\n[Time]\nACH_4=00f1536500\n")).map(s => [s.apiName, s.earned, s.unlockTime]),
+      [["ACH_4", true, 1700000000], ["ACH_5", false, 0]]
+    );
+    // LumaPlay: Wine user.reg bucket HKCU\Software\LumaPlay\<account>\<uplayId>\Achievements, ACH_<N> dwords
+    const reg = write(
+      "user.reg",
+      [
+        "WINE REGISTRY Version 2",
+        "[Software\\\\LumaPlay\\\\abc123\\\\4120\\\\Achievements] 1766000000",
+        '"ACH_7"=dword:00000001',
+        '"ACH_8"=dword:00000000',
+        '"ACH_7_Report"=dword:00000001',
+        "[Software\\\\LumaPlay\\\\abc123\\\\4120\\\\Other] 1766000000",
+        '"ACH_9"=dword:00000001',
+      ].join("\r\n")
+    );
+    assert.deepEqual(ach.parseLumaPlayRegistry(fs.readFileSync(reg, "utf8")), [
+      { apiName: "ACH_7", earned: true, unlockTime: 0 },
+    ]);
+    assert.deepEqual(ach.parseStateFile(reg).map(s => s.apiName), ["ACH_7"]);
+
+    // ACH_<N> keys map onto the _N schema row like Goldberg's bare numeric ids
+    const db = openDatabase(path.join(root, "test.db"));
+    const now = new Date().toISOString();
+    db.prepare("INSERT INTO games (id, name, sort_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run("g4", "Rayman Legends", "rayman legends", now, now);
+    ach.upsertDefinitions(db, "g4", [
+      { apiName: "RaymanLegends_Ach_7", name: "Dreamer", description: "", hidden: 0, sortOrder: 0 },
+      { apiName: "RaymanLegends_Ach_8", name: "Teensy", description: "", hidden: 0, sortOrder: 1 },
+    ]);
+    const fresh = ach.recordUnlocks(db, "g4", [{ apiName: "ACH_7", earned: true, unlockTime: 0 }], "lumaplay");
+    assert.deepEqual(fresh.map(f => f.apiName), ["RaymanLegends_Ach_7"]);
+    assert.equal(ach.getGameAchievements(db, "g4").find(r => r.apiName === "RaymanLegends_Ach_7").unlockSource, "lumaplay");
+    db.close();
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("achievements: stateFiles lists CPY/RELOADED/EMPRESS/R1 paths and scopes UplayEmu folders by name", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-extra-"));
+  try {
+    const prefix = path.join(root, "prefix");
+    const driveC = path.join(prefix, "pfx", "drive_c");
+    const appdata = path.join(driveC, "users", "steamuser", "AppData", "Roaming");
+    const mk = file => {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, "{}\n");
+      return file;
+    };
+    const cpy = mk(path.join(driveC, "users", "Public", "Documents", "Steam", "CPY", "1716740", "achievements.ini"));
+    const rld = mk(path.join(driveC, "users", "Public", "Documents", "Steam", "RLD!", "1716740", "achiev.ini"));
+    const empress = mk(path.join(driveC, "users", "Public", "Documents", "EMPRESS", "1716740", "achievements.json"));
+    const r1 = mk(path.join(appdata, "R1 UplayEmu Saves", "4120", "achievements.json"));
+    const mine = path.join(appdata, "Goldberg UplayEmu Saves", "66088", "achievements.json");
+    fs.mkdirSync(path.dirname(mine), { recursive: true });
+    fs.writeFileSync(mine, JSON.stringify({ "23": { displayName: "Lively Havana", earned: 1 } }));
+    const other = path.join(appdata, "Goldberg UplayEmu Saves", "999", "achievements.json");
+    fs.mkdirSync(path.dirname(other), { recursive: true });
+    fs.writeFileSync(other, JSON.stringify({ "1": { displayName: "Another Game", earned: 1 } }));
+
+    const files = ach.stateFiles({ prefix, home: root, appid: "1716740", gameDir: "" });
+    const paths = new Map(files.map(f => [f.path, f.kind]));
+    assert.equal(paths.get(cpy), "cpy");
+    assert.equal(paths.get(rld), "reloaded");
+    assert.equal(paths.get(empress), "empress");
+    assert.equal(paths.get(r1), "uplay_r1");
+
+    // the Uplay folder is chosen by matching its achievement names, never another Ubisoft game's
+    assert.deepEqual(ach.uplaySaveDirs({ prefix, names: ["Lively Havana", "Dilettante"] }), ["66088"]);
+    assert.deepEqual(ach.uplaySaveDirs({ prefix, names: ["Nothing In Common"] }), []);
+    const scoped = ach.stateFiles({ prefix, home: root, appid: "1716740", gameDir: "", uplayDirs: ["66088"] }).filter(f => f.kind === "uplay_r2");
+    assert.ok(scoped.length > 0);
+    assert.ok(scoped.every(f => f.path.includes("/66088/")), "only the matched Uplay folder is read");
+    assert.ok(scoped.some(f => f.path === mine));
+    const none = ach.stateFiles({ prefix, home: root, appid: "1716740", gameDir: "", uplayDirs: [] }).filter(f => f.kind === "uplay_r2");
+    assert.deepEqual(none, []);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("achievements: detectEmulator is case-insensitive on config names and finds Uplay R1 emulators", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-detect2-"));
+  try {
+    const mixed = path.join(root, "mixed");
+    fs.mkdirSync(mixed, { recursive: true });
+    fs.writeFileSync(path.join(mixed, "Steam_emu.ini"), "[Settings]\nAppId=1196590\n");
+    assert.deepEqual(ach.detectEmulator(mixed), { appid: "1196590", emulator: "steam_emu" });
+
+    // LumaPlay ships uplay_r1_loader.dll too — LumaPlay must win so its registry state is read
+    const luma = path.join(root, "luma");
+    fs.mkdirSync(luma, { recursive: true });
+    fs.writeFileSync(path.join(luma, "LumaPlay.ini"), "[LumaPlay]\n");
+    fs.writeFileSync(path.join(luma, "uplay_r1_loader.dll"), "");
+    assert.deepEqual(ach.detectEmulator(luma), { appid: "", emulator: "lumaplay" });
+
+    const r1 = path.join(root, "r1");
+    fs.mkdirSync(r1, { recursive: true });
+    fs.writeFileSync(path.join(r1, "uplay_r1_loader.dll"), "MZ ... mini_uplay ... R1 UplayEmu Saves ...");
+    assert.deepEqual(ach.detectEmulator(r1), { appid: "", emulator: "uplay_r1" });
+
+    // the genuine Ubisoft R1 loader carries none of those markers — not an emulator
+    const genuine = path.join(root, "genuine");
+    fs.mkdirSync(genuine, { recursive: true });
+    fs.writeFileSync(path.join(genuine, "uplay_r1_loader.dll"), "MZ Ubisoft loader, official");
+    assert.equal(ach.detectEmulator(genuine), null);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("achievements: LumaPlay registry is only read for LumaPlay games, UplayEmu folders also match by numeric id", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-luma-"));
+  try {
+    const prefix = path.join(root, "prefix");
+    const driveC = path.join(prefix, "pfx", "drive_c");
+    fs.mkdirSync(path.join(driveC, "users", "steamuser"), { recursive: true });
+    fs.writeFileSync(path.join(prefix, "user.reg"), "[Software\\\\LumaPlay\\\\acc\\\\4120\\\\Achievements] 1\r\n\"ACH_3\"=dword:00000001\r\n");
+    const save = path.join(driveC, "users", "steamuser", "AppData", "Roaming", "Goldberg UplayEmu Saves", "777", "achievements.json");
+    fs.mkdirSync(path.dirname(save), { recursive: true });
+    fs.writeFileSync(save, JSON.stringify({ "3": { displayName: "Some Name", earned: 0 } }));
+
+    const asLuma = ach.stateFiles({ prefix, home: root, appid: "1234", emulator: "lumaplay" }).filter(f => f.kind === "lumaplay");
+    assert.ok(asLuma.some(f => f.path === path.join(prefix, "user.reg")), "LumaPlay game reads the registry");
+    const asGoldberg = ach.stateFiles({ prefix, home: root, appid: "1234", emulator: "goldberg" }).filter(f => f.kind === "lumaplay");
+    assert.deepEqual(asGoldberg, [], "other emulators sharing the prefix never read LumaPlay state");
+    // an id match alone selects the Uplay folder even when the display name differs
+    assert.deepEqual(ach.uplaySaveDirs({ prefix, names: ["Different Name"], ids: ["3"] }), ["777"]);
+    assert.deepEqual(ach.uplaySaveDirs({ prefix, names: ["Different Name"], ids: ["4"] }), []);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("achievements: a 10-digit decimal unlock time is not mistaken for a RELOADED hex blob", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-dec-"));
+  try {
+    const file = path.join(root, "achievements.ini");
+    // 1767225600 reversed as bytes would land in 2000..2100 (1445095191) — decimal must win
+    fs.writeFileSync(file, "[ACH_1]\nAchieved=1\nUnlockTime=1767225600\n");
+    assert.deepEqual(ach.parseStateFile(file), [{ apiName: "ACH_1", earned: true, unlockTime: 1767225600 }]);
+    // a genuine blob (with hex letters) still decodes
+    fs.writeFileSync(file, "[ACH_2]\nState=0100000000\nTime=00f1536500\n");
+    assert.deepEqual(ach.parseStateFile(file), [{ apiName: "ACH_2", earned: true, unlockTime: 1700000000 }]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("achievements: an all-digit RELOADED time blob still decodes when the decimal reading is impossible", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-blob2-"));
+  try {
+    const file = path.join(root, "achiev.ini");
+    // "4040306000" is a 5-byte blob (2021-02-19); read as decimal it would be 2098 → blob wins
+    fs.writeFileSync(file, "[ACH_1]\nTime=4040306000\n");
+    assert.deepEqual(ach.parseStateFile(file), [{ apiName: "ACH_1", earned: true, unlockTime: 1613774912 }]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("achievements: Uplay folder ranking favours a display-name match, breaking ties on id coverage", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-rank-"));
+  try {
+    const prefix = path.join(root, "prefix");
+    const appdata = path.join(prefix, "pfx", "drive_c", "users", "steamuser", "AppData", "Roaming");
+    const put = (id, map) => {
+      const file = path.join(appdata, "Goldberg UplayEmu Saves", id, "achievements.json");
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(map));
+    };
+    // 111: one shared display name, none of the ids
+    put("111", { "900": { displayName: "Shared Name", earned: 0 } });
+    // 222: the game's ids 1..4 under generic names + one shared name
+    put("222", {
+      "1": { displayName: "Other", earned: 0 },
+      "2": { displayName: "Other", earned: 0 },
+      "3": { displayName: "Other", earned: 0 },
+      "4": { displayName: "Shared Name", earned: 0 },
+    });
+    // 444: a unique name only; 555: id-only folder covering ids 1..5
+    put("444", { "900": { displayName: "Unique Name", earned: 0 } });
+    put("555", {
+      "1": { displayName: "Nope", earned: 0 },
+      "2": { displayName: "Nope", earned: 0 },
+      "3": { displayName: "Nope", earned: 0 },
+      "4": { displayName: "Nope", earned: 0 },
+      "5": { displayName: "Nope", earned: 0 },
+    });
+    // among name-matched folders the one holding more of the game's ids wins
+    assert.deepEqual(
+      ach.uplaySaveDirs({ prefix, names: ["Shared Name", "Gone", "Other"], ids: ["1", "2", "3", "4", "5"] }),
+      ["222"]
+    );
+    // a name match beats an id-only folder even when that folder covers every id
+    assert.deepEqual(ach.uplaySaveDirs({ prefix, names: ["Unique Name"], ids: ["1", "2", "3", "4", "5"] }), ["444"]);
+    // no name match anywhere → the folder covering the most ids (≥ half) is used
+    assert.deepEqual(ach.uplaySaveDirs({ prefix, names: ["Gone"], ids: ["1", "2", "3", "4", "5"] }), ["555"]);
+    assert.deepEqual(ach.uplaySaveDirs({ prefix, names: ["Gone"], ids: ["7"] }), []);
+    // names only: either name match is acceptable (ties resolve by directory order)
+    assert.ok(["111", "222"].includes(ach.uplaySaveDirs({ prefix, names: ["Shared Name"] })[0]));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("achievements: mergeSteamLocal skips the upsert when the local state is already stored, and still records new unlocks", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-local-"));
+  try {
+    const db = openDatabase(path.join(root, "test.db"));
+    const now = new Date().toISOString();
+    db.prepare("INSERT INTO games (id, name, sort_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run("g-steam", "Local Game", "local game", now, now);
+    const local = {
+      achievements: [
+        { achID: "ACH_ONE", message: "First", description: "First one", achieved: true, unlockTime: 1700000000 },
+        { achID: "ACH_TWO", message: "Second", description: "Second one", achieved: false, unlockTime: 0 },
+      ],
+    };
+    const first = ach.mergeSteamLocal(db, "g-steam", local);
+    assert.equal(first.defs, 2);
+    assert.equal(first.unlocked, 1);
+    // The owned fold re-runs on every refresh/startup: unchanged state must not re-upsert 8k rows.
+    const second = ach.mergeSteamLocal(db, "g-steam", local);
+    assert.equal(second.defs, 0, "a synced local schema is skipped");
+    // A new unlock is not skipped: the signature check fails and recordUnlocks stores it.
+    const grown = { achievements: local.achievements.map(a => (a.achID === "ACH_TWO" ? { ...a, achieved: true, unlockTime: 1700000500 } : a)) };
+    const third = ach.mergeSteamLocal(db, "g-steam", grown);
+    assert.equal(third.unlocked, 1, "the new unlock lands");
+    const unlocked = ach.getGameAchievements(db, "g-steam").filter(a => a.unlockedAt).map(a => a.apiName).sort();
+    assert.deepEqual(unlocked, ["ACH_ONE", "ACH_TWO"]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

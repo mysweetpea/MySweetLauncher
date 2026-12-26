@@ -1,0 +1,19 @@
+artifacts: v0.1.0 AppImage 177329501 bytes (from release v0.1.0)
+launched AppImage: version=0.1.0 packaged=true APPIMAGE=MySweetLauncher-0.1.0.AppImage
+page url: http://localhost:46870/ · sidebar: 1
+updater initial status: No update check yet.
+update check: Update available: v0.1.1 (you have v0.1.0).
+download started: Downloading update… 9%
+download finished: Update v0.1.1 downloaded — restart to install.
+clicked Restart & install — waiting for the AppImage swap
+app dir now: MySweetLauncher-0.1.1.AppImage
+old 0.1.0 file removed: true · new 0.1.1 size: 177329497 bytes
+second AppImage exited code=0 signal=null stderr=
+first relaunch attempt failed (browserType.connectOverCDP: connect ECONNREFUSED 127.0.0.1:9334
+Call log:
+  - <ws preparing> retrieving websocket url from http://127.0.0.1:9334
+) — retrying once
+relaunched AppImage: version=0.1.1
+settings shows version 0.1.1: true
+update check on 0.1.1: You're on the latest version (v0.1.1).
+page errors: []

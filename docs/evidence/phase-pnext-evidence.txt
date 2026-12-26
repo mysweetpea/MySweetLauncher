@@ -1,0 +1,17 @@
+SCAN: Playnite Achievements: 1263 library games · 30306 definitions · 1164 unlocked · providers Epic, Manual, RPCS3, Steam, Xbox, XeniaHowLongToBeat: 9 tracked titlesSystemChecker: SWEET-PEAS-DESK — AMD Ryzen 7 9700X 8-Core Processor / NVIDIA GeForce RTX 4070 Ti SUPER · 123 games with requirements (123 in library)Steam Emu Utility (Goldberg runtime): 12 files, 44.5 MBPlayerActivities: 0 friends recorded (empty feed — nothing to import)
+IMPORT (4s): Imported: 30306 achievement definitions · 1164 new unlocks · 1164 icons for 1263 games · HLTB 9 titles · SystemChecker 123 requirements · Goldberg 12 files
+HUB: 1164unlocked30306tracked642gameswatcher runningRescan now | rows=642
+HUB top rows: Call of Duty: Black Opsno appid · 4.3h played · last unlock Dec 19, 20268 / 68 || Assassin's Creed Syndicateno appid · 6.4h played · last unlock Dec 19, 20265 / 56 || For Honorno appid · 122.4h played · last unlock Dec 19, 20261 / 60
+ELDEN achievements: 42 / 42 unlocked · 100% | first row: Elden RingObtained all achievements10.3% of playersUnlocked Aug 6, 2023
+ELDEN imported icon loaded: true
+ELDEN steam extras: 29,052 players in-game now▶ELDEN RING - Accolades Trailer▶ELDEN RING - Story Trailer▶ELDEN RING Shadow of the Erdtree - Gameplay Reveal Trailer▶ELDEN RING - Rise, Tarnished | Official Launch Trailer▶ELDEN RING - Official Gameplay Trailer▶ELDEN RING - Colosseum
+TRAILER modal: {"src":"blob:http://localhost:5173/e1e049f4-e7a9-44cc-b7","readyState":4,"time":0.4,"w":1280}
+RDR2 requirements: MinimumOS: 10 (1803)CPU: Intel Core i5-2500K / AMD FX-6300GPU: Nvidia GeForce GTX 770 / AMD Radeon R9 280 / 2 GB (Nvidia) / 3 GB (AMD) VRAMRAM: 8 GBStorage: 150.0 GBRecommendedOS: 10 (1803)CPU: Intel Core i7-4770K / AMD Ryzen 5 1500XGPU: Nvidia GeForce GTX 106
+RDR2 this PC: This PC: AMD Ryzen 7 9700X 8-Core Processor (benchmark rank 424, mark 36929) · NVIDIA GeForce RTX 4070 Ti SUPER (rank 39, mark 26852) · 32 GB
+COD Black Ops related count: 8 | Call of DutyseriesCall of Dutyseriescall of duty world at warseriesCall of Duty: Black Ops 6seriesCall of Duty: Black Op
+SETTINGS this PC: This PC (Playnite SystemChecker)MachineSWEET-PEAS-DESKCPUAMD Ryzen 7 9700X 8-Core Processor · rank 424 / 6041 · mark 36929GPUNVIDIA GeForce RTX 4070 Ti SUPER · rank 39 / 2864 · mark 26852RAM32 GBOSMicrosoft Windows 11 EducationDisplay3840x2160
+YEAR IN REVIEW: 0played0games played0active days34achievements unlocked455games added | added 455
+HOVER: '83 DemoPC (Windows) · Played15m · 1× played · last 2025-10-19—
+MINDGAME: Pick a game for me×Which games?Unplayed onlyPlayed alreadyAnythingFavourites only1618 games in the pool (from the current library view).NEXUSPC (Windows) · not played · Not Played · 2.85/5Pick another
+VERIFY: Checked 358 launch paths · 358 missing: Fortnite, The Outlast Trials, Mortal Shell, Chivalry 2, Age of Wonders III… · 0 import status flags updated
+ERRORS: []

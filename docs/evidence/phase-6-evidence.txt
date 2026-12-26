@@ -1,0 +1,14 @@
+SCAN (1014 ms): Found 66 ROM games — imported 63 · linked to existing 3 · already in library 0 · flagged missing 0
+PLATFORMS: Nintendo 3DS: 4 · Nintendo DS: 12 · Nintendo Game Boy Color: 2 · Nintendo Game Boy Advance: 3 · Sony PlayStation: 2 · Sony PlayStation 3: 8 · Nintendo Switch: 10 · Nintendo Wii: 3 · Microsoft Xbox 360: 22
+WARNING: 7 packaged PS3 games (.pkg, not installed in RPCS3) were skipped — install them in RPCS3 first
+AUTODETECT: Detected and saved emulator profiles for 11 consoles.
+Rayman (DuckStation): running (pid started)
+Spore Hero (Dolphin/Wii): running (pid started)
+Pokemon Diamond (melonDS): running (pid started)
+Pokemon Crystal (mGBA): running (pid started)
+RECORDED: Rayman (DuckStation) | Sony PlayStation | RunneremulatorExecutable—Arguments—Working dir—Prefix— | playtime 13s | count 1
+RECORDED: Spore Hero (Dolphin/Wii) | Nintendo Wii | RunneremulatorExecutable—Arguments—Working dir—Prefix— | playtime 14s | count 1
+RECORDED: Pokemon Diamond (melonDS) | Nintendo DS | RunneremulatorExecutable—Arguments—Working dir—Prefix— | playtime 15s | count 1
+RECORDED: Pokemon Crystal (mGBA) | Nintendo Game Boy Color | RunneremulatorExecutable—Arguments—Working dir—Prefix— | playtime 10s | count 1
+LEFTOVER PROCESSES: 0
+ERRORS: []

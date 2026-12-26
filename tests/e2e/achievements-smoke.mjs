@@ -1,0 +1,240 @@
+/**
+ * MySweetLauncher achievements smoke test (Phase 9 exit evidence, CI-safe).
+ *
+ * Fixture HOME + two fake game folders:
+ *  - RealQuest: Goldberg layout (steam_settings/steam_appid.txt = 1175460)
+ *  - PlainGame: no emulator config (must never be matched or show achievements)
+ * Writes Goldberg-format unlock files into the game's Proton prefix while the
+ * app's watcher runs → toast → hub progress → detail list → restart persistence.
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { _electron as electron } from "playwright";
+
+const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const workDir = fs.mkdtempSync(path.join(tmpdir(), "msp-e2e-achievements-"));
+const home = path.join(workDir, "home");
+const dataDir = path.join(home, ".local/share/MySweetLauncher");
+
+function goldbergSavePath(gameId, appid) {
+  return path.join(
+    dataDir,
+    "prefixes",
+    gameId,
+    "pfx",
+    "drive_c",
+    "users",
+    "steamuser",
+    "AppData",
+    "Roaming",
+    "Goldberg SteamEmu Saves",
+    appid,
+    "achievements.json"
+  );
+}
+
+function writeGoldberg(gameId, appid, map) {
+  const target = goldbergSavePath(gameId, appid);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, JSON.stringify(map));
+  // bump mtime so the watcher sees a change even within the same filesystem tick
+  const later = new Date(Date.now() + Math.random() * 1000);
+  fs.utimesSync(target, later, later);
+}
+
+const errors = [];
+let appRef = null;
+
+async function launch() {
+  const env = {
+    ...process.env, MSP_DISABLE_ONBOARDING: "1", MSP_DISABLE_AUTO_ACH: "1",
+    HOME: home,
+    XDG_CONFIG_HOME: path.join(home, ".config"),
+    XDG_DATA_HOME: path.join(home, ".local/share"),
+    XDG_CACHE_HOME: path.join(home, ".cache"),
+  };
+  delete env.ELECTRON_RUN_AS_NODE;
+  const app = await electron.launch({ args: [path.join(appRoot, "electron/app.js"), "--no-sandbox"], cwd: appRoot, env, timeout: 90000 });
+  appRef = app;
+  const page = await app.firstWindow({ timeout: 90000 });
+  page.on("pageerror", error => errors.push(`pageerror: ${error.message}`));
+  page.on("console", message => {
+    if (message.type() === "error") errors.push(`console.error: ${message.text()}`);
+  });
+  await page.waitForFunction(() => Boolean(window.electron?.msp?.achievements), null, { timeout: 20000 });
+  // make sure React + the toast listener are mounted before any unlock is emitted
+  await page.waitForSelector(".topbar nav", { timeout: 30000 });
+  await page.waitForTimeout(300);
+  return { app, page };
+}
+
+async function overlayToastText(app, timeout = 25000, match = null) {
+  const started = Date.now();
+  while (Date.now() - started < timeout) {
+    const text = await app.evaluate(async ({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows().find(item => !item.isDestroyed() && item.isAlwaysOnTop() && item.isVisible());
+      if (!win) return "";
+      try {
+        return await win.webContents.executeJavaScript("document.body.innerText");
+      } catch {
+        return "";
+      }
+    });
+    if (text && (!match || match.test(text))) return text;
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  return "";
+}
+
+async function quit(app) {
+  try {
+    await app.evaluate(({ app: electronApp }) => setTimeout(() => electronApp.quit(), 50));
+  } catch {
+    // already gone
+  }
+  await new Promise(resolve => {
+    const timer = setTimeout(resolve, 5000);
+    try {
+      app.process().once("exit", () => {
+        clearTimeout(timer);
+        resolve();
+      });
+    } catch {
+      clearTimeout(timer);
+      resolve();
+    }
+  });
+  appRef = null;
+}
+
+async function main() {
+  // ---------- fixture games on disk
+  const realDir = path.join(home, "games/RealQuest");
+  fs.mkdirSync(path.join(realDir, "steam_settings"), { recursive: true });
+  fs.writeFileSync(path.join(realDir, "steam_settings", "steam_appid.txt"), "1175460\n");
+  fs.writeFileSync(path.join(realDir, "RealQuest.exe"), Buffer.alloc(2048, 1));
+  const plainDir = path.join(home, "games/PlainGame");
+  fs.mkdirSync(plainDir, { recursive: true });
+  fs.writeFileSync(path.join(plainDir, "PlainGame.exe"), Buffer.alloc(1024, 2));
+
+  const first = await launch();
+  const page = first.page;
+
+  // create both library entries through the real IPC
+  const created = await page.evaluate(
+    ([realDirArg, plainDirArg]) =>
+      Promise.all([
+        window.electron.msp.library.create({
+          name: "RealQuest",
+          launchConfig: { runner: "proton", executable: `${realDirArg}/RealQuest.exe`, workingDir: realDirArg },
+        }),
+        window.electron.msp.library.create({
+          name: "PlainGame",
+          launchConfig: { runner: "proton", executable: `${plainDirArg}/PlainGame.exe`, workingDir: plainDirArg },
+        }),
+      ]),
+    [realDir, plainDir]
+  );
+  const realId = created[0].id;
+
+  // rescan builds the watch plan: only RealQuest has an appid
+  const plan = await page.evaluate(() => window.electron.msp.achievements.rescan());
+  assert.ok(plan.scanned >= 1, `watcher scanned ${plan.scanned} games`);
+
+  // ---------- first Goldberg unlock → overlay toast, hub, detail
+  writeGoldberg(realId, "1175460", { ACH_1: { earned: true, earned_time: Math.floor(Date.now() / 1000) } });
+  const toastText = await overlayToastText(first.app);
+  assert.match(toastText.replace(/\s+/g, " "), /ACHIEVEMENT UNLOCKED/i);
+  assert.match(toastText, /ACH_1/);
+  assert.match(toastText, /RealQuest/);
+
+  // hub
+  await page.locator(".topbar .nav-item", { hasText: "Achievements" }).first().click();
+  await page.waitForSelector('[data-testid="achievements-page"]', { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="ach-game-row"]').length === 1, null, { timeout: 15000 });
+  assert.match((await page.textContent('[data-testid="ach-game-row"]')).replace(/\s+/g, " "), /RealQuest.*1175460.*goldberg/i);
+  assert.equal((await page.textContent('[data-testid="ach-game-count"]')).trim(), "1 / 1");
+  assert.equal((await page.textContent('[data-testid="ach-summary-unlocked"]')).trim(), "1");
+  const autoFetch = page.locator('[data-testid="ach-autorefresh-toggle"]');
+  assert.equal(await autoFetch.getAttribute("aria-checked"), "false", "auto-fetch reads off when MSP_DISABLE_AUTO_ACH=1");
+  assert.equal(await autoFetch.isDisabled(), true, "auto-fetch toggle is disabled when the env gate is set");
+
+  // detail page section
+  await page.locator('[data-testid="ach-game-link"]').click();
+  await page.waitForSelector('[data-testid="game-detail"]', { timeout: 15000 });
+  await page.waitForSelector('[data-testid="ach-row"]', { timeout: 15000 });
+  assert.equal(await page.locator('[data-testid="ach-row"]').count(), 1);
+  assert.equal(await page.locator('[data-testid="ach-row"]').first().getAttribute("data-unlocked"), "1");
+  assert.equal(await page.locator('[data-testid="ach-filter-trophy"]').count(), 0, "trophy filter is hidden when the game has no trophy types");
+  assert.match(await page.textContent('[data-testid="ach-count"]'), /1 \/ 1 unlocked · 100%/);
+  assert.equal((await page.textContent('[data-testid="ach-row-name"]')).trim(), "ACH_1");
+  assert.match(await page.textContent('[data-testid="ach-row-state"]'), /Unlocked/);
+
+  // ---------- second unlock while the watcher runs: an old (backfilled) timestamp still toasts
+  writeGoldberg(realId, "1175460", {
+    ACH_1: { earned: true, earned_time: Math.floor(Date.now() / 1000) - 60 },
+    ACH_2: { earned: true, earned_time: Math.floor(Date.now() / 1000) - 86400 },
+  });
+  const secondToast = await overlayToastText(first.app, 30000, /ACH_2/);
+  assert.match(secondToast, /ACH_2/, "backfilled unlocks show the overlay toast");
+  await page.waitForFunction(
+    () => [...document.querySelectorAll('[data-testid="ach-row"]')].filter(r => r.getAttribute("data-unlocked") === "1").length === 2,
+    null,
+    { timeout: 15000 }
+  );
+  assert.equal((await page.textContent('[data-testid="ach-count"]')).trim(), "2 / 2 unlocked · 100%");
+
+  // search narrows a 2-row list: query matches one, nonsense shows the no-match block, clearing restores both
+  await page.fill('[data-testid="ach-search"]', "ach_2");
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="ach-row"]').length === 1, null, { timeout: 5000 });
+  assert.equal(await page.locator('[data-testid="ach-row"]').first().getAttribute("data-api-name"), "ACH_2");
+  await page.fill('[data-testid="ach-search"]', "zzz-nothing");
+  await page.waitForSelector('[data-testid="ach-empty-filter"]', { timeout: 5000 });
+  assert.equal(await page.locator('[data-testid="ach-row"]').count(), 0, "search hides non-matching rows");
+  await page.fill('[data-testid="ach-search"]', "");
+  await page.waitForFunction(() => !document.querySelector('[data-testid="ach-empty-filter"]'), null, { timeout: 5000 });
+  assert.equal(await page.inputValue('[data-testid="ach-search"]'), "");
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="ach-row"]').length === 2, null, { timeout: 5000 });
+
+  // unlock for an unrelated appid in the same prefix must not create anything
+  writeGoldberg(realId, "999999", { WRONG: { earned: true, earned_time: Math.floor(Date.now() / 1000) } });
+  await page.evaluate(() => window.electron.msp.achievements.rescan());
+  const state = await page.evaluate(() => window.electron.msp.achievements.state());
+  assert.equal(state.games.length, 1, "only the matched game is tracked");
+  assert.ok(state.games[0].total === 2, `count stays 2 (got ${state.games[0].total})`);
+
+  await quit(first.app);
+
+  // ---------- restart: unlocks survive, no duplicate toast for old unlocks
+  const second = await launch();
+  const page2 = second.page;
+  const detailAfter = await page2.evaluate(id => window.electron.msp.achievements.game(id), realId);
+  assert.deepEqual(detailAfter.counts, { total: 2, unlocked: 2, pointsEarned: 0, pointsTotal: 0 });
+  const hub = await page2.evaluate(() => window.electron.msp.achievements.state());
+  assert.equal(hub.summary.unlocked, 2);
+  const overlayVisible = await second.app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows().some(item => !item.isDestroyed() && item.isAlwaysOnTop() && item.isVisible())
+  );
+  assert.equal(overlayVisible, false, "no toast replay on restart");
+  await quit(second.app);
+
+  assert.deepEqual(errors, [], `console/page errors:\n${errors.join("\n")}`);
+  console.log(
+    "achievements smoke: PASS — Goldberg unlock → toast, hub progress 1/1 then 2/2, detail rows + unlocked state, foreign appid ignored, restart persistence without toast replay"
+  );
+}
+
+main()
+  .catch(async error => {
+    console.error("achievements smoke: FAIL");
+    console.error(error);
+    if (appRef) await quit(appRef).catch(() => {});
+    process.exit(1); // live Electron child would otherwise keep node alive
+    setTimeout(() => process.exit(1), 300).unref();
+  })
+  .finally(() => {
+    fs.rmSync(workDir, { recursive: true, force: true });
+  });

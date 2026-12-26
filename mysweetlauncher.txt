@@ -1,0 +1,54 @@
+MySweetLauncher
+
+Foundation:
+
+https://github.com/Ascendara/installer
+https://github.com/Ascendara/ascendara
+https://github.com/hydralauncher/hydra
+https://github.com/JosefNemec/Playnite
+https://github.com/GopeedLab/gopeed
+https://github.com/fluxerapp/fluxer
+playnite backup (/mnt/software/misc/playnite-backup-20261022/)
+
+
+I like the concept and features of these 3 game launcher projects (Playnite, ascendara, hydra), however, I want to make my own launcher which would be better and combine all of them as well as other tools and making it user friendly. A good idea of what I want is in my playnite backup because I customized it the way I wanted it (ie organization, plugins, etc). Note that I haven't really explored the full features of Hydra, I have used Playnite and Ascendara much more. Also note that I want to be able to monitize this product and we can discuss this more in detail later.
+
+I am thinking of adding these things to my launcher (based on using Playnite, Ascendara, and Hydra):
+
+custom way to download games/programs (gopeed)
+adding options to make the downloads use the Tor network or connect a VPN or another private way to download
+guides on how to sail the seas better/safer and what links to use
+a way too see if a game is cracked or not (similar to https://crackwatch.gg/games)
+
+---------------------
+
+I am also thinking of modifying these things from the launchers (based on using Playnite, Ascendara, and Hydra):
+
+cleaner and usable emulator section. Both Hydra and Ascendara has emulation sections but are lacking. Hydra has a very limited amount of emulators and Ascendara has enough emulators but its behind a paywall. Playnite is really good for adding emulation but it is not userfriendly, so my new launcher would fix these issues
+
+a better game overview page when searching (discover page, when game not installed but searching for game). I like the Hydra overview for games as it shows things like ProtonDB, Achievements, HowLongToBeat, Controller Support, Languages, System Requirements. I also like the Ascendara having the installation size and last updated/game release. We can merge them and I want to add some more things from the playnite extentions I have if possible. 
+
+A better Home screen, both of the launchers have terrible home pages. I am thinking of taking inspiration from AnkerGames (they released a launcher as well which you can view it here: https://ankergames.net/launcher#open-from-the-website) where they have a game slideshow, then trending games, collections, etc.
+
+Having the games that are viewable/searchable not be downloadable via drm-free sources (like how Hydra and Ascendara operate), rather, it will tell the users the prices on different platforms like steam and epic games, etc. However, users who want to install a game via drm-free source can do so by them providing the link or the torrent/magnet. I do not want the focus of my launcher to be a place to download and browse drm-free games, rather, I want it to be an option but I want my launcher to be more like Playnite, that way we can monitize it without having any legal issues.
+
+Better achivement watcher. I know Ascendara already has a tracker, but it is not good and needs alot of improvement. It also needs to work together with the achivement playnite plugin port for seamless achievement integration and remove the features that Ascendara and Hydra has behind a paywall/Sign in. I also want this to work for other drmfree games too, like Ubisoft games (they do not have steam_emu.ini or Goldberg applied) and onlinefix.me and gog and others.
+
+Better acheivements. Both launchers do not provide enough information on achivements, but there is a playnite extenion for this and I want to get it working properly for linux and drm-free games. The extention can be found in my playnite backup and you can find more information in this directory (/mnt/d/home lab/Personal Projects/MySweetLauncher/PlayniteAchievements)
+
+a better update system/auto-updater. Right now Ascendara does offer updates for games but it requires redownloading the whole game, so I was thinking that FitGirl offers the base game then updates via El Amigos and GameBountry.world has the game downloadable via multiple parts with option to watch for updates, so maybe we can take advantage of these in some way to just update the game without redownloading it. Or we can find some other way, nontheless, I want to try to make updates seamless so the user doesn't have to redownload the entire game
+
+---------------------
+
+I would also like to take plugins from Playnite and port them into my new launcher such that it can feel much more premium and feature rich (linux ports if needed) and so I was thinking of running Playnite through Winboat (I have set this up already) just to view/browse and see new plugins and such, not to actually play games. You can view what I have so far. I was thinking we can create some sort of conversion layer, where we would have a way to convert playnite plugins to my launcher so any plugin works, and I can browse playnite plugins and see which ones I want to add within the launcher.  Also, use the github tool xerj to look through these open source projects. I would also like to take the feature richness and deep customization of Playnite as well as making the launcher the way I have playnite (we can discuss further what that means, my playnite backup can be viewed).
+
+
+Essentially, this will be a launcher based on things I like from other launchers, however, it will focus more so on making my Playnite backup into a launcher with the other launchers added and I want to make it dynamic such that if an update comes from Ascendara or Hydra or Playnite/Playnite plugins then we can merge the update into my new launcher if it is good and won't break anything. I also want to derive the code from these open-source options so that we can truly integrate it into the new launcher, like creating a bridge between all of them. I also found this launcher that has recomp games which I would also like to add into my own launcher (https://github.com/elripalda/RecompLauncher is one launcher). I was also thinking of adding support from other launchers to really unify this launcher, such as steam, epic games, xodus nexus, etc. Also, I am unsure, but maybe fastapi (https://github.com/fastapi/fastapi) can be integrated as well?
+
+I am also thinking of integrating some sort of social aspects to it, so you can invite friends, create friends, view friends game's and wishlist, etc. My vision is adding something like discord's social ability into the launcher. In this case, we will use Fluxer since it is open source and integrate that into the launcher and then we can monitize customization features like how discord has it. Let me know if this would work out or not.
+
+Again, I do not want to build something from scratch if it is already built, we can just build upon it. I want to focus on Linux development only for now, once Linux is good we can move onto other platforms like Windows and handhelds. We can call this new launcher the MySweetLauncher. We can brainstorm the architecture and how this would look like and I can let you know what to take from other launchers that I have listed. I have already listed a few possible improvements to my new launcher, however, we will brainstorm each feature/page and also cross-reference with what I have in my Playnite backup because I customized Playnite to be organized and feature rich just how I wanted it, so far my tentative idea is to build a launcher based on my playnite backup which will serve as the foundation then integrate the other launchers within it or we can seperate between the library aspect of the launcher and the game discover aspect of the launcher.
+
+Also, I would also like some way to monitize this via a subscription like how Ascendara is built, which is why this will be semi-public, however, I want to be more generous with my free tier compared to Ascendara. When we will develop the launcher, we will focus on one thing at a time before moving onto another, this way we don't build the whole launcher and fix the bugs and errors afterwards, I want to be able to catch them while building and testing each component/feature seperately. Do not execute anything yet, as this is the brainstorm phase and idea planning phase.
+
+Note: There is talk about Playnite coming to linux in the future, as the developer said he will switch to linux himself. I want you to remember this as we can also integrate Playnite seamlessly into the launcher we are creating.

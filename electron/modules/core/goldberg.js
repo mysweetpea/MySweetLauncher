@@ -1,0 +1,605 @@
+/**
+ * Goldberg ColdClientLoader helpers (VG-14, pure — no Electron imports).
+ *
+ * The Goldberg ColdClientLoader package (the "Steam Emu Utility" payload: steamclient
+ * DLLs + loader exe + ColdClientLoader.ini template) ships bundled in binaries/goldberg
+ * and an older Playnite import in <data>/goldberg is preferred when present. Installing
+ * it into a Windows game folder and pointing the game's launch config at the loader runs
+ * Steam-less Windows games through Proton/Wine the same way SteamEmuUtility does on Windows.
+ * Every file prepare() touches is recorded in _msp-goldberg-backup/ so the switch can be undone.
+ */
+
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { driveCsOf } = require("./prefixPaths");
+
+const LOADER = "steamclient_loader_x64.exe";
+const PAYLOAD_FILES = [
+  "steamclient64.dll",
+  "steamclient.dll",
+  "GameOverlayRenderer64.dll",
+  "GameOverlayRenderer.dll",
+];
+
+/** Imported Playnite copy in <data>/goldberg first, else the bundled binaries/goldberg. */
+function payloadDir(dataDir) {
+  const custom = path.join(dataDir, "goldberg");
+  if (payloadStatus(custom).ready) return custom;
+  const bundled = [
+    typeof process !== "undefined" && process.resourcesPath ? path.join(process.resourcesPath, "goldberg") : "",
+    path.resolve(__dirname, "../../../binaries/goldberg"),
+  ].filter(Boolean);
+  for (const dir of bundled) if (payloadStatus(dir).ready) return dir;
+  return custom;
+}
+
+function payloadStatus(dir) {
+  const present = fs.existsSync(dir) && fs.existsSync(path.join(dir, LOADER));
+  const missing = present ? [] : [LOADER, ...PAYLOAD_FILES].filter(f => !fs.existsSync(path.join(dir, f)));
+  return { dir, ready: present, missing };
+}
+
+// ------------------------------------------------------------ backup / restore
+
+const BACKUP_DIR = "_msp-goldberg-backup";
+
+function backupRoot(gameDir) {
+  return path.join(gameDir, BACKUP_DIR);
+}
+
+function safeRelPath(rel) {
+  const value = String(rel || "").replace(/\\/g, "/");
+  if (!value || value.startsWith("/") || value.includes("\0")) return "";
+  if (value.split("/").some(part => part === ".." || part === "")) return "";
+  return value;
+}
+
+function readBackupManifest(gameDir) {
+  try {
+    const data = JSON.parse(fs.readFileSync(path.join(backupRoot(gameDir), "manifest.json"), "utf8"));
+    return data && typeof data === "object" && Array.isArray(data.files) ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Remember the pre-Goldberg state of relPaths (once per path) before we write them. */
+function recordBackup(gameDir, relPaths, extra = {}) {
+  const root = backupRoot(gameDir);
+  const manifest = readBackupManifest(gameDir) || {
+    version: 1,
+    createdAt: new Date().toISOString(),
+    previous: extra.previous || null,
+    files: [],
+  };
+  if (extra.previous && !manifest.previous) manifest.previous = extra.previous;
+  const seen = new Set(manifest.files.map(item => item.path));
+  let changed = false;
+  for (const raw of relPaths) {
+    const rel = safeRelPath(raw);
+    if (!rel || seen.has(rel)) continue;
+    const target = path.join(gameDir, rel);
+    const existed = fs.existsSync(target);
+    if (existed) {
+      const saved = path.join(root, "files", rel);
+      fs.mkdirSync(path.dirname(saved), { recursive: true });
+      fs.copyFileSync(target, saved);
+    }
+    manifest.files.push({ path: rel, existed });
+    seen.add(rel);
+    changed = true;
+  }
+  if (changed || !fs.existsSync(path.join(root, "manifest.json"))) {
+    fs.mkdirSync(root, { recursive: true });
+    fs.writeFileSync(path.join(root, "manifest.json"), JSON.stringify(manifest, null, 2));
+  }
+  return manifest;
+}
+
+function hasBackup(gameDir) {
+  return Boolean(readBackupManifest(gameDir));
+}
+
+/** Undo prepare: restore overwritten files, delete files Goldberg created, remove the backup folder. */
+function restoreBackup(gameDir) {
+  const manifest = readBackupManifest(gameDir);
+  if (!manifest) return null;
+  const root = backupRoot(gameDir);
+  let restored = 0;
+  let removed = 0;
+  for (const entry of manifest.files) {
+    const rel = safeRelPath(entry && entry.path);
+    if (!rel) continue;
+    const target = path.join(gameDir, rel);
+    if (entry.existed) {
+      const saved = path.join(root, "files", rel);
+      if (fs.existsSync(saved)) {
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.copyFileSync(saved, target);
+        restored += 1;
+      }
+    } else if (fs.existsSync(target)) {
+      fs.rmSync(target, { force: true });
+      removed += 1;
+    }
+  }
+  try {
+    const steamSettings = path.join(gameDir, "steam_settings");
+    if (fs.existsSync(steamSettings) && fs.readdirSync(steamSettings).length === 0) fs.rmdirSync(steamSettings);
+  } catch {
+    // ignore
+  }
+  fs.rmSync(root, { recursive: true, force: true });
+  return { restored, removed, previous: manifest.previous || null };
+}
+
+/** ColdClientLoader.ini content. `exe` is relative to the loader (both sit in the game exe folder). */
+function iniText({ exe, args = "", appid = "" }) {
+  const cleanArgs = String(args || "").replace(/[\r\n]+/g, " ").slice(0, 500);
+  const cleanAppId = /^\d+$/.test(String(appid || "")) ? String(appid) : "";
+  return [
+    "[SteamClient]",
+    `Exe=${exe}`,
+    "ExeRunDir=",
+    `ExeCommandLine=${cleanArgs}`,
+    `AppId=${cleanAppId}`,
+    "SteamClientDll=steamclient.dll",
+    "SteamClient64Dll=steamclient64.dll",
+    "",
+    "[Injection]",
+    "ForceInjectSteamClient=0",
+    "ForceInjectGameOverlayRenderer=0",
+    "DllsToInjectFolder=",
+    "IgnoreInjectionError=1",
+    "IgnoreLoaderArchDifference=0",
+    "",
+    "[Persistence]",
+    "Mode=0",
+    "",
+    "[Debug]",
+    "ResumeByDebugger=0",
+    "",
+  ].join("\n");
+}
+
+function validExeName(name) {
+  if (typeof name !== "string" || !name.trim()) throw new Error("Executable name is required");
+  const base = name.trim();
+  if (base.includes("/") || base.includes("\\") || base.includes("..") || base.includes("\0")) {
+    throw new Error("Executable name must be a bare file name");
+  }
+  return base;
+}
+
+/**
+ * Copy the payload next to the game exe and write ColdClientLoader.ini.
+ * Returns the loader path + ini path; throws when the payload is incomplete.
+ */
+function prepare({ payload, gameDir, exeName, args = "", appid = "", previous = null }) {
+  const status = payloadStatus(payload);
+  if (!status.ready) {
+    throw new Error("Goldberg payload is not available — it ships with MySweetLauncher in binaries/goldberg");
+  }
+  if (!fs.existsSync(gameDir)) throw new Error("Game folder not found");
+  const name = validExeName(exeName);
+  if (!fs.existsSync(path.join(gameDir, name))) throw new Error(`Executable not found: ${name}`);
+  const files = [LOADER, ...PAYLOAD_FILES].filter(file => fs.existsSync(path.join(payload, file)));
+  const swaps = tenokeDllSwaps(gameDir);
+  // snapshot whatever we are about to overwrite so the switch is reversible
+  recordBackup(gameDir, [...files, "ColdClientLoader.ini", ...swaps.map(pair => pair[0])], { previous });
+  const copied = [];
+  for (const file of files) {
+    fs.copyFileSync(path.join(payload, file), path.join(gameDir, file));
+    copied.push(file);
+  }
+  const ini = path.join(gameDir, "ColdClientLoader.ini");
+  fs.writeFileSync(ini, iniText({ exe: name, args, appid }));
+  // TENOKE: put Valve's original steam_api(64).dll back in place so the game's Steam calls go through Goldberg
+  for (const [emu, orig] of swaps) {
+    fs.copyFileSync(path.join(gameDir, orig), path.join(gameDir, emu));
+  }
+  return { loader: path.join(gameDir, LOADER), ini, copied, backupDir: backupRoot(gameDir), swapped: swaps.map(pair => pair[0]) };
+}
+
+/**
+ * Write a Goldberg steam_settings/achievements.json (array schema) + steam_appid.txt
+ * next to the loader so the emulator knows the achievement list (and our watcher
+ * can pick the game up by appid). Existing files from the game are left alone.
+ */
+function writeSteamSettings({ gameDir, appid = "", achievements = [] }) {
+  const dir = path.join(gameDir, "steam_settings");
+  const written = [];
+  const idFile = path.join(dir, "steam_appid.txt");
+  if (appid && /^[0-9]+$/.test(String(appid)) && !fs.existsSync(idFile)) {
+    recordBackup(gameDir, ["steam_settings/steam_appid.txt"]);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(idFile, `${appid}\n`);
+    written.push(idFile);
+  }
+  const schemaFile = path.join(dir, "achievements.json");
+  if (achievements.length && !fs.existsSync(schemaFile)) {
+    const schema = achievements.map(item => ({
+      name: item.api_name,
+      displayName: item.name || item.api_name,
+      description: item.description || "",
+      hidden: item.hidden ? 1 : 0,
+      icon: "",
+      icongray: "",
+    }));
+    recordBackup(gameDir, ["steam_settings/achievements.json"]);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(schemaFile, JSON.stringify(schema, null, 2));
+    written.push(schemaFile);
+  }
+  return written;
+}
+
+// ------------------------------------------------------- identity carry-over
+
+const STEAMID64_BASE = 76561197960265728n;
+const EMU_ID_FILES = ["steam_emu.ini", "valve.ini", "ALI213.ini", "hlm.ini", "SteamConfig.ini", "OnlineFix.ini"];
+
+function readTextSafe(file) {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+/** `key = value` lookup across every [section] (case-insensitive keys, first match wins). */
+function readIniValue(text, keys) {
+  const wanted = keys.map(key => key.toLowerCase());
+  for (const line of String(text || "").split(/\r?\n/)) {
+    const match = /^\s*([A-Za-z0-9_]+)\s*=\s*(.*?)\s*$/.exec(line);
+    if (!match || !wanted.includes(match[1].toLowerCase())) continue;
+    const value = match[2].replace(/^["']|["']$/g, "").trim();
+    if (value) return value;
+  }
+  return "";
+}
+
+/** 7656119… SteamID64 from a SteamID64 or a 32-bit account id (0 = random → ignored). */
+function normalizeSteamId(value) {
+  const raw = String(value || "").trim();
+  if (/^7656\d{13}$/.test(raw)) return raw;
+  if (/^\d{1,10}$/.test(raw) && raw !== "0") {
+    return (STEAMID64_BASE + BigInt(raw)).toString();
+  }
+  return "";
+}
+
+function subdirs(dir) {
+  let names = [];
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return [];
+  }
+  return names.filter(name => {
+    try {
+      return fs.statSync(path.join(dir, name)).isDirectory();
+    } catch {
+      return false;
+    }
+  });
+}
+
+const TENOKE_DLL_PAIRS = [
+  ["steam_api.dll", "steam_api_o.dll"],
+  ["steam_api64.dll", "steam_api64_o.dll"],
+];
+
+/**
+ * TENOKE releases ship their emulator as steam_api(64).dll and keep Valve's original beside it
+ * (*_o.dll). ColdClientLoader only works with the Valve DLL in place (it forwards to Goldberg's
+ * steamclient*.dll), so prepare() swaps the original over the emulator after backing it up.
+ * Returns the pairs still waiting to be swapped ([] when not a TENOKE layout or already swapped).
+ */
+function tenokeDllSwaps(gameDir) {
+  if (!gameDir || !fs.existsSync(path.join(gameDir, "tenoke.ini"))) return [];
+  const out = [];
+  for (const [emu, orig] of TENOKE_DLL_PAIRS) {
+    const emuPath = path.join(gameDir, emu);
+    const origPath = path.join(gameDir, orig);
+    if (!fs.existsSync(emuPath) || !fs.existsSync(origPath)) continue;
+    try {
+      if (!fs.readFileSync(emuPath).equals(fs.readFileSync(origPath))) out.push([emu, orig]);
+    } catch {
+      // unreadable — leave it alone
+    }
+  }
+  return out;
+}
+
+function tenokeSwapped(gameDir) {
+  if (!gameDir || !fs.existsSync(path.join(gameDir, "tenoke.ini"))) return true;
+  return tenokeDllSwaps(gameDir).length === 0;
+}
+
+/**
+ * Pick the Steam identity the game's previous emulator used, so switching to Goldberg keeps
+ * the same SteamID / account id (games key their save folders off it — e.g. God of War stores
+ * saves in Saved Games/God of War/<accountId>/). Checks FLT, TENOKE, RUNE/CODEX-style steam_emu.ini
+ * files and an existing Goldberg/GSE config, in that order.
+ */
+function readExistingIdentity({ gameDir, prefix } = {}) {
+  const driveCs = prefix ? driveCsOf(prefix) : [];
+  for (const driveC of driveCs) {
+    for (const user of subdirs(path.join(driveC, "users"))) {
+      const fltId = readTextSafe(path.join(driveC, "users", user, "AppData", "Roaming", "FLT", "steam_id.txt")).trim();
+      const steamId = normalizeSteamId(fltId);
+      if (!steamId) continue;
+      const accountName = readIniValue(readTextSafe(path.join(gameDir || "", "flt.ini")), ["username", "account_name"]) || "";
+      return { steamId, accountName };
+    }
+  }
+  if (gameDir) {
+    const tenoke = readTextSafe(path.join(gameDir, "tenoke.ini"));
+    if (tenoke) {
+      const block = (/\[TENOKE\]([\s\S]*?)(?:\r?\n\[|$)/i.exec(tenoke) || [])[1] || "";
+      const accountRaw = ((/^\s*account\s*=\s*(0x[0-9a-f]+|[0-9]+)/im.exec(block) || [])[1] || "").trim();
+      const accountType = Number(((/^\s*account_type\s*=\s*([0-9]+)/im.exec(block) || [])[1] || "1"));
+      const userName = ((/^\s*user\s*=\s*"([^"]*)"/im.exec(block) || [])[1] || "").trim();
+      const account = accountRaw
+        ? Number.parseInt(accountRaw, accountRaw.toLowerCase().startsWith("0x") ? 16 : 10)
+        : NaN;
+      // account_type 1 = individual account → SteamID64 = 76561197960265728 + account id
+      if (accountType === 1 && Number.isFinite(account) && account > 0 && account < 4294967296) {
+        return { steamId: String(76561197960265728n + BigInt(account)), accountName: userName };
+      }
+    }
+  }
+  const ini = gameDir
+    ? EMU_ID_FILES.map(name => readTextSafe(path.join(gameDir, name))).find(text => {
+        const value =
+          readIniValue(text, ["accountid", "account_id", "steamid", "steam_id", "steamid64"]) ||
+          readIniValue(text, ["accountname", "account_name", "username"]);
+        return Boolean(normalizeSteamId(value) || value);
+      })
+    : "";
+  if (ini) {
+    const rawId = readIniValue(ini, ["steamid", "steam_id", "steamid64", "accountid", "account_id"]);
+    const steamId = normalizeSteamId(rawId);
+    if (steamId) {
+      const accountName = readIniValue(ini, ["accountname", "account_name", "username"]) || "";
+      return { steamId, accountName };
+    }
+  }
+  for (const driveC of driveCs) {
+    for (const user of subdirs(path.join(driveC, "users"))) {
+      for (const dir of ["GSE Saves", "Goldberg SteamEmu Saves"]) {
+        const text = readTextSafe(path.join(driveC, "users", user, "AppData", "Roaming", dir, "settings", "configs.user.ini"));
+        const steamId = normalizeSteamId(readIniValue(text, ["account_steamid", "account_steamid64"]));
+        if (steamId) return { steamId, accountName: readIniValue(text, ["account_name"]) || "" };
+      }
+    }
+  }
+  if (gameDir) {
+    const text = readTextSafe(path.join(gameDir, "steam_settings", "configs.user.ini"));
+    const steamId = normalizeSteamId(readIniValue(text, ["account_steamid", "account_steamid64"]));
+    if (steamId) return { steamId, accountName: readIniValue(text, ["account_name"]) || "" };
+  }
+  return null;
+}
+
+/**
+ * The user's own Steam account identity from Steam's loginusers.vdf (the AutoLogin account,
+ * else the one used most recently). Used when a game has no previous emulator identity at all,
+ * so Goldberg runs under the same SteamID as the user's real Steam / Steam Cloud saves.
+ */
+function readSteamLoginIdentity(home = os.homedir()) {
+  const files = [
+    path.join(home, ".local/share/Steam/config/loginusers.vdf"),
+    path.join(home, ".steam/steam/config/loginusers.vdf"),
+    path.join(home, ".var/app/com.valvesoftware.Steam/.local/share/Steam/config/loginusers.vdf"),
+  ];
+  for (const file of files) {
+    const text = readTextSafe(file);
+    if (!text) continue;
+    const users = [...text.matchAll(/"\d{17}"\s*\{([^}]*)\}/g)]
+      .map(match => {
+        const id = match[0].match(/"\d{17}"/)[0].replace(/"/g, "");
+        const body = match[1];
+        const pick = key => (body.match(new RegExp(`"${key}"\\s*"([^"]*)"`, "i")) || [])[1] || "";
+        return {
+          steamId: id,
+          accountName: pick("AccountName"),
+          autoLogin: /"AutoLogin"\s*"1"/i.test(body),
+          timestamp: Number(pick("timestamp")) || 0,
+        };
+      })
+      .filter(user => normalizeSteamId(user.steamId));
+    if (!users.length) continue;
+    users.sort((a, b) => Number(b.autoLogin) - Number(a.autoLogin) || b.timestamp - a.timestamp);
+    const best = users[0];
+    if (best.accountName) return { steamId: normalizeSteamId(best.steamId), accountName: best.accountName };
+    return { steamId: normalizeSteamId(best.steamId), accountName: "" };
+  }
+  return null;
+}
+
+const STEAMID64_OFFSET = 76561197960265728n;
+
+/** 32-bit Steam account id used by many games as a save-folder name (SteamID64 − 76561197960265728). */
+function steamAccountId(steamId) {
+  try {
+    const value = BigInt(normalizeSteamId(steamId) || "0");
+    if (value <= STEAMID64_OFFSET) return "";
+    return String(value - STEAMID64_OFFSET);
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * True when the prefix holds save/profile folders stamped with this Steam account id
+ * (e.g. Saved Games/<Game>/<accountId>/…), i.e. the saves came from that Steam account
+ * (Windows Steam / Steam Cloud) so Goldberg running under it will find them.
+ */
+function prefixMatchesSteamAccount(prefix, steamId) {
+  const accountId = steamAccountId(steamId);
+  const id64 = normalizeSteamId(steamId);
+  if (!accountId || !id64) return false;
+  const names = new Set([accountId, id64]);
+  const driveCs = driveCsOf(prefix);
+  if (!driveCs.length) return false;
+  const MAX_ENTRIES = 4000;
+  const MAX_DEPTH = 4;
+  let seen = 0;
+  const visit = (dir, depth) => {
+    if (depth > MAX_DEPTH || seen > MAX_ENTRIES) return false;
+    let listing;
+    try {
+      listing = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return false;
+    }
+    for (const entry of listing) {
+      if (++seen > MAX_ENTRIES) return false;
+      if (!entry.isDirectory()) continue; // Dirent skips symlinks (Wine alias loops) too
+      if (names.has(entry.name)) return true;
+      if (depth < MAX_DEPTH && visit(path.join(dir, entry.name), depth + 1)) return true;
+    }
+    return false;
+  };
+  for (const driveC of driveCs) {
+    for (const root of [path.join(driveC, "users"), path.join(driveC, "ProgramData")]) {
+      if (visit(root, 0)) return true;
+    }
+  }
+  return false;
+}
+
+/** Upsert account_name / account_steamid in a Goldberg configs.user.ini (create if missing). */
+function upsertUserConfig(file, { steamId, accountName }) {
+  let text = readTextSafe(file);
+  if (!text) {
+    text = `[user::general]\naccount_name=${accountName || "player"}\naccount_steamid=${steamId}\n`;
+  } else {
+    const setKey = (key, value) => {
+      const re = new RegExp(`^(\\s*${key}\\s*=\\s*).*$`, "m");
+      if (re.test(text)) text = text.replace(re, `$1${value}`);
+      else if (/^\[user::general\]/m.test(text)) text = text.replace(/^\[user::general\]/m, `[user::general]\n${key}=${value}`);
+      else text = `[user::general]\n${key}=${value}\n${text}`;
+    };
+    setKey("account_steamid", steamId);
+    if (accountName) setKey("account_name", accountName);
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+  return file;
+}
+
+/**
+ * Carry the previous emulator's SteamID into Goldberg's configs so the game keeps finding its
+ * existing saves after switching emulators. Returns the identity used (or null).
+ */
+function preserveIdentity({ gameDir, prefix, home } = {}) {
+  if (!prefix) return null;
+  const previous = readExistingIdentity({ gameDir, prefix });
+  let identity = previous;
+  let from = "emulator";
+  if (!identity) {
+    // Only fall back to the user's real Steam account when the prefix actually holds saves
+    // stamped with that account (Steam Cloud / Windows Steam) — never on a bare prefix.
+    const login = readSteamLoginIdentity(home);
+    if (login && prefixMatchesSteamAccount(prefix, login.steamId)) {
+      identity = login;
+      from = "steam";
+    }
+  }
+  if (!identity) return null;
+  // a brand-new own prefix has no pfx yet — write into drive_c at the root so launch's pfx -> . link works
+  const driveC = driveCsOf(prefix)[0] || path.join(prefix, "drive_c");
+  const written = [
+    upsertUserConfig(
+      path.join(driveC, "users", "steamuser", "AppData", "Roaming", "GSE Saves", "settings", "configs.user.ini"),
+      identity
+    ),
+  ];
+  if (gameDir) {
+    recordBackup(gameDir, ["steam_settings/configs.user.ini"]);
+    written.push(upsertUserConfig(path.join(gameDir, "steam_settings", "configs.user.ini"), identity));
+  }
+  return { ...identity, from, written };
+}
+
+/**
+ * Carry a TENOKE release's existing unlocks (SteamData/user_stats.ini, written by the TENOKE
+ * emulator) into Goldberg's achievement state (GSE Saves/<appid>/achievements.json) when switching.
+ * Names are mapped case-insensitively onto the Goldberg schema (steam_settings/achievements.json).
+ */
+function seedFromTenoke({ gameDir, prefix, appid }) {
+  if (!gameDir || !prefix || !appid) return null;
+  const stats = readTextSafe(path.join(gameDir, "SteamData", "user_stats.ini"));
+  if (!stats) return null;
+  let states = [];
+  try {
+    states = require("./achievements").parseTenokeStats(stats).filter(state => state.earned);
+  } catch {
+    return null;
+  }
+  if (!states.length) return null;
+  let schema = [];
+  try {
+    schema = JSON.parse(readTextSafe(path.join(gameDir, "steam_settings", "achievements.json")) || "[]");
+  } catch {
+    schema = [];
+  }
+  const byLower = new Map(
+    (Array.isArray(schema) ? schema : []).map(item => [String(item.name || "").toLowerCase(), String(item.name || "")])
+  );
+  const driveC = driveCsOf(prefix)[0] || path.join(prefix, "drive_c");
+  const stateFile = path.join(driveC, "users", "steamuser", "AppData", "Roaming", "GSE Saves", String(appid), "achievements.json");
+  let existing = {};
+  try {
+    const parsed = JSON.parse(readTextSafe(stateFile) || "{}");
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) existing = parsed;
+  } catch {
+    existing = {};
+  }
+  let seeded = 0;
+  const now = Math.floor(Date.now() / 1000);
+  for (const state of states) {
+    const name = byLower.get(String(state.apiName).toLowerCase()) || state.apiName;
+    if (existing[name] && (existing[name].earned === true || existing[name].earned === 1)) continue;
+    existing[name] = { earned: true, earned_time: state.unlockTime || now };
+    seeded += 1;
+  }
+  if (!seeded) return { file: stateFile, seeded: 0 };
+  fs.mkdirSync(path.dirname(stateFile), { recursive: true });
+  fs.writeFileSync(stateFile, JSON.stringify(existing, null, 2));
+  return { file: stateFile, seeded };
+}
+
+function loaderInstalled(gameDir) {
+  return fs.existsSync(path.join(gameDir, LOADER)) && fs.existsSync(path.join(gameDir, "ColdClientLoader.ini"));
+}
+
+module.exports = {
+  LOADER,
+  PAYLOAD_FILES,
+  BACKUP_DIR,
+  payloadDir,
+  payloadStatus,
+  iniText,
+  prepare,
+  loaderInstalled,
+  validExeName,
+  writeSteamSettings,
+  normalizeSteamId,
+  readExistingIdentity,
+  readSteamLoginIdentity,
+  steamAccountId,
+  prefixMatchesSteamAccount,
+  preserveIdentity,
+  backupRoot,
+  readBackupManifest,
+  hasBackup,
+  restoreBackup,
+  tenokeDllSwaps,
+  tenokeSwapped,
+  seedFromTenoke,
+};

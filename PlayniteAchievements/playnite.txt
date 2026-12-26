@@ -1,0 +1,5 @@
+Foundation
+
+https://github.com/justin-delano/PlayniteAchievements
+
+This is one of the Playnite plugins that I was talking about and I want in my new launcher. You can also find this plugin within my playnite backup. This playnite addon does get constant updates, which I do want, so it needs to be integrated dynamically. This is one of many of the plugins found in my playnite backup. Again, this new launcher should use my playnite backup as a good idea of what I want

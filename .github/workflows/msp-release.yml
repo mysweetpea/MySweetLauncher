@@ -1,0 +1,72 @@
+name: MySweetLauncher Release
+
+on:
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: msp-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install -g yarn@1.22.22
+      - name: Check tag matches package.json version
+        run: |
+          node -e '
+            const pkg = require("./package.json");
+            const tag = process.env.GITHUB_REF_NAME.replace(/^v/, "");
+            if (pkg.version !== tag) {
+              console.error(`Tag ${process.env.GITHUB_REF_NAME} does not match package.json version ${pkg.version}`);
+              process.exit(1);
+            }
+          '
+      - name: Install dependencies
+        run: HUSKY=0 yarn install --frozen-lockfile
+      - name: Unit tests
+        run: |
+          set -e
+          for f in tests/*.test.cjs tests/*.test.mjs; do
+            if ! timeout 120s node --test --test-force-exit "$f" > unit.log 2>&1; then
+              echo "::error file=$f::unit test file failed"
+              tail -n 50 unit.log
+              exit 1
+            fi
+          done
+      - name: Build renderer
+        run: yarn build
+      - name: Install packaging tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fakeroot
+      - name: Package Linux artifacts (AppImage + deb)
+        run: npx electron-builder --linux --publish never
+      - name: Verify artifacts
+        run: |
+          set -e
+          version="${GITHUB_REF_NAME#v}"
+          ls -la dist
+          test -f "dist/MySweetLauncher-${version}.AppImage"
+          test -n "$(ls dist/*_${version}_amd64.deb 2>/dev/null)"
+          test -f dist/latest-linux.yml
+          grep -q "version: ${version}" dist/latest-linux.yml
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          version="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" \
+            "dist/MySweetLauncher-${version}.AppImage" \
+            dist/*_"${version}"_amd64.deb \
+            dist/latest-linux.yml \
+            --title "MySweetLauncher ${GITHUB_REF_NAME}" \
+            --generate-notes

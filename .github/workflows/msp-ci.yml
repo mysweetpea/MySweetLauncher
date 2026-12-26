@@ -1,0 +1,41 @@
+name: MySweetLauncher CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+  pull_request:
+
+concurrency:
+  group: msp-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install -g yarn@1.22.22
+      - name: Install dependencies
+        run: HUSKY=0 yarn install --frozen-lockfile
+      - name: Unit tests
+        # --test-force-exit: the local-server security test leaves handles open, so plain node --test
+        # hangs forever after the assertions pass (burned ~1,270 Action minutes in cancelled runs)
+        run: node --test --test-force-exit tests/*.test.cjs tests/*.test.mjs
+      - name: Build renderer
+        run: yarn build
+      - name: Install Electron runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            xvfb libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 \
+            libdrm2 libgbm1 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 \
+            libxrandr2 libasound2t64 libgtk-3-0t64
+      - name: Shell smoke (Playwright + Electron)
+        run: timeout 420s xvfb-run -a --server-args="-screen 0 1400x900x24" yarn test:e2e

@@ -1,0 +1,263 @@
+/**
+ * Launcher overlay host smoke: toast sizing + teardown, crash recovery, menu toggle/focus/Escape,
+ * open-launcher action, hotkey registration.
+ * Run: node tests/e2e/overlay-smoke.mjs
+ */
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { _electron as electron } from "playwright";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const configDir = mkdtempSync(path.join(tmpdir(), "msp-e2e-overlay-config-"));
+const dataDir = mkdtempSync(path.join(tmpdir(), "msp-e2e-overlay-data-"));
+const env = {
+  ...process.env,
+  MSP_DISABLE_ONBOARDING: "1",
+  MSP_DISABLE_AUTO_ACH: "1",
+  MSP_DISABLE_ENRICH: "1",
+  XDG_CONFIG_HOME: configDir,
+  XDG_DATA_HOME: dataDir,
+};
+delete env.ELECTRON_RUN_AS_NODE;
+const errors = [];
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+const overlayState = app =>
+  app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()
+      .filter(win => win.mspOverlay)
+      .map(win => ({
+        id: win.id,
+        visible: win.isVisible(),
+        focused: win.isFocused(),
+        bounds: win.getBounds(),
+        url: win.webContents.getURL(),
+      }))
+  );
+
+async function overlayText(app) {
+  return app.evaluate(async ({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows().find(item => item.mspOverlay && !item.isDestroyed());
+    if (!win) return "";
+    try {
+      return await win.webContents.executeJavaScript("document.body.innerText");
+    } catch {
+      return "";
+    }
+  });
+}
+
+async function waitOverlayCount(app, expected, timeout = 5000) {
+  const started = Date.now();
+  while (Date.now() - started < timeout) {
+    const state = await overlayState(app);
+    if (state.length === expected) return state;
+    await sleep(100);
+  }
+  return overlayState(app);
+}
+
+async function main() {
+  const app = await electron.launch({
+    args: [path.join(root, "electron/app.js"), "--no-sandbox"],
+    cwd: root,
+    env,
+    timeout: 90000,
+  });
+  const attached = new WeakSet();
+  const attachPageErrors = target => {
+    if (!target || attached.has(target)) return;
+    attached.add(target);
+    target.on("pageerror", error => errors.push(`pageerror: ${error.message}`));
+    target.on("console", message => {
+      if (message.type() === "error") errors.push(`console.error: ${message.text()}`);
+    });
+  };
+  app.on("window", attachPageErrors);
+  try {
+    const page = await app.firstWindow({ timeout: 90000 });
+    attachPageErrors(page);
+    await page.waitForSelector('[data-testid="pnl-page"]', { timeout: 60000 });
+    assert.deepEqual(await overlayState(app), [], "no overlay window exists at idle");
+    assert.equal(
+      await app.evaluate(({ globalShortcut }) => globalShortcut.isRegistered("CommandOrControl+Alt+O")),
+      true,
+      "overlay hotkey is registered"
+    );
+
+    // One toast: window is exactly one card tall, shows the card, and is destroyed after dismissal.
+    await page.evaluate(() => window.electron.msp.achievements.testToast());
+    let state = [];
+    for (let i = 0; i < 60; i += 1) {
+      state = await overlayState(app);
+      if (state.some(win => win.visible)) break;
+      await sleep(100);
+    }
+    const visibleToast = state.find(win => win.visible);
+    assert.ok(visibleToast, "toast overlay becomes visible");
+    assert.ok(Math.abs(visibleToast.bounds.width - 430) <= 2, `toast width close to 430 (got ${visibleToast.bounds.width})`);
+    assert.ok(Math.abs(visibleToast.bounds.height - 124) <= 2, `single toast window is one card tall (got ${visibleToast.bounds.height})`);
+    const toastText = await overlayText(app);
+    assert.match(toastText, /Test achievement unlocked/i);
+    assert.match(toastText, /ACHIEVEMENT UNLOCKED/i);
+    assert.equal(await waitOverlayCount(app, 0, 9000).then(list => list.length), 0, "toast window is destroyed after dismissal");
+
+    // Two toasts stack in one window sized for two cards, then the window is destroyed once empty.
+    await page.evaluate(() => Promise.all([
+      window.electron.msp.achievements.testToast(),
+      window.electron.msp.achievements.testToast(),
+    ]));
+    for (let i = 0; i < 60; i += 1) {
+      state = await overlayState(app);
+      if (state.some(win => win.visible && Math.abs(win.bounds.height - 224) <= 2)) break;
+      await sleep(100);
+    }
+    assert.ok(state.some(win => win.visible && Math.abs(win.bounds.height - 224) <= 2), "stacked toasts resize the window to two cards");
+    assert.equal(await waitOverlayCount(app, 0, 12000).then(list => list.length), 0, "stacked toast window is destroyed after the last card");
+
+    // Seed one recent unlock so the menu list is real data, not only empty states.
+    await page.evaluate(async () => {
+      const game = await window.electron.msp.library.create({ name: "Overlay Quest", platform: "PC" });
+      await window.electron.msp.achievements.save({
+        gameId: game.id,
+        achievement: { apiName: "ACH_OVERLAY", name: "First Light", description: "Overlay fixture" },
+      });
+      await window.electron.msp.achievements.unlock({
+        gameId: game.id,
+        apiName: "ACH_OVERLAY",
+        unlocked: true,
+        time: Math.floor(Date.now() / 1000),
+      });
+    });
+
+    // Menu panel via the exposed toggle: panel content, focus, Escape closes it.
+    await page.evaluate(() => window.electron.msp.overlay.toggle());
+    let menuWin = null;
+    for (let i = 0; i < 60; i += 1) {
+      menuWin = (await overlayState(app)).find(win => win.visible);
+      if (menuWin) break;
+      await sleep(100);
+    }
+    assert.ok(menuWin, "menu overlay becomes visible");
+    assert.ok(Math.abs(menuWin.bounds.width - 760) <= 2, `menu width close to 760 (got ${menuWin.bounds.width})`);
+    assert.ok(Math.abs(menuWin.bounds.height - 480) <= 2, `menu height close to 480 (got ${menuWin.bounds.height})`);
+    const menuText = await overlayText(app);
+    assert.match(menuText, /Now playing/);
+    assert.match(menuText, /No game running/);
+    assert.match(menuText, /Recent achievements/);
+    assert.match(menuText, /First Light/);
+    assert.match(menuText, /Overlay Quest/);
+    assert.match(menuText, /Open launcher/);
+    let focused = false;
+    for (let i = 0; i < 20; i += 1) {
+      focused = await app.evaluate(({ BrowserWindow }) => {
+        const win = BrowserWindow.getAllWindows().find(item => item.mspOverlay);
+        return Boolean(win && win.isFocused());
+      });
+      if (focused) break;
+      await sleep(100);
+    }
+    assert.equal(focused, true, "menu overlay takes keyboard focus");
+    const overlayPage = app.windows().filter(item => !item.isClosed() && item.url().includes("overlay-page.html")).pop();
+    assert.ok(overlayPage, "overlay page is reachable for keyboard input");
+    attachPageErrors(overlayPage);
+    try {
+      await overlayPage.keyboard.press("Escape");
+    } catch (error) {
+      if (!overlayPage.isClosed()) throw error;
+    }
+    assert.equal(await waitOverlayCount(app, 0, 4000).then(list => list.length), 0, "Escape closes the menu");
+
+    // Hide the main window, open the menu, and use Open launcher to bring it back.
+    for (let i = 0; i < 20; i += 1) {
+      const mainFocused = await app.evaluate(({ BrowserWindow }) => Boolean(BrowserWindow.getAllWindows().find(win => win.mspMainWindow)?.isFocused()));
+      if (mainFocused) break;
+      await sleep(100);
+    }
+    await page.evaluate(() => window.electron.closeWindow());
+    let mainHidden = false;
+    for (let i = 0; i < 20; i += 1) {
+      mainHidden = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(win => win.mspMainWindow)?.isVisible() === false);
+      if (mainHidden) break;
+      await sleep(100);
+    }
+    assert.equal(mainHidden, true, "closeWindow hides the main launcher window");
+    await page.evaluate(() => window.electron.msp.overlay.toggle());
+    for (let i = 0; i < 60; i += 1) {
+      menuWin = (await overlayState(app)).find(win => win.visible);
+      if (menuWin) break;
+      await sleep(100);
+    }
+    assert.ok(menuWin, "menu opens while the launcher is hidden in the tray");
+    await app.evaluate(async ({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows().find(item => item.mspOverlay);
+      if (win) await win.webContents.executeJavaScript('document.querySelector("[data-testid=overlay-open-launcher]").click()');
+    });
+    assert.equal(await waitOverlayCount(app, 0, 4000).then(list => list.length), 0, "Open launcher closes the overlay");
+    let mainVisible = false;
+    for (let i = 0; i < 25; i += 1) {
+      mainVisible = await app.evaluate(({ BrowserWindow }) => Boolean(BrowserWindow.getAllWindows().find(item => item.mspMainWindow)?.isVisible()));
+      if (mainVisible) break;
+      await sleep(100);
+    }
+    assert.equal(mainVisible, true, "Open launcher shows the main window");
+
+    // The same chord typed into the focused launcher opens the menu (main-process global
+    // shortcut covers games; this covers the launcher window on desktops where X grabs are absent).
+    const waitMenuOpen = async () => {
+      for (let i = 0; i < 25; i += 1) {
+        const list = await overlayState(app);
+        if (list.some(win => win.visible && Math.abs(win.bounds.width - 760) <= 2)) return true;
+        await sleep(100);
+      }
+      return false;
+    };
+    await page.bringToFront();
+    await page.keyboard.press("Control+Alt+O");
+    assert.equal(await waitMenuOpen(), true, "Ctrl+Alt+O opens the overlay menu from the launcher");
+    await sleep(500); // the toggle ignores a close within 400 ms of an open
+    await page.evaluate(() => window.electron.msp.overlay.toggle());
+    await waitOverlayCount(app, 0, 4000);
+
+    // Overlay shortcut setting: a new accelerator replaces the old chord, and turning the switch
+    // off stops both the global shortcut and the in-launcher chord.
+    await page.evaluate(() => window.electron.updateSetting("mspOverlayHotkey", "CommandOrControl+Alt+K"));
+    await sleep(500);
+    const newHotkeyState = await page.evaluate(() => window.electron.msp.overlay.hotkeyState());
+    assert.equal(newHotkeyState.accelerator, "CommandOrControl+Alt+K");
+    assert.equal(newHotkeyState.ok, true, `the new shortcut registers (${newHotkeyState.error})`);
+    await page.bringToFront();
+    await page.keyboard.press("Control+Alt+K");
+    assert.equal(await waitMenuOpen(), true, "the new shortcut opens the overlay menu");
+    await sleep(500);
+    await page.evaluate(() => window.electron.msp.overlay.toggle());
+    await waitOverlayCount(app, 0, 4000);
+    await page.keyboard.press("Control+Alt+O");
+    assert.equal(await waitMenuOpen(), false, "the old shortcut no longer opens the menu");
+
+    await page.evaluate(() => window.electron.updateSetting("mspOverlayHotkeyEnabled", false));
+    await sleep(500);
+    assert.equal((await page.evaluate(() => window.electron.msp.overlay.hotkeyState())).enabled, false, "switch off is reported");
+    await page.keyboard.press("Control+Alt+K");
+    assert.equal(await waitMenuOpen(), false, "no shortcut opens the menu while disabled");
+    await page.evaluate(() => window.electron.updateSetting("mspOverlayHotkeyEnabled", true));
+    await page.evaluate(() => window.electron.updateSetting("mspOverlayHotkey", "CommandOrControl+Alt+O"));
+    await sleep(500);
+
+    assert.deepEqual(errors, [], `console/page errors:\n${errors.join("\n")}`);
+    console.log("overlay smoke: PASS — exact-size toast + teardown, menu focus/Escape, Open launcher, hotkey + shortcut setting");
+  } finally {
+    await app.close().catch(() => {});
+    rmSync(configDir, { recursive: true, force: true });
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+}
+
+main().catch(error => {
+  console.error("overlay smoke: FAIL");
+  console.error(error);
+  process.exit(1);
+});

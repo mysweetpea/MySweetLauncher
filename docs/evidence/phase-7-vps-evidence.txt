@@ -1,0 +1,38 @@
+== HEALTH
+{'ok': True, 'service': 'mysweetlauncher-services', 'version': '0.1.0'}
+
+== 5 REAL SEARCHES
+- 'Hades': 200 MISS 0.2s -> 10 results: Hades II | Hades | Hades II Original Soundtrack
+- 'Hollow Knight': 200 MISS 0.16s -> 5 results: Hollow Knight | Hollow Knight: Silksong | Hollow Knight: Silksong - Official Soundtrack
+- "Baldur's Gate 3": 200 MISS 0.14s -> 3 results: Baldur's Gate 3 | Baldur's Gate 3 - Digital Deluxe Edition DLC | Baldur's Gate 3 Toolkit Data
+- 'Disco Elysium': 200 MISS 0.14s -> 3 results: Disco Elysium - The Final Cut | Disco Elysium - Soundtrack and Artbooklet | Disco Elysium - The Final Cut Soundtrack
+- 'The Last of Us Part I': 200 MISS 0.15s -> 3 results: The Last of Us™ Part I | The Last of Us™ Part I - Upgrade to Digital Deluxe Edition | The Last of Us™ Part II Remastered
+
+== DETAILS (fields present vs honest-missing)
+- Hades II (1145350) MISS 1.59s | synopsis=yes genres=yes dev=yes release=Sep 25, 2025 ratings=yes shots=8 controller=full languages=yes reqs=yes installSize=None lastUpdated=None achievements=yes proton=yes hltb=yes crack=False sources={'crack': 'unavailable', 'epic': 'ok', 'gog': 'not-listed', 'hltb': 'ok', 'proton': 'ok', 'steam': 'ok'}
+    prices: {"epic": {"available": true, "price": {"amount": "20.99", "base": "29.99", "currency": "USD", "discountPercent": 30}, "store": "Epic Games Store"}, "gog": null, "steam": {"currency": "USD", "discountPercent": 40, "final": 1799, "initial": 2999}}
+- Hollow Knight (367520) PARTIAL 0.1s | synopsis=yes genres=yes dev=yes release=Feb 24, 2017 ratings=yes shots=8 controller=full languages=yes reqs=yes installSize=None lastUpdated=None achievements=yes proton=yes hltb=yes crack=False sources={'crack': 'unavailable', 'epic': 'not-listed', 'gog': 'ok', 'hltb': 'ok', 'proton': 'ok', 'steam': 'ok'}
+    prices: {"epic": null, "gog": {"available": true, "price": {"amount": "7.49", "base": "14.99", "currency": "USD", "discountPercent": 50}, "store": "GOG"}, "steam": {"currency": "USD", "discountPercent": 50, "final": 749, "initial": 1499}}
+- Baldur's Gate 3 (1086940) PARTIAL 0.16s | synopsis=yes genres=yes dev=yes release=Aug 3, 2023 ratings=yes shots=8 controller=full languages=yes reqs=yes installSize=None lastUpdated=None achievements=yes proton=yes hltb=yes crack=False sources={'crack': 'unavailable', 'epic': 'not-listed', 'gog': 'ok', 'hltb': 'ok', 'proton': 'ok', 'steam': 'ok'}
+    prices: {"epic": null, "gog": {"available": true, "price": {"amount": "38.99", "base": "59.99", "currency": "USD", "discountPercent": 35}, "store": "GOG"}, "steam": {"currency": "USD", "discountPercent": 35, "final": 3899, "initial": 5999}}
+- Disco Elysium - The Final Cut (632470) PARTIAL 0.51s | synopsis=yes genres=yes dev=yes release=Oct 15, 2019 ratings=yes shots=8 controller=full languages=yes reqs=yes installSize=None lastUpdated=None achievements=yes proton=yes hltb=yes crack=False sources={'crack': 'unavailable', 'epic': 'ok', 'gog': 'ok', 'hltb': 'ok', 'proton': 'ok', 'steam': 'ok'}
+    prices: {"epic": {"available": true, "price": {"amount": "9.99", "base": "39.99", "currency": "USD", "discountPercent": 75}, "store": "Epic Games Store"}, "gog": {"available": true, "price": {"amount": "9.99", "base": "39.99", "currency": "USD", "discountPercent": 75}, "store": "GOG"}, "steam": {"currency": "USD", "discountPercent": 90, "final": 399, "initial": 3999}}
+- The Last of Us™ Part I (1888930) MISS 0.92s | synopsis=yes genres=yes dev=yes release=Mar 28, 2023 ratings=yes shots=8 controller=full languages=yes reqs=yes installSize=None lastUpdated=None achievements=yes proton=yes hltb=yes crack=False sources={'crack': 'unavailable', 'epic': 'ok', 'gog': 'not-listed', 'hltb': 'ok', 'proton': 'ok', 'steam': 'ok'}
+    prices: {"epic": {"available": true, "price": {"amount": "29.99", "base": "59.99", "currency": "USD", "discountPercent": 50}, "store": "Epic Games Store"}, "gog": null, "steam": {"currency": "USD", "discountPercent": 50, "final": 2999, "initial": 5999}}
+
+== CACHE: second call to /api/game/367520
+second call: 200 HIT 0.0 s
+
+== PRICE SPOT-CHECK vs LIVE STORES
+- Hollow Knight:
+    steam: service final=749 cents (7.49) vs live $7.49 (749) -> match=True
+    gog:   service=7.49 vs live=7.49 -> match=True
+    epic:  service=None vs live=None -> match=True
+- Disco Elysium - The Final Cut:
+    steam: service final=399 cents (3.99) vs live $3.99 (399) -> match=True
+    gog:   service=9.99 vs live=9.99 -> match=True
+    epic:  service=9.99 vs live=9.99 -> match=True
+- Baldur's Gate 3:
+    steam: service final=3899 cents (38.99) vs live $38.99 (3899) -> match=True
+    gog:   service=38.99 vs live=38.99 -> match=True
+    epic:  service=None vs live=None -> match=True

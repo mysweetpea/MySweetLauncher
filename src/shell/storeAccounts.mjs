@@ -1,0 +1,146 @@
+/**
+ * Store accounts (Settings → Launcher → Store accounts).
+ *
+ * Renders the upstream store-accounts vault (connect / refresh / disconnect) and runs our
+ * owned-library import (msp:storeAccounts:import) after a connect or refresh: owned games get
+ * a library row + Store category, Steam playtime raises the library playtime, and the Steam
+ * wishlist merges into the local mspWishlist setting.
+ */
+import { LIBRARY_CHANGED_EVENT } from "./launchers.mjs";
+
+export const STORE_ACCOUNT_ROWS = [
+  { store: "steam", label: "Steam" },
+  { store: "epic", label: "Epic Games" },
+  { store: "gog", label: "GOG" },
+];
+
+export const STORE_IMPORT_OPTIONS_KEY = "mspStoreImportOptions";
+export const STORE_AUTO_REFRESH_KEY = "mspStoreAutoRefresh";
+const AUTO_REFRESH_STAMP = "mspStoreAutoRefreshAt";
+
+const storeApi = () => (typeof window !== "undefined" ? window.electron?.storeAccounts : null);
+
+/** storeAccounts IPC answers { success, data | error } — unwrap to data or throw the message. */
+function unwrap(result, fallback) {
+  if (result && result.success === false) throw new Error(result.error || fallback || "Store account request failed");
+  return result && typeof result === "object" && "data" in result ? result.data : result;
+}
+
+export function normalizeImportOptions(value) {
+  const raw = value && typeof value === "object" ? value : {};
+  return {
+    games: raw.games !== false,
+    playtime: raw.playtime !== false,
+    wishlist: raw.wishlist !== false,
+  };
+}
+
+export async function storeAccountsState() {
+  const api = storeApi();
+  if (!api || typeof api.state !== "function") {
+    return { available: false, secureStorage: false, accounts: [] };
+  }
+  try {
+    const data = unwrap(await api.state(), "Could not read the store accounts");
+    return {
+      available: true,
+      secureStorage: data?.secureStorage !== false,
+      accounts: Array.isArray(data?.accounts) ? data.accounts : [],
+    };
+  } catch (error) {
+    return { available: true, secureStorage: true, accounts: [], error: error.message };
+  }
+}
+
+/** Summary counters that mean the owned fold changed library / Discover state. */
+const OWNED_CHANGE_FIELDS = ["imported", "linked", "playtimeChanged", "installedChanged", "achievementsUnlocked", "wishlistAdded"];
+
+/** Did the owned fold change anything the library / Discover views care about? */
+export function storeOwnedChanged(summary) {
+  return Boolean(summary && OWNED_CHANGE_FIELDS.some(field => (Number(summary[field]) || 0) > 0));
+}
+
+/** Fold the vault's owned library into the SQLite library (games, playtime, wishlist). */
+export async function importStoreOwned(store = "") {
+  const api = window.electron?.msp?.storeAccountsImport;
+  if (!api || typeof api.run !== "function") return null;
+  const summary = unwrap(await api.run(store || ""), "Could not import the owned library");
+  // playtime / wishlist change app state too — the library and Discover reload on this event
+  if (storeOwnedChanged(summary)) {
+    window.dispatchEvent(new Event(LIBRARY_CHANGED_EVENT));
+  }
+  return summary;
+}
+
+export async function connectStoreAccount(store) {
+  if (!storeApi()) throw new Error("Store accounts are not available in this build.");
+  unwrap(await storeApi().connect(store), "Could not connect the store account");
+  return importStoreOwned(store);
+}
+
+export async function refreshStoreAccount(store) {
+  if (!storeApi()) throw new Error("Store accounts are not available in this build.");
+  unwrap(await storeApi().refresh(store), "Could not refresh the store account");
+  return importStoreOwned(store);
+}
+
+export async function disconnectStoreAccount(store) {
+  if (!storeApi()) throw new Error("Store accounts are not available in this build.");
+  return unwrap(await storeApi().disconnect(store), "Could not disconnect the store account");
+}
+
+export async function cancelStoreAccount(store) {
+  if (!storeApi()) return null;
+  return unwrap(await storeApi().cancel(store), "Could not cancel");
+}
+
+/** One-line summary of an import run, for the settings card note. */
+export function summarizeImport(summary) {
+  if (!summary) return "";
+  const parts = [];
+  if (summary.imported) parts.push(`${summary.imported} new game${summary.imported === 1 ? "" : "s"}`);
+  if (summary.linked) parts.push(`${summary.linked} linked`);
+  if (summary.playtimeChanged) parts.push(`${summary.playtimeChanged} with more playtime`);
+  if (summary.installedChanged) parts.push(`${summary.installedChanged} now installed`);
+  if (summary.achievementsUnlocked) parts.push(`${summary.achievementsUnlocked} achievements unlocked`);
+  if (summary.wishlistAdded) parts.push(`${summary.wishlistAdded} wishlisted`);
+  if (Array.isArray(summary.errors) && summary.errors.length) parts.push(summary.errors.join("; "));
+  return parts.length ? `Library updated: ${parts.join(" · ")}.` : "Your library is already up to date.";
+}
+
+/**
+ * Once a day on startup (setting mspStoreAutoRefresh): refresh every connected account and
+ * re-import its owned library. Returns the number of accounts refreshed (0 = nothing to do).
+ */
+export async function autoRefreshStoreAccounts(settings) {
+  if (settings && settings[STORE_AUTO_REFRESH_KEY] === false) return 0;
+  const today = new Date().toISOString().slice(0, 10);
+  let last = "";
+  try {
+    last = localStorage.getItem(AUTO_REFRESH_STAMP) || "";
+  } catch {
+    // private mode / storage blocked — still refresh, just never stamp the date
+  }
+  if (last === today) return 0;
+  const state = await storeAccountsState();
+  const connected = (state.accounts || []).filter(account => account.connected);
+  if (!connected.length) return 0;
+  let refreshed = 0;
+  for (const account of connected) {
+    try {
+      await refreshStoreAccount(account.store);
+      refreshed++;
+    } catch {
+      // The card shows per-account errors; never let one store block the next.
+    }
+  }
+  // Offline start (nothing refreshed) retries on the next launch instead of waiting a day
+  if (refreshed > 0) {
+    try {
+      localStorage.setItem(AUTO_REFRESH_STAMP, today);
+    } catch {
+      // ignore
+    }
+  }
+  return refreshed;
+}

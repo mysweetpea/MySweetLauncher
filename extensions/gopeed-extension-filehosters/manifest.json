@@ -1,0 +1,33 @@
+{
+  "name": "gopeed-extension-filehosters",
+  "author": "mysweetpea",
+  "title": "File Hosters",
+  "description": "Resolve file-hoster share links (FilesYard pages, encoded /api/dl links, ...) to the direct download URL.",
+  "version": "2.0.2",
+  "homepage": "https://github.com/mysweetpea/gopeed-extension-filehosters",
+  "repository": {
+    "url": "https://github.com/mysweetpea/gopeed-extension-filehosters"
+  },
+  "scripts": [
+    {
+      "event": "onResolve",
+      "match": {
+        "urls": [
+          "*://filesyard.com/f/*",
+          "*://www.filesyard.com/f/*",
+          "*://*/api/dl/*",
+          "*://fileditchfiles.st/*",
+          "*://itsfileditchfiles.st/*",
+          "*://fileditchfiles.me/*",
+          "*://fileditchvids.st/*",
+          "*://vikingfile.com/f/*",
+          "*://vik1ngfile.site/f/*",
+          "*://dropdrive.rip/d/*",
+          "*://0807.st/*",
+          "*://fileq.net/*"
+        ]
+      },
+      "entry": "index.js"
+    }
+  ]
+}

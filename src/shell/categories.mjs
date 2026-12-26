@@ -1,0 +1,626 @@
+/**
+ * Dynamic category vocabulary for the Playnite-style library.
+ *
+ * Categories are still the owner's Playnite-style strings ("Playable: 👤Singleplayer 🥊Fighting"),
+ * but the wizard and edit form build them from structured choices (store / play mode / genres /
+ * state), and library.explorer() merges categories that parse to the same label so legacy padded
+ * names and newly built names land on one row.
+ */
+
+export const STORES = [
+  { id: "steam", label: "Steam", icon: "🔵" },
+  { id: "epic", label: "Epic Games", icon: "🔵" },
+  { id: "gog", label: "GOG", icon: "🔵" },
+  { id: "xbox", label: "Xbox", icon: "🔵" },
+  { id: "playstation", label: "PlayStation", icon: "🎮" },
+  { id: "nintendo", label: "Nintendo", icon: "🎮" },
+  { id: "ea", label: "EA", icon: "🔵" },
+  { id: "ubisoft", label: "Ubisoft", icon: "🔵" },
+  { id: "riot", label: "Riot Games", icon: "🔵" },
+  { id: "other", label: "Other", icon: "📦" },
+];
+
+/** Common Steam-style user tags offered when adding a custom game (no metadata to pull from). */
+export const TAG_SUGGESTIONS = [
+  "Action", "Adventure", "RPG", "Horror", "Survival Horror", "First-Person", "Story Rich", "Open World",
+  "Combat", "Platformer", "Puzzle", "Roguelike", "Strategy", "Simulation", "Racing", "Sports", "Shooter",
+  "Stealth", "Sandbox", "Multiplayer", "Singleplayer", "Co-op", "Indie", "Atmospheric",
+];
+
+export const MODES = [
+  { id: "singleplayer", label: "Singleplayer", icon: "👤", blurb: "One player, story or campaign." },
+  {
+    id: "multiplayer",
+    label: "Multiplayer",
+    icon: "👥",
+    blurb: "Play with other people online.",
+    subs: [
+      { id: "casual", label: "Casual", icon: "🐉" },
+      { id: "competitive", label: "Competitive", icon: "🐦" },
+    ],
+  },
+  {
+    id: "local",
+    label: "Local",
+    icon: "🤝",
+    blurb: "Same screen with friends.",
+    subs: [{ id: "coop", label: "Co-op", icon: "🛋️" }],
+  },
+];
+
+export const GENRES = [
+  { id: "shooter", label: "Shooter", icon: "🎯" },
+  { id: "fighting", label: "Fighting", icon: "🥊" },
+  { id: "soulslike", label: "Souls-like", icon: "💀" },
+  { id: "hackslash", label: "Hack & Slash", icon: "⚔️" },
+  { id: "actionadventure", label: "Action-Adventure", icon: "🧭" },
+  { id: "story", label: "Story Rich", icon: "🎬" },
+  { id: "strategy", label: "Strategy & Management", icon: "♟️" },
+  { id: "openworld", label: "Open World", icon: "🌍" },
+  { id: "platformers", label: "Platformers", icon: "🍄" },
+  { id: "deckbuilders", label: "Deckbuilders", icon: "🃏" },
+  { id: "puzzle", label: "Puzzle", icon: "🧩" },
+  { id: "horror", label: "Horror", icon: "👻" },
+  { id: "survival", label: "Survival", icon: "🏕️" },
+  { id: "stealth", label: "Stealth", icon: "🥷" },
+  { id: "adventure", label: "Adventure", icon: "🗺️" },
+  { id: "racing", label: "Driving & Racing", icon: "🏎️" },
+  { id: "pokemon", label: "Pokemon", icon: "🌀" },
+];
+
+const byId = (list, id) => list.find(item => item.id === id) || null;
+
+export function storeCategory(storeId, customName = "") {
+  const store = byId(STORES, storeId);
+  if (!store) return "";
+  const custom = storeId === "other" ? String(customName || "").trim() : "";
+  const label = custom || store.label;
+  if (store.icon === "📦") return `Store: 📦${label}📦`;
+  if (store.icon === "🎮") return `Store: 🎮${label}🎮`;
+  if (store.icon === "🏴‍☠️") return `Store: 🏴‍☠️${label}🏴‍☠️`;
+  return `Store: 🔵${label}🔵`;
+}
+
+/** Icon for a genre label: the curated vocabulary's icon when known, a neutral gamepad otherwise. */
+export function genreIcon(label) {
+  const key = String(label || "").trim().toLowerCase();
+  const def = GENRES.find(g => g.id === key || g.label.toLowerCase() === key);
+  return def ? def.icon : "🎮";
+}
+
+/**
+ * Playable categories for a mode + genre NAMES (Steam genres, IGN genres or vocab ids/labels).
+ * "Playable: 👤Singleplayer ⚔️Combat⚔️" — unknown genre names get the neutral 🎮 icon.
+ */
+export function playableCategories({ mode, sub, genres } = {}) {
+  const m = byId(MODES, mode);
+  if (!m) return [];
+  const subDef = sub && m.subs ? m.subs.find(s => s.id === sub) : null;
+  let base = `Playable: ${m.icon}${m.label}`;
+  if (subDef) base += ` ${subDef.icon}${subDef.label}${subDef.icon}`;
+  // Multiplayer is a play style, not a genre: a multiplayer game is Casual or Competitive and
+  // carries no genre bucket — genres only classify singleplayer and local games.
+  if (m.id === "multiplayer") return [base];
+  const names = [];
+  const seen = new Set();
+  for (const entry of genres || []) {
+    const label = byId(GENRES, entry)?.label || String(entry || "").trim();
+    const key = label.toLowerCase();
+    if (!label || seen.has(key)) continue;
+    seen.add(key);
+    names.push({ label, icon: genreIcon(label) });
+  }
+  if (!names.length) return [base];
+  return names.map(g => `${base} ${g.icon}${g.label}${g.icon}`);
+}
+
+export function completedCategory(year, quarter) {
+  const y = Number(year) || new Date().getFullYear();
+  const q = ["Q1", "Q2", "Q3", "Q4"].includes(quarter) ? quarter : "Q1";
+  return `Completed: 🏆(${y} | ${q})🏆`;
+}
+
+export const ABANDONED_CATEGORY = "Abandoned: 🗑️Incomplete Games🗑️";
+
+/** Category string for a completion state; playable adds nothing (Playable: rows already exist). */
+export function stateCategory({ state, year, quarter } = {}) {
+  if (state === "completed") return completedCategory(year, quarter);
+  if (state === "abandoned") return ABANDONED_CATEGORY;
+  return "";
+}
+
+const STATE_PREFIX = /^\s*(Completed|Abandoned)\s*:/i;
+const COMPLETED_RE = /\((\d{4})\s*\|\s*(Q[1-4])\)/i;
+
+/** Read the completion state back out of a game's category names (for the edit form). */
+export function parseStateFromCategories(categoryNames) {
+  const names = Array.isArray(categoryNames) ? categoryNames : [];
+  for (const raw of names) {
+    const match = COMPLETED_RE.exec(String(raw));
+    if (match) return { state: "completed", year: Number(match[1]), quarter: match[2].toUpperCase() };
+  }
+  if (names.some(name => /^\s*Abandoned\s*:/i.test(String(name)))) {
+    return { state: "abandoned", year: new Date().getFullYear(), quarter: "Q1" };
+  }
+  return { state: "playable", year: new Date().getFullYear(), quarter: "Q1" };
+}
+
+/** Drop the Completed/Abandoned categories and append the one matching the chosen state. */
+export function withStateCategory(categoryNames, state) {
+  const kept = (Array.isArray(categoryNames) ? categoryNames : []).filter(name => !STATE_PREFIX.test(String(name)));
+  const stateCat = stateCategory(state);
+  return stateCat ? [...kept, stateCat] : kept;
+}
+
+const HACK_SLASH_RE = /hack\W*(?:and|&|n)?\W*slash|character action|spectacle fighter|musou/i;
+const GENRE_HINTS = [
+  [/shoot|\bfps\b|battle royale/i, "shooter"],
+  [/fight|brawl|beat.?em|martial arts/i, "fighting"],
+  [/souls/i, "soulslike"],
+  [HACK_SLASH_RE, "hackslash"],
+  [/strateg|tactical|management|simulat|4x|turn-based/i, "strategy"],
+  [/adventure|point.?and.?click/i, "adventure"],
+  [/platform/i, "platformers"],
+  [/puzzle/i, "puzzle"],
+  [/horror/i, "horror"],
+  [/surviv/i, "survival"],
+  [/racing|driving/i, "racing"],
+  [/deck.?build|deckbuilding|card.?battl|card game/i, "deckbuilders"],
+  [/open.?world/i, "openworld"],
+  [/stealth/i, "stealth"],
+  [/story|visual novel|narrative/i, "story"],
+  [/pokemon|pokémon/i, "pokemon"],
+];
+
+/**
+ * Suggest play modes + genres from discovery metadata (Steam genres/tags/features or IGN
+ * genres/features). Suggestions pre-tick the wizard's checkboxes; the user decides.
+ *
+ * Mode is evidence, not priority: IGN lists "Single-player" next to "Online Versus Multiplayer" on
+ * multiplayer games, so each signal adds a vote — local (split screen / local co-op / offline versus),
+ * multiplayer (online versus / multiplayer / co-op) and singleplayer — and the heaviest wins.
+ * A versus/PvP/competitive signal marks multiplayer as the competitive sub-mode.
+ */
+export function suggestFromMetadata(meta) {
+  const meta2 = meta && typeof meta === "object" ? meta : {};
+  const names = value => (Array.isArray(value) ? value : []).map(item => (typeof item === "string" ? item : (item && item.name) || ""));
+  const genresIn = names(meta2.genres);
+  const tagsIn = names(meta2.tags);
+  const featuresIn = names(meta2.features);
+  const categoriesIn = names(meta2.categories);
+  const text = [...genresIn, ...tagsIn, ...featuresIn, ...categoriesIn].join(" | ");
+  const genres = [];
+  for (const [re, id] of GENRE_HINTS) {
+    if (re.test(text) && !genres.includes(id)) genres.push(id);
+  }
+  // A bare "Action"/"RPG" label only suggests Action-Adventure when no specific action family matched
+  // (shooter / fighting / souls-like / hack & slash) — Brawlhalla should not tick Action-Adventure.
+  const family = genres.some(id => id === "shooter" || id === "fighting" || id === "soulslike" || id === "hackslash");
+  if (!family && /action|role-playing|\brpg\b/i.test(text)) genres.push("actionadventure");
+  let single = 0;
+  let local = 0;
+  let multi = 0;
+  let competitive = false;
+  if (/single.?player|single-player/i.test(text)) single += 1.5;
+  const localRe = /local co-?op|local multiplayer|offline (?:versus )?multiplayer|offline versus|shared\/split screen|split screen|couch|party game/i;
+  const isLocal = localRe.test(text);
+  if (isLocal) local += 1.5;
+  // local phrases also contain "co-op"/"multiplayer" — strip them before testing the multiplayer vote
+  const multiText = isLocal ? text.replace(new RegExp(localRe.source, "gi"), " ") : text;
+  // primary multiplayer evidence outweighs a co-op mention (a solo game with a co-op mode lists both)
+  if (/online versus|online multi|multiplayer/i.test(multiText)) multi += 1.5;
+  if (/online co-?op|co-?op|cooperative/i.test(multiText)) multi += 1.0;
+  if (/versus|pvp|competitive|ranked|e-?sports|battle royale/i.test(text)) {
+    competitive = true;
+    multi += 0.5;
+  }
+  // Tie-break (documented): local wins ties (a split-screen game is local first), then singleplayer —
+  // "Single-player + Multiplayer" with nothing else stays singleplayer, matching the Steam path where
+  // a Single-player category only loses to a clear crowd-tag majority. The mode card is one click to flip.
+  let mode = "";
+  let sub = "";
+  if (local > 0 && local >= multi && local >= single) {
+    mode = "local";
+    sub = "coop";
+  } else if (multi > 0 && multi > single) {
+    mode = "multiplayer";
+    sub = competitive ? "competitive" : "casual";
+  } else if (single > 0) {
+    mode = "singleplayer";
+  }
+  return { genres, mode, sub };
+}
+
+/* ------------------------------------------------------------------ smart category algorithm (v2)
+ * Each game lands in ONE Playable: category — the play mode plus the single best-matching
+ * genre bucket, chosen by scoring curated buckets against the game's metadata.
+ *
+ * Why curated weights: Steam user tags are the strongest genre signal a game has (players tag
+ * "Story Rich", "Souls-like", "Metroidvania"…), while Steam/IGN genre labels are broad containers
+ * ("Action", "Adventure", "RPG") that would otherwise swamp them. So each known tag carries an
+ * explicit weight per bucket, genre labels count little, and unknown tags still fall back to the
+ * regex rules at a low weight (so new Steam tags keep working). Rank — SteamSpy popularity order —
+ * scales evidence (#1 tag ×1.25, tail ×0.35), so a low-ranked "Story Rich" can't beat a game's real
+ * identity (Hades) while a #1–#3 "Story Rich" does (God of War, The Last of Us).
+ *
+ * Dynamic: `bias` (bucket|token → count) lets the wizard feed back the user's own overrides, so
+ * the scoring adapts to their taste over time.
+ */
+const BUCKET_TAGS = {
+  story: {
+    "story rich": 16, narrative: 12, "visual novel": 12, "interactive movie": 10, "choices matter": 6,
+    "multiple endings": 4, emotional: 5, cinematic: 6, "lore-rich": 2, drama: 8, "text-based": 10, "dating sim": 5,
+  },
+  shooter: {
+    fps: 10, shooter: 9, "first-person shooter": 10, "third-person shooter": 9, "looter shooter": 10,
+    "hero shooter": 9, "arena shooter": 9, "horde shooter": 8, "boomer shooter": 10, "battle royale": 6,
+    "shoot 'em up": 8, "twin stick shooter": 8, "top-down shooter": 8, "bullet hell": 4, military: 3, war: 1.5,
+    "first-person": 2.5, action: 1,
+  },
+  fighting: {
+    fighting: 11, "2d fighter": 11, "platform fighter": 11, "versus fighting": 10, "arena fighter": 10,
+    brawler: 7, "beat 'em up": 6, "martial arts": 4, "spectacle fighter": 7, action: 1,
+  },
+  soulslike: { "souls-like": 12, soulslike: 12, "action rpg": 4 },
+  hackslash: {
+    "hack and slash": 10, "hack & slash": 10, "character action": 10, musou: 9, "action roguelike": 5,
+    "action rpg": 2, combat: 3, action: 1.5,
+  },
+  actionadventure: { "action-adventure": 9, "action adventure": 9, action: 1.5 },
+  strategy: {
+    strategy: 4, "turn-based strategy": 8, "grand strategy": 9, "4x": 8, "city builder": 6, management: 6,
+    "resource management": 6, automation: 8, "base-building": 4, simulation: 3, "farming sim": 5, "life sim": 4,
+    building: 3, "tower defense": 6, "real time strategy": 8, rts: 8, "auto battler": 4, "colony sim": 6,
+    "turn-based tactics": 6, tactical: 4, "sports management": 6,
+  },
+  openworld: { "open world": 7, sandbox: 3 },
+  platformers: { metroidvania: 12, "precision platformer": 10, platformer: 6, "2d platformer": 6, "3d platformer": 4, "puzzle-platformer": 4 },
+  deckbuilders: { "roguelike deckbuilder": 12, deckbuilding: 10, "card battler": 5, "card game": 4, "deck builder": 12 },
+  puzzle: { puzzle: 10, "puzzle-platformer": 6, logic: 3, "match 3": 6, trivia: 5, brain: 3, "word game": 6, "hidden object": 6, physics: 2 },
+  horror: { horror: 8, "survival horror": 7, "psychological horror": 6, zombies: 3, jumpscare: 5, lovecraftian: 4 },
+  survival: { survival: 4, crafting: 4, "open world survival craft": 6, "base building": 3, hunger: 3, "survival sim": 4 },
+  stealth: { stealth: 8, spy: 3, thief: 3 },
+  adventure: { "point-and-click": 8, "point & click": 8, adventure: 1, "walking simulator": 4, exploration: 1.5 },
+  racing: { racing: 9, driving: 6, motorsport: 8, automobile: 6, rally: 8, formula: 6, "racing sim": 8 },
+  pokemon: { "creature collection": 8, "monster taming": 8, "creature collector": 8, pokemon: 12 },
+};
+const BUCKET_GENRES = {
+  shooter: { shooter: 9 },
+  fighting: { fighting: 10 },
+  soulslike: { soulslike: 12, "souls-like": 12 },
+  hackslash: { "hack and slash": 10 },
+  actionadventure: { action: 1.2, adventure: 1.2, rpg: 0.4, "action-adventure": 3 },
+  strategy: { strategy: 6, simulation: 4, "board game": 3 },
+  platformers: { platformer: 6, platform: 6 },
+  puzzle: { puzzle: 7 },
+  horror: { horror: 7 },
+  survival: { survival: 4 },
+  stealth: { stealth: 7 },
+  adventure: { adventure: 1.6, "point-and-click": 8 },
+  racing: { racing: 9, driving: 6 },
+  deckbuilders: { "card game": 4 },
+  pokemon: { pokemon: 12 },
+};
+
+/** Fallback regexes for tags/genres that are not in the curated tables (new Steam tags keep working). */
+const BUCKET_RULES = {
+  shooter: [/shoot/i, /\bfps\b/i, /battle royale/i],
+  fighting: [/fight/i, /brawl/i, /beat.?em/i, /martial arts/i],
+  soulslike: [/souls/i],
+  hackslash: [HACK_SLASH_RE],
+  actionadventure: [/action.?adventure/i, /action/i, /\brpg\b/i, /role.?playing/i],
+  story: [/story rich/i, /narrative/i, /choices matter/i, /emotional/i, /visual novel/i, /cinematic/i, /\bstory\b/i, /drama/i],
+  strategy: [/strateg/i, /tactical/i, /turn.?based/i, /\b4x\b/i, /management/i, /simulat/i, /city builder/i, /base.?building/i],
+  openworld: [/open.?world/i, /sandbox/i],
+  platformers: [/platform/i, /metroidvania/i],
+  deckbuilders: [/deck.?build/i, /card game/i, /card.?battl/i],
+  puzzle: [/puzzle/i, /\blogic\b/i, /brain/i, /match.?3/i, /trivia/i],
+  horror: [/horror/i, /zombie/i, /creepy/i, /jumpscare/i],
+  survival: [/survival/i, /crafting/i, /hunger/i],
+  stealth: [/stealth/i, /assassin/i, /\bspy\b/i, /thief/i],
+  adventure: [/adventure/i, /point.?and.?click/i],
+  racing: [/racing/i, /driving/i, /motorsport/i, /automobile/i, /\brally\b/i, /formula/i],
+  pokemon: [/pokemon|pokémon/i, /creature.?collection/i, /monster.?taming/i, /creature.?collect/i],
+};
+
+const normToken = value => String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
+const KNOWN_TAGS = new Set(Object.values(BUCKET_TAGS).flatMap(map => Object.keys(map)));
+const KNOWN_GENRES = new Set(Object.values(BUCKET_GENRES).flatMap(map => Object.keys(map)));
+
+/** Rank scale: the #1 Steam tag counts 1.25×, a mid tag ~0.8×, the tail 0.35×. */
+const rankFactor = (index, count) => Math.max(0.35, 1.25 - (0.9 * index) / Math.max(count - 1, 1));
+
+function biasBoost(bias, bucketId, token) {
+  if (!bias) return 0;
+  const raw = Number(bias[`${bucketId}|${token}`]) || 0;
+  return Math.min(Math.max(raw, 0), 6) * 1.5;
+}
+
+/**
+ * Evidence strength of one tag: when the service sends SteamSpy vote counts (`tagVotes`), the tag's
+ * share of all votes (5% of votes = x0.85, capped 2.4 / 0.35) — a crowd-agreed tag outweighs a
+ * tail tag by popularity, not just by position. Without votes it falls back to the rank curve.
+ */
+function tagStrength(token, index, count, votes) {
+  if (!votes) return rankFactor(index, count);
+  const mine = votes.get(token);
+  if (!mine) return rankFactor(index, count); // not in the vote map (custom / older tag): position curve
+  return Math.min(2.4, Math.max(0.35, (mine / votes.total) * 17));
+}
+
+/**
+ * Pick the single best genre bucket for a game from its metadata.
+ * returns { id, label, icon, score, scores, runnerUp, margin } or null when nothing matches.
+ * `margin` (0..1) is how far the runner-up is from the pick — small margins are genuine close calls.
+ */
+export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias = null } = {}) {
+  const scores = {};
+  for (const bucket of GENRES) scores[bucket.id] = 0;
+
+  // SteamSpy vote counts (name -> votes) → normalised share lookup when present
+  let votes = null;
+  if (tagVotes && typeof tagVotes === "object") {
+    const byToken = new Map();
+    let total = 0;
+    for (const [name, value] of Object.entries(tagVotes)) {
+      const count = Number(value) || 0;
+      if (count <= 0) continue;
+      byToken.set(normToken(name), count);
+      total += count;
+    }
+    if (total > 0) votes = { total, get: token => byToken.get(token) || 0 };
+  }
+
+  // genre labels (Steam / IGN): curated low weights, regex fallback for unknown ones
+  for (const raw of genres || []) {
+    const token = normToken(raw);
+    if (!token) continue;
+    for (const bucket of GENRES) {
+      const genreMap = BUCKET_GENRES[bucket.id] || {};
+      const curated = Object.hasOwn(genreMap, token) ? genreMap[token] : undefined;
+      if (curated !== undefined) {
+        scores[bucket.id] += curated;
+      } else if (!KNOWN_GENRES.has(token) && (BUCKET_RULES[bucket.id] || []).some(rule => rule.test(token))) {
+        scores[bucket.id] += 1.0;
+      }
+      scores[bucket.id] += biasBoost(bias, bucket.id, token);
+    }
+  }
+
+  // Steam user tags: curated weights × popularity strength, regex fallback at low weight for unknown tags
+  const tagList = (tags || []).map(normToken).filter(Boolean);
+  tagList.forEach((token, index) => {
+    const factor = tagStrength(token, index, tagList.length, votes);
+    for (const bucket of GENRES) {
+      const tagMap = BUCKET_TAGS[bucket.id] || {};
+      const curated = Object.hasOwn(tagMap, token) ? tagMap[token] : undefined;
+      if (curated !== undefined) {
+        scores[bucket.id] += curated * factor;
+      } else if (!KNOWN_TAGS.has(token) && (BUCKET_RULES[bucket.id] || []).some(rule => rule.test(token))) {
+        scores[bucket.id] += 1.0 * factor;
+      }
+      scores[bucket.id] += biasBoost(bias, bucket.id, token) * factor;
+    }
+  });
+
+  let best = null;
+  let runnerUp = null;
+  for (const bucket of GENRES) {
+    const score = scores[bucket.id];
+    if (score <= 0) continue;
+    if (!best || score > best.raw) {
+      if (best) runnerUp = best;
+      best = { ...bucket, raw: score };
+    } else if (!runnerUp || score > runnerUp.raw) {
+      runnerUp = { ...bucket, raw: score };
+    }
+  }
+  if (!best) return null;
+  const rounded = Object.fromEntries(Object.entries(scores).map(([id, value]) => [id, Math.round(value * 100) / 100]));
+  const margin = runnerUp ? Math.round((1 - runnerUp.raw / best.raw) * 100) / 100 : 1;
+  return {
+    id: best.id,
+    label: best.label,
+    icon: best.icon,
+    score: Math.round(best.raw * 100) / 100,
+    scores: rounded,
+    runnerUp: runnerUp ? runnerUp.label : "",
+    margin,
+  };
+}
+
+/* ---- learning: store the user's manual bucket choices so future picks adapt ------------- */
+
+const LEARNING_KEY = "msp:bucketLearning:v1";
+const OVERRIDES_KEY = "msp:bucketOverrides:v1";
+
+function readJson(key, fallback) {
+  try {
+    if (typeof localStorage === "undefined" || !localStorage) return fallback;
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === "object" ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson(key, value) {
+  try {
+    if (typeof localStorage === "undefined" || !localStorage) return;
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // storage blocked / quota — learning simply stays off
+  }
+}
+
+/** bucket|token → count map learned from manual overrides. */
+export function readBucketLearning() {
+  return readJson(LEARNING_KEY, {});
+}
+
+/** Remember that the user moved a game (with these genres/tags) to `bucket`. */
+export function recordBucketChoice({ genres = [], tags = [], bucket } = {}) {
+  if (!bucket) return;
+  const learn = readBucketLearning();
+  const tokens = new Set([...(genres || []), ...(tags || [])].map(normToken).filter(Boolean));
+  for (const token of tokens) {
+    const key = `${bucket}|${token}`;
+    if (key.includes("__proto__")) continue;
+    learn[key] = Math.min((Number(learn[key]) || 0) + 1, 6);
+  }
+  writeJson(LEARNING_KEY, learn);
+}
+
+/** Manual bucket override remembered per game title (wizard "Primary genre category"). */
+export function readBucketOverride(title) {
+  const map = readJson(OVERRIDES_KEY, {});
+  const key = normToken(title);
+  return Object.hasOwn(map, key) ? String(map[key] || "") : "";
+}
+
+export function saveBucketOverride(title, bucket) {
+  const key = normToken(title);
+  if (!key || key === "__proto__" || key === "constructor" || key === "prototype") return;
+  const map = readJson(OVERRIDES_KEY, {});
+  if (bucket) map[key] = bucket;
+  else delete map[key];
+  writeJson(OVERRIDES_KEY, map);
+}
+
+/**
+ * The ONE Playable: category (mode + smart genre bucket, or bucketId override).
+ * `genreLabel` carries a user-typed genre that is not one of the GENRES buckets (manual entry) —
+ * it becomes the genre part with the neutral icon, so the hub gets its own genre collection.
+ */
+export function smartPlayableCategory({ mode, sub, genres, tags, tagVotes = null, bucketId, genreLabel = "", bias = null } = {}) {
+  const m = byId(MODES, mode);
+  if (!m) return null;
+  const subDef = sub && m.subs ? m.subs.find(s => s.id === sub) : null;
+  let base = `Playable: ${m.icon}${m.label}`;
+  if (subDef) base += ` ${subDef.icon}${subDef.label}${subDef.icon}`;
+  // Multiplayer games are classified by how they play (Casual / Competitive), never by genre.
+  if (m.id === "multiplayer") return base;
+  const custom = String(genreLabel || "").trim();
+  const bucket = custom
+    ? { id: `custom:${custom}`, label: custom, icon: genreIcon(custom) }
+    : (bucketId && byId(GENRES, bucketId)) || smartGenreBucket({ genres, tags, tagVotes, bias });
+  if (!bucket) return base;
+  return `${base} ${bucket.icon}${bucket.label}${bucket.icon}`;
+}
+
+const PLAYABLE_PREFIX = /^\s*Playable\s*:/i;
+
+/** Read mode / sub-mode / genre bucket back out of a Playable: category (for the edit form). */
+export function parsePlayableCategory(name) {
+  const text = String(name || "");
+  if (!PLAYABLE_PREFIX.test(text)) return null;
+  const lower = text.toLowerCase();
+  const mode = MODES.find(entry => lower.includes(entry.label.toLowerCase()));
+  if (!mode) return null;
+  const sub = mode.subs ? mode.subs.find(entry => lower.includes(entry.label.toLowerCase())) : null;
+  let bucket = null;
+  let bucketLabel = "";
+  if (mode.id !== "multiplayer") {
+    const body = lower.slice(text.indexOf(":") + 1);
+    // strip the mode / sub-mode words from the genre part so a custom genre survives intact
+    let rest = text.slice(text.indexOf(":") + 1);
+    const stripToken = token => {
+      if (!token) return;
+      const safe = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      rest = rest.replace(new RegExp(safe, "gi"), " ");
+    };
+    stripToken(mode.label);
+    if (sub) stripToken(sub.label);
+    bucketLabel = rest.replace(/[^\p{L}\p{N} &'-]+/gu, " ").replace(/\s+/g, " ").trim();
+    if (bucketLabel) {
+      bucket = GENRES.find(entry => entry.label.toLowerCase() === bucketLabel.toLowerCase()) || null;
+      if (bucket) bucketLabel = bucket.label;
+      else bucket = GENRES.find(entry => body.includes(entry.label.toLowerCase())) || null;
+    } else {
+      bucket = GENRES.find(entry => body.includes(entry.label.toLowerCase())) || null;
+    }
+  }
+  return { mode: mode.id, sub: sub ? sub.id : "", bucket: bucket ? bucket.id : "", bucketLabel };
+}
+
+/** Replace every Playable: category with one new string (pass "" to drop them). */
+export function withPlayableCategory(categoryNames, playable) {
+  const kept = (Array.isArray(categoryNames) ? categoryNames : []).filter(name => !PLAYABLE_PREFIX.test(String(name)));
+  return playable ? [...kept, playable] : kept;
+}
+
+const STORE_PREFIX = /^\s*Store\s*:/i;
+
+/** Is this category a Store: row? */
+export function isStoreCategory(name) {
+  return STORE_PREFIX.test(String(name || ""));
+}
+
+/** Label text inside a Store: category ("Store: 🔵Steam🔵" → "Steam"). */
+export function storeLabelFromCategory(name) {
+  return (
+    String(name)
+      .replace(/^\s*Store\s*:\s*/i, "")
+      .replace(/[^\p{L}\p{N} &'()./+-]/gu, "")
+      .trim() || "Store"
+  );
+}
+
+/** Toggle one Store: category by its string; every same-label variant counts (older imports wrote
+ *  "Store: Steam" with no emoji icons). */
+export function toggleStoreCategory(categoryNames, category) {
+  const list = Array.isArray(categoryNames) ? [...categoryNames] : [];
+  const wanted = String(category || "").trim();
+  if (!wanted) return list;
+  const label = storeLabelFromCategory(wanted).toLowerCase();
+  const sameStore = name => isStoreCategory(name) && storeLabelFromCategory(name).toLowerCase() === label;
+  if (list.some(sameStore)) return list.filter(name => !sameStore(name));
+  return [...list, wanted];
+}
+
+/** One Store: category per picked store (the wizard lets a game come from several stores). */
+export function storeCategories(stores = []) {
+  const out = [];
+  const seen = new Set();
+  for (const item of (stores || []).map(entry => (typeof entry === "string" ? { id: entry } : entry))) {
+    const cat = storeCategory(item?.id, item?.name || "");
+    if (cat && !seen.has(cat.toLowerCase())) {
+      seen.add(cat.toLowerCase());
+      out.push(cat);
+    }
+  }
+  return out;
+}
+
+/** Categories the smart wizard creates: Store row(s) + ONE Playable category. */
+export function buildSmartCategories({
+  store,
+  storeName = "",
+  stores = null,
+  mode,
+  sub,
+  genres = [],
+  tags = [],
+  tagVotes = null,
+  bucketId,
+  genreLabel = "",
+  bias = null,
+} = {}) {
+  const out = [];
+  const storeCats =
+    Array.isArray(stores) && stores.length ? storeCategories(stores) : storeCategories([{ id: store, name: storeName }]);
+  out.push(...storeCats);
+  const playable = smartPlayableCategory({ mode, sub, genres, tags, tagVotes, bucketId, genreLabel, bias });
+  if (playable) out.push(playable);
+  return out;
+}
+
+/** Build every category string for a new game from the wizard's answers (per-genre, legacy). */
+export function buildGameCategories({ store, mode, sub, genres } = {}) {
+  const out = [];
+  const storeCat = storeCategory(store);
+  if (storeCat) out.push(storeCat);
+  out.push(...playableCategories({ mode, sub, genres }));
+  return out;
+}

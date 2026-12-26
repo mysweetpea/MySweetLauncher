@@ -1,0 +1,118 @@
+name: Upstream sync
+
+# Weekly: merge the newest Ascendara release tag ahead of our upstream.json base into
+# main through a PR. Auto-merges only when no file our runtime loads changed, package.json
+# deps/scripts/build did not change, and the unit tests + renderer build are green;
+# otherwise the PR waits for a human.
+# See docs/upstream-sync.md and scripts/upstream-sync.mjs.
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Upstream ref (tag, branch, sha). Blank = newest release tag ahead of base."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      SYNC_REF: ${{ github.event.inputs.ref }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          # No token stored in .git/config while upstream code runs its install/tests below;
+          # only the final push step gets a credential.
+          persist-credentials: false
+      - name: Fetch upstream
+        run: |
+          git remote add ascendara https://github.com/Ascendara/ascendara.git
+          git fetch ascendara --tags --force
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: yarn
+      - run: npm install -g yarn@1.22.22
+      - name: Check upstream
+        id: check
+        run: node scripts/upstream-sync.mjs check ${SYNC_REF:+"$SYNC_REF"}
+      - name: Digest
+        if: steps.check.outputs.ahead != '0'
+        env:
+          TARGET: ${{ steps.check.outputs.target }}
+        run: node scripts/upstream-sync.mjs digest "$TARGET" > /tmp/sync-digest.md
+      - name: Merge on a sync branch
+        if: steps.check.outputs.ahead != '0'
+        id: merge
+        env:
+          TARGET: ${{ steps.check.outputs.target }}
+        run: node scripts/upstream-sync.mjs merge "$TARGET"
+      - name: Install dependencies
+        if: steps.check.outputs.ahead != '0'
+        run: HUSKY=0 yarn install --frozen-lockfile
+      - name: Unit tests
+        if: steps.check.outputs.ahead != '0'
+        id: tests
+        continue-on-error: true
+        run: node --test --test-force-exit tests/*.test.cjs tests/*.test.mjs
+      - name: Build renderer
+        if: steps.check.outputs.ahead != '0'
+        id: build
+        continue-on-error: true
+        run: yarn build
+      - name: Open PR (auto-merge when safe and green)
+        if: steps.check.outputs.ahead != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUTO_SAFE: ${{ steps.check.outputs.auto_safe }}
+          TESTS: ${{ steps.tests.outcome }}
+          BUILD: ${{ steps.build.outcome }}
+          BRANCH: ${{ steps.merge.outputs.branch }}
+          TARGET: ${{ steps.check.outputs.target }}
+        run: |
+          set -euo pipefail
+          {
+            cat /tmp/sync-digest.md
+            echo ""
+            echo "## Checks"
+            echo "- unit tests: $TESTS"
+            echo "- renderer build: $BUILD"
+            echo ""
+            echo "_Merged by the upstream-sync workflow (scripts/upstream-sync.mjs)._"
+          } > /tmp/sync-body.md
+          # push with a one-shot credential (the checkout kept none; no -u so the token URL is not
+          # saved); lease against the live remote sha so an older sync branch is replaced safely
+          REMOTE="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          LEASE=$(git ls-remote --heads "$REMOTE" "$BRANCH" | awk '{print $1}')
+          git push --force-with-lease="refs/heads/$BRANCH:${LEASE}" "$REMOTE" "HEAD:refs/heads/$BRANCH"
+          PR=$(gh pr list --head "$BRANCH" --json number --jq '.[0].number // empty')
+          GREEN=no
+          if [ "$AUTO_SAFE" = "true" ] && [ "$TESTS" = "success" ] && [ "$BUILD" = "success" ]; then GREEN=yes; fi
+          if [ -z "$PR" ]; then
+            LABELS=(--label upstream-sync)
+            [ "$GREEN" = "yes" ] && LABELS+=(--label auto-safe)
+            gh pr create --base main --head "$BRANCH" --title "Upstream sync: $TARGET" --body-file /tmp/sync-body.md "${LABELS[@]}"
+            PR=$(gh pr list --head "$BRANCH" --json number --jq '.[0].number // empty')
+          fi
+          if [ "$GREEN" = "yes" ]; then
+            gh pr merge "$PR" --squash --delete-branch
+            echo "Auto-merged PR #$PR (no shared file changed; unit tests + build green)."
+          else
+            echo "PR #$PR left open for review (shared files changed or a check failed)."
+          fi

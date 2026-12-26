@@ -1,0 +1,58 @@
+yarn run v1.22.22
+$ concurrently "vite" "wait-on tcp:5173 && electron ./electron/app.js --no-sandbox"
+[0] 
+[0]   VITE v7.3.6  ready in 548 ms
+[0] 
+[0]   ➜  Local:   http://localhost:5173/
+[0]   ➜  Network: use --host to expose
+[1] ◇ injected env (0) from .env // tip: ⌘ override existing { override: true }
+[1] 
+[1] [36m[1m  ╔═══════════════════════════════════════════╗[0m
+[1] [36m[1m  ║           ASCENDARA DEVELOPER MODE        ║[0m
+[1] [36m[1m  ║           Version: 12.4.2 (development)   ║[0m
+[1] [36m[1m  ╚═══════════════════════════════════════════╝[0m
+[1] 
+[1] [32m  💻 SYSTEM INFORMATION[0m
+[1]     OS: linux 7.3.9-2-cachyos (x64)
+[1]     Hostname: mysweetpeaOS
+[1] 
+[1] [34m  🌐 NETWORK INFORMATION[0m
+[1]     Local IP: 192.168.1.153
+[1]     Connect: http://192.168.1.153
+[1] 
+[1] [35m  🛠️  DEVELOPER TOOLS[0m
+[1]     • Press Ctrl+C to exit developer mode
+[1]     • View logs in console for debugging
+[1] 
+[1] [33m  📚 DOCUMENTATION[0m
+[1]     • Docs: https://ascendara.app/docs
+[1] 
+[1] (node:243386) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+[1] (Use `electron --trace-deprecation ...` to show where the warning was created)
+[1] [243386:1219/111319.109696:ERROR:dbus/object_proxy.cc:573] Failed to call method: org.freedesktop.systemd1.Manager.StartTransientUnit: object_path= /org/freedesktop/systemd1: org.freedesktop.systemd1.UnitExists: Unit app-org.chromium.Chromium-243386.scope was already loaded or has a fragment file.
+[1] Current version 12.4.2 is not broken
+[1] Settings file not found, creating with default values
+[1] Settings file created successfully at: /home/mysweetpea/.config/Electron/ascendarasettings.json
+[1] [2026-12-19 11:13:19.340] [MANGOHUD] [info] [gpu.cpp:90] Set renderD128 as active GPU (driver=nvidia id=10de:2689 pci_dev=0000:01:00.0)
+[1] [2026-12-19 11:13:19.355] [MANGOHUD] [info] [cpu.cpp:636] hwmon: using input: /sys/class/hwmon/hwmon5/temp1_input
+[1] [Proton] Linux directories ensured: /home/mysweetpea/.hermes/cache/scratch/mspdev-home/.ascendara
+[1] Loading window from: http://localhost:5173
+[1] System tray created successfully
+[1] [UMU-DB] Database refreshed from network
+[1] [243493:1219/111320.024770:ERROR:ui/ozone/platform/wayland/gpu/wayland_surface_factory.cc:251] '--ozone-platform=wayland' is not compatible with Vulkan. Consider switching to '--ozone-platform=x11' or disabling Vulkan
+[0] 
+[0] warn - The class `[&>div]:duration-[5000ms]` is ambiguous and matches multiple utilities.
+[0] warn - If this is content and not a class, replace it with `&lsqb;&>div&rsqb;:duration-[5000ms]` to silence this warning.
+[1] ready-to-show event fired
+[1] Window shown event fired
+[1] Window shown via ready-to-show event
+[1] Window DOM ready
+[1] Window finished loading
+[1] Achievement watcher not found at: ./binaries/AscendaraAchievementWatcher/dist/AscendaraAchievementWatcher
+[1] Window started loading
+[1] Discord RPC is disabled in development mode
+[1] Window started loading
+[1] Shared index set up successfully
+[1] /mnt/software/projects/MySweetLauncher/node_modules/electron/dist/electron exited with signal SIGTERM
+[1] wait-on tcp:5173 && electron ./electron/app.js --no-sandbox exited with code 1
+[0] vite exited with code 143

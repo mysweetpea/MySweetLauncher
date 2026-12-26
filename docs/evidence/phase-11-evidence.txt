@@ -1,0 +1,9 @@
+boot: plugin toasts = 1 | styles = demo-toast
+PLUGINS PAGE: installed cards=1 registry=15 (close-apps-while-gaming, compact-mode, console-saves, ds4windows, dxvk, gaming-power-plan, hide-menubar-badges, hide-nav-items, hide-store-card-details, nav-hide, open-save-folder, pause-downloads-while-playing, run-with, save-backups, session-timer) incompatible=14 source=local
+installed before: demo-toast@1.0.0
+after install: demo-toast@1.0.0*, nav-hide@1.0.0*
+nav visible before: 12
+nav-hide: hidden routes = [/discover] | visible nav items = 11 | plugins.json settings = {"nav-hide":{"discover":true,"guides":false,"downloads":false,"emulation":false,"achievements":false,"wishlist":false,"themes":false,"social":false}}
+gameScreen action: Plugin Ping
+toasts after click: demo-toasthi from Demo Toaster || demo-toasthi from Demo Toaster || demo-toastpinged Plugin Game
+ERRORS: []

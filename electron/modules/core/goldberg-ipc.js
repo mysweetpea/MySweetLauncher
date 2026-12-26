@@ -1,0 +1,302 @@
+/**
+ * Electron glue for the Goldberg ColdClientLoader (VG-14): `msp:goldberg:{status,prepare,restore}`.
+ */
+
+const fs = require("fs");
+const path = require("path");
+const { ipcMain } = require("electron");
+const msp = require("./msp");
+const library = require("./library");
+const goldberg = require("./goldberg");
+const uplay = require("./uplay");
+const { activeOwnPrefixRoot } = require("./prefixPaths");
+
+function readFileSafe(file) {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+/** Steam appid from any place the library already knows it (links, achieved meta, external entry, emulator files). */
+function steamAppidFor(db, game, exeDir) {
+  for (const link of game.links || []) {
+    const match = /\/apps?\/(\d+)/.exec(String(link.url || ""));
+    if (match) return match[1];
+  }
+  const kv = db.prepare("SELECT value FROM kv WHERE key = ?").get(`achievement_appid:${game.id}`);
+  if (kv && /^\d+$/.test(String(kv.value || "").trim())) return String(kv.value).trim();
+  const meta = db.prepare("SELECT provider, source_id FROM achievement_game_meta WHERE game_id = ?").get(game.id);
+  if (meta && meta.provider === "steam" && /^\d+$/.test(String(meta.source_id || ""))) return String(meta.source_id);
+  const ext = db
+    .prepare("SELECT external_id FROM external_entries WHERE game_id = ? AND source = 'steam' LIMIT 1")
+    .get(game.id);
+  if (ext && /^\d+$/.test(String(ext.external_id || ""))) return String(ext.external_id);
+  try {
+    const detected = require("./achievements").detectEmulator(exeDir);
+    if (detected && detected.appid) return detected.appid;
+  } catch {
+    // ignore
+  }
+  return "";
+}
+
+function target(game) {
+  const cfg = game.launchConfig || {};
+  if (!cfg.executable || !/\.exe$/i.test(cfg.executable)) {
+    return { ok: false, reason: "Set the game's launch executable to a Windows .exe first (Launch options)." };
+  }
+  return { ok: true, cfg, exeDir: path.dirname(cfg.executable), exeName: path.basename(cfg.executable) };
+}
+
+function status(_event, gameId) {
+  const db = msp.getDb();
+  const game = library.getGame(db, gameId);
+  if (!game) throw new Error("Game not found");
+  const t = target(game);
+  const payload = goldberg.payloadStatus(goldberg.payloadDir(msp.xdgDataDir()));
+  // Steam-library games (runner "steam" / steam:// target) are launched and tracked by Steam itself —
+  // no emulator switch belongs on them. (A DRM-free Steam-build copy launched via a Proton .exe is not
+  // exempt: that is exactly the case where Goldberg is useful.)
+  const cfg = game.launchConfig || {};
+  if (cfg.runner === "steam" || /^steam:\/\//i.test(String(cfg.executable || ""))) {
+    return { ready: false, exempt: true, payload: payload.ready, reason: "Steam games are launched and tracked through Steam." };
+  }
+  if (!t.ok) return { ready: false, reason: t.reason, payload: payload.ready };
+  const loaderTarget = path.basename(t.cfg.executable) === goldberg.LOADER;
+  // A TENOKE release keeps its own steam_api emulator DLL: the loader alone isn't Goldberg until the swap ran
+  const tenokePending = loaderTarget && !goldberg.tenokeSwapped(t.exeDir);
+  const usingLoader = loaderTarget && !tenokePending;
+  const achievements = require("./achievements");
+  let detected = null;
+  try {
+    detected = achievements.detectEmulator(t.exeDir);
+  } catch {
+    detected = null;
+  }
+  // Effective emulator: Goldberg when our loader took over, TENOKE while a TENOKE release still runs its own
+  // DLL, else whatever detectEmulator found. Active = the watcher knows how to read that emulator.
+  let emulator = null;
+  if (usingLoader) {
+    emulator = { ...achievements.emulatorInfo("goldberg"), appid: detected && detected.appid ? detected.appid : "" };
+  } else if (tenokePending) {
+    emulator = { ...achievements.emulatorInfo("tenoke"), appid: detected && detected.appid ? detected.appid : "" };
+  } else if (detected) {
+    emulator = { ...achievements.emulatorInfo(detected.emulator), appid: detected.appid || "" };
+  }
+  const active = Boolean(emulator && emulator.supported);
+  const expectedAppid = steamAppidFor(db, game, t.exeDir);
+  const detectedAppid = emulator && emulator.appid ? String(emulator.appid) : detected && detected.appid ? String(detected.appid) : "";
+  const appidMismatch = Boolean(expectedAppid && detectedAppid && expectedAppid !== detectedAppid);
+  const crack =
+    detected && (detected.emulator === "flt" || detected.emulator === "tenoke") ? detected.emulator.toUpperCase() : "";
+  return {
+    ready: true,
+    payload: payload.ready,
+    installed: goldberg.loaderInstalled(t.exeDir),
+    usingLoader,
+    tenokePending,
+    exeName: t.exeName,
+    exeDir: t.exeDir,
+    emulator,
+    active,
+    appidMismatch,
+    expectedAppid,
+    detectedAppid,
+    crack,
+    backup: goldberg.hasBackup(t.exeDir),
+    backupDir: goldberg.backupRoot(t.exeDir),
+  };
+}
+
+function prepare(_event, gameId) {
+  const db = msp.getDb();
+  const game = library.getGame(db, gameId);
+  if (!game) throw new Error("Game not found");
+  const t = target(game);
+  if (!t.ok) throw new Error(t.reason);
+  // Ubisoft Connect titles do not use Steam achievements at all — the Uplay helper on the same card
+  // turns on the Goldberg Uplay R2 layer instead; swapping in a Steam emulator would achieve nothing.
+  let detectedNow = null;
+  try {
+    detectedNow = require("./achievements").detectEmulator(t.exeDir);
+  } catch {
+    detectedNow = null;
+  }
+  if (detectedNow && ["uplay_r2", "uplay_r1"].includes(detectedNow.emulator)) {
+    throw new Error(
+      detectedNow.emulator === "uplay_r2"
+        ? "This game uses Ubisoft's Connect emulator (Goldberg Uplay R2), not Steam achievements — use the Uplay achievements switch on this card."
+        : "This game uses a Ubisoft Connect R1 emulator (Mini_Uplay), not Steam achievements — a Goldberg Steam switch would track nothing."
+    );
+  }
+  const loaderTarget = path.basename(t.cfg.executable) === goldberg.LOADER;
+  if (loaderTarget && goldberg.tenokeSwapped(t.exeDir)) {
+    return { ok: true, already: true, message: "This game already launches through the Goldberg loader." };
+  }
+  // A TENOKE release where the loader is already installed but its emulator DLL swap never ran:
+  // point ColdClientLoader at the original game exe again (from the ini or the backup manifest).
+  let exeName = t.exeName;
+  if (loaderTarget) {
+    const manifest = goldberg.readBackupManifest(t.exeDir);
+    const iniExe = (/^Exe=(.+)$/m.exec(readFileSafe(path.join(t.exeDir, "ColdClientLoader.ini"))) || [])[1] || "";
+    const previousExe = manifest && manifest.previous && manifest.previous.executable ? path.basename(manifest.previous.executable) : "";
+    const candidate = (iniExe.trim() || previousExe || "").replace(/^.*[\\/]/, "");
+    if (candidate && /\.exe$/i.test(candidate) && fs.existsSync(path.join(t.exeDir, candidate))) exeName = candidate;
+  }
+  const manifest = goldberg.readBackupManifest(t.exeDir);
+  const previous = loaderTarget
+    ? (manifest && manifest.previous) || {
+        executable: path.join(t.exeDir, exeName),
+        args: t.cfg.args || "",
+        workingDir: t.cfg.workingDir || "",
+      }
+    : { executable: t.cfg.executable, args: t.cfg.args || "", workingDir: t.cfg.workingDir || "" };
+  const appid = steamAppidFor(db, game, t.exeDir);
+  // ColdClientLoader has to write AppId= for Goldberg to know which achievement set to track;
+  // an empty appid would install the loader but track nothing.
+  if (!appid) {
+    throw new Error(
+      "No Steam appid for this game yet — link it on Steam (Edit game → Find on Steam) so Goldberg knows which achievements to track, then switch again."
+    );
+  }
+  const result = goldberg.prepare({
+    payload: goldberg.payloadDir(msp.xdgDataDir()),
+    gameDir: t.exeDir,
+    exeName,
+    args: t.cfg.args || "",
+    appid,
+    // recorded in the backup manifest so restore can put the launch config back
+    previous,
+  });
+  const defs = db
+    .prepare("SELECT api_name, name, description, hidden FROM achievements WHERE game_id = ? ORDER BY sort_order, id")
+    .all(gameId);
+  goldberg.writeSteamSettings({ gameDir: t.exeDir, appid, achievements: defs });
+  // keep the previous emulator's SteamID so saves keyed by account id (God of War, …) still load
+  const prefix = t.cfg.prefix || activeOwnPrefixRoot({
+    prefixesDir: path.join(msp.xdgDataDir(), "prefixes"),
+    gameId,
+    launchConfig: t.cfg,
+  });
+  // TENOKE: carry its existing unlocks (SteamData/user_stats.ini) into Goldberg's achievement state
+  let seeded = null;
+  try {
+    seeded = goldberg.seedFromTenoke({ gameDir: t.exeDir, prefix, appid });
+  } catch {
+    seeded = null;
+  }
+  let preserved = null;
+  try {
+    preserved = goldberg.preserveIdentity({ gameDir: t.exeDir, prefix });
+  } catch {
+    preserved = null;
+  }
+  library.updateGame(db, gameId, {
+    launchConfig: {
+      ...t.cfg,
+      executable: result.loader,
+      args: "",
+      workingDir: t.cfg.workingDir || t.exeDir,
+    },
+  }, { automatic: true, overrideFields: ["launchConfig"] });
+  try {
+    // let the achievement watcher pick the game up right away (goldberg appid + prefix state files)
+    require("./achievements-ipc").tick({ force: true });
+  } catch {
+    // watcher not running — the 60 s plan rebuild will notice the ColdClientLoader.ini anyway
+  }
+  return {
+    ok: true,
+    loader: result.loader,
+    copied: result.copied.length,
+    backupDir: result.backupDir,
+    swapped: result.swapped || [],
+    seededAchievements: seeded ? seeded.seeded : 0,
+    preservedSteamId: preserved ? preserved.steamId : "",
+    preservedFrom: preserved ? preserved.from : "",
+    message: `Goldberg loader installed in ${t.exeDir} — the game now launches through ${goldberg.LOADER} and achievements are tracked.${
+      preserved
+        ? preserved.from === "steam"
+          ? " Goldberg uses your Steam account's ID so Steam-keyed saves line up."
+          : " Existing Steam ID carried over so saves keep loading."
+        : ""
+    }${result.swapped && result.swapped.length ? " Replaced the release's emulator DLL with the original Steam API DLL (backed up)." : ""}${
+      seeded && seeded.seeded ? ` Carried ${seeded.seeded} existing TENOKE achievement${seeded.seeded === 1 ? "" : "s"} over.` : ""
+    } Original files were backed up, so you can switch back from this card.`,
+  };
+}
+
+function restore(_event, gameId) {
+  const db = msp.getDb();
+  const game = library.getGame(db, gameId);
+  if (!game) throw new Error("Game not found");
+  const cfg = game.launchConfig || {};
+  const exeDir = cfg.executable ? path.dirname(cfg.executable) : "";
+  if (!exeDir) return { ok: false, message: "No launch executable set for this game." };
+  const result = goldberg.restoreBackup(exeDir);
+  if (!result) return { ok: false, message: "No Goldberg backup found for this game." };
+  const prev = result.previous || {};
+  const usingLoader = path.basename(cfg.executable || "") === goldberg.LOADER;
+  const next = { ...cfg };
+  if (usingLoader) {
+    if (!prev.executable) {
+      return {
+        ok: false,
+        message: "The backup has no launch target recorded — set the executable again in Edit game → How to run.",
+      };
+    }
+    next.executable = prev.executable;
+    next.args = prev.args !== undefined && prev.args !== null ? prev.args : "";
+    if (prev.workingDir !== undefined && prev.workingDir !== null) next.workingDir = prev.workingDir;
+  }
+  library.updateGame(db, gameId, { launchConfig: next }, { automatic: true, overrideFields: ["launchConfig"] });
+  try {
+    require("./achievements-ipc").tick({ force: true });
+  } catch {
+    // watcher not running — plan rebuilds within 60 s
+  }
+  return { ok: true, restored: result.restored, removed: result.removed, message: "Original emulator files restored." };
+}
+
+// --- Goldberg Uplay R2 (Ubisoft Connect) achievements switch --------------------------------------
+
+function uplayTarget(gameId) {
+  const db = msp.getDb();
+  const game = library.getGame(db, gameId);
+  if (!game) throw new Error("Game not found");
+  const cfg = game.launchConfig || {};
+  const gameDir = cfg.executable ? path.dirname(cfg.executable) : cfg.workingDir || "";
+  if (!gameDir || !fs.existsSync(gameDir)) throw new Error("Game folder not found");
+  const definitions = db
+    .prepare("SELECT api_name AS apiName, name, description FROM achievements WHERE game_id = ? ORDER BY sort_order, id")
+    .all(gameId);
+  return { gameDir, definitions };
+}
+
+function uplayStatus(_event, gameId) {
+  const { gameDir, definitions } = uplayTarget(gameId);
+  return uplay.status({ gameDir, definitions });
+}
+
+function uplayEnable(_event, gameId) {
+  const { gameDir, definitions } = uplayTarget(gameId);
+  const result = uplay.enable({ gameDir, definitions });
+  try {
+    require("./achievements-ipc").tick({ force: true });
+  } catch {
+    // watcher not running — the plan rebuilds within 60 s
+  }
+  return { ...result, status: uplay.status({ gameDir, definitions }) };
+}
+
+function registerHandlers() {
+  ipcMain.handle("msp:goldberg:status", status);
+  ipcMain.handle("msp:goldberg:prepare", prepare);
+  ipcMain.handle("msp:goldberg:restore", restore);
+  ipcMain.handle("msp:uplay:status", uplayStatus);
+  ipcMain.handle("msp:uplay:enable", uplayEnable);
+}
+
+module.exports = { registerHandlers };

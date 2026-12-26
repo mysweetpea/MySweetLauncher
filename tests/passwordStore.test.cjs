@@ -1,0 +1,134 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+const {
+  keyringVariesBySession,
+  pinPasswordStore,
+  rememberPasswordStore,
+  readPinnedStore,
+} = require("../electron/modules/core/password-store.js");
+
+const fakeApp = (userData, switches = {}) => ({
+  getPath: () => userData,
+  commandLine: {
+    hasSwitch: name => name in switches,
+    appendSwitch: (name, value) => {
+      switches[name] = value;
+    },
+  },
+  switches,
+});
+const fakeSafeStorage = backend => ({
+  isEncryptionAvailable: () => true,
+  getSelectedStorageBackend: () => backend,
+});
+const tempDir = () => fs.mkdtempSync(path.join(os.tmpdir(), "password-store-"));
+
+test("a session without a keyring asks for the one that sealed the secrets", () => {
+  const dir = tempDir();
+  rememberPasswordStore({
+    app: fakeApp(dir),
+    safeStorage: fakeSafeStorage("kwallet5"),
+    platform: "linux",
+  });
+  const app = fakeApp(dir);
+  assert.equal(pinPasswordStore({ app, platform: "linux" }), "kwallet5");
+  assert.equal(app.switches["password-store"], "kwallet5");
+});
+
+test("falling back to basic_text keeps the remembered keyring", () => {
+  const dir = tempDir();
+  rememberPasswordStore({
+    app: fakeApp(dir),
+    safeStorage: fakeSafeStorage("gnome_libsecret"),
+    platform: "linux",
+  });
+  rememberPasswordStore({
+    app: fakeApp(dir),
+    safeStorage: fakeSafeStorage("basic_text"),
+    platform: "linux",
+  });
+  assert.equal(readPinnedStore(dir), "gnome-libsecret");
+});
+
+test("a keyring given on the command line wins", () => {
+  const dir = tempDir();
+  fs.writeFileSync(
+    path.join(dir, "password-store.json"),
+    JSON.stringify({ store: "kwallet6" })
+  );
+  const app = fakeApp(dir, { "password-store": "basic" });
+  assert.equal(pinPasswordStore({ app, platform: "linux" }), null);
+  assert.equal(app.switches["password-store"], "basic");
+});
+
+test("a desktop Chromium cannot read a keyring from asks for gnome-libsecret", () => {
+  const dir = tempDir();
+  const app = fakeApp(dir);
+  assert.equal(
+    pinPasswordStore({ app, platform: "linux", env: { XDG_CURRENT_DESKTOP: "Hyprland" } }),
+    "gnome-libsecret"
+  );
+  assert.equal(app.switches["password-store"], "gnome-libsecret");
+  const sway = fakeApp(dir);
+  assert.equal(pinPasswordStore({ sway: true, app: sway, platform: "linux", env: {} }), "gnome-libsecret");
+});
+
+test("KDE sessions keep Chromium's own kwallet choice", () => {
+  const dir = tempDir();
+  const app = fakeApp(dir);
+  assert.equal(pinPasswordStore({ app, platform: "linux", env: { XDG_CURRENT_DESKTOP: "KDE" } }), null);
+  assert.equal(app.switches["password-store"], undefined);
+  const plasma = fakeApp(dir);
+  assert.equal(
+    pinPasswordStore({ app: plasma, platform: "linux", env: { XDG_SESSION_DESKTOP: "plasma" } }),
+    null
+  );
+});
+
+test("nothing changes outside Linux or with an unknown value", () => {
+  const dir = tempDir();
+  fs.writeFileSync(
+    path.join(dir, "password-store.json"),
+    JSON.stringify({ store: "nope" })
+  );
+  assert.equal(
+    pinPasswordStore({ app: fakeApp(dir), platform: "linux", env: { XDG_CURRENT_DESKTOP: "KDE" } }),
+    null
+  );
+  assert.equal(
+    rememberPasswordStore({
+      app: fakeApp(dir),
+      safeStorage: fakeSafeStorage("kwallet5"),
+      platform: "win32",
+    }),
+    null
+  );
+  assert.equal(readPinnedStore(dir), null);
+});
+
+test("only SteamOS counts as a system whose keyring varies by session", () => {
+  const dir = tempDir();
+  const osRelease = (name, text) => {
+    const file = path.join(dir, name);
+    fs.writeFileSync(file, text);
+    return file;
+  };
+  const steamos = osRelease("steamos", 'NAME="SteamOS"\nID=steamos\nID_LIKE=arch\n');
+  const quoted = osRelease("quoted", 'ID="steamos"\n');
+  const arch = osRelease("arch", "NAME=Arch Linux\nID=arch\nVARIANT_ID=steamos-like\n");
+  const varies = (paths, platform = "linux") =>
+    keyringVariesBySession({ platform, osReleasePaths: paths });
+  const none = path.join(dir, "none");
+  assert.equal(varies([steamos]), true);
+  assert.equal(varies([quoted]), true);
+  assert.equal(varies([arch]), false);
+  assert.equal(varies([steamos], "win32"), false);
+  assert.equal(varies([none]), false);
+  // In a container /etc is the container's, the host's file decides
+  assert.equal(varies([steamos, arch]), true);
+  assert.equal(varies([none, steamos]), true);
+});

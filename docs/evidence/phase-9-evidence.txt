@@ -1,0 +1,27 @@
+PLAN: [{"name":"Fraymakers","appid":"1175460","emulator":"goldberg","watched":true}]
+META Fraymakers: 127 achievements in 768 ms; appid=1175460; emulator=goldberg; first="Revitalized" (56.4% of players) desc="Return to the station 5 times"
+GOLDBERG SAVE written: /home/mysweetpea/.hermes/cache/scratch/msp-p9-evidence-d8fJmQ/home/.local/share/MySweetLauncher/prefixes/7ba201ef-c7af-4ce5-9b0a-9398a52b886e/pfx/drive_c/users/steamuser/AppData/Roaming/Goldberg SteamEmu Saves/1175460/achievements.json -> achieve_revitalized
+TOAST: Achievement unlockedRevitalizedFraymakers
+HUB ROW: Fraymakersappid 1175460 · goldberg · last unlock Dec 19, 20261 / 127
+DETAIL: 1 / 127 unlocked · 1% | unlocked rows=1 | first row: RevitalizedReturn to the station 5 times56.4% of playersUnlocked Dec 19, 2026
+LINK APPID (Hollow Knight): appid=367520 total=63 first="Charmed" (76.6%)
+HK DETAIL: 0 / 63 unlocked · 0%
+IDLE COST: main process used 0.01 s CPU over 10 s idle (watcher ticks every 3 s); rescan IPC took 0.9 ms
+METADATA PROVIDER (keyless steamcommunity schema page):
+  1175460 Fraymakers: 127 achievements, icons 127/127, descriptions 127, rarity 127, e.g. "Revitalized" (56.4%)
+  1196590 Resident Evil Village: 56 achievements, icons 56/56, descriptions 56, rarity 56, e.g. "Not Lycan This..." (84.6%)
+  284160 BeamNG.drive: 58 achievements, icons 58/58, descriptions 58, rarity 58, e.g. "Senseless Destructor" (9.8%)
+  1245620 Elden Ring: 42 achievements, icons 42/42, descriptions 42, rarity 42, e.g. "Elden Ring" (10.5%)
+  367520 Hollow Knight: 63 achievements, icons 63/63, descriptions 63, rarity 63, e.g. "Charmed" (76.6%)
+  1145360 Hades: 49 achievements, icons 49/49, descriptions 49, rarity 49, e.g. "Escaped Tartarus" (81.7%)
+  632470 Disco Elysium - The Final Cut: 45 achievements, icons 45/45, descriptions 45, rarity 45, e.g. "Unbelievably Boring F**k" (9.9%)
+  1086940 Baldur's Gate 3: 54 achievements, icons 54/54, descriptions 54, rarity 54, e.g. "Descent From Avernus" (88.9%)
+  1888930 The Last of Us Part I: 29 achievements, icons 29/29, descriptions 29, rarity 29, e.g. "It Can't Be For Nothing" (4%)
+  1091500 Cyberpunk 2077: 57 achievements, icons 57/57, descriptions 57, rarity 57, e.g. "The Fool" (88.5%)
+  292030 The Witcher 3: 78 achievements, icons 78/78, descriptions 78, rarity 78, e.g. "Lilac and Gooseberries" (60.3%)
+  1174180 Red Dead Redemption 2: 51 achievements, icons 51/51, descriptions 51, rarity 51, e.g. "Back in the Mud" (72.9%)
+  238460 BattleBlock Theater: 30 achievements, icons 30/30, descriptions 30, rarity 30, e.g. "Cast Member" (85.8%)
+  952060 Resident Evil 3: 32 achievements, icons 32/32, descriptions 32, rarity 32, e.g. "First Escape" (94.6%)
+  2916700 Attack on Titan 3: 43 achievements, icons 43/43, descriptions 43, rarity 43, e.g. "This Is Freedom" (0.1%)
+METADATA GAMES OK: 15/15
+ERRORS: []

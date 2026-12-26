@@ -1,0 +1,7 @@
+backup: /mnt/software/misc/playnite-backup-20261022
+report: 1805 games in backup · 0 already in library · 1805 new
+coverage: Core-field coverage: 97.71%
+summary: Imported 1805 games · skipped 0 already in library · failed 0
+cards: 1795 (1795 games)
+detail: {"detailName":"Borderlands 2","detailRating":"4.7 / 5","detailStatus":"Played","detailPlatform":"PC (Windows)","detailPlaytime":"25h 57m"}
+errors: []

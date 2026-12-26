@@ -1,0 +1,22 @@
+2026-12-19 20:08:56,268 INFO launcher GET /api/game/367520 -> 200 cache=HIT
+2026-12-19 20:08:56,306 INFO launcher cache HIT  steam:367520
+2026-12-19 20:08:56,306 INFO launcher cache HIT  proton:367520
+2026-12-19 20:08:56,307 INFO launcher cache HIT  hltb:hollowknight
+2026-12-19 20:08:56,307 INFO launcher cache HIT  crack:367520
+2026-12-19 20:08:56,307 INFO launcher cache HIT  gog:hollowknight
+2026-12-19 20:08:56,307 INFO launcher cache HIT  epic:hollowknight
+2026-12-19 20:08:56,307 INFO launcher GET /api/game/367520 -> 200 cache=HIT
+2026-12-19 20:08:56,651 INFO launcher cache HIT  steam:632470
+2026-12-19 20:08:56,652 INFO launcher cache HIT  proton:632470
+2026-12-19 20:08:56,652 INFO launcher cache HIT  hltb:discoelysiumthefinalcut
+2026-12-19 20:08:56,652 INFO launcher cache HIT  crack:632470
+2026-12-19 20:08:56,652 INFO launcher cache HIT  gog:discoelysiumthefinalcut
+2026-12-19 20:08:56,652 INFO launcher cache HIT  epic:discoelysiumthefinalcut
+2026-12-19 20:08:56,652 INFO launcher GET /api/game/632470 -> 200 cache=HIT
+2026-12-19 20:08:57,082 INFO launcher cache HIT  steam:1086940
+2026-12-19 20:08:57,082 INFO launcher cache HIT  proton:1086940
+2026-12-19 20:08:57,083 INFO launcher cache HIT  hltb:baldursgate3
+2026-12-19 20:08:57,083 INFO launcher cache HIT  crack:1086940
+2026-12-19 20:08:57,083 INFO launcher cache HIT  gog:baldursgate3
+2026-12-19 20:08:57,083 INFO launcher cache HIT  epic:baldursgate3
+2026-12-19 20:08:57,083 INFO launcher GET /api/game/1086940 -> 200 cache=HIT

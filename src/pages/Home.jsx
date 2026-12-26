@@ -1,0 +1,1401 @@
+import { useState, useEffect, memo, useCallback, useRef, useMemo } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
+import { AspectRatio } from "@/components/ui/aspect-ratio";
+import RecentGameCard from "@/components/RecentGameCard";
+import Spotlight from "@/components/home/Spotlight";
+import Tonight from "@/components/home/Tonight";
+import GameContextMenu from "@/components/GameContextMenu";
+import SteamNotRunningDialog from "@/components/SteamNotRunningDialog";
+import { useLanguage } from "@/context/LanguageContext";
+import { useSettings } from "@/context/SettingsContext";
+import { filterMatureGames } from "@/lib/matureContent";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogCancel,
+} from "@/components/ui/alert-dialog";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Label } from "@/components/ui/label";
+import {
+  Globe,
+  ChevronLeft,
+  ChevronRight,
+  Play,
+  Sparkles,
+  TrendingUp,
+  Gamepad2,
+  RefreshCw,
+  Gift,
+  ExternalLink,
+  HandCoins,
+  BanknoteIcon,
+  Search,
+  Library,
+  Download,
+  MessageSquare,
+  HelpCircle,
+  Share2,
+} from "lucide-react";
+import { useImageLoader } from "@/hooks/useImageLoader";
+import useTonight from "@/hooks/useTonight";
+import { TIME_STOPS } from "@/lib/tonight";
+import { readPlayLater } from "@/lib/libraryCollection";
+import gameService from "@/services/games/gameService";
+import imageCacheService from "@/services/images/imageCacheService";
+import { holdLoad, releaseWhenDecoded } from "@/lib/loadGate";
+import { orderedSources } from "@/lib/combinedSources";
+import recentGamesService from "@/services/library/recentGamesService";
+import { pullCloudGameDataBeforeLaunch } from "@/services/cloud/gameLaunchCloudSync";
+import { toast } from "sonner";
+import { cn, imageDataUrlFromBase64, sanitizeText } from "@/lib/utils";
+import { blockGamePageNavigation } from "@/lib/gamePageAccess";
+
+// Module-level caches that persist during runtime
+let gamesCache = null;
+// Identifier for the active source the cache was built against. Used to
+// invalidate the cache on mount when the user toggled custom/official mode
+// (or switched custom source) while Home was unmounted.
+let gamesCacheSourceKey = null;
+let gamesCacheRevision = -1;
+// Everything else Home derives, so returning to Home paints the finished page
+// on the first frame instead of a skeleton that fills in mid-transition.
+let installedGamesCache = null;
+let recentGamesCache = null;
+let sectionsCache = null; // { source: apiGames array, sections }
+const recentCardImageCache = new Map(); // game name -> image data URL
+
+const MINUTES_KEY = "home-tonight-minutes";
+const readMinutes = () => {
+  const saved = Number(localStorage.getItem(MINUTES_KEY));
+  return TIME_STOPS.includes(saved) ? saved : 90;
+};
+
+const hasWarmCache = () => !!gamesCache;
+const cachedSections = () =>
+  sectionsCache &&
+  [true, false].some(
+    showMature => filterMatureGames(gamesCache, showMature) === sectionsCache.source
+  )
+    ? sectionsCache.sections
+    : null;
+
+const computeSourceKey = settings => {
+  if (!settings) return "none";
+  const customMode = !!settings.customSourcesMode;
+  if (customMode && settings.combineSources) {
+    const keys = orderedSources(settings).map(entry => entry.key);
+    return `combined:${settings.localIndex || "default"}:${keys.join("|")}`;
+  }
+  if (customMode) {
+    const list = settings.activeCustomList;
+    if (list?.id) return `list:${list.id}`;
+    const src = settings.customSource;
+    if (src?.url) return `custom:${src.url}`;
+    return "custom:none";
+  }
+  return `official:${settings.localIndex || "default"}`;
+};
+
+// Stable gradient fallback for games without a cover image (custom sources).
+// Deterministic per-title so the same game always gets the same tint.
+const FALLBACK_GRADIENTS = [
+  "from-purple-600 via-pink-600 to-rose-600",
+  "from-blue-600 via-indigo-600 to-purple-600",
+  "from-emerald-600 via-teal-600 to-cyan-600",
+  "from-amber-600 via-orange-600 to-red-600",
+  "from-fuchsia-600 via-purple-600 to-indigo-600",
+  "from-sky-600 via-blue-600 to-indigo-600",
+  "from-rose-600 via-pink-600 to-fuchsia-600",
+  "from-lime-600 via-emerald-600 to-teal-600",
+];
+const hashGradient = (key = "") => {
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0;
+  return FALLBACK_GRADIENTS[Math.abs(h) % FALLBACK_GRADIENTS.length];
+};
+const GameCoverFallback = memo(({ game, size = "md" }) => {
+  const title = sanitizeText(game?.game || game?.name || "");
+  const gradient = hashGradient(title);
+  const iconSize = size === "xs" ? "h-5 w-5" : size === "sm" ? "h-7 w-7" : "h-10 w-10";
+  return (
+    <div
+      className={`flex h-full w-full items-center justify-center bg-gradient-to-br ${gradient} relative overflow-hidden`}
+    >
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(255,255,255,0.2),transparent_60%)]" />
+      <Gamepad2 className={`${iconSize} text-white/70 drop-shadow-lg`} />
+    </div>
+  );
+});
+GameCoverFallback.displayName = "GameCoverFallback";
+
+// Compact Game Card for horizontal scrolling sections
+const CompactGameCard = memo(({ game, onClick, onContextMenu }) => {
+  const cardRef = useRef(null);
+  const [isVisible, setIsVisible] = useState(false);
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) setIsVisible(true);
+      },
+      { rootMargin: "200px", threshold: 0.1 }
+    );
+    if (cardRef.current) observer.observe(cardRef.current);
+    return () => observer.disconnect();
+  }, []);
+
+  const { cachedImage: imageUrl, loading } = useImageLoader(game?.imgID, {
+    quality: isVisible ? "high" : "low",
+    priority: isVisible ? "high" : "low",
+    enabled: !!game?.imgID || (!game?.imgID && !!game?.game),
+    fallbackGameName: !game?.imgID ? game?.game : null,
+    fallbackSlot: "card",
+  });
+
+  const resolved = !loading;
+
+  return (
+    <div
+      ref={cardRef}
+      className="group relative flex-shrink-0 cursor-pointer"
+      style={{ width: "280px" }}
+      onClick={onClick}
+      onContextMenu={e => {
+        e.preventDefault();
+        e.stopPropagation();
+        onContextMenu?.(e, game);
+      }}
+    >
+      <div className="relative overflow-hidden rounded-xl bg-card shadow transition-all duration-300 hover:shadow-xl hover:shadow-primary/5">
+        <AspectRatio ratio={16 / 9}>
+          {imageUrl ? (
+            <img
+              src={imageUrl}
+              alt={game.game}
+              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
+            />
+          ) : !resolved ? (
+            <Skeleton className="h-full w-full" />
+          ) : (
+            <GameCoverFallback game={game} />
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-70 transition-opacity duration-300 group-hover:opacity-100" />
+        </AspectRatio>
+
+        <div className="absolute bottom-0 left-0 right-0 p-3">
+          <div className="mb-1 flex items-center gap-1.5">
+            {game.online && (
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/80">
+                <Globe className="h-3 w-3 text-white" />
+              </span>
+            )}
+            {game.dlc && (
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-500/80">
+                <Gift className="h-3 w-3 text-white" />
+              </span>
+            )}
+          </div>
+          <h3 className="line-clamp-1 text-sm font-semibold text-white">
+            {sanitizeText(game.game)}
+          </h3>
+        </div>
+
+        <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity duration-300 group-hover:opacity-100"></div>
+      </div>
+    </div>
+  );
+});
+
+// Mini Recent Card for hero sidebar - compact version
+const MiniRecentCard = memo(({ game, onPlay }) => {
+  const [imageData, setImageData] = useState(
+    () => recentCardImageCache.get(game.game || game.name) || null
+  );
+  const [, setTick] = useState(0);
+  const sanitizedGameName = sanitizeText(game.game || game.name);
+  const imageLoadedRef = useRef(recentCardImageCache.has(game.game || game.name));
+  const { cachedImage: fallbackImage, loading: fallbackLoading } = useImageLoader(
+    game.imgID,
+    {
+      quality: "high",
+      priority: "high",
+      enabled:
+        (!game.isCustom && !!game.imgID) || (!game.imgID && !!(game.game || game.name)),
+      fallbackGameName: game.imgID ? null : game.game || game.name,
+      fallbackSlot: "card",
+    }
+  );
+  const displayImage = imageData || fallbackImage;
+
+  useEffect(() => {
+    let isMounted = true;
+    const gameId = game.game || game.name;
+
+    const loadImage = async () => {
+      const releaseLoad = holdLoad();
+      // No localStorage caching - data URLs blow out the per-origin localStorage
+      // quota; IPC reads from disk are fast and React state holds the result.
+      try {
+        const imageBase64 = await window.electron.getGameImage(gameId, "grid");
+        if (imageBase64 && isMounted) {
+          const dataUrl = imageDataUrlFromBase64(imageBase64);
+          recentCardImageCache.set(gameId, dataUrl);
+          imageLoadedRef.current = true;
+          setImageData(dataUrl);
+          releaseWhenDecoded(releaseLoad, dataUrl);
+          return;
+        }
+      } catch (error) {}
+      releaseLoad();
+    };
+
+    if (!imageLoadedRef.current) {
+      loadImage();
+    }
+
+    // The cover/assets may not be downloaded to disk yet when this card first
+    // mounts (e.g. right after launching the game from Big Picture mode, where
+    // asset downloads happen in the background). Reload once they finish.
+    const handleCoverUpdate = event => {
+      const { gameName, dataUrl } = event.detail || {};
+      if (gameName === gameId && dataUrl && isMounted) {
+        recentCardImageCache.set(gameId, dataUrl);
+        imageLoadedRef.current = true;
+        setImageData(dataUrl);
+      }
+    };
+    window.addEventListener("game-cover-updated", handleCoverUpdate);
+
+    const unsubscribeAssetsUpdated = window.electron.onGameAssetsUpdated(
+      ({ game: updatedGame, success }) => {
+        if (updatedGame === gameId && success && isMounted) {
+          loadImage();
+        }
+      }
+    );
+
+    return () => {
+      isMounted = false;
+      window.removeEventListener("game-cover-updated", handleCoverUpdate);
+      unsubscribeAssetsUpdated();
+    };
+  }, [game.game, game.name]);
+
+  // Update time display every minute
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setTick(t => t + 1);
+    }, 60000); // Update every minute
+    return () => clearInterval(interval);
+  }, []);
+
+  const getTimeSinceLastPlayed = () => {
+    const lastPlayed = new Date(game.lastPlayed);
+    const now = new Date();
+    const diffInMinutes = Math.floor((now - lastPlayed) / (1000 * 60));
+    if (diffInMinutes < 1) return "Just now";
+    if (diffInMinutes < 60) return `${diffInMinutes}m ago`;
+    const diffInHours = Math.floor(diffInMinutes / 60);
+    if (diffInHours < 24) return `${diffInHours}h ago`;
+    const diffInDays = Math.floor(diffInHours / 24);
+    return diffInDays === 1 ? "Yesterday" : `${diffInDays}d ago`;
+  };
+
+  return (
+    <div
+      className="group relative min-h-0 flex-1 cursor-pointer overflow-hidden rounded-lg"
+      onClick={() => onPlay(game)}
+    >
+      {displayImage ? (
+        <img
+          src={displayImage}
+          alt={sanitizedGameName}
+          className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-110"
+        />
+      ) : fallbackLoading ? (
+        <Skeleton className="absolute inset-0 h-full w-full" />
+      ) : (
+        <div className="absolute inset-0">
+          <GameCoverFallback game={game} size="xs" />
+        </div>
+      )}
+      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent opacity-70 transition-opacity group-hover:opacity-100" />
+      <div className="absolute bottom-0 left-0 right-0 p-2">
+        <div className="flex items-center justify-between">
+          <div className="min-w-0 flex-1">
+            <h3 className="text-md line-clamp-1 font-semibold text-white">
+              {sanitizedGameName}
+            </h3>
+            <p className="text-[12px] text-white/70">{getTimeSinceLastPlayed()}</p>
+          </div>
+          <div className="ml-2 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/20 text-white opacity-0 transition-all group-hover:scale-110 group-hover:bg-primary group-hover:opacity-100">
+            <Play className="h-2.5 w-2.5" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+});
+
+// Horizontal Scroll Section Component with lazy loading
+const INITIAL_LOAD_COUNT = 12;
+const LOAD_MORE_COUNT = 12;
+
+const HorizontalSection = ({
+  title,
+  icon: Icon,
+  games,
+  onGameClick,
+  onContextMenu,
+  accentColor = "primary",
+}) => {
+  const scrollRef = useRef(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(true);
+  const [loadedCount, setLoadedCount] = useState(INITIAL_LOAD_COUNT);
+
+  // Reset loaded count when games change
+  useEffect(() => {
+    setLoadedCount(INITIAL_LOAD_COUNT);
+  }, [games]);
+
+  const visibleGames = games?.slice(0, loadedCount) || [];
+  const hasMoreGames = games?.length > loadedCount;
+
+  const checkScroll = useCallback(() => {
+    if (scrollRef.current) {
+      const { scrollLeft, scrollWidth, clientWidth } = scrollRef.current;
+      setCanScrollLeft(scrollLeft > 0);
+      // Can scroll right if there's more content OR more games to load
+      setCanScrollRight(scrollLeft < scrollWidth - clientWidth - 10 || hasMoreGames);
+    }
+  }, [hasMoreGames]);
+
+  const loadMore = useCallback(() => {
+    if (hasMoreGames) {
+      setLoadedCount(prev => Math.min(prev + LOAD_MORE_COUNT, games.length));
+    }
+  }, [hasMoreGames, games?.length]);
+
+  const scroll = useCallback(
+    direction => {
+      if (scrollRef.current) {
+        const { scrollLeft, scrollWidth, clientWidth } = scrollRef.current;
+        const scrollAmount = 600;
+
+        if (direction === "right") {
+          // Check if we're near the end and need to load more
+          const isNearEnd = scrollLeft + clientWidth >= scrollWidth - 100;
+          if (isNearEnd && hasMoreGames) {
+            loadMore();
+          }
+          scrollRef.current.scrollBy({
+            left: scrollAmount,
+            behavior: "smooth",
+          });
+        } else {
+          scrollRef.current.scrollBy({
+            left: -scrollAmount,
+            behavior: "smooth",
+          });
+        }
+      }
+    },
+    [hasMoreGames, loadMore]
+  );
+
+  useEffect(() => {
+    checkScroll();
+    const ref = scrollRef.current;
+    if (ref) {
+      ref.addEventListener("scroll", checkScroll);
+      return () => ref.removeEventListener("scroll", checkScroll);
+    }
+  }, [visibleGames, checkScroll]);
+
+  if (!games?.length) return null;
+
+  return (
+    <div className="relative">
+      {/* Header */}
+      <div className="mb-4 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div
+            className={cn(
+              "mb-2 flex h-9 w-9 items-center justify-center rounded-lg",
+              `bg-${accentColor}/10`
+            )}
+            style={{ backgroundColor: `rgb(var(--color-${accentColor}) / 0.1)` }}
+          >
+            <Icon className="h-4 w-4 text-primary" />
+          </div>
+          <h2 className="text-lg font-bold text-foreground">{title}</h2>
+          <span className="mb-2 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+            {visibleGames.length}
+            {hasMoreGames ? "+" : ""}
+          </span>
+        </div>
+
+        <div className="flex gap-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            className={cn(
+              "h-8 w-8 rounded-full",
+              !canScrollLeft && "cursor-not-allowed opacity-30"
+            )}
+            onClick={() => scroll("left")}
+            disabled={!canScrollLeft}
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className={cn(
+              "h-8 w-8 rounded-full",
+              !canScrollRight && "cursor-not-allowed opacity-30"
+            )}
+            onClick={() => scroll("right")}
+            disabled={!canScrollRight}
+          >
+            <ChevronRight className="h-4 w-4" />
+          </Button>
+        </div>
+      </div>
+
+      {/* Scrollable Content */}
+      <div
+        ref={scrollRef}
+        className="scrollbar-hide flex gap-4 overflow-x-auto pb-2"
+        style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
+      >
+        {visibleGames.map(game => (
+          <CompactGameCard
+            key={game.game}
+            game={game}
+            onClick={() => onGameClick(game)}
+            onContextMenu={onContextMenu}
+          />
+        ))}
+      </div>
+    </div>
+  );
+};
+
+const Home = memo(() => {
+  const navigate = useNavigate();
+  const [allApiGames, setApiGames] = useState(() => gamesCache || []);
+  const [installedGames, setInstalledGames] = useState(() => installedGamesCache || []);
+  const [loading, setLoading] = useState(() => !hasWarmCache());
+  const [topGames, setTopGames] = useState(() => cachedSections()?.topGames || []);
+  const [recentlyUpdatedGames, setRecentlyUpdatedGames] = useState(
+    () => cachedSections()?.recentlyUpdatedGames || []
+  );
+  const { t } = useLanguage();
+  const { settings } = useSettings();
+  // Mature games stay out of Home unless the setting allows them
+  const showMature = Boolean(settings?.seeInappropriateContent);
+  const apiGames = useMemo(
+    () => filterMatureGames(allApiGames, showMature),
+    [allApiGames, showMature]
+  );
+  const [minutes, setMinutes] = useState(readMinutes);
+  const changeMinutes = useCallback(next => {
+    setMinutes(next);
+    localStorage.setItem(MINUTES_KEY, String(next));
+  }, []);
+  const {
+    slots: tonight,
+    updates,
+    spotlight,
+  } = useTonight(apiGames, installedGames, showMature, minutes);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [recentGames, setRecentGames] = useState(() => recentGamesCache || []);
+
+  const [showQuickAccessDialog, setShowQuickAccessDialog] = useState(false);
+  const [quickAccessPage, setQuickAccessPage] = useState(() => {
+    return localStorage.getItem("homeQuickAccessPage") || "library";
+  });
+  const longPressTimer = useRef(null);
+  const [isLongPressing, setIsLongPressing] = useState(false);
+  const [contextMenuOpen, setContextMenuOpen] = useState(false);
+  const [contextMenuPosition, setContextMenuPosition] = useState({ x: 0, y: 0 });
+  const [contextMenuGame, setContextMenuGame] = useState(null);
+  const [playLaterGames, setPlayLaterGames] = useState(readPlayLater);
+  const [showSteamNotRunningWarning, setShowSteamNotRunningWarning] = useState(false);
+
+  // Load Play Later games
+  useEffect(() => {
+    const loadPlayLaterGames = () => {
+      const savedGames = JSON.parse(localStorage.getItem("play-later-games") || "[]");
+      setPlayLaterGames(savedGames);
+    };
+    loadPlayLaterGames();
+    window.addEventListener("play-later-updated", loadPlayLaterGames);
+    return () => window.removeEventListener("play-later-updated", loadPlayLaterGames);
+  }, []);
+
+  const handleContextMenu = useCallback((e, game) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const x = e.clientX;
+    const y = e.clientY;
+    const menuWidth = 260;
+    const menuHeight = 250;
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+    let adjustedX = Math.min(x, viewportWidth - menuWidth);
+    let adjustedY = y;
+    if (y + menuHeight > viewportHeight) {
+      adjustedY = Math.max(0, y - menuHeight);
+    }
+    adjustedY = Math.max(0, Math.min(adjustedY, viewportHeight - menuHeight));
+    setContextMenuPosition({ x: adjustedX, y: adjustedY });
+    setContextMenuGame(game);
+    setContextMenuOpen(true);
+  }, []);
+
+  const handleDownloadFromContext = useCallback(
+    game => {
+      if (blockGamePageNavigation(settings, t)) return;
+      navigate("/download", {
+        state: { gameData: game },
+      });
+    },
+    [navigate, settings, t]
+  );
+
+  const handleStartDownload = useCallback(
+    game => {
+      if (blockGamePageNavigation(settings, t)) return;
+      navigate("/download", {
+        state: {
+          gameData: game,
+          autoStart: true,
+        },
+      });
+    },
+    [navigate, settings, t]
+  );
+
+  const handleReadMore = useCallback(
+    game => {
+      if (blockGamePageNavigation(settings, t)) return;
+      navigate("/download", {
+        state: { gameData: game },
+      });
+    },
+    [navigate, settings, t]
+  );
+
+  const handlePlayLaterFromContext = useCallback(game => {
+    const playLaterList = JSON.parse(localStorage.getItem("play-later-games") || "[]");
+    const isInList = playLaterList.some(g => g.game === game.game);
+
+    if (isInList) {
+      const updatedList = playLaterList.filter(g => g.game !== game.game);
+      localStorage.setItem("play-later-games", JSON.stringify(updatedList));
+      localStorage.removeItem(`play-later-image-${game.game}`);
+    } else {
+      const gameToSave = {
+        game: game.game,
+        gameID: game.gameID,
+        imgID: game.imgID,
+        version: game.version,
+        size: game.size,
+        category: game.category,
+        dlc: game.dlc,
+        online: game.online,
+        download_links: game.download_links,
+        desc: game.desc,
+        addedAt: Date.now(),
+      };
+      playLaterList.push(gameToSave);
+      localStorage.setItem("play-later-games", JSON.stringify(playLaterList));
+    }
+    window.dispatchEvent(new CustomEvent("play-later-updated"));
+  }, []);
+
+  useEffect(() => {
+    const loadGames = async (forceRefresh = false) => {
+      // Hold the startup splash until the games are in (no-op after boot)
+      const releaseLoad = holdLoad();
+      try {
+        // With a warm cache the page is already painted; only show the
+        // skeleton when there's genuinely nothing to show yet.
+        if (forceRefresh || !hasWarmCache()) setLoading(true);
+
+        // Invalidate the module-level cache if the active source changed
+        // while Home was unmounted (e.g. user toggled custom mode on
+        // LocalRefresh then came back).
+        try {
+          const currentSettings = await window.electron.getSettings();
+          const currentKey = computeSourceKey(currentSettings);
+          if (
+            gamesCacheRevision !== imageCacheService.getRevision() ||
+            (gamesCacheSourceKey && gamesCacheSourceKey !== currentKey)
+          ) {
+            console.log(
+              "[Home] Active source changed, invalidating cache",
+              gamesCacheSourceKey,
+              "->",
+              currentKey
+            );
+            gamesCache = null;
+            gameService.clearMemoryCache();
+            forceRefresh = true;
+            setLoading(true);
+          }
+          gamesCacheSourceKey = currentKey;
+          gamesCacheRevision = imageCacheService.getRevision();
+        } catch (e) {
+          console.warn("[Home] Failed to check source key:", e);
+        }
+
+        // Use cache if available and not forcing refresh
+        if (!forceRefresh && gamesCache) {
+          setApiGames(gamesCache);
+
+          // Still need to get installed games as they might have changed
+          const installedGames = await window.electron.getGames();
+          const customGames = await window.electron.getCustomGames();
+
+          const actuallyInstalledGames = [
+            ...(installedGames || []).map(game => ({
+              ...game,
+              isCustom: false,
+            })),
+            ...(customGames || []).map(game => ({
+              ...game,
+              isCustom: true,
+            })),
+          ];
+
+          installedGamesCache = actuallyInstalledGames;
+          setInstalledGames(actuallyInstalledGames);
+          setLoading(false);
+          return;
+        }
+
+        // Fetch fresh data if no cache or forcing refresh
+        console.log(
+          "[Home] Loading fresh game data",
+          forceRefresh ? "(forced refresh)" : ""
+        );
+        const gamesData = await gameService.getAllGames();
+        const games = gamesData.games || [];
+
+        // Update caches
+        gamesCache = games;
+
+        // Get actually installed games from electron
+        const installedGames = await window.electron.getGames();
+        const customGames = await window.electron.getCustomGames();
+
+        // Combine installed and custom games
+        const actuallyInstalledGames = [
+          ...(installedGames || []).map(game => ({
+            ...game,
+            isCustom: false,
+          })),
+          ...(customGames || []).map(game => ({
+            ...game,
+            isCustom: true,
+          })),
+        ];
+
+        installedGamesCache = actuallyInstalledGames;
+        setApiGames(games);
+        setInstalledGames(actuallyInstalledGames);
+      } catch (error) {
+        console.error("Error loading games:", error);
+      } finally {
+        setLoading(false);
+        releaseLoad();
+      }
+    };
+
+    loadGames();
+
+    // Listen for index refresh events
+    const handleIndexRefresh = event => {
+      console.log("[Home] Index refreshed, reloading games", event.detail);
+      // Clear module-level caches to force fresh data
+      gamesCache = null;
+      // Clear gameService memory cache
+      gameService.clearMemoryCache();
+      loadGames(true);
+    };
+
+    window.addEventListener("index-refreshed", handleIndexRefresh);
+    return () => window.removeEventListener("index-refreshed", handleIndexRefresh);
+  }, []);
+
+  useEffect(() => {
+    const updateRecentGames = async () => {
+      const releaseLoad = holdLoad();
+      try {
+        const recent = await getRecentGames([...installedGames, ...apiGames]);
+        recentGamesCache = recent;
+        setRecentGames(recent);
+      } finally {
+        releaseLoad();
+      }
+    };
+    // Only update when games actually change, not on every render
+    if (installedGames.length > 0 || apiGames.length > 0) {
+      updateRecentGames();
+    }
+  }, [installedGames.length, apiGames]);
+
+  useEffect(() => {
+    // Only recalculate sections when apiGames actually changes
+    if (apiGames.length === 0) return;
+    // Already restored from the cache for this exact list: recomputing would
+    // hand every section new arrays and re-render the whole page on mount.
+    if (sectionsCache?.source === apiGames) return;
+
+    // Get game sections
+    const { topGames: topSection, recentlyUpdatedGames: recentlyUpdatedSection } =
+      getGameSections(apiGames);
+
+    sectionsCache = {
+      source: apiGames,
+      sections: {
+        topGames: topSection,
+        recentlyUpdatedGames: recentlyUpdatedSection,
+      },
+    };
+
+    setTopGames(topSection);
+    setRecentlyUpdatedGames(recentlyUpdatedSection);
+  }, [apiGames]);
+
+  const getGameSections = games => {
+    if (!Array.isArray(games))
+      return {
+        topGames: [],
+        recentlyUpdatedGames: [],
+      };
+
+    // Custom sources (Hydra Library) don't provide weight, category, or online
+    // flags. Degrade the section layout so Home stays useful instead of empty.
+    // Combined catalogs still have official games to build the full layout from
+    const isCustomSource = games.length > 0 && games.every(g => g?.customSource);
+    if (isCustomSource) {
+      const usedGames = new Set();
+
+      const recentlyUpdatedSection = games
+        .filter(g => !!g?.latest_update)
+        .sort((a, b) => new Date(b.latest_update) - new Date(a.latest_update))
+        .slice(0, 100);
+      recentlyUpdatedSection.forEach(g => usedGames.add(g.game));
+
+      // "Top" for custom sources = newest entries we haven't shown yet
+      const topSection = games.filter(g => !usedGames.has(g.game)).slice(0, 100);
+      topSection.forEach(g => usedGames.add(g.game));
+
+      return {
+        topGames: topSection,
+        recentlyUpdatedGames: recentlyUpdatedSection,
+      };
+    }
+
+    // Create a shared Set to track used games across all sections
+    const usedGames = new Set();
+
+    // Get top games first (they get priority) - only top 100 by weight
+    const topGamesSection = games
+      .filter(game => parseInt(game.weight || 0) > 30)
+      .sort((a, b) => parseInt(b.weight || 0) - parseInt(a.weight || 0))
+      .slice(0, 100);
+
+    // Mark top games as used
+    topGamesSection.forEach(game => usedGames.add(game.game));
+
+    // Get recently updated games, excluding already used games - limit to 100
+    const recentlyUpdatedSection = games
+      .filter(game => !!game.latest_update && !usedGames.has(game.game))
+      .sort((a, b) => new Date(b.latest_update) - new Date(a.latest_update))
+      .slice(0, 100);
+
+    return {
+      topGames: topGamesSection,
+      recentlyUpdatedGames: recentlyUpdatedSection,
+    };
+  };
+
+  const getRecentGames = async games => {
+    const recentlyPlayed = recentGamesService.getRecentGames();
+
+    try {
+      // Get actually installed games from electron
+      const installedGames = await window.electron.getGames();
+      const customGames = await window.electron.getCustomGames();
+
+      // Combine installed and custom games
+      const actuallyInstalledGames = [
+        ...(installedGames || []).map(game => ({
+          ...game,
+          isCustom: false,
+        })),
+        ...(customGames || []).map(game => ({
+          name: game.game,
+          game: game.game,
+          version: game.version,
+          online: game.online,
+          dlc: game.dlc,
+          executable: game.executable,
+          isCustom: true,
+        })),
+      ];
+
+      // Filter out games that are no longer installed and merge with full game details
+      return recentlyPlayed
+        .filter(recentGame =>
+          actuallyInstalledGames.some(g => g.game === recentGame.game)
+        )
+        .map(recentGame => {
+          const gameDetails =
+            games.find(g => g.game === recentGame.game) ||
+            actuallyInstalledGames.find(g => g.game === recentGame.game);
+          return {
+            ...gameDetails,
+            lastPlayed: recentGame.lastPlayed,
+          };
+        });
+    } catch (error) {
+      console.error("Error getting installed games:", error);
+      return [];
+    }
+  };
+
+  const handlePlayGame = async game => {
+    try {
+      const gameName = game.game || game.name;
+
+      // Check if game is already running
+      if (await window.electron.isGameRunning(gameName)) {
+        toast.error(t("library.alreadyRunning", { game: gameName }));
+        return;
+      }
+
+      // Check if Steam is running for onlinefix games
+      if (game.online && (await window.electron.isOnWindows())) {
+        const hideSteamWarning = localStorage.getItem("hideSteamWarning");
+        if (!hideSteamWarning) {
+          if (!(await window.electron.isSteamRunning())) {
+            toast.error(t("library.steamNotRunning"));
+            setShowSteamNotRunningWarning(true);
+            return;
+          }
+        }
+      }
+
+      // Cloud-first pre-launch merge (silent / best-effort).
+      await pullCloudGameDataBeforeLaunch(gameName);
+      await window.electron.playGame(gameName, game.isCustom);
+
+      // Get and cache the game image
+      const imageBase64 = await window.electron.getGameImage(game.game || game.name);
+      if (imageBase64) {
+        await imageCacheService.getImage(game.imgID);
+      }
+
+      // Update recently played
+      recentGamesService.addRecentGame({
+        game: game.game || game.name,
+        name: game.name,
+        imgID: game.imgID,
+        version: game.version,
+        isCustom: game.isCustom,
+        online: game.online,
+        dlc: game.dlc,
+      });
+    } catch (error) {
+      console.error("Error playing game:", error);
+    }
+  };
+
+  const openGame = useCallback(
+    game => {
+      if (blockGamePageNavigation(settings, t)) return;
+      const container = document.querySelector(".page-container");
+      if (container) {
+        container.classList.add("fade-out");
+      }
+
+      setTimeout(() => {
+        navigate("/download", {
+          state: {
+            gameData: game,
+          },
+        });
+      }, 300);
+    },
+    [navigate, settings, t]
+  );
+
+  const openUpdate = useCallback(
+    game => openGame({ ...game, isUpdating: true }),
+    [openGame]
+  );
+  const openPick = useCallback(
+    (game, installed) => {
+      if (installed) navigate("/gamescreen", { state: { gameData: game } });
+      else openGame(game);
+    },
+    [openGame, navigate]
+  );
+
+  // Loading State
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-background">
+        <div className="px-6 py-6">
+          {/* Hero Skeleton */}
+          <div className="mb-8 grid gap-4 lg:grid-cols-3">
+            <div className="lg:col-span-2">
+              <Skeleton className="aspect-[16/9] w-full rounded-2xl" />
+            </div>
+            <div className="hidden space-y-4 lg:block">
+              <Skeleton className="aspect-video w-full rounded-xl" />
+              <Skeleton className="aspect-video w-full rounded-xl" />
+            </div>
+          </div>
+
+          {/* Horizontal Section Skeletons */}
+          {[1, 2, 3].map(i => (
+            <div key={i} className="mb-8">
+              <div className="mb-4 flex items-center gap-3">
+                <Skeleton className="h-9 w-9 rounded-lg" />
+                <Skeleton className="h-5 w-32" />
+              </div>
+              <div className="flex gap-4">
+                {Array(5)
+                  .fill(0)
+                  .map((_, j) => (
+                    <Skeleton key={j} className="h-40 w-72 flex-shrink-0 rounded-xl" />
+                  ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-background">
+      <GameContextMenu
+        isOpen={contextMenuOpen}
+        onClose={() => setContextMenuOpen(false)}
+        position={contextMenuPosition}
+        game={contextMenuGame}
+        onDownload={handleDownloadFromContext}
+        onStartDownload={handleStartDownload}
+        onReadMore={handleReadMore}
+        onPlayLater={handlePlayLaterFromContext}
+        isPlayLater={
+          contextMenuGame && playLaterGames.some(g => g.game === contextMenuGame.game)
+        }
+      />
+
+      <SteamNotRunningDialog
+        open={showSteamNotRunningWarning}
+        onClose={() => setShowSteamNotRunningWarning(false)}
+        t={t}
+      />
+
+      <div className="px-6 py-6">
+        {/* Hero Section - Split Layout */}
+        {(!spotlight || spotlight.length > 0) && (
+          <section className="mb-10">
+            <div className="grid gap-4 lg:grid-cols-3">
+              <div data-tour="home-featured" className="min-w-0 lg:col-span-2">
+                <Spotlight
+                  slides={spotlight}
+                  isSaved={game => playLaterGames.some(g => g.game === game.game)}
+                  onOpen={openGame}
+                  onToggleSaved={handlePlayLaterFromContext}
+                  onContextMenu={handleContextMenu}
+                />
+              </div>
+
+              {/* Side Cards - Recently Played */}
+              <div
+                data-tour="home-recent"
+                className="hidden flex-col lg:flex"
+                style={{ height: "calc(100% - 0px)" }}
+              >
+                <div className="mb-1 flex items-center gap-2 text-lg font-medium text-muted-foreground">
+                  <Play className="h-3 w-3 text-primary" />
+                  {t("home.recentGames")}
+                </div>
+                {recentGames.length > 0 ? (
+                  <div className="flex flex-1 flex-col gap-1.5">
+                    {recentGames.slice(0, 3).map((game, index) => (
+                      <MiniRecentCard
+                        key={`recent-hero-${game.game}-${index}`}
+                        game={game}
+                        onPlay={handlePlayGame}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-border/50 bg-card/50 p-3 text-center">
+                    <Play className="mb-2 h-6 w-6 text-muted-foreground/40" />
+                    <p className="text-xs font-medium text-muted-foreground">
+                      {t("home.noRecentGames")}
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted-foreground/70">
+                      {t("home.noRecentGamesHint")}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Search Bar with Quick Access Buttons */}
+        {settings.homeSearch && (
+          <section className="mt-10">
+            <div className="flex items-center gap-4">
+              {/* Left Divider */}
+              <div className="hidden flex-1 lg:block">
+                <div className="h-px bg-gradient-to-r from-transparent via-border to-border"></div>
+              </div>
+
+              {/* Search Bar Container */}
+              <div className="mx-auto flex w-full items-center gap-3 lg:w-auto lg:flex-none">
+                {/* Main Search Bar */}
+                <div
+                  onClick={() => {
+                    navigate("/search");
+                    setTimeout(() => {
+                      const searchInput = document.querySelector(
+                        'input[placeholder*="Search"]'
+                      );
+                      if (searchInput) {
+                        searchInput.focus();
+                        searchInput.click();
+                      }
+                    }, 150);
+                  }}
+                  data-tour="home-search"
+                  className="group flex-1 cursor-text lg:w-[600px] lg:flex-none"
+                >
+                  <div className="relative flex items-center gap-3 rounded-2xl border-2 border-border/40 bg-gradient-to-br from-card/80 to-card/40 px-5 py-4 shadow-sm backdrop-blur-sm transition-all duration-300 hover:border-primary/40 hover:shadow-xl hover:shadow-primary/10">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 transition-all duration-300 group-hover:scale-110 group-hover:bg-primary/20">
+                      <Search className="h-5 w-5 text-primary transition-all duration-300 group-hover:scale-110" />
+                    </div>
+                    <div className="flex-1">
+                      <span className="text-base font-medium text-muted-foreground/80 transition-colors group-hover:text-foreground">
+                        {t("home.searchPlaceholder")}
+                      </span>
+                      <p className="mt-0.5 text-xs text-muted-foreground/60">
+                        {t("home.searchSubtitle")}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Quick Access Buttons */}
+                <div data-tour="home-links" className="flex gap-2">
+                  {/* Customizable Quick Access Button */}
+                  <div
+                    data-tour="home-quick-access"
+                    className="group cursor-pointer"
+                    onMouseDown={() => {
+                      setIsLongPressing(false);
+                      longPressTimer.current = setTimeout(() => {
+                        setIsLongPressing(true);
+                        setShowQuickAccessDialog(true);
+                      }, 500);
+                    }}
+                    onMouseUp={() => {
+                      if (longPressTimer.current) {
+                        clearTimeout(longPressTimer.current);
+                      }
+                      if (!isLongPressing) {
+                        navigate(`/${quickAccessPage}`);
+                      }
+                      setIsLongPressing(false);
+                    }}
+                    onMouseLeave={() => {
+                      if (longPressTimer.current) {
+                        clearTimeout(longPressTimer.current);
+                      }
+                      setIsLongPressing(false);
+                    }}
+                    onTouchStart={() => {
+                      setIsLongPressing(false);
+                      longPressTimer.current = setTimeout(() => {
+                        setIsLongPressing(true);
+                        setShowQuickAccessDialog(true);
+                      }, 500);
+                    }}
+                    onTouchEnd={() => {
+                      if (longPressTimer.current) {
+                        clearTimeout(longPressTimer.current);
+                      }
+                      if (!isLongPressing) {
+                        navigate(`/${quickAccessPage}`);
+                      }
+                      setIsLongPressing(false);
+                    }}
+                  >
+                    <div className="flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-xl border-2 border-border/40 bg-gradient-to-br from-card/80 to-card/40 shadow-sm backdrop-blur-sm transition-all duration-300 hover:border-primary/40 hover:shadow-xl hover:shadow-primary/10">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 transition-all duration-300 group-hover:scale-110 group-hover:bg-primary/20">
+                        {quickAccessPage === "library" && (
+                          <Library className="h-4 w-4 text-primary" />
+                        )}
+                        {quickAccessPage === "downloads" && (
+                          <Download className="h-4 w-4 text-primary" />
+                        )}
+                        {quickAccessPage === "bigpicture" && (
+                          <Gamepad2 className="h-4 w-4 text-primary" />
+                        )}
+                        {quickAccessPage === "ascend" && (
+                          <Sparkles className="h-4 w-4 text-primary" />
+                        )}
+                      </div>
+                      <span className="text-[10px] font-medium text-muted-foreground">
+                        {quickAccessPage === "library" && t("common.library")}
+                        {quickAccessPage === "downloads" && t("common.downloads")}
+                        {quickAccessPage === "bigpicture" && t("common.bigpicture")}
+                        {quickAccessPage === "ascend" && t("common.ascend")}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Discord Button */}
+                  <div
+                    className="group cursor-pointer"
+                    onClick={() =>
+                      window.electron.openURL("https://ascendara.app/discord")
+                    }
+                  >
+                    <div className="flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-xl border-2 border-border/40 bg-gradient-to-br from-card/80 to-card/40 shadow-sm backdrop-blur-sm transition-all duration-300 hover:border-primary/40 hover:shadow-xl hover:shadow-primary/10">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 transition-all duration-300 group-hover:scale-110 group-hover:bg-primary/20">
+                        <MessageSquare className="h-4 w-4 text-primary" />
+                      </div>
+                      <span className="text-[10px] font-medium text-muted-foreground">
+                        {t("common.discord")}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div
+                    className="group cursor-pointer"
+                    onClick={() => window.electron.openURL("https://ascendara.app/docs")}
+                  >
+                    <div className="flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-xl border-2 border-border/40 bg-gradient-to-br from-card/80 to-card/40 shadow-sm backdrop-blur-sm transition-all duration-300 hover:border-primary/40 hover:shadow-xl hover:shadow-primary/10">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 transition-all duration-300 group-hover:scale-110 group-hover:bg-primary/20">
+                        <HelpCircle className="h-4 w-4 text-primary" />
+                      </div>
+                      <span className="text-[10px] font-medium text-muted-foreground">
+                        {t("common.help")}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Divider */}
+              <div className="hidden flex-1 lg:block">
+                <div className="h-px bg-gradient-to-l from-transparent via-border to-border"></div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Quick Access Configuration Dialog */}
+        {settings.homeSearch && (
+          <AlertDialog
+            open={showQuickAccessDialog}
+            onOpenChange={setShowQuickAccessDialog}
+          >
+            <AlertDialogContent className="border-border">
+              <AlertDialogHeader>
+                <AlertDialogTitle className="text-2xl font-bold text-foreground">
+                  {t("home.quickAccess.title") || "Quick Access Button"}
+                </AlertDialogTitle>
+                <AlertDialogDescription className="text-muted-foreground">
+                  {t("home.quickAccess.description") ||
+                    "Choose which page you want to quickly access from the home screen."}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <div className="mt-4">
+                <RadioGroup
+                  value={quickAccessPage}
+                  onValueChange={value => {
+                    setQuickAccessPage(value);
+                    localStorage.setItem("homeQuickAccessPage", value);
+                  }}
+                  className="space-y-3"
+                >
+                  <div className="flex items-center space-x-3 rounded-lg border border-border p-3 transition-colors hover:bg-accent">
+                    <RadioGroupItem value="library" id="library" />
+                    <Label
+                      htmlFor="library"
+                      className="flex flex-1 cursor-pointer items-center gap-2"
+                    >
+                      <Library className="h-4 w-4 text-primary" />
+                      <span>{t("common.library")}</span>
+                    </Label>
+                  </div>
+                  <div className="flex items-center space-x-3 rounded-lg border border-border p-3 transition-colors hover:bg-accent">
+                    <RadioGroupItem value="downloads" id="downloads" />
+                    <Label
+                      htmlFor="downloads"
+                      className="flex flex-1 cursor-pointer items-center gap-2"
+                    >
+                      <Download className="h-4 w-4 text-primary" />
+                      <span>{t("common.downloads")}</span>
+                    </Label>
+                  </div>
+                  <div className="flex items-center space-x-3 rounded-lg border border-border p-3 transition-colors hover:bg-accent">
+                    <RadioGroupItem value="bigpicture" id="bigpicture" />
+                    <Label
+                      htmlFor="bigpicture"
+                      className="flex flex-1 cursor-pointer items-center gap-2"
+                    >
+                      <Gamepad2 className="h-4 w-4 text-primary" />
+                      <span>{t("common.bigpicture")}</span>
+                    </Label>
+                  </div>
+                  <div className="flex items-center space-x-3 rounded-lg border border-border p-3 transition-colors hover:bg-accent">
+                    <RadioGroupItem value="ascend" id="ascend" />
+                    <Label
+                      htmlFor="ascend"
+                      className="flex flex-1 cursor-pointer items-center gap-2"
+                    >
+                      <Sparkles className="h-4 w-4 text-primary" />
+                      <span>{t("common.ascend")}</span>
+                    </Label>
+                  </div>
+                </RadioGroup>
+              </div>
+              <div className="mt-6 flex justify-end">
+                <AlertDialogCancel>{t("common.close")}</AlertDialogCancel>
+              </div>
+            </AlertDialogContent>
+          </AlertDialog>
+        )}
+
+        {/* Recently Played - Mobile/Tablet (shows when sidebar is hidden) */}
+        {recentGames.length > 0 && (
+          <section className="mb-10 lg:hidden">
+            <div className="mb-4 flex items-center gap-3">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10">
+                <Play className="h-4 w-4 text-primary" />
+              </div>
+              <h2 className="text-lg font-bold text-foreground">
+                {t("home.recentGames")}
+              </h2>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {recentGames.slice(0, 4).map((game, index) => (
+                <RecentGameCard
+                  key={`recent-mobile-${game.game}-${index}`}
+                  game={game}
+                  onPlay={handlePlayGame}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
+        <Tonight
+          slots={tonight}
+          minutes={minutes}
+          onMinutes={changeMinutes}
+          onPlay={handlePlayGame}
+          onOpen={openPick}
+          onContextMenu={handleContextMenu}
+        />
+
+        <div data-tour="home-rows" className="space-y-8">
+          {updates.length > 0 ? (
+            <HorizontalSection
+              title={t("home.updatesForYou")}
+              icon={RefreshCw}
+              games={updates}
+              onGameClick={openUpdate}
+              onContextMenu={handleContextMenu}
+            />
+          ) : (
+            <HorizontalSection
+              title={t("home.mostRecentlyUpdated")}
+              icon={RefreshCw}
+              games={recentlyUpdatedGames}
+              onGameClick={openGame}
+              onContextMenu={handleContextMenu}
+            />
+          )}
+          <HorizontalSection
+            title={t("home.topGames")}
+            icon={TrendingUp}
+            games={topGames}
+            onGameClick={openGame}
+            onContextMenu={handleContextMenu}
+          />
+        </div>
+
+        {/* Footer - Support Section */}
+        <footer className="mt-16 border-t border-border/30 pb-8 pt-10">
+          <div className="mx-auto max-w-3xl text-center">
+            <div className="mb-6 flex justify-center">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-primary/20 to-primary/5">
+                <Share2 className="h-7 w-7 text-primary" />
+              </div>
+            </div>
+
+            <h3 className="mb-3 text-xl font-bold text-foreground">
+              {t("home.footer.title")}
+            </h3>
+
+            <p className="mb-6 text-sm leading-relaxed text-muted-foreground">
+              {t("home.footer.description")}
+            </p>
+
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <Button
+                variant="outline"
+                className="gap-2"
+                onClick={() => window.electron.openURL("https://ascendara.app/support")}
+              >
+                <HandCoins className="h-4 w-4" />
+                {t("home.footer.donate")}
+              </Button>
+              <Button
+                variant="ghost"
+                className="gap-2 text-muted-foreground hover:text-foreground"
+                onClick={() =>
+                  window.electron.openURL("https://github.com/ascendara/ascendara")
+                }
+              >
+                <ExternalLink className="h-4 w-4" />
+                {t("home.footer.github")}
+              </Button>
+            </div>
+
+            <p className="mt-8 text-xs text-muted-foreground/60">
+              {t("home.footer.madeWith")}
+            </p>
+          </div>
+        </footer>
+      </div>
+    </div>
+  );
+});
+
+export default Home;

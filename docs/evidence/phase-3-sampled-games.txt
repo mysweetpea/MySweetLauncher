@@ -1,0 +1,86 @@
+
+=== Borderlands 2 (435d0cff-c008-4510-baf7-50d630534760) ===
+backup: {"Name":"Borderlands 2","Playtime":93395,"PlayCount":37,"Status":"Played","PlatformIds":3,"Hidden":false,"Cover":"yes"}
+  PASS Name: expected="Borderlands 2" actual="Borderlands 2"
+  PASS Playtime: expected=93395 actual=93395
+  PASS PlayCount: expected=37 actual=37
+  PASS Favorite: expected=true actual=true
+  PASS Hidden: expected=false actual=false
+  PASS Status: expected="Played" actual="Played"
+  PASS SortName: expected="Borderlands 02" actual="Borderlands 02"
+  PASS Notes: expected="" actual=""
+  PASS Genres: expected="Role-playing (RPG)|Shooter" actual="Role-playing (RPG)|Shooter"
+  PASS Tags: expected="Action|Action RPG|Adventure|Co-op|Combat|Comedy|Dark Humor|FPS|First- actual="Action|Action RPG|Adventure|Co-op|Combat|Comedy|Dark Humor|FPS|First-
+  PASS Links: expected=8 actual=8
+  PASS Cover: expected=true actual=true
+  PASS Background: expected=true actual=true
+
+=== Need for Speed: Most Wanted (e8e1ccde-5f51-449d-bb85-16d546c823dd) ===
+backup: {"Name":"Need for Speed: Most Wanted","Playtime":0,"PlayCount":0,"Status":"Not Played","PlatformIds":1,"Hidden":true,"Cover":"yes"}
+  PASS Name: expected="Need for Speed: Most Wanted" actual="Need for Speed: Most Wanted"
+  PASS Playtime: expected=0 actual=0
+  PASS PlayCount: expected=0 actual=0
+  PASS Favorite: expected=false actual=false
+  PASS Hidden: expected=true actual=true
+  PASS Status: expected="Not Played" actual="Not Played"
+  PASS SortName: expected="Need for Speed: Most Wanted" actual="Need for Speed: Most Wanted"
+  PASS Notes: expected="" actual=""
+  PASS Genres: expected="Action|Adventure|Racing" actual="Action|Adventure|Racing"
+  PASS Tags: expected="Action|Adventure|Arcade|Automobile Sim|Co-op|Combat Racing|Competitiv actual="Action|Adventure|Arcade|Automobile Sim|Co-op|Combat Racing|Competitiv
+  PASS Links: expected=6 actual=6
+  PASS Cover: expected=true actual=true
+  PASS Background: expected=true actual=true
+  PASS Runner: expected="emulator" actual="emulator"
+
+=== God of War III (ad773954-f03f-46df-9f90-d11dafee5712) ===
+backup: {"Name":"God of War III","Playtime":0,"PlayCount":0,"Status":"Not Played","PlatformIds":1,"Hidden":false,"Cover":"yes"}
+  PASS Name: expected="God of War III" actual="God of War III"
+  PASS Playtime: expected=0 actual=0
+  PASS PlayCount: expected=0 actual=0
+  PASS Favorite: expected=false actual=false
+  PASS Hidden: expected=false actual=false
+  PASS Status: expected="Not Played" actual="Not Played"
+  PASS SortName: expected="God of War 03" actual="God of War 03"
+  PASS Notes: expected="" actual=""
+  PASS Genres: expected="Adventure|Hack and slash/Beat 'em up" actual="Adventure|Hack and slash/Beat 'em up"
+  PASS Tags: expected="[PA] No Achievements|[PA] Not Customized" actual="[PA] No Achievements|[PA] Not Customized"
+  PASS Links: expected=7 actual=7
+  PASS Cover: expected=true actual=true
+  PASS Background: expected=true actual=true
+  PASS Runner: expected="emulator" actual="emulator"
+
+=== Wolf Among Us, The - Episode 1 - Faith (3f980bb6-4326-4b86-bd3e-e9bad6eb14a4) ===
+backup: {"Name":"Wolf Among Us, The - Episode 1 - Faith","Playtime":0,"PlayCount":0,"Status":"Not Played","PlatformIds":1,"Hidden":false,"Cover":"no"}
+  PASS Name: expected="Wolf Among Us, The - Episode 1 - Faith" actual="Wolf Among Us, The - Episode 1 - Faith"
+  PASS Playtime: expected=0 actual=0
+  PASS PlayCount: expected=0 actual=0
+  PASS Favorite: expected=false actual=false
+  PASS Hidden: expected=false actual=false
+  PASS Status: expected="Not Played" actual="Not Played"
+  PASS SortName: expected="Wolf Among Us, The - Episode 01 - Faith" actual="Wolf Among Us, The - Episode 01 - Faith"
+  PASS Notes: expected="" actual=""
+  PASS Genres: expected="" actual=""
+  PASS Tags: expected="[PA] No Achievements|[PA] Not Customized" actual="[PA] No Achievements|[PA] Not Customized"
+  PASS Links: expected=0 actual=0
+  PASS Cover: expected=false actual=false
+  PASS Background: expected=false actual=false
+  PASS Runner: expected="emulator" actual="emulator"
+
+=== MultiVersus (81feb657-7e39-4059-9f6a-e66fd32df964) ===
+backup: {"Name":"MultiVersus","Playtime":5389,"PlayCount":12,"Status":"Played","PlatformIds":1,"Hidden":false,"Cover":"yes"}
+  PASS Name: expected="MultiVersus" actual="MultiVersus"
+  PASS Playtime: expected=5389 actual=5389
+  PASS PlayCount: expected=12 actual=12
+  PASS Favorite: expected=false actual=false
+  PASS Hidden: expected=false actual=false
+  PASS Status: expected="Played" actual="Played"
+  PASS SortName: expected="MultiVersus" actual="MultiVersus"
+  PASS Notes: expected="http://testing.openversus.org:8000/home" actual="http://testing.openversus.org:8000/home"
+  PASS Genres: expected="Free To Play" actual="Free To Play"
+  PASS Tags: expected="1980s|1990's|2D|2D Fighter|2D Platformer|Action|Beat 'em up|Cartoon|C actual="1980s|1990's|2D|2D Fighter|2D Platformer|Action|Beat 'em up|Cartoon|C
+  PASS Links: expected=8 actual=8
+  PASS Cover: expected=true actual=true
+  PASS Background: expected=true actual=true
+  PASS WorkingDir: expected="Z:\\SteamLibrary\\steamapps\\common\\MultiVersus" actual="Z:\\SteamLibrary\\steamapps\\common\\MultiVersus"
+
+sampled games: 5 · field checks: 69 · failures: 0

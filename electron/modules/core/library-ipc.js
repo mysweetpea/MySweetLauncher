@@ -1,0 +1,753 @@
+/**
+ * Electron glue for the library: `msp:library:*` IPC handlers, artwork files on disk
+ * (copied into $XDG_DATA_HOME/MySweetLauncher/artwork/<gameId>/), and the
+ * `msp-artwork://art/<gameId>/<kind>` protocol that serves them to the renderer.
+ */
+
+const fs = require("fs");
+const path = require("path");
+const crypto = require("node:crypto");
+const { execFile } = require("child_process");
+const { ipcMain, dialog, protocol, shell, nativeImage } = require("electron");
+const { getDialogOwner } = require("./window-identity");
+const msp = require("./msp");
+const library = require("./library");
+const { steamAssets } = require("./steam-assets");
+const { openStoreTarget } = require("./store-open");
+const { steamInstallStatus } = require("./library-import");
+const dataHomes = require("../library/dataHomes");
+const { copyGamePrefix } = require("./prefixCopy");
+const { winePrefixFor, activeOwnPrefixRoot } = require("./prefixPaths");
+const gameData = require("./gameData");
+const goldberg = require("./goldberg");
+
+const PROTOCOL = "msp-artwork";
+const ARTWORK_KINDS = new Set(["cover", "background", "icon", "logo"]);
+const EXT_BY_TYPE = {
+  "image/png": ".png",
+  "image/jpeg": ".jpg",
+  "image/webp": ".webp",
+  "image/gif": ".gif",
+};
+const TYPE_BY_EXT = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+};
+const ARTWORK_EXTS = Object.keys(TYPE_BY_EXT);
+const MAX_ARTWORK_BYTES = 15 * 1024 * 1024;
+const MAX_DECODE_PIXELS = 80_000_000;
+const SAFE_ID = /^[A-Za-z0-9-]{8,64}$/;
+
+function artworkRoot() {
+  return path.join(msp.xdgDataDir(), "artwork");
+}
+
+function artworkDir(gameId) {
+  if (!SAFE_ID.test(String(gameId || ""))) throw new Error("Invalid game id");
+  return path.join(artworkRoot(), gameId);
+}
+
+function assertGameAndKind(db, gameId, kind) {
+  if (!ARTWORK_KINDS.has(kind)) throw new Error("Unknown artwork kind");
+  if (!db.prepare("SELECT id FROM games WHERE id = ?").get(gameId)) throw new Error("Game not found");
+}
+
+function removeKindFiles(dir, kind) {
+  if (!fs.existsSync(dir)) return;
+  for (const entry of fs.readdirSync(dir)) {
+    if (entry.startsWith(`${kind}.`)) fs.rmSync(path.join(dir, entry), { force: true });
+  }
+}
+
+// Stored artwork sizes: large sources are downscaled once so the UI never has to
+// smooth a 7680px hero (or upscale a small file) while scrolling the library.
+const ARTWORK_MAX_WIDTH = { background: 2560, cover: 1200, logo: 1024, icon: 512 };
+
+function optimizeArtwork(kind, bytes, ext) {
+  if (ext !== ".jpg" && ext !== ".jpeg" && ext !== ".png") return { bytes, ext };
+  const maxWidth = ARTWORK_MAX_WIDTH[kind];
+  if (!maxWidth) return { bytes, ext };
+  try {
+    // PNG/JPEG headers always parse, so unknown dims mean a corrupt file: never decode those
+    const dims = imageDimensions(bytes);
+    if (!dims || !dims.width || !dims.height) return { bytes, ext };
+    // ponytail: synchronous resize on the main process; skip giant images instead of blocking the loop
+    if (dims.width * dims.height > MAX_DECODE_PIXELS) return { bytes, ext };
+    if (dims.width <= maxWidth) return { bytes, ext };
+    const image = nativeImage.createFromBuffer(bytes);
+    if (image.isEmpty()) return { bytes, ext };
+    const { width } = image.getSize();
+    if (!width || width <= maxWidth) return { bytes, ext };
+    const resized = image.resize({ width: maxWidth, quality: "best" });
+    const keepPng = ext === ".png"; // PNG stays PNG so transparency never flattens to black
+    const encoded = keepPng ? resized.toPNG() : resized.toJPEG(92);
+    if (!encoded || !encoded.length) return { bytes, ext };
+    return { bytes: encoded, ext: keepPng ? ".png" : ".jpg" };
+  } catch {
+    return { bytes, ext };
+  }
+}
+
+/** Image dimensions from the file header — works for PNG/JPEG/GIF/WebP (nativeImage cannot decode WebP). */
+function imageDimensions(bytes) {
+  if (!bytes || bytes.length < 24) return null;
+  try {
+    if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+      return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+    }
+    const head = bytes.subarray(0, 4).toString("ascii");
+    if (head.slice(0, 3) === "GIF") {
+      return { width: bytes.readUInt16LE(6), height: bytes.readUInt16LE(8) };
+    }
+    if (bytes[0] === 0xff && bytes[1] === 0xd8) {
+      let offset = 2;
+      while (offset + 9 < bytes.length) {
+        if (bytes[offset] !== 0xff) {
+          offset += 1;
+          continue;
+        }
+        const marker = bytes[offset + 1];
+        if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+          offset += 2;
+          continue;
+        }
+        const len = bytes.readUInt16BE(offset + 2);
+        if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+          return { width: bytes.readUInt16BE(offset + 7), height: bytes.readUInt16BE(offset + 5) };
+        }
+        offset += 2 + len;
+      }
+      return null;
+    }
+    if (head === "RIFF" && bytes.subarray(8, 12).toString("ascii") === "WEBP") {
+      const fmt = bytes.subarray(12, 16).toString("ascii");
+      if (fmt === "VP8X") {
+        const width = 1 + (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16));
+        const height = 1 + (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16));
+        return { width, height };
+      }
+      if (fmt === "VP8 ") {
+        return { width: bytes.readUInt16LE(26) & 0x3fff, height: bytes.readUInt16LE(28) & 0x3fff };
+      }
+      if (fmt === "VP8L") {
+        const bits = bytes.readUInt32LE(21);
+        return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/** Header-dimension guard shared by the artwork/icon paths: rejects unreadable or bomb images. */
+function requireImageDimensions(bytes) {
+  const dims = imageDimensions(bytes);
+  if (!dims || !dims.width || !dims.height) throw new Error("That image could not be read");
+  if (dims.width * dims.height > MAX_DECODE_PIXELS) {
+    throw new Error(`Image is too large (max ${MAX_DECODE_PIXELS / 1_000_000} MP)`);
+  }
+  return dims;
+}
+
+/** Reject artwork that would look wrong in the launcher (wrong aspect, too small for the zoom levels). */
+function assertArtworkConstraints(bytes, constraints) {
+  if (!constraints || typeof constraints !== "object") return;
+  let dims = imageDimensions(bytes);
+  if (!dims) {
+    const image = nativeImage.createFromBuffer(bytes);
+    if (!image.isEmpty()) dims = image.getSize();
+  }
+  if (!dims) throw new Error("Image could not be read");
+  const { width, height } = dims;
+  if (!width || !height) throw new Error("Image has no dimensions");
+  const ratio = width / height;
+  if (constraints.minWidth && width < Number(constraints.minWidth)) {
+    throw new Error(`Image too small (${width}px wide)`);
+  }
+  if (constraints.minHeight && height < Number(constraints.minHeight)) {
+    throw new Error(`Image too small (${height}px tall)`);
+  }
+  if (constraints.minRatio && ratio < Number(constraints.minRatio)) {
+    throw new Error(`Image shape rejected (ratio ${ratio.toFixed(2)})`);
+  }
+  if (constraints.maxRatio && ratio > Number(constraints.maxRatio)) {
+    throw new Error(`Image shape rejected (ratio ${ratio.toFixed(2)})`);
+  }
+}
+
+function artworkInfo(_event, gameId, kind) {
+  if (!SAFE_ID.test(String(gameId || "")) || !ARTWORK_KINDS.has(kind)) return null;
+  try {
+    const dir = artworkDir(gameId);
+    const file = fs.readdirSync(dir).find(name => name.startsWith(`${kind}.`));
+    if (!file) return null;
+    // a plain readability probe: the pixel cap belongs to download/import paths, not to stored files
+    const dims = imageDimensions(fs.readFileSync(path.join(dir, file)));
+    if (!dims || !dims.width || !dims.height) return null;
+    return { kind, file, width: dims.width, height: dims.height };
+  } catch {
+    return null;
+  }
+}
+
+function saveArtwork(db, gameId, kind, bytes, ext, options = {}) {
+  const dir = artworkDir(gameId);
+  const result = optimizeArtwork(kind, bytes, ext);
+  const finalBytes = result.bytes;
+  const finalExt = result.ext;
+  fs.mkdirSync(dir, { recursive: true });
+  removeKindFiles(dir, kind);
+  const file = `${kind}${finalExt}`;
+  fs.writeFileSync(path.join(dir, file), finalBytes);
+  library.setMedia(db, gameId, kind, file, options);
+  return { kind, file };
+}
+
+async function pickArtwork(_event, gameId, kind, options = {}) {
+  const db = msp.getDb();
+  assertGameAndKind(db, gameId, kind);
+  const dialogOptions = {
+    properties: ["openFile"],
+    filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "gif"] }],
+  };
+  const owner = getDialogOwner();
+  const result = owner ? await dialog.showOpenDialog(owner, dialogOptions) : await dialog.showOpenDialog(dialogOptions);
+  if (result.canceled || !result.filePaths.length) return null;
+  const source = result.filePaths[0];
+  const ext = path.extname(source).toLowerCase();
+  if (!ARTWORK_EXTS.includes(ext)) throw new Error("Unsupported image type");
+  const bytes = fs.readFileSync(source);
+  if (bytes.length > MAX_ARTWORK_BYTES) throw new Error("Image is too large (max 15 MB)");
+  return saveArtwork(db, gameId, kind, bytes, ext === ".jpeg" ? ".jpg" : ext, options);
+}
+
+/** Download an image with the system curl, returning its bytes and content type. */
+function curlDownload(url, referer) {
+  return new Promise((resolve, reject) => {
+    const args = [
+      "-fsSL",
+      "--max-time",
+      "20",
+      "-A",
+      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+      "-e",
+      referer,
+      "-H",
+      "Accept: image/webp,image/jpeg,image/png,image/gif,image/*;q=0.8",
+      "-w",
+      "\n%{content_type}",
+      url,
+    ];
+    execFile("curl", args, { encoding: "buffer", maxBuffer: MAX_ARTWORK_BYTES + 4096 }, (error, stdout, stderr) => {
+      if (error) {
+        const reason = stderr ? String(stderr).trim().split("\n").pop() : error.message;
+        return reject(new Error(reason || "curl failed"));
+      }
+      const buf = Buffer.from(stdout || []);
+      const cut = buf.lastIndexOf(0x0a);
+      if (cut < 0) return reject(new Error("Empty image response"));
+      const type = buf.subarray(cut + 1).toString().trim().split(";")[0].toLowerCase();
+      resolve({ bytes: buf.subarray(0, cut), type });
+    });
+  });
+}
+
+/** Fetch an http(s) image with browser-ish headers (curl fallback) and sniff its real type. */
+async function downloadImage(rawUrl) {
+  let parsed;
+  try {
+    parsed = new URL(String(rawUrl || "").trim());
+  } catch {
+    throw new Error("Enter a valid image URL");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("Image URL must start with http:// or https://");
+  }
+  // Many image hosts reject requests without browser headers (hotlink protection → HTTP 403)
+  const headers = referer => ({
+    "User-Agent":
+      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    Accept: "image/webp,image/jpeg,image/png,image/gif,image/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
+    ...(referer ? { Referer: referer } : {}),
+  });
+  let response = null;
+  let fetchError = "";
+  try {
+    response = await fetch(parsed, {
+      redirect: "follow",
+      headers: headers(`${parsed.protocol}//${parsed.host}/`),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (response.status === 401 || response.status === 403) {
+      // Some sites only accept a search-engine referer; one retry before giving up
+      response = await fetch(parsed, {
+        redirect: "follow",
+        headers: headers("https://www.google.com/"),
+        signal: AbortSignal.timeout(20000),
+      });
+    }
+  } catch (error) {
+    fetchError = error.message;
+  }
+  let bytes = null;
+  let type = "";
+  if (response && response.ok) {
+    type = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    if (Number(response.headers.get("content-length") || 0) > MAX_ARTWORK_BYTES) {
+      throw new Error("Image is too large (max 15 MB)");
+    }
+    bytes = Buffer.from(await response.arrayBuffer());
+  } else {
+    // Electron's network stack is rejected by some hotlink-protected hosts (HTTP 403)
+    // where the system curl (different TLS fingerprint) succeeds — use it as a fallback.
+    try {
+      const out = await curlDownload(parsed.href, `${parsed.protocol}//${parsed.host}/`);
+      bytes = out.bytes;
+      type = out.type;
+    } catch {
+      if (response) throw new Error(`Image download failed (HTTP ${response.status})`);
+      throw new Error(`Could not download the image: ${fetchError || "network error"}`);
+    }
+  }
+  const sniff = buf => {
+    if (!buf || buf.length < 12) return "";
+    if (buf[0] === 0xff && buf[1] === 0xd8) return ".jpg";
+    if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return ".png";
+    if (buf.subarray(0, 4).toString("ascii") === "RIFF" && buf.subarray(8, 12).toString("ascii") === "WEBP") return ".webp";
+    if (buf.subarray(0, 3).toString("ascii") === "GIF") return ".gif";
+    return "";
+  };
+  const ext = EXT_BY_TYPE[type] || sniff(bytes);
+  if (!ext) throw new Error("URL is not a PNG, JPG, WebP or GIF image");
+  if (!bytes.length) throw new Error("Image download was empty");
+  if (bytes.length > MAX_ARTWORK_BYTES) throw new Error("Image is too large (max 15 MB)");
+  return { bytes, ext };
+}
+
+async function artworkFromUrl(_event, gameId, kind, rawUrl, constraints, options = {}) {
+  const db = msp.getDb();
+  assertGameAndKind(db, gameId, kind);
+  const { bytes, ext } = await downloadImage(rawUrl);
+  assertArtworkConstraints(bytes, constraints);
+  return saveArtwork(db, gameId, kind, bytes, ext, options);
+}
+
+/** Fetch an image URL for a user-defined store icon: PNG fitted to 192px (aspect kept) — the renderer
+ *  letterboxes it into the 96px square. nativeImage only decodes PNG/JPEG — WebP/GIF bytes are handed
+ *  back as a data URL and the renderer fits them through a canvas. */
+async function storeIconFromUrl(_event, rawUrl) {
+  const { bytes, ext } = await downloadImage(rawUrl);
+  // header dimensions cover PNG/JPEG/GIF/WebP: reject unreadable or decompression-bomb images
+  // before anything decodes them (main or renderer)
+  requireImageDimensions(bytes);
+  if (ext === ".webp" || ext === ".gif") {
+    return `data:${ext === ".webp" ? "image/webp" : "image/gif"};base64,${bytes.toString("base64")}`;
+  }
+  let image = nativeImage.createFromBuffer(bytes);
+  if (image.isEmpty()) throw new Error("That image could not be read");
+  const size = image.getSize();
+  if (!size.width || !size.height) throw new Error("That image could not be read");
+  // fit inside 192px keeping the aspect ratio (never upscaled): the renderer letterboxes it into the
+  // 96px square so a wide wordmark is never centre-cropped
+  const scale = Math.min(1, 192 / Math.max(size.width, size.height));
+  image = image.resize({
+    width: Math.max(1, Math.round(size.width * scale)),
+    height: Math.max(1, Math.round(size.height * scale)),
+  });
+  return image.toDataURL();
+}
+
+function removeArtwork(_event, gameId, kind, options = {}) {
+  const db = msp.getDb();
+  assertGameAndKind(db, gameId, kind);
+  const automatic = Boolean(options && options.automatic === true);
+  if (automatic && library.getManualEdits(db, gameId).art[kind]) {
+    return { kind, file: null, skipped: true };
+  }
+  try {
+    removeKindFiles(artworkDir(gameId), kind);
+  } catch (error) {
+    if (!(error instanceof Error && error.message === "Invalid game id")) throw error;
+  }
+  library.clearMedia(db, gameId, kind, options);
+  return { kind, file: null };
+}
+
+function registerArtworkProtocol() {
+  protocol.handle(PROTOCOL, async request => {
+    try {
+      const url = new URL(request.url);
+      const parts = url.pathname.split("/").filter(Boolean);
+      const [gameId, kind] = parts;
+      if (parts.length !== 2) return new Response("Not found", { status: 404 });
+      if (url.hostname === "ach") {
+        // achievement icons imported from the Playnite Achievements cache (Phase 9 extension import)
+        if (!SAFE_ID.test(gameId || "") || !/^[A-Za-z0-9_.-]+$/.test(kind || "")) return new Response("Not found", { status: 404 });
+        const bytes = await fs.promises.readFile(path.join(msp.xdgDataDir(), "achievement-icons", gameId, path.basename(kind)));
+        const type = TYPE_BY_EXT[path.extname(kind).toLowerCase()] || "image/png";
+        return new Response(bytes, { headers: { "content-type": type, "cache-control": "no-cache" } });
+      }
+      if (url.hostname === "achshot") {
+        // unlock screenshots captured by the achievement watcher
+        if (!SAFE_ID.test(gameId || "") || !/^[A-Za-z0-9_.-]+$/.test(kind || "")) return new Response("Not found", { status: 404 });
+        const bytes = await fs.promises.readFile(path.join(msp.xdgDataDir(), "achievement-shots", gameId, path.basename(kind)));
+        const type = TYPE_BY_EXT[path.extname(kind).toLowerCase()] || "image/png";
+        return new Response(bytes, { headers: { "content-type": type, "cache-control": "no-cache" } });
+      }
+      if (url.hostname !== "art") return new Response("Not found", { status: 404 });
+      if (!SAFE_ID.test(gameId || "") || !ARTWORK_KINDS.has(kind)) {
+        return new Response("Not found", { status: 404 });
+      }
+      const db = msp.getDb();
+      const row = db.prepare("SELECT file FROM media WHERE game_id = ? AND kind = ?").get(gameId, kind);
+      if (!row) return new Response("Not found", { status: 404 });
+      const ext = path.extname(row.file).toLowerCase();
+      const type = TYPE_BY_EXT[ext] || "application/octet-stream";
+      const bytes = await fs.promises.readFile(path.join(artworkDir(gameId), path.basename(row.file)));
+      return new Response(bytes, {
+        headers: { "content-type": type, "cache-control": "no-cache" },
+      });
+    } catch {
+      return new Response("Not found", { status: 404 });
+    }
+  });
+}
+
+const prefixesDir = () => path.join(msp.xdgDataDir(), "prefixes");
+
+/**
+ * When data is copied into a game that already launches through the Goldberg loader (e.g. the
+ * emulator was switched on before the data copy), re-read the newly copied emulator identity
+ * (FLT/RUNE/CODEX/GSE) and carry it into Goldberg's config so the copied saves are the ones
+ * the game opens.
+ */
+function syncGoldbergIdentity(gameId) {
+  try {
+    const game = library.getGame(msp.getDb(), gameId);
+    const lc = (game && game.launchConfig) || {};
+    const exe = String(lc.executable || "");
+    if (!exe || path.basename(exe) !== goldberg.LOADER) return;
+    const prefix = lc.prefix || activeOwnPrefixRoot({ prefixesDir: prefixesDir(), gameId, launchConfig: lc });
+    goldberg.preserveIdentity({ gameDir: path.dirname(exe), prefix });
+  } catch {
+    // identity carry-over must never fail a data copy
+  }
+}
+
+/**
+ * Pull a "copy this data home into the game's own prefix" request out of a launchConfig payload.
+ * `copyPrefix: true` asks for a copy of `prefixSource` into prefixes/<gameId>/pfx; the request flag
+ * itself is never stored (prefix:"" + prefixSource + prefixCopiedAt describe the copied state).
+ */
+function normalizeCopyRequest(launchConfig) {
+  if (!launchConfig || typeof launchConfig !== "object") return { launchConfig, source: "" };
+  const next = { ...launchConfig };
+  const wantsCopy = Boolean(next.copyPrefix);
+  delete next.copyPrefix;
+  if (!wantsCopy) return { launchConfig: next, source: "" };
+  const source = String(next.prefixSource || "").trim();
+  if (!winePrefixFor(source)) {
+    throw new Error("The selected game data folder is no longer available — nothing was copied");
+  }
+  return { launchConfig: { ...next, prefix: "" }, source };
+}
+
+function registerHandlers() {
+  registerArtworkProtocol();
+  const db = () => msp.getDb();
+  ipcMain.handle("msp:library:list", (_event, filters) => library.listGames(db(), filters || {}));
+  ipcMain.handle("msp:library:get", (_event, id) => library.getGame(db(), id));
+  ipcMain.handle("msp:library:create", (_event, input) => {
+    const payload = { ...(input || {}) };
+    const { launchConfig, source } = normalizeCopyRequest(payload.launchConfig);
+    if (payload.launchConfig !== undefined) payload.launchConfig = launchConfig;
+    if (source) {
+      // the renderer may pass an id but it becomes a folder name: accept only a safe, unused one
+      if (payload.id === undefined || payload.id === null || payload.id === "") {
+        payload.id = crypto.randomUUID();
+      } else if (typeof payload.id === "string" && /^[A-Za-z0-9-]{8,64}$/.test(payload.id)) {
+        payload.id = payload.id.toLowerCase();
+      } else {
+        throw new Error("Invalid game id");
+      }
+      if (db().prepare("SELECT id FROM games WHERE id = ?").get(payload.id)) {
+        const error = new Error("Game already exists");
+        error.code = "MSP_CONFLICT";
+        throw error;
+      }
+      copyGamePrefix({ source, prefixesDir: prefixesDir(), gameId: payload.id });
+      payload.launchConfig = {
+        ...payload.launchConfig,
+        prefixSource: source,
+        prefixCopiedAt: new Date().toISOString(),
+      };
+    }
+    let created;
+    try {
+      created = library.createGame(db(), payload);
+    } catch (error) {
+      if (source) fs.rmSync(path.join(prefixesDir(), String(payload.id)), { recursive: true, force: true });
+      throw error;
+    }
+    require("./achievements-ipc").scheduleAutoRefresh("game-created");
+    return created;
+  });
+  ipcMain.handle("msp:library:update", (_event, id, patch, options) => {
+    const next = { ...(patch || {}) };
+    const { launchConfig, source } = normalizeCopyRequest(next.launchConfig);
+    if (next.launchConfig !== undefined) next.launchConfig = launchConfig;
+    if (source) {
+      const prev = library.getGame(db(), id);
+      if (!prev) throw new Error("Game not found");
+      const prevLc = prev.launchConfig || {};
+      const pDir = prefixesDir();
+      const targetDir = activeOwnPrefixRoot({ prefixesDir: pDir, gameId: id, launchConfig: prevLc });
+      copyGamePrefix({ source, prefixesDir: pDir, gameId: id, targetDir });
+      const copiedAt = new Date().toISOString();
+      next.launchConfig = gameData.rememberActiveCopy({
+        prefixesDir: pDir,
+        gameId: id,
+        launchConfig: { ...next.launchConfig, prefixSets: prevLc.prefixSets },
+        source,
+        copiedAt,
+      });
+    } else if (next.launchConfig) {
+      const lc = { ...next.launchConfig };
+      if (lc.prefixSource && !lc.prefix) {
+        if (!lc.prefixCopiedAt) {
+          // keep the timestamp only when this exact source was really copied before — never invent one
+          const prev = library.getGame(db(), id);
+          const prevLc = (prev && prev.launchConfig) || {};
+          lc.prefixCopiedAt =
+            prevLc.prefixSource === lc.prefixSource && prevLc.prefixCopiedAt ? prevLc.prefixCopiedAt : "";
+        }
+      } else {
+        lc.prefixCopiedAt = "";
+      }
+      next.launchConfig = lc;
+    }
+    const updated = library.updateGame(db(), id, next, options && typeof options === "object" ? options : {});
+    if (source) syncGoldbergIdentity(id);
+    return updated;
+  });
+  ipcMain.handle("msp:library:copyData", (_event, payload) => {
+    // one-click detach / refresh: copy a data home into the active MySweetLauncher game data set
+    const input = payload || {};
+    const gameId = typeof input.gameId === "string" ? input.gameId : "";
+    if (!SAFE_ID.test(gameId)) throw new Error("Invalid game id");
+    const game = library.getGame(db(), gameId);
+    if (!game) throw new Error("Game not found");
+    const lc = game.launchConfig || {};
+    const pDir = prefixesDir();
+    const targetDir = activeOwnPrefixRoot({ prefixesDir: pDir, gameId, launchConfig: lc });
+    const source = String(input.sourcePath || lc.prefixSource || lc.prefix || "").trim();
+    const resolved = winePrefixFor(source);
+    if (!resolved) throw new Error("The source game data folder is no longer available");
+    if (path.resolve(resolved) === path.resolve(targetDir, "pfx")) {
+      throw new Error("This game already uses its own prefix");
+    }
+    copyGamePrefix({ source, prefixesDir: pDir, gameId, targetDir });
+    const nextLc = gameData.rememberActiveCopy({
+      prefixesDir: pDir,
+      gameId,
+      launchConfig: lc,
+      source,
+      copiedAt: new Date().toISOString(),
+    });
+    const updated = library.updateGame(db(), gameId, { launchConfig: nextLc });
+    syncGoldbergIdentity(gameId);
+    return updated;
+  });
+  ipcMain.handle("msp:library:dataInfo", (_event, payload) => {
+    const gameId = typeof (payload && payload.gameId) === "string" ? payload.gameId : "";
+    if (!SAFE_ID.test(gameId)) throw new Error("Invalid game id");
+    const game = library.getGame(db(), gameId);
+    if (!game) throw new Error("Game not found");
+    return gameData.gameDataInfo({ prefixesDir: prefixesDir(), gameId, launchConfig: game.launchConfig || {} });
+  });
+  ipcMain.handle("msp:library:newData", (_event, payload) => {
+    const gameId = typeof (payload && payload.gameId) === "string" ? payload.gameId : "";
+    if (!SAFE_ID.test(gameId)) throw new Error("Invalid game id");
+    const game = library.getGame(db(), gameId);
+    if (!game) throw new Error("Game not found");
+    const lc = gameData.newGameDataSet({ prefixesDir: prefixesDir(), gameId, launchConfig: game.launchConfig || {} });
+    const updated = library.updateGame(db(), gameId, { launchConfig: lc });
+    return { game: updated, setId: lc.prefixSets.active };
+  });
+  ipcMain.handle("msp:library:selectData", (_event, payload) => {
+    const gameId = typeof (payload && payload.gameId) === "string" ? payload.gameId : "";
+    const setId = typeof (payload && payload.setId) === "string" ? payload.setId : "";
+    if (!SAFE_ID.test(gameId)) throw new Error("Invalid game id");
+    const game = library.getGame(db(), gameId);
+    if (!game) throw new Error("Game not found");
+    const lc = gameData.selectGameDataSet({
+      prefixesDir: prefixesDir(),
+      gameId,
+      launchConfig: game.launchConfig || {},
+      setId,
+    });
+    const updated = library.updateGame(db(), gameId, { launchConfig: lc });
+    return { game: updated, setId: lc.prefixSets.active };
+  });
+  ipcMain.handle("msp:library:deleteData", async (_event, payload) => {
+    const gameId = typeof (payload && payload.gameId) === "string" ? payload.gameId : "";
+    if (!SAFE_ID.test(gameId)) throw new Error("Invalid game id");
+    const game = library.getGame(db(), gameId);
+    if (!game) throw new Error("Game not found");
+    const setId = typeof (payload && payload.setId) === "string" ? payload.setId : "";
+    const out = await gameData.deleteGameDataSet({
+      prefixesDir: prefixesDir(),
+      gameId,
+      launchConfig: game.launchConfig || {},
+      setId,
+      trashItem: target => shell.trashItem(target),
+    });
+    const updated = library.updateGame(db(), gameId, { launchConfig: out.launchConfig });
+    return { game: updated, trashed: out.trashed, unlinked: Boolean(out.unlinked) };
+  });
+  ipcMain.handle("msp:library:delete", (_event, id) => {
+    const ok = library.deleteGame(db(), id);
+    if (ok && SAFE_ID.test(String(id))) fs.rmSync(artworkDir(id), { recursive: true, force: true });
+    return { ok };
+  });
+  ipcMain.handle("msp:library:lookups", () => library.lookups(db()));
+  ipcMain.handle("msp:library:pickArtwork", pickArtwork);
+  ipcMain.handle("msp:library:artworkFromUrl", artworkFromUrl);
+  ipcMain.handle("msp:library:storeIconFromUrl", storeIconFromUrl);
+  ipcMain.handle("msp:library:artworkInfo", artworkInfo);
+  ipcMain.handle("msp:library:removeArtwork", removeArtwork);
+  ipcMain.handle("msp:library:related", (_event, id) => library.relatedGames(db(), id));
+  ipcMain.handle("msp:library:verifyInstall", () => library.verifyInstallations(db()));
+  // Owned-but-not-installed store games: every store that owns this game (so the detail page can
+  // offer which store to install from). open = true opens the chosen store URL (or the first) in
+  // main — steam:// and com.epicgames.launcher:// are not https, so they must not go through
+  // msp:app:openExternal's http(s)-only guard.
+  ipcMain.handle("msp:library:installTarget", async (_event, gameId, open, store) => {
+    const rows = db()
+      .prepare(
+        `SELECT e.source AS source, e.external_id AS externalId, g.name AS name
+         FROM external_entries e JOIN games g ON g.id = e.game_id
+         WHERE e.game_id = ? ORDER BY e.installed DESC, e.id`
+      )
+      .all(String(gameId || ""));
+    const targets = [];
+    for (const row of rows) {
+      const storeId = String(row.source || "").toLowerCase();
+      if (targets.some(item => item.store === storeId)) continue;
+      const id = String(row.externalId || "");
+      let target = null;
+      if (storeId === "steam" && /^\d+$/.test(id)) {
+        target = { store: storeId, url: `steam://install/${id}`, label: "Install" };
+      } else if (storeId === "epic" && id.split(":").length === 3) {
+        target = {
+          store: storeId,
+          url: `com.epicgames.launcher://apps/${encodeURIComponent(id)}?action=install`,
+          fallbackUrl: `https://store.epicgames.com/en-US/browse?q=${encodeURIComponent(row.name || "")}`,
+          label: "Open store page",
+        };
+      } else if (storeId === "gog" && /^\d+$/.test(id)) {
+        target = { store: storeId, url: `https://www.gog.com/account/gameDetails/${id}`, label: "Open store page" };
+      }
+      if (target) targets.push(target);
+    }
+    if (open === true && targets.length) {
+      const wanted = String(store || "").toLowerCase();
+      const chosen = targets.find(item => item.store === wanted) || targets[0];
+      try {
+        await openStoreTarget(chosen, { shell });
+      } catch (error) {
+        // openStoreTarget already tried the store-page fallback
+        throw new Error(`Could not open the store (${error.message || "no handler"}). Check your store launcher and browser.`);
+      }
+    }
+    return targets;
+  });
+  // Steam install progress for an owned-not-installed game: reads the appmanifest so the detail
+  // page can show "Installing…" while Steam downloads and turn Play the moment it is complete —
+  // at that point the external entry is flipped to installed right here (no Refresh needed).
+  ipcMain.handle("msp:library:installStatus", (_event, gameId) => {
+    const id = String(gameId || "");
+    const row = db()
+      .prepare("SELECT source, external_id FROM external_entries WHERE game_id = ? AND lower(source) = 'steam' ORDER BY id")
+      .all(id)
+      .find(entry => /^\d+$/.test(String(entry.external_id)));
+    if (!row) return null;
+    const status = steamInstallStatus(String(row.external_id));
+    if (status.state === "installed") {
+      db()
+        .prepare(
+          `UPDATE external_entries SET installed = 1,
+             install_path = CASE WHEN install_path IS NULL OR install_path = '' THEN ? ELSE install_path END
+           WHERE game_id = ? AND source = ? AND external_id = ?`
+        )
+        .run(status.installDir || "", id, row.source, row.external_id);
+    }
+    return { store: "steam", state: status.state };
+  });
+  ipcMain.handle("msp:library:yearReview", (_event, year) => library.yearReview(db(), year));
+  ipcMain.handle("msp:library:home", () => library.homeRows(db()));
+  ipcMain.handle("msp:library:presets", () => library.listPresets(db()));
+  ipcMain.handle("msp:library:explorer", () => library.explorer(db()));
+  ipcMain.handle("msp:library:smartList", () => library.listSmartCollections(db()));
+  ipcMain.handle("msp:library:smartSave", (_event, input) => library.saveSmartCollection(db(), input || {}));
+  ipcMain.handle("msp:library:smartDelete", (_event, id) => library.deleteSmartCollection(db(), id));
+  ipcMain.handle("msp:library:measureSizes", (_event, options) =>
+    library.measureInstallSizes(db(), options && typeof options === "object" ? options : {})
+  );
+  ipcMain.handle("msp:library:steamAssets", (_event, appid) => steamAssets(appid));
+  ipcMain.handle("msp:library:bulkUpdate", (_event, ids, patch) =>
+    library.updateMany(db(), ids, patch || {})
+  );
+  ipcMain.handle("msp:library:bulkDelete", (_event, ids) => {
+    const out = library.deleteMany(db(), ids);
+    if (Array.isArray(ids)) {
+      for (const id of ids) {
+        if (typeof id === "string" && SAFE_ID.test(id)) {
+          fs.rmSync(artworkDir(id), { recursive: true, force: true });
+        }
+      }
+    }
+    return out;
+  });
+  ipcMain.handle("msp:library:duplicates", () => library.findDuplicates(db()));
+  ipcMain.handle("msp:library:playtime", (_event, options) => library.playtimeOverview(db(), options || {}));
+  ipcMain.handle("msp:library:setPlaytime", (_event, payload) => {
+    const input = payload && typeof payload === "object" ? payload : {};
+    if (typeof input.gameId !== "string" || !input.gameId) throw new Error("Game id is required");
+    return library.setPlaytime(db(), input.gameId, input.seconds);
+  });
+  ipcMain.handle("msp:library:addPlaySession", (_event, payload) => {
+    const input = payload && typeof payload === "object" ? payload : {};
+    if (typeof input.gameId !== "string" || !input.gameId) throw new Error("Game id is required");
+    return library.addPlaySession(db(), input.gameId, input);
+  });
+  ipcMain.handle("msp:library:dirSize", (_event, dir) => library.folderSize(dir));
+  ipcMain.handle("msp:library:dataHomes", (_event, queries) => {
+    const list = Array.isArray(queries) ? queries.slice(0, 60) : [];
+    return dataHomes.detectDataHomes(list, {
+      // whole-call deadline (discovery + size walks); a scanned batch gets a tighter slice
+      budgetMs: list.length > 1 ? 300 : 800,
+    });
+  });
+  ipcMain.handle("msp:app:openExternal", (_event, url) => {
+    const text = String(url || "");
+    if (!/^https?:\/\//.test(text)) throw new Error("Only http(s) links are allowed");
+    return shell.openExternal(text);
+  });
+  ipcMain.handle("msp:app:openPath", (_event, target) => {
+    const dir = String(target || "");
+    try {
+      if (!dir || !fs.statSync(dir).isDirectory()) throw new Error("not a folder");
+    } catch {
+      throw new Error("That folder no longer exists");
+    }
+    return shell.openPath(dir);
+  });
+}
+
+module.exports = { registerHandlers, PROTOCOL };

@@ -1,0 +1,16 @@
+[msp-db] migrated to v3 (external-entries)
+schema: 3
+preview: {"total":7,"new":1,"linked":6,"existing":0,"missing":0}
+result: {"total":7,"imported":1,"linked":6,"existing":0,"missing":0,"missingInstalls":0}
+games: 1805 -> 1806
+external_entries: [{"source":"steam","n":7,"installed":7}]
+   291550 | Brawlhalla | Steam | 3a8bcff5-555e-4ab7-8c3d-706d60bcaeb6 | /mnt/games/SteamLibrary/steamapps/common/Brawlhalla
+   390290 | Bulb Boy | Steam | 5c38b9a4-ed4a-4027-9503-ac0d6e55a3b3 | /mnt/games/SteamLibrary/steamapps/common/Bulb Boy
+   311210 | Call of Duty: Black Ops III | Steam | 670e433e-e570-494f-bfea-d6bd31fbae10 | /mnt/games/SteamLibrary/steamapps/common/Call of Duty Black Ops III
+   730 | Counter-Strike 2 | Steam | cece48bf-014f-4e7a-8e01-8df1548cd4a7 | /mnt/games/SteamLibrary/steamapps/common/Counter-Strike Global Offensive
+   1422450 | Deadlock | Steam | 132942a2-7564-4e27-9252-b5db885bf5d6 | /mnt/games/SteamLibrary/steamapps/common/Deadlock
+   3043710 | Diplomacy is Not an Option: Shareware | Steam | 2ec6b706-c1c2-4869-b0e6-9604434e5113 | /mnt/games/SteamLibrary/steamapps/common/Diplomacy is Not an Option Shareware
+   2073850 | THE FINALS | Steam | 5aa27b1c-f2ac-416f-bf1f-84130ccf925e | /mnt/games/SteamLibrary/steamapps/common/The Finals
+rescan preview: {"new":0,"linked":0,"existing":7,"missing":0}
+Brawlhalla: {"id":"3a8bcff5-555e-4ab7-8c3d-706d60bcaeb6","name":"Brawlhalla","last_played_at":"2026-10-11T22:19:40.013Z"}
+Brawlhalla imported: {"source":"steam","externalId":"291550","installPath":"/mnt/games/SteamLibrary/steamapps/common/Brawlhalla","installed":true,"sizeBytes":1593577385,"lastPlayed":"2026-12-19T15:09:04.000Z","lastSeenAt":"2026-12-19T18:44:44.286Z"} launch runner: steam

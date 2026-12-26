@@ -1,0 +1,28 @@
+# PR-Agent: AI first pass on contributor PRs.
+#
+# Enable it when this repo goes public:
+#   1. Settings -> Secrets and variables -> Actions -> Variables: PR_AGENT_ENABLED = true
+#   2. Settings -> Secrets and variables -> Actions -> Secrets:   PR_AGENT_KEY = <provider key>
+#
+# The key must point at a PUBLIC endpoint. GitHub-hosted runners cannot reach
+# the homelab LiteLLM gateway (100.82.13.16 is NetBird-private), so use a
+# low-cap provider key here, or self-host the PR-Agent webhook service instead.
+name: PR Agent
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  review:
+    if: vars.PR_AGENT_ENABLED == 'true' && github.event.pull_request.user.login != github.repository_owner
+    runs-on: ubuntu-latest
+    steps:
+      - uses: the-pr-agent/pr-agent@v0.50.0
+        env:
+          OPENAI_KEY: ${{ secrets.PR_AGENT_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          github_action_config.auto_review: "true"
+          github_action_config.auto_describe: "true"
+          github_action_config.auto_improve: "false"
