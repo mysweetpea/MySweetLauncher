@@ -299,6 +299,32 @@ function buildPlan() {
 
 // ---------------------------------------------------------------- watcher
 
+/** Toast + chime for an unlock that did not come through the watcher (manual toggle, manual add/edit). */
+function announceManualUnlock(db, gameId, apiName) {
+  const row = db
+    .prepare(
+      `SELECT a.name, a.description, a.icon_unlocked, a.rarity, a.rarity_label, a.unlocked_at, g.name AS game_name
+       FROM achievements a JOIN games g ON g.id = a.game_id
+       WHERE a.game_id = ? AND a.api_name = ?`
+    )
+    .get(gameId, apiName);
+  if (!row) return;
+  const rarity = ach.rarityBucket(row.rarity, row.rarity_label);
+  emitUnlock({
+    gameId,
+    gameName: row.game_name || "",
+    apiName,
+    name: row.name || apiName,
+    description: row.description || "",
+    icon: row.icon_unlocked || "",
+    tone: rarity.tone,
+    rarityRated: rarity.rated,
+    rarityPct: rarity.measured ? rarity.pct : null,
+    unlockedAt: row.unlocked_at || new Date().toISOString(),
+    unlockTime: Math.floor(Date.now() / 1000),
+  });
+}
+
 function emitUnlock(payload) {
   const settings = notifySettings();
   const enriched = { ...payload, sound: settings.sound, volume: settings.volume };
@@ -815,7 +841,15 @@ function registerHandlers() {
   ipcMain.handle("msp:achievements:linkAppid", (_event, payload = {}) => refresh(payload.gameId, payload.appid));
   ipcMain.handle("msp:achievements:save", (_event, payload = {}) => {
     const db = msp.getDb();
-    const res = ach.saveAchievement(db, payload.gameId, payload.achievement || payload);
+    const target = payload.achievement || payload;
+    const before = target.apiName
+      ? db.prepare("SELECT unlocked_at FROM achievements WHERE game_id = ? AND api_name = ?").get(payload.gameId, target.apiName)
+      : null;
+    const res = ach.saveAchievement(db, payload.gameId, target);
+    const after = db.prepare("SELECT unlocked_at FROM achievements WHERE game_id = ? AND api_name = ?").get(payload.gameId, res.apiName);
+    if (after && after.unlocked_at && !(before && before.unlocked_at)) {
+      announceManualUnlock(db, payload.gameId, res.apiName);
+    }
     return { ...gameDetail(payload.gameId), saved: res };
   });
   ipcMain.handle("msp:achievements:delete", (_event, payload = {}) => {
@@ -823,7 +857,12 @@ function registerHandlers() {
     return gameDetail(payload.gameId);
   });
   ipcMain.handle("msp:achievements:unlock", (_event, payload = {}) => {
-    ach.setAchievementUnlock(msp.getDb(), payload.gameId, payload.apiName, { unlocked: payload.unlocked, time: payload.time });
+    const db = msp.getDb();
+    const before = db.prepare("SELECT unlocked_at FROM achievements WHERE game_id = ? AND api_name = ?").get(payload.gameId, payload.apiName);
+    ach.setAchievementUnlock(db, payload.gameId, payload.apiName, { unlocked: payload.unlocked, time: payload.time });
+    if (payload.unlocked && !(before && before.unlocked_at)) {
+      announceManualUnlock(db, payload.gameId, payload.apiName);
+    }
     return gameDetail(payload.gameId);
   });
   ipcMain.handle("msp:achievements:reorder", (_event, payload = {}) => {

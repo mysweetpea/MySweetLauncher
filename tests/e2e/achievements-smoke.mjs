@@ -206,6 +206,34 @@ async function main() {
   assert.equal(state.games.length, 1, "only the matched game is tracked");
   assert.ok(state.games[0].total === 2, `count stays 2 (got ${state.games[0].total})`);
 
+  // ---------- manual unlock inside the launcher toasts too (no watcher involved)
+  const plainId = created[1].id;
+  await page.evaluate(plainIdArg => window.electron.msp.achievements.save({
+    gameId: plainIdArg,
+    achievement: { name: "Manual Spark", apiName: "manual_spark", unlocked: false },
+  }), plainId);
+  await page.evaluate(plainIdArg => window.electron.msp.achievements.unlock({
+    gameId: plainIdArg, apiName: "manual_spark", unlocked: true,
+  }), plainId);
+  const manualToggleToast = await overlayToastText(first.app, 25000, /Manual Spark/);
+  assert.match(manualToggleToast, /Manual Spark/, "manual unlock toggle shows the overlay toast");
+  assert.match(manualToggleToast, /ACHIEVEMENT UNLOCKED/i);
+  assert.match(manualToggleToast, /PlainGame/);
+
+  // creating a manual achievement that is already unlocked toasts as well
+  await page.evaluate(plainIdArg => window.electron.msp.achievements.save({
+    gameId: plainIdArg,
+    achievement: { name: "Manual Blaze", apiName: "manual_blaze", unlocked: true },
+  }), plainId);
+  const manualSaveToast = await overlayToastText(first.app, 25000, /Manual Blaze/);
+  assert.match(manualSaveToast, /Manual Blaze/, "saving an unlocked manual achievement shows the overlay toast");
+
+  // lock both back so the restart counts below stay 2/2 on RealQuest and 2 unlocked overall
+  await page.evaluate(plainIdArg => Promise.all([
+    window.electron.msp.achievements.unlock({ gameId: plainIdArg, apiName: "manual_spark", unlocked: false }),
+    window.electron.msp.achievements.unlock({ gameId: plainIdArg, apiName: "manual_blaze", unlocked: false }),
+  ]), plainId);
+
   await quit(first.app);
 
   // ---------- restart: unlocks survive, no duplicate toast for old unlocks
@@ -223,7 +251,7 @@ async function main() {
 
   assert.deepEqual(errors, [], `console/page errors:\n${errors.join("\n")}`);
   console.log(
-    "achievements smoke: PASS — Goldberg unlock → toast, hub progress 1/1 then 2/2, detail rows + unlocked state, foreign appid ignored, restart persistence without toast replay"
+    "achievements smoke: PASS — Goldberg unlock → toast, hub progress 1/1 then 2/2, detail rows + unlocked state, manual unlock + unlocked save toast, foreign appid ignored, restart persistence without toast replay"
   );
 }
 
