@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld("mspOverlay", {
   onToast: cb => ipcRenderer.on("overlay:toast", (_event, toast) => cb(toast)),
   onToastRemove: cb => ipcRenderer.on("overlay:toast-remove", (_event, id) => cb(id)),
   onPrefs: cb => ipcRenderer.on("overlay:prefs", (_event, prefs) => cb(prefs)),
+  resize: height => ipcRenderer.send("overlay:resize", { height }),
   toastReady: id => ipcRenderer.send("overlay:toast-ready", id),
   toastFailed: (id, message) => ipcRenderer.send("overlay:toast-failed", { id, message: String(message || "") }),
   menuReady: () => ipcRenderer.send("overlay:menu-ready"),

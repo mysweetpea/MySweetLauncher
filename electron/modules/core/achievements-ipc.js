@@ -340,15 +340,16 @@ function announceManualUnlock(db, gameId, apiName) {
 
 function emitUnlock(payload) {
   const settings = notifySettings();
-  const enriched = { ...payload, sound: settings.sound, volume: settings.volume };
-  // In-app listeners (plugins' onAchievement hook) still receive the event; the visible toast and
-  // its chime are owned by the overlay page so they stay in sync even when the launcher is hidden.
+  const main = getMainWindow();
+  // Launcher focused → the toast renders inside the launcher DOM (no always-on-top window). Any
+  // other foreground app (a game) → the desktop overlay toast.
+  const inLauncher = Boolean(main && !main.isDestroyed() && main.isVisible() && main.isFocused());
+  const enriched = { ...payload, sound: settings.sound, volume: settings.volume, ms: settings.durationMs };
   for (const win of BrowserWindow.getAllWindows()) {
     if (win.isDestroyed() || isOverlayWindow(win)) continue;
-    win.webContents.send("msp:achievements:unlocked", enriched);
+    win.webContents.send("msp:achievements:unlocked", { ...enriched, inApp: inLauncher });
   }
-  // Every unlock — live or discovered/backfilled when a game is added — shows the overlay toast,
-  // even when the launcher is in front.
+  if (inLauncher) return;
   overlay.showToast(enriched, settings);
 }
 

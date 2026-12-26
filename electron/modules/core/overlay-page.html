@@ -62,9 +62,9 @@
   --status-ok: #b7e4c7;
   --empty-bg: rgba(255, 255, 255, .025);
   --tone-common: #b9c2d0;
-  --tone-uncommon: #a9d9b8;
-  --tone-rare: #ffcf8a;
-  --tone-ultra: #9fc7ff;
+  --tone-uncommon: #d3dbe6;
+  --tone-rare: #8fd6ff;
+  --tone-ultra: #ffcf8a;
 }
 
 * { box-sizing: border-box; }
@@ -83,71 +83,54 @@ html, body {
 button { font: inherit; }
 body[data-mode="toast"] .menu { display: none; }
 body[data-mode="menu"] .stack { display: none; }
-/* Toast stack: the window is sized once for the full stack capacity (maxStack cards) and anchored
-   to the chosen corner; cards animate inside it — no per-toast window resize or remap. */
-.stack {
-  height: 100vh;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 12px 16px 16px;
-}
-body[data-corner="top-right"] .stack,
-body[data-corner="top-left"] .stack { justify-content: flex-start; padding: 16px 16px 12px; }
-body[data-corner="bottom-center"] .stack { align-items: center; }
-body[data-corner="bottom-center"] .slot { width: min(394px, 100%); }
-/* each corner slides in from its own edge (Steam-style directional toast) */
-body[data-corner="bottom-right"] { --in-x: 30px; --in-y: 10px; --out-x: 22px; --out-y: 8px; }
-body[data-corner="bottom-left"] { --in-x: -30px; --in-y: 10px; --out-x: -22px; --out-y: 8px; }
-body[data-corner="top-right"] { --in-x: 30px; --in-y: -10px; --out-x: 22px; --out-y: -8px; }
-body[data-corner="top-left"] { --in-x: -30px; --in-y: -10px; --out-x: -22px; --out-y: -8px; }
-body[data-corner="bottom-center"] { --in-x: 0px; --in-y: 12px; --out-x: 0px; --out-y: 10px; }
-.slot { flex: none; width: 100%; animation: toast-in .46s cubic-bezier(.16, .84, .24, 1) backwards; will-change: transform, opacity; }
-.slot.is-leaving { animation: toast-out .26s cubic-bezier(.4, 0, .62, 1) forwards; pointer-events: none; }
+/* Toast stack: the window itself is sized to this element's exact height (overlay:resize), so the
+   surface IS the card — a rectangle with no transparent margin around it. Corner anchoring and
+   placement live in the main process; cards animate with opacity + scale so nothing clips. */
+.stack { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.slot { flex: none; width: 100%; animation: toast-in .38s cubic-bezier(.2, .8, .2, 1) backwards; will-change: transform, opacity; }
+.slot.is-leaving { animation: toast-out .24s cubic-bezier(.4, 0, .62, 1) forwards; pointer-events: none; }
 .toast {
   position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 12px 16px 16px;
-  border-radius: 18px;
+  border-radius: 0;
   background: linear-gradient(135deg, var(--toast-bg-1), var(--toast-bg-2));
   border: 1px solid var(--toast-border);
-  box-shadow: 0 4px 8px var(--shadow-color), inset 0 1px 0 var(--toast-inset);
+  box-shadow: inset 0 1px 0 var(--toast-inset);
 }
 .toast[data-tone="uncommon"] {
   --tone-ink: var(--tone-uncommon);
-  --tone-line: color-mix(in srgb, var(--tone-uncommon) 46%, transparent);
-  --tone-bg: color-mix(in srgb, var(--tone-uncommon) 10%, transparent);
-  border-color: color-mix(in srgb, var(--tone-uncommon) 44%, transparent);
+  --tone-line: color-mix(in srgb, var(--tone-uncommon) 40%, transparent);
+  --tone-bg: color-mix(in srgb, var(--tone-uncommon) 9%, transparent);
+  border-color: color-mix(in srgb, var(--tone-uncommon) 34%, transparent);
 }
 .toast[data-tone="rare"] {
   --tone-ink: var(--tone-rare);
-  --tone-line: color-mix(in srgb, var(--tone-rare) 50%, transparent);
+  --tone-line: color-mix(in srgb, var(--tone-rare) 48%, transparent);
   --tone-bg: color-mix(in srgb, var(--tone-rare) 11%, transparent);
-  border-color: color-mix(in srgb, var(--tone-rare) 50%, transparent);
+  border-color: color-mix(in srgb, var(--tone-rare) 46%, transparent);
 }
 .toast[data-tone="ultra"] {
   --tone-ink: var(--tone-ultra);
-  --tone-line: color-mix(in srgb, var(--tone-ultra) 56%, transparent);
+  --tone-line: color-mix(in srgb, var(--tone-ultra) 55%, transparent);
   --tone-bg: color-mix(in srgb, var(--tone-ultra) 12%, transparent);
-  border-color: color-mix(in srgb, var(--tone-ultra) 56%, transparent);
+  border-color: color-mix(in srgb, var(--tone-ultra) 52%, transparent);
 }
 .toast-completion {
   border-color: var(--toast-border-done);
-  box-shadow: 0 4px 8px var(--shadow-color), inset 0 1px 0 var(--toast-inset-strong);
+  box-shadow: inset 0 1px 0 var(--toast-inset-strong);
 }
 .toast-completion .eyebrow { color: var(--accent-soft); }
 .icon {
   width: 60px;
   height: 60px;
   flex: none;
-  border-radius: 15px;
+  border-radius: 14px;
   object-fit: cover;
   background: var(--icon-bg);
   border: 1px solid var(--icon-border);
-  box-shadow: 0 4px 10px var(--shadow-color);
 }
 .fallback {
   display: flex;
@@ -228,11 +211,11 @@ body[data-corner="bottom-center"] { --in-x: 0px; --in-y: 12px; --out-x: 0px; --o
   animation: drain var(--ms, 6200ms) linear forwards;
 }
 @keyframes toast-in {
-  from { opacity: 0; transform: translate3d(var(--in-x, 0px), var(--in-y, 10px), 0) scale(.96); }
-  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  from { opacity: 0; transform: scale(.965); }
+  to { opacity: 1; transform: none; }
 }
 @keyframes toast-out {
-  to { opacity: 0; transform: translate3d(var(--out-x, 0px), var(--out-y, 8px), 0) scale(.98); }
+  to { opacity: 0; transform: scale(.98); }
 }
 @keyframes drain {
   from { transform: scaleX(1); }
@@ -504,48 +487,16 @@ function playChime(toast) {
   }
 }
 
-const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-
-function captureRects() {
-  const rects = new Map();
-  for (const node of stack.children) {
-    if (!node.classList.contains("is-leaving")) rects.set(node, node.getBoundingClientRect().top);
-  }
-  return rects;
+/** Tell the main process how tall the stack is right now so the window hugs the cards exactly. */
+function reportSizeNow() {
+  const height = Math.max(1, Math.ceil(stack.getBoundingClientRect().height));
+  api.resize(height);
 }
 
-/** FLIP: slide surviving cards to their new places instead of snapping when a card joins or leaves. */
-function animateShift(previous) {
-  if (reduceMotion.matches) return;
-  const moved = [];
-  for (const node of stack.children) {
-    const before = previous.get(node);
-    if (before === undefined) continue;
-    const delta = before - node.getBoundingClientRect().top;
-    if (Math.abs(delta) < 0.5) continue;
-    node.style.transition = "none";
-    node.style.transform = "translate3d(0, " + delta + "px, 0)";
-    moved.push(node);
-  }
-  if (!moved.length) return;
-  stack.getBoundingClientRect(); // flush styles so the jump itself is not animated
-  for (const node of moved) {
-    node.style.transition = "transform .3s cubic-bezier(.2, .8, .2, 1)";
-    node.style.transform = "";
-    node.__flipToken = (node.__flipToken || 0) + 1;
-    const token = node.__flipToken;
-    const clear = () => {
-      node.removeEventListener("transitionend", clear);
-      if (node.__flipToken !== token) return; // a newer flip owns the node now
-      node.style.transition = "";
-    };
-    node.addEventListener("transitionend", clear);
-    setTimeout(clear, 420);
-  }
-}
+// Font swaps or wrapped titles can change card height after the first paint — keep the window in sync.
+new ResizeObserver(() => reportSizeNow()).observe(stack);
 
 function addToast(toast) {
-  const previous = captureRects();
   const slot = document.createElement("div");
   slot.className = "slot";
   slot.dataset.id = toast.id;
@@ -587,7 +538,7 @@ function addToast(toast) {
   card.appendChild(bar);
   slot.appendChild(card);
   stack.appendChild(slot);
-  animateShift(previous);
+  reportSizeNow();
   playChime(toast);
 }
 
@@ -596,10 +547,9 @@ function removeToast(id) {
   if (!slot) return;
   slot.classList.add("is-leaving");
   setTimeout(() => {
-    const previous = captureRects();
     slot.remove();
-    animateShift(previous);
-  }, 260);
+    reportSizeNow();
+  }, 250);
 }
 
 function emptyRow(title, help, svg) {
@@ -849,6 +799,7 @@ api.onPrefs(prefs => {
 api.onToast(toast => {
   try {
     addToast(toast);
+    reportSizeNow(); // sent before the ack so the window is already the right size when it shows
     api.toastReady(toast.id);
   } catch (error) {
     api.toastFailed(toast.id, error && error.message ? error.message : "Toast render failed");

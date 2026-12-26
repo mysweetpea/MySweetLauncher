@@ -71,17 +71,22 @@ async function launch() {
   return { app, page };
 }
 
-async function overlaySlotIds(app) {
-  return app.evaluate(async ({ BrowserWindow }) => {
-    const win = BrowserWindow.getAllWindows().find(item => !item.isDestroyed() && item.mspOverlay && item.isVisible());
-    if (!win) return [];
-    try {
-      return await win.webContents.executeJavaScript("[...document.querySelectorAll('#stack .slot')].map(n => n.dataset.id)");
-    } catch {
-      return [];
-    }
-  });
+async function inAppToastText(page, timeout = 15000, match = null) {
+  const started = Date.now();
+  while (Date.now() - started < timeout) {
+    const text = await page.evaluate(() =>
+      [...document.querySelectorAll('[data-testid="inapp-toast"]')].map(node => node.innerText).join("\n")
+    );
+    if (text && (!match || match.test(text))) return text;
+    await new Promise(resolve => setTimeout(resolve, 150));
+  }
+  return "";
 }
+
+const visibleOverlayWindows = app =>
+  app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows().filter(item => !item.isDestroyed() && item.mspOverlay && item.isVisible()).length
+  );
 
 async function overlayToastText(app, timeout = 25000, match = null) {
   const started = Date.now();
@@ -156,12 +161,13 @@ async function main() {
   const plan = await page.evaluate(() => window.electron.msp.achievements.rescan());
   assert.ok(plan.scanned >= 1, `watcher scanned ${plan.scanned} games`);
 
-  // ---------- first Goldberg unlock → overlay toast, hub, detail
+  // ---------- first Goldberg unlock while the launcher is focused → in-launcher toast (no overlay window)
   writeGoldberg(realId, "1175460", { ACH_1: { earned: true, earned_time: Math.floor(Date.now() / 1000) } });
-  const toastText = await overlayToastText(first.app);
-  assert.match(toastText.replace(/\s+/g, " "), /ACHIEVEMENT UNLOCKED/i);
-  assert.match(toastText, /ACH_1/);
-  assert.match(toastText, /RealQuest/);
+  const inAppText = (await inAppToastText(page, 25000, /ACH_1/)).replace(/\s+/g, " ");
+  assert.match(inAppText, /ACHIEVEMENT UNLOCKED/i);
+  assert.match(inAppText, /ACH_1/);
+  assert.match(inAppText, /RealQuest/);
+  assert.equal(await visibleOverlayWindows(first.app), 0, "focused launcher shows the toast in-app, not as an overlay window");
 
   // hub
   await page.locator(".topbar .nav-item", { hasText: "Achievements" }).first().click();
@@ -185,13 +191,21 @@ async function main() {
   assert.equal((await page.textContent('[data-testid="ach-row-name"]')).trim(), "ACH_1");
   assert.match(await page.textContent('[data-testid="ach-row-state"]'), /Unlocked/);
 
-  // ---------- second unlock while the watcher runs: an old (backfilled) timestamp still toasts
+  // ---------- second unlock while a game is in front (launcher blurred): overlay toast path
+  await first.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(win => win.mspMainWindow)?.blur());
+  await new Promise(resolve => setTimeout(resolve, 300));
   writeGoldberg(realId, "1175460", {
     ACH_1: { earned: true, earned_time: Math.floor(Date.now() / 1000) - 60 },
     ACH_2: { earned: true, earned_time: Math.floor(Date.now() / 1000) - 86400 },
   });
   const secondToast = await overlayToastText(first.app, 30000, /ACH_2/);
-  assert.match(secondToast, /ACH_2/, "backfilled unlocks show the overlay toast");
+  assert.match(secondToast, /ACH_2/, "backfilled unlocks show the overlay toast when the launcher is not focused");
+  await first.app.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows().find(item => item.mspMainWindow);
+    win?.show();
+    win?.focus();
+  });
+  await new Promise(resolve => setTimeout(resolve, 400));
   await page.waitForFunction(
     () => [...document.querySelectorAll('[data-testid="ach-row"]')].filter(r => r.getAttribute("data-unlocked") === "1").length === 2,
     null,
@@ -218,6 +232,13 @@ async function main() {
   assert.equal(state.games.length, 1, "only the matched game is tracked");
   assert.ok(state.games[0].total === 2, `count stays 2 (got ${state.games[0].total})`);
 
+  // let the overlay toast from the blurred unlock finish and hide before testing the focused path
+  for (let i = 0; i < 160; i += 1) {
+    if ((await visibleOverlayWindows(first.app)) === 0) break;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.equal(await visibleOverlayWindows(first.app), 0, "overlay toast hides after its dismissal");
+
   // ---------- manual unlock inside the launcher toasts too (no watcher involved)
   const plainId = created[1].id;
   await page.evaluate(plainIdArg => window.electron.msp.achievements.save({
@@ -227,13 +248,16 @@ async function main() {
   await page.evaluate(plainIdArg => window.electron.msp.achievements.unlock({
     gameId: plainIdArg, apiName: "manual_spark", unlocked: true,
   }), plainId);
-  const manualToggleToast = await overlayToastText(first.app, 25000, /Manual Spark/);
-  assert.match(manualToggleToast, /Manual Spark/, "manual unlock toggle shows the overlay toast");
+  const manualToggleToast = (await inAppToastText(page, 15000, /Manual Spark/)).replace(/\s+/g, " ");
+  assert.match(manualToggleToast, /Manual Spark/, "manual unlock toggle shows the in-launcher toast");
   assert.match(manualToggleToast, /ACHIEVEMENT UNLOCKED/i);
   assert.match(manualToggleToast, /PlainGame/);
+  assert.equal(await visibleOverlayWindows(first.app), 0, "manual unlock while focused opens no overlay window");
 
   // already-unlocked rows must not re-toast: re-unlocking and editing an unlocked achievement stay silent
-  const idsBefore = await overlaySlotIds(first.app);
+  const inAppIds = () =>
+    page.evaluate(() => [...document.querySelectorAll('[data-testid="inapp-toast"]')].map(node => node.dataset.toastId));
+  const idsBefore = await inAppIds();
   assert.ok(idsBefore.length >= 1, "manual unlock toast is still on screen for the identity check");
   await page.evaluate(plainIdArg => Promise.all([
     window.electron.msp.achievements.unlock({ gameId: plainIdArg, apiName: "manual_spark", unlocked: true }),
@@ -243,7 +267,7 @@ async function main() {
     }),
   ]), plainId);
   await new Promise(resolve => setTimeout(resolve, 600));
-  const newIds = (await overlaySlotIds(first.app)).filter(id => !idsBefore.includes(id));
+  const newIds = (await inAppIds()).filter(id => !idsBefore.includes(id));
   assert.deepEqual(newIds, [], "no extra toast when an unlocked achievement is re-unlocked or re-saved");
 
   // creating a manual achievement that is already unlocked toasts as well
@@ -251,8 +275,8 @@ async function main() {
     gameId: plainIdArg,
     achievement: { name: "Manual Blaze", apiName: "manual_blaze", unlocked: true },
   }), plainId);
-  const manualSaveToast = await overlayToastText(first.app, 25000, /Manual Blaze/);
-  assert.match(manualSaveToast, /Manual Blaze/, "saving an unlocked manual achievement shows the overlay toast");
+  const manualSaveToast = (await inAppToastText(page, 15000, /Manual Blaze/)).replace(/\s+/g, " ");
+  assert.match(manualSaveToast, /Manual Blaze/, "saving an unlocked manual achievement shows the in-launcher toast");
 
   // lock both back so the restart counts below stay 2/2 on RealQuest and 2 unlocked overall
   await page.evaluate(plainIdArg => Promise.all([
@@ -273,11 +297,12 @@ async function main() {
     BrowserWindow.getAllWindows().some(item => !item.isDestroyed() && item.isAlwaysOnTop() && item.isVisible())
   );
   assert.equal(overlayVisible, false, "no toast replay on restart");
+  assert.equal(await page2.locator('[data-testid="inapp-toast"]').count(), 0, "no in-launcher toast replay on restart");
   await quit(second.app);
 
   assert.deepEqual(errors, [], `console/page errors:\n${errors.join("\n")}`);
   console.log(
-    "achievements smoke: PASS — Goldberg unlock → toast, hub progress 1/1 then 2/2, detail rows + unlocked state, manual unlock + unlocked save toast, foreign appid ignored, restart persistence without toast replay"
+    "achievements smoke: PASS — focused unlock → in-launcher toast, blurred unlock → overlay toast, hub 1/1 then 2/2, detail state, manual unlock/save toasts, foreign appid ignored, restart persistence without replay"
   );
 }
 

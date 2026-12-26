@@ -1,0 +1,124 @@
+import { useEffect, useRef, useState } from "react";
+import { Trophy } from "lucide-react";
+
+const TONE_LABELS = { common: "Common", uncommon: "Uncommon", rare: "Rare", ultra: "Ultra Rare" };
+
+const CHIMES = {
+  completion: [880, 1108.7, 1318.5, 1760],
+  ultra: [1174.7, 1760],
+  rare: [987.8, 1480],
+  uncommon: [880, 1318.5],
+  common: [783.99, 1174.7],
+};
+
+/** Same short WebAudio chime as the overlay page — plays with the in-launcher toast. */
+function playChime(toast) {
+  try {
+    if (toast.sound === false) return;
+    const volume = Math.max(0, Math.min(1, Number(toast.volume ?? 0.7)));
+    if (volume <= 0) return;
+    window.__mspInAppSound = { tone: toast.tone || "common", at: Date.now() };
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const chimeTone = toast.kind === "completion" ? "completion" : String(toast.tone || "common").toLowerCase();
+    const notes = Object.prototype.hasOwnProperty.call(CHIMES, chimeTone) ? CHIMES[chimeTone] : CHIMES.common;
+    const ctx = new Ctx();
+    ctx.resume?.().catch?.(() => {});
+    notes.forEach((freq, index) => {
+      const at = ctx.currentTime + index * (toast.kind === "completion" ? 0.09 : 0.13);
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      const peak = 0.03 + 0.2 * volume;
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(peak, at + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.3);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(at);
+      osc.stop(at + 0.32);
+    });
+    setTimeout(() => ctx.close?.().catch?.(() => {}), 1200);
+  } catch {
+    // audio unavailable — the toast still shows
+  }
+}
+
+const safeIcon = icon => typeof icon === "string" && /^(https:\/\/|data:image\/)/i.test(icon);
+
+function ToastIcon({ icon }) {
+  const [failed, setFailed] = useState(false);
+  if (!safeIcon(icon) || failed) {
+    return (
+      <span className="ia-icon ia-icon-fallback" aria-hidden="true">
+        <Trophy size={26} />
+      </span>
+    );
+  }
+  return <img className="ia-icon" src={icon} alt="" onError={() => setFailed(true)} />;
+}
+
+/**
+ * Achievement toast shown inside the launcher when it is the focused window — same card anatomy
+ * (rectangle, rarity chip, drain bar, chime) as the desktop overlay toast, rendered directly in the
+ * app instead of spawning an always-on-top window.
+ */
+export function InAppToasts() {
+  const [toasts, setToasts] = useState([]);
+  const nextId = useRef(1);
+  useEffect(() => {
+    const unsubscribe = window.electron?.msp?.achievements?.onUnlock?.(payload => {
+      if (!payload || payload.inApp !== true) return;
+      const id = nextId.current++;
+      const ms = Math.max(2000, Number(payload.ms) || 6200);
+      setToasts(list => [...list, { id, payload, ms, leaving: false }].slice(-5));
+      playChime(payload);
+      setTimeout(() => setToasts(list => list.map(item => (item.id === id ? { ...item, leaving: true } : item))), ms);
+      setTimeout(() => setToasts(list => list.filter(item => item.id !== id)), ms + 240);
+    });
+    return () => {
+      if (typeof unsubscribe === "function") unsubscribe();
+    };
+  }, []);
+  if (!toasts.length) return null;
+  return (
+    <div className="inapp-toasts" role="status" aria-live="polite">
+      {toasts.map(({ id, payload, ms, leaving }) => {
+        const completion = payload.kind === "completion";
+        const toneKey = String(payload.tone || "").toLowerCase();
+        const tone = completion ? "completion" : toneKey || "common";
+        const pct = Number(payload.rarityPct);
+        const rarityText =
+          !completion && payload.rarityRated && TONE_LABELS[toneKey]
+            ? TONE_LABELS[toneKey] + (Number.isFinite(pct) && pct > 0 ? ` · ${pct < 1 ? "<1" : Math.round(pct)}%` : "")
+            : "";
+        return (
+          <div
+            key={id}
+            className={"inapp-toast" + (completion ? " is-completion" : "") + (leaving ? " is-leaving" : "")}
+            data-tone={tone}
+            data-toast-id={id}
+            data-testid="inapp-toast"
+          >
+            <ToastIcon icon={payload.icon} />
+            <div className="ia-body">
+              <div className="ia-eyebrow">
+                <span className="ia-eyebrow-main">
+                  <i aria-hidden="true" />
+                  {completion ? "Game completed" : "Achievement unlocked"}
+                </span>
+                {rarityText ? <span className="ia-rarity">{rarityText}</span> : null}
+              </div>
+              <div className="ia-name">{payload.name || "Achievement unlocked"}</div>
+              {payload.gameName ? <div className="ia-game">{payload.gameName}</div> : null}
+            </div>
+            <span className="ia-bar" style={{ "--ia-ms": `${ms}ms` }} aria-hidden="true" />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export default InAppToasts;

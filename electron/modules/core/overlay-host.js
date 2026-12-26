@@ -20,11 +20,9 @@ const { markOverlayWindow, isOverlayWindow } = require("./window-identity");
 const hyprland = require("./hyprland-hotkey");
 
 const TOAST_W = 430;
-// Tallest card (two-line title); the toast window is sized for the full stack capacity once, so
-// adding/expiring cards never resizes or remaps the OS window mid-animation (Steam's overlay keeps
-// one compositing surface and animates inside it).
-const CARD_H = 120;
-const TOAST_PAD = 24;
+// The toast window is sized by the page to the exact pixel height of the cards currently on screen
+// (reported through overlay:resize), so the OS window never shows a transparent rectangle around
+// the toast — when the stack is empty the window collapses to 1px and hides until the next card.
 const MENU_W = 760;
 const MENU_H = 480;
 const MAX_QUEUE = 30;
@@ -163,11 +161,7 @@ function activeDisplay() {
   }
 }
 
-function toastBounds() {
-  const { bounds } = activeDisplay();
-  const capacity = Math.max(1, Math.min(5, Number(prefs.maxStack) || 1));
-  const width = Math.min(TOAST_W, bounds.width);
-  const height = TOAST_PAD + capacity * CARD_H;
+function toastPlacement(width, height, bounds) {
   let x = bounds.x + bounds.width - width;
   let y = bounds.y + bounds.height - height;
   const corner = prefs.corner;
@@ -175,6 +169,26 @@ function toastBounds() {
   else if (corner === "bottom-center") x = bounds.x + Math.round((bounds.width - width) / 2);
   if (corner.startsWith("top")) y = bounds.y;
   return { x, y, width, height };
+}
+
+function toastBounds(height = 1) {
+  const display = activeDisplay();
+  const width = Math.min(TOAST_W, display.bounds.width);
+  return toastPlacement(width, height, display.bounds);
+}
+
+/** Re-anchor the toast window after the page reports a new content height (window hugs the cards). */
+function resizeToast(height) {
+  if (!overlayWin || overlayWin.isDestroyed() || windowMode !== "toast") return;
+  const h = Math.max(1, Math.min(900, Math.round(Number(height) || 1)));
+  const current = overlayWin.getBounds();
+  const display = screen.getDisplayMatching(current);
+  const width = Math.min(TOAST_W, display.bounds.width);
+  const next = toastPlacement(width, h, display.bounds);
+  if (next.x !== current.x || next.y !== current.y || next.width !== current.width || next.height !== current.height) {
+    overlayWin.setBounds(next);
+  }
+  if (h <= 1 && overlayWin.isVisible()) overlayWin.hide();
 }
 
 function menuBounds() {
@@ -457,7 +471,10 @@ function applyPreferences(settings) {
   prefs = normalizePrefs(settings, prefs);
   if (windowMode === "toast" && overlayWin && !overlayWin.isDestroyed()) {
     try {
-      overlayWin.setBounds(toastBounds());
+      const current = overlayWin.getBounds();
+      const display = screen.getDisplayMatching(current);
+      const width = Math.min(TOAST_W, display.bounds.width);
+      overlayWin.setBounds(toastPlacement(width, current.height, display.bounds));
       overlayWin.webContents.send("overlay:prefs", { corner: prefs.corner });
     } catch {
       // window is going away
@@ -531,6 +548,10 @@ function registerIpc() {
     clearTimeout(waiter.timer);
     ackWaiters.delete(id);
     waiter.resolve();
+  });
+  ipcMain.on("overlay:resize", (event, size = {}) => {
+    if (!overlayWin || overlayWin.isDestroyed() || event.sender !== overlayWin.webContents) return;
+    resizeToast(size && size.height);
   });
   ipcMain.on("overlay:toast-failed", (event, payload = {}) => {
     if (!overlayWin || overlayWin.isDestroyed() || event.sender !== overlayWin.webContents) return;
