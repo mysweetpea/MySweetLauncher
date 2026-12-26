@@ -1481,11 +1481,13 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
   }
   let nextHint = "";
   if (step === 0) {
-    if (source === "metadata") nextHint = "Required: search for the game and pick a match to continue";
-    else if (source === "custom") nextHint = "Required: enter a game name to continue";
-    else nextHint = "Required: scan and select at least one game to add";
+    if (source === "metadata") nextHint = "Pick a match to continue";
+    else if (source === "custom") nextHint = "Enter a game name to continue";
+    else if (!scanRoots.length) nextHint = "Add a folder to start scanning";
+    else if (!scanData) nextHint = "Scan the folder to see its games";
+    else nextHint = "Select at least one game to add";
   } else if (step === 1) {
-    nextHint = "Required: choose how you play it to continue";
+    nextHint = "Choose how you play to continue";
   } else {
     nextHint = "Choose the game executable to continue";
     if (run.runner === "steam") nextHint = "Enter the Steam app id or link to continue";
@@ -1692,10 +1694,19 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
                         })}
                       </ul>
                     ) : (
-                      <div className="fscan-roots-empty">No folders yet. Add a folder to scan for games.</div>
+                      <button
+                        type="button"
+                        className="fscan-roots-empty fscan-dropzone"
+                        data-testid="fscan-empty-add"
+                        onClick={addScanRoot}
+                      >
+                        <span className="fscan-drop-ico" aria-hidden="true"><FolderOpen size={20} /></span>
+                        <b>Add a folder</b>
+                        <span>or drop a folder here</span>
+                      </button>
                     )}
                     <footer className="fscan-panel-foot">
-                      <p className="fscan-note">Drop folders here. Scans up to 4 folders deep; nothing is moved or changed.</p>
+                      <p className="fscan-note">Scans up to 4 subfolder levels deep; nothing is moved or changed.</p>
                       <button
                         type="button"
                         className={"btn fscan-go" + (scanData ? "" : " btn-primary")}
@@ -2211,7 +2222,6 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
               {source === "metadata" && lookup.results && lookup.results.length > 0 && (
                 <div className="wz-results-head" data-testid="wz-results-head">
                   <span>IGN results</span>
-                  <ReqTag>Required · pick one</ReqTag>
                   <em>{lookup.results.length} {lookup.results.length === 1 ? "match" : "matches"}</em>
                 </div>
               )}

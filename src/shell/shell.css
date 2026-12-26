@@ -324,9 +324,9 @@ a {
 
 .btn:disabled {
   cursor: default;
-  opacity: 0.45;
-  color: var(--faint);
-  border-color: var(--border-soft);
+  color: color-mix(in srgb, var(--text) 40%, transparent);
+  border-color: color-mix(in srgb, var(--text) 10%, transparent);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
 }
 .btn-primary:disabled { color: var(--accent-ink); }
 
@@ -8904,3 +8904,64 @@ html[data-reduce-motion="true"] .set-hotkey-status, html[data-reduce-motion="tru
 .pnl-bar .pnl-btn:not(.btn-primary) { width: 34px; padding: 0; justify-content: center; }
 .pnl-bar .pnl-btn:not(.btn-primary) .pnl-btn-label { display: none; }
 .pnl-bar .pnl-btn:not(.btn-primary):hover { color: var(--text); background: color-mix(in srgb, var(--text) 7%, transparent); }
+
+
+/* ---- Add game wizard deep polish (Dec 26 2026) ------------------------------------------- */
+/* a steady modal body so the empty search state does not jump when results arrive */
+.wz-modal .wz-body { min-height: 300px; }
+/* the year is neutral metadata — amber stays for the active step, selection and the CTA */
+.wz-modal .wz-result-year {
+  color: color-mix(in srgb, var(--text) 72%, transparent); background: color-mix(in srgb, var(--text) 4%, transparent);
+  border-color: color-mix(in srgb, var(--text) 12%, transparent); font-weight: 640;
+}
+.wz-modal .wz-result-chips i {
+  padding: 2px 6px; border-radius: 5px; font-size: 11px;
+  color: color-mix(in srgb, var(--text) 70%, transparent); border-color: color-mix(in srgb, var(--text) 16%, transparent);
+}
+/* the search capsule owns the focus ring — the input inside it stays quiet (no second amber ring) */
+.msp-editor .wz-name-row .wz-search-wrap input,
+.msp-editor .wz-name-row .wz-search-wrap input:hover,
+.msp-editor .wz-name-row .wz-search-wrap input:focus-visible {
+  outline: none; border-color: transparent; box-shadow: none;
+}
+/* footer hint: one quiet line, never a wrapped orphan next to Next */
+.wz-modal .wz-next-hint { max-width: 340px; font-size: 11.5px; color: color-mix(in srgb, var(--text) 62%, transparent); }
+/* disabled buttons stay readable (state comes from the neutral fill, not from dimming the ink away) */
+.wz-modal .btn:disabled {
+  color: color-mix(in srgb, var(--text) 42%, transparent);
+  border-color: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.wz-modal .btn-primary:disabled {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: color-mix(in srgb, var(--text) 44%, transparent);
+}
+/* scan folder: the empty state is the drop zone and the add-folder action */
+.fscan-roots-empty.fscan-dropzone {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  width: 100%; padding: 22px 18px; border-radius: 14px; cursor: pointer;
+  border: 1px dashed color-mix(in srgb, var(--text) 18%, transparent);
+  background: color-mix(in srgb, var(--text) 2%, transparent);
+  color: var(--muted); font: inherit; font-size: 11.5px; text-align: center;
+  transition: border-color .18s ease, background .18s ease, color .18s ease, transform .18s cubic-bezier(.2, .8, .2, 1);
+}
+.fscan-roots-empty.fscan-dropzone:hover {
+  border-color: color-mix(in srgb, var(--accent) 46%, transparent);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  color: color-mix(in srgb, var(--text) 70%, transparent);
+}
+.fscan-roots-empty.fscan-dropzone:active { transform: translateY(1px); }
+.fscan-roots-empty.fscan-dropzone:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fscan-drop-ico {
+  display: grid; place-items: center; width: 40px; height: 40px; margin-bottom: 5px; border-radius: 12px;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+  transition: transform .22s cubic-bezier(.2, .8, .2, 1);
+}
+.fscan-roots-empty.fscan-dropzone:hover .fscan-drop-ico { transform: translateY(-2px); }
+.fscan-roots-empty.fscan-dropzone b { font-size: 13px; font-weight: 660; color: var(--text); }
+.fscan-roots-empty.fscan-dropzone span { font-size: 11.5px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) {
+  .fscan-roots-empty.fscan-dropzone, .fscan-drop-ico { transition: none; }
+  .fscan-roots-empty.fscan-dropzone:hover .fscan-drop-ico { transform: none; }
+  .fscan-roots-empty.fscan-dropzone:active { transform: none; }
+}
