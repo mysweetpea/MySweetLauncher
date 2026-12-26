@@ -462,6 +462,13 @@ function iconEl(icon) {
 }
 
 const TONE_LABELS = { common: "Common", uncommon: "Uncommon", rare: "Rare", ultra: "Ultra Rare" };
+const CHIMES = {
+  completion: [880, 1108.7, 1318.5, 1760],
+  ultra: [1174.7, 1760],
+  rare: [987.8, 1480],
+  uncommon: [880, 1318.5],
+  common: [783.99, 1174.7],
+};
 
 /** Short WebAudio chime (tone follows rarity/capstone) — played by the surface that draws the toast. */
 function playChime(toast) {
@@ -472,13 +479,6 @@ function playChime(toast) {
     window.__mspOverlaySound = { tone: toast.tone || "common", at: Date.now() };
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;
-    const CHIMES = {
-      completion: [880, 1108.7, 1318.5, 1760],
-      ultra: [1174.7, 1760],
-      rare: [987.8, 1480],
-      uncommon: [880, 1318.5],
-      common: [783.99, 1174.7],
-    };
     const chimeTone = toast.kind === "completion" ? "completion" : String(toast.tone || "common").toLowerCase();
     const notes = Object.prototype.hasOwnProperty.call(CHIMES, chimeTone) ? CHIMES[chimeTone] : CHIMES.common;
     const ctx = new Ctx();
@@ -535,9 +535,9 @@ function animateShift(previous) {
     node.__flipToken = (node.__flipToken || 0) + 1;
     const token = node.__flipToken;
     const clear = () => {
+      node.removeEventListener("transitionend", clear);
       if (node.__flipToken !== token) return; // a newer flip owns the node now
       node.style.transition = "";
-      node.removeEventListener("transitionend", clear);
     };
     node.addEventListener("transitionend", clear);
     setTimeout(clear, 420);

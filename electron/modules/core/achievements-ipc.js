@@ -346,7 +346,6 @@ function emitFreshUnlocks(db, entry, fresh, bucket) {
     const recent = !unlock.unlockTime || Math.abs(nowS - unlock.unlockTime) <= CATCH_UP_WINDOW_S;
     const def = defStmt.get(entry.gameId, unlock.apiName) || {};
     const rarity = ach.rarityBucket(def.rarity, def.rarity_label);
-    const rawPct = def.rarity === null || def.rarity === undefined || def.rarity === "" ? NaN : Number(def.rarity);
     emitUnlock({
       gameId: entry.gameId,
       gameName: entry.name,
@@ -357,7 +356,7 @@ function emitFreshUnlocks(db, entry, fresh, bucket) {
       tone: rarity.tone,
       rarityRated: rarity.rated,
       // only show a percentage when the data actually had one — bucket.pct can be synthesized from a label
-      rarityPct: Number.isFinite(rawPct) ? rawPct : null,
+      rarityPct: rarity.measured ? rarity.pct : null,
       unlockedAt: unlock.unlockedAt,
       unlockTime: unlock.unlockTime || nowS,
     });

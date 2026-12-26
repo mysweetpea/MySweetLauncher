@@ -1189,14 +1189,14 @@ function rarityBucket(rarity, label) {
         break;
       }
     }
-    return { tone, pct: clamped, rated: true };
+    return { tone, pct: clamped, rated: true, measured: true };
   }
   const text = String(label || "").toLowerCase().replace(/[\s_-]+/g, "");
-  if (text.includes("ultra")) return { tone: "ultra", pct: 2, rated: true };
-  if (text.includes("rare")) return { tone: "rare", pct: 10, rated: true };
-  if (text.includes("uncommon")) return { tone: "uncommon", pct: 20, rated: true };
-  if (text.includes("common")) return { tone: "common", pct: 50, rated: true };
-  return { tone: "common", pct: 50, rated: false };
+  if (text.includes("ultra")) return { tone: "ultra", pct: 2, rated: true, measured: false };
+  if (text.includes("rare")) return { tone: "rare", pct: 10, rated: true, measured: false };
+  if (text.includes("uncommon")) return { tone: "uncommon", pct: 20, rated: true, measured: false };
+  if (text.includes("common")) return { tone: "common", pct: 50, rated: true, measured: false };
+  return { tone: "common", pct: 50, rated: false, measured: false };
 }
 
 function prestigeForPct(pct) {
