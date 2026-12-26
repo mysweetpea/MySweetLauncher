@@ -299,6 +299,28 @@ function buildPlan() {
 
 // ---------------------------------------------------------------- watcher
 
+/** Map an achievement definition row onto the overlay/unlock payload (shared by watcher + manual paths). */
+function unlockPayloadFromRow(row, { gameId, apiName, gameName }) {
+  const rarity = ach.rarityBucket(row.rarity, row.rarity_label);
+  return {
+    gameId,
+    gameName: gameName || "",
+    apiName,
+    name: row.name || apiName,
+    description: row.description || "",
+    icon: row.icon_unlocked || "",
+    tone: rarity.tone,
+    rarityRated: rarity.rated,
+    rarityPct: rarity.measured ? rarity.pct : null,
+  };
+}
+
+function wasUnlocked(db, gameId, apiName) {
+  if (!apiName) return false;
+  const row = db.prepare("SELECT unlocked_at FROM achievements WHERE game_id = ? AND api_name = ?").get(gameId, apiName);
+  return Boolean(row && row.unlocked_at);
+}
+
 /** Toast + chime for an unlock that did not come through the watcher (manual toggle, manual add/edit). */
 function announceManualUnlock(db, gameId, apiName) {
   const row = db
@@ -309,17 +331,8 @@ function announceManualUnlock(db, gameId, apiName) {
     )
     .get(gameId, apiName);
   if (!row) return;
-  const rarity = ach.rarityBucket(row.rarity, row.rarity_label);
   emitUnlock({
-    gameId,
-    gameName: row.game_name || "",
-    apiName,
-    name: row.name || apiName,
-    description: row.description || "",
-    icon: row.icon_unlocked || "",
-    tone: rarity.tone,
-    rarityRated: rarity.rated,
-    rarityPct: rarity.measured ? rarity.pct : null,
+    ...unlockPayloadFromRow(row, { gameId, apiName, gameName: row.game_name }),
     unlockedAt: row.unlocked_at || new Date().toISOString(),
     unlockTime: Math.floor(Date.now() / 1000),
   });
@@ -371,18 +384,8 @@ function emitFreshUnlocks(db, entry, fresh, bucket) {
     const nowS = Math.floor(Date.now() / 1000);
     const recent = !unlock.unlockTime || Math.abs(nowS - unlock.unlockTime) <= CATCH_UP_WINDOW_S;
     const def = defStmt.get(entry.gameId, unlock.apiName) || {};
-    const rarity = ach.rarityBucket(def.rarity, def.rarity_label);
     emitUnlock({
-      gameId: entry.gameId,
-      gameName: entry.name,
-      apiName: unlock.apiName,
-      name: def.name || unlock.apiName,
-      description: def.description || "",
-      icon: def.icon_unlocked || "",
-      tone: rarity.tone,
-      rarityRated: rarity.rated,
-      // only show a percentage when the data actually had one — bucket.pct can be synthesized from a label
-      rarityPct: rarity.measured ? rarity.pct : null,
+      ...unlockPayloadFromRow(def, { gameId: entry.gameId, apiName: unlock.apiName, gameName: entry.name }),
       unlockedAt: unlock.unlockedAt,
       unlockTime: unlock.unlockTime || nowS,
     });
@@ -842,12 +845,9 @@ function registerHandlers() {
   ipcMain.handle("msp:achievements:save", (_event, payload = {}) => {
     const db = msp.getDb();
     const target = payload.achievement || payload;
-    const before = target.apiName
-      ? db.prepare("SELECT unlocked_at FROM achievements WHERE game_id = ? AND api_name = ?").get(payload.gameId, target.apiName)
-      : null;
+    const before = wasUnlocked(db, payload.gameId, target.apiName);
     const res = ach.saveAchievement(db, payload.gameId, target);
-    const after = db.prepare("SELECT unlocked_at FROM achievements WHERE game_id = ? AND api_name = ?").get(payload.gameId, res.apiName);
-    if (after && after.unlocked_at && !(before && before.unlocked_at)) {
+    if (wasUnlocked(db, payload.gameId, res.apiName) && !before) {
       announceManualUnlock(db, payload.gameId, res.apiName);
     }
     return { ...gameDetail(payload.gameId), saved: res };
@@ -858,9 +858,9 @@ function registerHandlers() {
   });
   ipcMain.handle("msp:achievements:unlock", (_event, payload = {}) => {
     const db = msp.getDb();
-    const before = db.prepare("SELECT unlocked_at FROM achievements WHERE game_id = ? AND api_name = ?").get(payload.gameId, payload.apiName);
+    const wasAlreadyUnlocked = wasUnlocked(db, payload.gameId, payload.apiName);
     ach.setAchievementUnlock(db, payload.gameId, payload.apiName, { unlocked: payload.unlocked, time: payload.time });
-    if (payload.unlocked && !(before && before.unlocked_at)) {
+    if (payload.unlocked && !wasAlreadyUnlocked) {
       announceManualUnlock(db, payload.gameId, payload.apiName);
     }
     return gameDetail(payload.gameId);
