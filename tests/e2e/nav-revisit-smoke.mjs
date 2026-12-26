@@ -51,30 +51,32 @@ async function main() {
   await page.locator('[data-testid="hub-hero"]').waitFor({ timeout: 6000 });
   assert.equal(await page.inputValue('[data-testid="pnl-search"]'), "", "re-clicking Library clears the search");
 
-  // ---- Achievements: re-clicking its tab keeps the route and re-enters the page
+  // ---- re-clicking the active tab scrolls the page back to the top
   await page.click('[data-nav-path="/achievements"]');
   await page.waitForSelector('[data-testid="ach-summary-unlocked"]', { timeout: 15000 });
+  const scrolled = await page.evaluate(() => {
+    const el = document.querySelector(".content");
+    const spacer = document.createElement("div");
+    spacer.id = "nav-smoke-spacer";
+    spacer.style.height = "3000px";
+    spacer.style.pointerEvents = "none";
+    el.appendChild(spacer);
+    el.scrollTop = 400;
+    return el.scrollTop;
+  });
+  assert.ok(scrolled > 0, "page must be scrollable for the scroll-reset check");
   await page.click('[data-nav-path="/achievements"]');
   await page.waitForSelector('[data-testid="ach-summary-unlocked"]', { timeout: 15000 });
+  await sleep(200);
+  assert.equal(await page.evaluate(() => document.querySelector(".content").scrollTop), 0, "re-clicking the active tab scrolls to the top");
   assert.match(await page.evaluate(() => location.hash), /#\/achievements$/);
 
-  // ---- Settings: scroll, then re-click its tab → remounted at the top (category memory is part of a normal entry)
+  // ---- Settings: re-entry keeps its remembered category (part of a normal entry) and resets scroll
   await page.click('[data-nav-path="/settings"]');
   await page.waitForSelector('[data-testid="set-tab-general"]', { timeout: 10000 });
   await page.click('[data-testid="set-tab-about"]');
   await page.waitForSelector('[data-testid="set-tab-about"].active', { timeout: 5000 });
-  await sleep(300);
-  const scrollable = await page.evaluate(() => {
-    const el = document.querySelector(".content");
-    el.scrollTop = 400;
-    return el.scrollTop;
-  });
-  if (scrollable > 0) {
-    await page.click('[data-nav-path="/settings"]');
-    await page.waitForSelector('[data-testid="set-tab-general"], [data-testid="set-tab-about"]', { timeout: 5000 });
-    await sleep(200);
-    assert.equal(await page.evaluate(() => document.querySelector(".content").scrollTop), 0, "re-clicking Settings scrolls to the top");
-  }
+  await page.click('[data-nav-path="/settings"]');
   await page.waitForSelector('[data-testid="set-tab-about"].active', { timeout: 5000 });
 
   await app.close();

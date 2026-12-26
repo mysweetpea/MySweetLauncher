@@ -23,6 +23,7 @@ import LibraryHub from "./LibraryHub.jsx";
 import { COVER_ZOOM, HUB_ZOOM, RECOMP_ZOOM, clampZoom } from "./libraryZoom.mjs";
 import { COLLECTION_ORDER_EVENT, orderGames, readCollectionOrder, smartOrderScope } from "./hubOrder.mjs";
 import { artworkUrl, byPlaytime, collectionByKey, deriveHub, filterGames, normalizeSmartMatch, smartGames, smartRulesText } from "./smartCollections.mjs";
+import { customStoreKeyExists } from "./customStores.mjs";
 import { isFormTarget } from "../utils/dom.js";
 import { nextGridIndex, rangeIds, rectFromPoints, tilesInMarquee } from "./gameSelection.mjs";
 import { markNewGames } from "./newMarks.mjs";
@@ -792,11 +793,8 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
   // row — but only when that view actually resolves; a stale/deleted view must fall back to the
   // hub with its header visible instead of leaving the page header-less
   const collectionView =
-    Boolean(view) && view.kind === "collection"
-      ? Boolean(collectionByKey(hub, view.key)) || String(view.key || "").startsWith("store:")
-      : false;
-  const smartView = Boolean(view) && view.kind === "smart" ? smartViews.some(entry => entry.id === view.id) : false;
-  const inCollection = section === "games" && !query.trim() && (collectionView || smartView);
+    Boolean(view) && view.kind === "collection" && (Boolean(activeCollection) || customStoreKeyExists(view.key));
+  const inCollection = section === "games" && !query.trim() && (collectionView || Boolean(activeSmart));
 
   const zoomValue = clampZoom(zoom, COVER_ZOOM);
   const hubZoomValue = clampZoom(hubZoom, HUB_ZOOM);

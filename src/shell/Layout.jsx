@@ -265,7 +265,7 @@ export default function Layout() {
         </button>
       </header>
       <main className="content" id="main-content" tabIndex={-1}>
-        <div className="route-frame" key={`${location.pathname}:${navEpoch}`}>
+        <div className="route-frame" key={navEpoch}>
           <Outlet />
         </div>
       </main>

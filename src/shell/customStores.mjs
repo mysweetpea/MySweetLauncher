@@ -325,3 +325,10 @@ export function readStoreIcon(file, size = 96) {
 export function normalizeIconDataUrl(dataUrl, size = 96) {
   return shrinkToIcon(String(dataUrl || ""), size, "Could not use that image");
 }
+
+/** True when a `store:<label>` collection key belongs to a saved custom store (even one with no games). */
+export function customStoreKeyExists(key) {
+  const k = String(key || "");
+  if (!k.startsWith("store:")) return false;
+  return listCustomStores().some(entry => !isFolderScanLabel(entry.label) && `store:${entry.label}` === k);
+}
