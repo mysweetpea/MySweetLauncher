@@ -261,6 +261,8 @@ function createWindow(mode) {
       contextIsolation: true,
       sandbox: true,
       backgroundThrottling: false,
+      // the toast page plays the unlock chime without a user gesture
+      autoplayPolicy: "no-user-gesture-required",
     },
   });
   markOverlayWindow(win);

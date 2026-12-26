@@ -319,9 +319,8 @@ function showDesktopUnlock(payload) {
     const options = {
       title: "Achievement unlocked",
       body: payload.gameName ? `${payload.name} — ${payload.gameName}` : payload.name,
-      // Overlay toast failed to open: let the OS notification play its own sound so the unlock is
-      // still announced now that the overlay owns the chime.
-      silent: false
+      // Overlay toast failed to open: fall back to the OS chime, but still honour the mute setting.
+      silent: payload.sound === false
     };
     if (payload.icon && payload.icon.startsWith("/") && fs.existsSync(payload.icon)) options.icon = payload.icon;
     const notification = new Notification(options);
@@ -346,7 +345,8 @@ function emitFreshUnlocks(db, entry, fresh, bucket) {
     const nowS = Math.floor(Date.now() / 1000);
     const recent = !unlock.unlockTime || Math.abs(nowS - unlock.unlockTime) <= CATCH_UP_WINDOW_S;
     const def = defStmt.get(entry.gameId, unlock.apiName) || {};
-    const bucket = ach.rarityBucket(def.rarity, def.rarity_label);
+    const rarity = ach.rarityBucket(def.rarity, def.rarity_label);
+    const rawPct = def.rarity === null || def.rarity === undefined || def.rarity === "" ? NaN : Number(def.rarity);
     emitUnlock({
       gameId: entry.gameId,
       gameName: entry.name,
@@ -354,9 +354,10 @@ function emitFreshUnlocks(db, entry, fresh, bucket) {
       name: def.name || unlock.apiName,
       description: def.description || "",
       icon: def.icon_unlocked || "",
-      tone: bucket.tone,
-      rarityRated: bucket.rated,
-      rarityPct: bucket.rated ? bucket.pct : null,
+      tone: rarity.tone,
+      rarityRated: rarity.rated,
+      // only show a percentage when the data actually had one — bucket.pct can be synthesized from a label
+      rarityPct: Number.isFinite(rawPct) ? rawPct : null,
       unlockedAt: unlock.unlockedAt,
       unlockTime: unlock.unlockTime || nowS,
     });

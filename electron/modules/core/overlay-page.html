@@ -472,16 +472,15 @@ function playChime(toast) {
     window.__mspOverlaySound = { tone: toast.tone || "common", at: Date.now() };
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;
-    const notes =
-      toast.kind === "completion" || toast.tone === "completion"
-        ? [880, 1108.7, 1318.5, 1760]
-        : toast.tone === "ultra"
-          ? [1174.7, 1760]
-          : toast.tone === "rare"
-            ? [987.8, 1480]
-            : toast.tone === "uncommon"
-              ? [880, 1318.5]
-              : [783.99, 1174.7];
+    const CHIMES = {
+      completion: [880, 1108.7, 1318.5, 1760],
+      ultra: [1174.7, 1760],
+      rare: [987.8, 1480],
+      uncommon: [880, 1318.5],
+      common: [783.99, 1174.7],
+    };
+    const chimeTone = toast.kind === "completion" ? "completion" : String(toast.tone || "common").toLowerCase();
+    const notes = Object.prototype.hasOwnProperty.call(CHIMES, chimeTone) ? CHIMES[chimeTone] : CHIMES.common;
     const ctx = new Ctx();
     ctx.resume?.().catch?.(() => {});
     notes.forEach((freq, index) => {
@@ -533,7 +532,10 @@ function animateShift(previous) {
   for (const node of moved) {
     node.style.transition = "transform .3s cubic-bezier(.2, .8, .2, 1)";
     node.style.transform = "";
+    node.__flipToken = (node.__flipToken || 0) + 1;
+    const token = node.__flipToken;
     const clear = () => {
+      if (node.__flipToken !== token) return; // a newer flip owns the node now
       node.style.transition = "";
       node.removeEventListener("transitionend", clear);
     };
@@ -550,7 +552,8 @@ function addToast(toast) {
   slot.dataset.testid = "overlay-toast";
   const card = document.createElement("div");
   card.className = "toast" + (toast.kind === "completion" ? " toast-completion" : "");
-  card.dataset.tone = toast.tone || (toast.kind === "completion" ? "completion" : "common");
+  const toneKey = String(toast.tone || "").toLowerCase();
+  card.dataset.tone = toast.kind === "completion" ? "completion" : toneKey || "common";
   card.appendChild(iconEl(toast.icon || ""));
   const body = document.createElement("div");
   body.className = "toast-body";
@@ -561,7 +564,6 @@ function addToast(toast) {
   eyebrowMain.appendChild(document.createElement("i"));
   eyebrowMain.appendChild(document.createTextNode(toast.kind === "completion" ? "Game completed" : "Achievement unlocked"));
   eyebrow.appendChild(eyebrowMain);
-  const toneKey = String(toast.tone || "").toLowerCase();
   if (toast.kind !== "completion" && toast.rarityRated && TONE_LABELS[toneKey]) {
     const rarity = document.createElement("span");
     rarity.className = "rarity";
