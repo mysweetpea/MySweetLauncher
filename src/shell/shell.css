@@ -331,7 +331,7 @@ a {
 .btn.btn-primary:disabled {
   background: color-mix(in srgb, var(--text) 6%, transparent);
   color: color-mix(in srgb, var(--text) 46%, transparent);
-  box-shadow: none; border-color: transparent;
+  box-shadow: none; border-color: transparent; filter: none;
 }
 
 .icon-btn {
