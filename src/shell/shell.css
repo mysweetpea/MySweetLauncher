@@ -7947,7 +7947,6 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
 /* Playtime page: coverage note, analytics breakdowns, correction dialog */
 .pt-coverage { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 10px 2px 14px; color: var(--muted); font-size: 12px; }
 .pt-coverage span { white-space: nowrap; }
-.pt-coverage span + span { padding-left: 16px; border-left: 1px solid color-mix(in srgb, var(--text) 12%, transparent); }
 .pt-analytics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; margin: 12px 0; }
 .pt-card { padding: 14px; min-width: 0; }
 .pt-card .card-title { margin-bottom: 10px; }
@@ -9232,8 +9231,4 @@ html[data-reduce-motion="true"] .set-hotkey-status, html[data-reduce-motion="tru
   .pt-row, .pt-session, .ach-recent-item, .ach-game-row { transition: none; }
   .ach-recent-item:hover { transform: none; }
 }
-html[data-reduce-motion="true"] .pt-row,
-html[data-reduce-motion="true"] .pt-session,
-html[data-reduce-motion="true"] .ach-recent-item,
-html[data-reduce-motion="true"] .ach-game-row { transition: none; }
 html[data-reduce-motion="true"] .ach-recent-item:hover { transform: none; }
