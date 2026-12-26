@@ -940,6 +940,8 @@ async function computeArtWorklist(details, marks, api, now = Date.now()) {
       // new entries + artwork-policy bumps only: a settled entry is not re-queued on a timer.
       // A web-search failure backs off (webArtRetryAt) instead of retrying on every pass.
       const webCooling = Boolean(mark && mark.webArtRetryAt && now - Number(mark.webArtRetryAt) < ART_PENDING_RETRY_MS);
+      // cooling must not settle the entry: leave artV old so the retry after the cooldown still queues it
+      if (webCooling) blockedPolicyRefresh = true;
       const shouldRetry = !mark || (mark.artV !== ARTWORK_POLICY_VERSION && !retryBlocked && !webCooling);
       if (shouldRetry) kinds.push(...missingKinds);
     }

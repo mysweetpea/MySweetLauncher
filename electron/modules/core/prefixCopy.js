@@ -83,16 +83,16 @@ async function copyGamePrefix({ source, prefixesDir, gameId, targetDir }) {
       try {
         process.kill(pid, 0);
         return true;
-      } catch {
-        return false;
+      } catch (error) {
+        return error?.code === "EPERM"; // alive, just not signalable by this user
       }
     };
     try {
       for (const name of await fsp.readdir(stageDir)) {
         if (!name.startsWith(stagePrefix)) continue;
         const pid = Number(name.slice(stagePrefix.length).split("-")[0]);
-        if (pid && pid !== process.pid && pidAlive(pid)) continue;
-        if (pid === process.pid) continue; // may be a concurrent copy in this process
+        // own-pid dirs may be concurrent copies in this process; other live pids are in flight too
+        if (pid === process.pid || (pid && pidAlive(pid))) continue;
         await fsp.rm(path.join(stageDir, name), { recursive: true, force: true }).catch(() => {});
       }
     } catch {}
