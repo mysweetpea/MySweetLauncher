@@ -787,7 +787,7 @@ function OverlayCard() {
             ) : (
               <span className="set-hotkey-keys">
                 {formatAccelerator(shown, isMac)
-                  .split(/[+\s]+/)
+                  .split(isMac ? /\s+/ : /\+/)
                   .filter(Boolean)
                   .map((key, index) => (
                     <span key={`${key}-${index}`}>
@@ -872,12 +872,18 @@ function CopyPath({ value, id, label }) {
     <button
       type="button"
       className={"kv-copy" + (state === "failed" ? " is-failed" : "")}
-      aria-label={`Copy ${label} path`}
+      aria-label={state === "failed" ? `Couldn't copy ${label} path` : `Copy ${label} path`}
       data-testid={`this-install-copy-${id}`}
       title={title}
       onClick={copy}
     >
-      {state === "copied" ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+      {state === "failed" ? (
+        <AlertTriangle size={14} aria-hidden="true" />
+      ) : state === "copied" ? (
+        <Check size={14} aria-hidden="true" />
+      ) : (
+        <Copy size={14} aria-hidden="true" />
+      )}
     </button>
   );
 }

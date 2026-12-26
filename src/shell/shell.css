@@ -8513,8 +8513,8 @@ html[data-reduce-motion="true"] .set-hotkey-status, html[data-reduce-motion="tru
   border-left: 2px solid var(--accent-ink); border-bottom: 2px solid var(--accent-ink);
   transform: rotate(-45deg) scale(0); transition: transform .14s cubic-bezier(.16, 1, .3, 1);
 }
-.sa-check:hover:not(:disabled),
-.set-page .row input[type="checkbox"]:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 62%, transparent); }
+.sa-check:hover:not(:disabled):not(:checked),
+.set-page .row input[type="checkbox"]:hover:not(:disabled):not(:checked) { border-color: color-mix(in srgb, var(--accent) 62%, transparent); }
 .sa-check:checked,
 .set-page .row input[type="checkbox"]:checked { background: var(--accent); border-color: color-mix(in srgb, var(--accent) 72%, var(--bg)); }
 .sa-check:checked::before,
