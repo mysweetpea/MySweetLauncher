@@ -77,10 +77,23 @@ async function copyGamePrefix({ source, prefixesDir, gameId, targetDir }) {
   if (!existing) {
     const stagePrefix = `.${path.basename(gameRoot)}.msp-copying-`;
     const stageDir = path.dirname(gameRoot);
-    // sweep leftovers of an interrupted copy (a killed process never got to clean its staging dir)
+    // sweep leftovers of an interrupted copy (a killed process never got to clean its staging dir);
+    // live sibling copies (other processes) are left alone
+    const pidAlive = pid => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
     try {
       for (const name of await fsp.readdir(stageDir)) {
-        if (name.startsWith(stagePrefix)) await fsp.rm(path.join(stageDir, name), { recursive: true, force: true }).catch(() => {});
+        if (!name.startsWith(stagePrefix)) continue;
+        const pid = Number(name.slice(stagePrefix.length).split("-")[0]);
+        if (pid && pid !== process.pid && pidAlive(pid)) continue;
+        if (pid === process.pid) continue; // may be a concurrent copy in this process
+        await fsp.rm(path.join(stageDir, name), { recursive: true, force: true }).catch(() => {});
       }
     } catch {}
     const stage = path.join(stageDir, `${stagePrefix}${process.pid}-${Date.now()}`);

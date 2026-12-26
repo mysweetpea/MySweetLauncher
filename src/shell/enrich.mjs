@@ -937,8 +937,10 @@ async function computeArtWorklist(details, marks, api, now = Date.now()) {
     // outage, or a Steam game that had no appid/art last time). Manual set/cleared kinds never auto-fill.
     const missingKinds = ["cover", "background", "icon"].filter(kind => !game.media?.[kind] && !manualArt[kind]);
     if (missingKinds.length) {
-      // new entries + artwork-policy bumps only: a settled entry is not re-queued on a timer
-      const shouldRetry = !mark || (mark.artV !== ARTWORK_POLICY_VERSION && !retryBlocked);
+      // new entries + artwork-policy bumps only: a settled entry is not re-queued on a timer.
+      // A web-search failure backs off (webArtRetryAt) instead of retrying on every pass.
+      const webCooling = Boolean(mark && mark.webArtRetryAt && now - Number(mark.webArtRetryAt) < ART_PENDING_RETRY_MS);
+      const shouldRetry = !mark || (mark.artV !== ARTWORK_POLICY_VERSION && !retryBlocked && !webCooling);
       if (shouldRetry) kinds.push(...missingKinds);
     }
     // Artwork that failed to download on the first pass (too small, 404, transient outage) is
@@ -1528,13 +1530,21 @@ export async function runMetadataEnrichment({
             !game.media?.cover &&
             !appid &&
             !(epic && epic.matched !== false && epic.artwork && epic.artwork.cover);
+          if (nextMark.webArtAt) delete nextMark.webArtRetryAt;
           if (needsWebCover && !nextMark.webArtAt) {
-            // The cover still needs a client-side search that did not settle this pass (search
-            // budget exhausted or the search backend was unavailable): keep the mark "unsettled"
-            // (old artV) so a later pass picks the cover up again. Budget exhaustion also asks
-            // the Layout chain for an immediate next pass.
-            if (!webArtSlot && webBudget.left <= 0) webLimited += 1;
-            nextMark.artV = (mark && mark.artV) || 0;
+            if (typeof services?.searchWebArtwork !== "function") {
+              // no search capability at all: settle so the entry never sits pending forever
+              nextMark.webArtAt = now;
+            } else if (artStats.webSearched === false) {
+              // the search ran but could not answer (offline/blocked): back off instead of looping
+              nextMark.artV = (mark && mark.artV) || 0;
+              nextMark.webArtRetryAt = now;
+            } else {
+              // the search budget for this pass is spent: keep the mark "unsettled" (old artV) and
+              // ask the Layout chain for an immediate next pass.
+              if (!webArtSlot && webBudget.left <= 0) webLimited += 1;
+              nextMark.artV = (mark && mark.artV) || 0;
+            }
           }
           // Any other kind that failed to download is remembered and retried after a cooldown;
           // a web-cover miss is governed by webArtAt / artV above.
