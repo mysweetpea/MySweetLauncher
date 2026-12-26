@@ -87,8 +87,10 @@ function openViaXdg(url, { spawnImpl = spawn, settleMs = XDG_OPEN_SETTLE_MS } = 
       )
     );
     child.once("spawn", () => {
+      // Do NOT unref the settle timer: it is the only thing holding the event loop open while a
+      // hung xdg-open never exits, and unref'ing it lets the process (or a test runner) end with
+      // the promise still pending.
       timer = setTimeout(() => finish(null), settleMs);
-      timer.unref?.();
     });
   });
 }
