@@ -150,7 +150,7 @@ a {
 }
 
 .page {
-  max-width: 980px;
+  max-width: 980px; margin-inline: auto;
 }
 
 .page-eyebrow {
@@ -5920,6 +5920,7 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
 .hub-hero:hover .hub-hero-go { transform: translateY(-1px); box-shadow: 0 14px 26px -12px color-mix(in srgb, var(--accent) 85%, transparent); }
 .hub-hero-go svg { transition: transform .22s cubic-bezier(.2, .8, .2, 1); }
 .hub-hero:hover .hub-hero-go svg { transform: translateX(3px); }
+.hub-hero:active .hub-hero-go { transform: translateY(0) scale(.97); }
 .hub-hero-fan { position: relative; z-index: 1; flex: none; display: flex; align-items: center; height: 128px; padding-right: 12px; transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
 .hub-hero-fan .fan-slot {
   position: relative; flex: none; display: block; width: 86px; height: 120px; border-radius: 12px; margin-left: -24px; overflow: hidden;
@@ -5941,7 +5942,7 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
 .hub-sec:nth-of-type(4) { animation-delay: .13s; }
 .hub-sec-head { display: flex; align-items: baseline; gap: 12px; }
 .hub-sec-head h2 { margin: 0; font-size: 17px; font-weight: 740; letter-spacing: -.015em; }
-.hub-sec-head span { margin-left: auto; font-size: 12px; color: var(--muted); }
+.hub-sec-head span { font-size: 12px; color: var(--muted); }
 .hub-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(268px, 1fr)); gap: 18px 16px; }
 
 /* ---- banner stack (game collections) ---- */
@@ -6185,8 +6186,8 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
 .hub-tiles .pnl-tile:focus-visible { outline: none; }
 .hub-tile-art {
   position: relative; display: block; width: 100%; aspect-ratio: 2 / 3; border-radius: 11px; overflow: hidden;
-  background: var(--surface-2); border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 3%, transparent), 0 12px 24px -14px var(--sh-mid);
+  background: var(--surface-2); border: 1px solid color-mix(in srgb, var(--text) 13%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 6%, transparent), 0 12px 24px -14px var(--sh-mid);
   transition: transform .24s cubic-bezier(.2, .8, .2, 1), border-color .2s ease, box-shadow .24s ease;
 }
 .hub-tile-art img { width: 100%; height: 100%; object-fit: cover; display: block; filter: saturate(.92) brightness(.96); transition: filter .25s ease, transform .42s cubic-bezier(.2, .8, .2, 1); }
@@ -6856,7 +6857,7 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
 /* ---- hub canvas: plain page surface (a bloom on this scroller clips into a hard-edged band) ---- */
 
 /* ---- hub home ---- */
-.hub { gap: 30px; }
+.hub { gap: 34px; }
 
 .hub-hero { min-height: 178px; padding: 20px 30px; border-radius: 24px; }
 .hub-hero-aura { filter: blur(46px) saturate(1.05) brightness(.94); opacity: .62; }
@@ -6893,7 +6894,7 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
 .hub-sec { gap: 12px; }
 .hub-sec-head { align-items: center; gap: 10px; }
 .hub-sec-head h2 { font-size: 15.5px; font-weight: 700; letter-spacing: -.012em; }
-.hub-sec-head span { margin-left: auto; font-size: 11.5px; color: var(--muted); }
+.hub-sec-head span { margin-left: 2px; font-size: 11.5px; color: color-mix(in srgb, var(--text) 52%, transparent); }
 
 /* one card size everywhere: columns follow the singleplayer genre width (290px at 1831px),
    so a sparse store or multiplayer row no longer stretches wider than the genre cards */
@@ -6901,13 +6902,15 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
 .hub-grid > * { min-width: 0; }
 
 .bstk-layer { border-radius: 16px; box-shadow: 0 18px 34px -24px var(--sh-deep), var(--edge); }
+.bstk-layer.l0 img { filter: saturate(.93) brightness(.92); transition: filter .35s ease; }
 .bstk-layer.l0::after {
-  background: linear-gradient(180deg, transparent 22%, color-mix(in srgb, var(--bg) 24%, transparent) 46%,
-    color-mix(in srgb, var(--bg) 86%, transparent) 78%, var(--bg) 100%);
+  background: linear-gradient(180deg, transparent 14%, color-mix(in srgb, var(--bg) 30%, transparent) 44%,
+    color-mix(in srgb, var(--bg) 90%, transparent) 74%, var(--bg) 98%);
 }
+.bstk:hover .bstk-layer.l0 img, .bstk:focus-visible .bstk-layer.l0 img { filter: saturate(1) brightness(1); }
 .bstk-name { font-size: 20px; }
 .bstk-meta { color: color-mix(in srgb, var(--text) 90%, transparent); }
-.bstk-rules { font-size: 11px; color: color-mix(in srgb, var(--text) 70%, transparent); }
+.bstk-rules { font-size: 11.5px; color: color-mix(in srgb, var(--text) 78%, transparent); }
 .bstk:hover .bstk-layer.l0 {
   box-shadow: 0 26px 44px -20px var(--sh-deep), 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
 }
@@ -6937,8 +6940,8 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
 .bstb:hover { box-shadow: 0 26px 44px -22px var(--sh-deep), 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent); }
 
 /* ---- collection / smart / search view: open header, restrained cover stack ---- */
-.hub-view { gap: 10px; padding-top: 2px; }
-.hub-view .hub-chips { margin-top: 0; }
+.hub-view { gap: 14px; padding-top: 2px; }
+.hub-view .hub-chips { margin-top: 0; margin-bottom: 2px; }
 .hub-backrow { margin: 0; }
 .hub-cv-hero {
   position: relative; overflow: visible; border: 0; border-radius: 0; background: none; box-shadow: none;
@@ -6954,9 +6957,9 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
 }
 .hub-cv-title { font-size: 30px; font-weight: 760; letter-spacing: -.03em; }
 .hub-cv-meta { font-size: 12.5px; color: color-mix(in srgb, var(--text) 70%, transparent); }
-.hub-cv-hero.has-fan .hub-cv-row { padding-right: 276px; }
+.hub-cv-hero.has-fan .hub-cv-row { padding-right: 288px; }
 @media (max-width: 900px) { .hub-cv-hero.has-fan .hub-cv-row { padding-right: 0; } }
-.hub-cv-fan { right: 8px; top: calc(50% - 6px); transition: transform .32s cubic-bezier(.2, .8, .2, 1); }
+.hub-cv-fan { right: 16px; top: calc(50% - 6px); transition: transform .32s cubic-bezier(.2, .8, .2, 1); }
 .hub-cv-hero:hover .hub-cv-fan { transform: translateY(-50%) translateY(-3px); }
 .hub-cv-fan .fan-slot {
   width: 72px; height: 96px; margin-left: -14px; border-radius: 11px;
@@ -8671,7 +8674,7 @@ html[data-reduce-motion="true"] .set-hotkey-status, html[data-reduce-motion="tru
 
 /* ---- Collection tile caption polish: name, genre, status + play time ---- */
 .hub-tile-name { margin-top: 9px; height: 31px; font-size: 13px; font-weight: 650; letter-spacing: -.005em; line-height: 1.2; }
-.hub-tile-sub { margin-top: 3px; font-size: 11.5px; line-height: 16px; font-weight: 500; color: color-mix(in srgb, var(--text) 60%, transparent); }
+.hub-tile-sub { margin-top: 3px; font-size: 11.5px; line-height: 16px; font-weight: 500; color: color-mix(in srgb, var(--text) 66%, transparent); }
 .hub-tile-meta {
   display: flex; align-items: center; gap: 6px; height: 17px; margin-top: 6px; font-size: 11px; font-weight: 560;
   color: color-mix(in srgb, var(--text) 68%, transparent); transition: color .18s ease;
@@ -8683,11 +8686,11 @@ html[data-reduce-motion="true"] .set-hotkey-status, html[data-reduce-motion="tru
 .hub-tile-status .hub-tile-dot[data-status="Completed"] { box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 62%, transparent); }
 .hub-tile-played {
   flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 4px;
-  color: color-mix(in srgb, var(--text) 56%, transparent); font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--text) 62%, transparent); font-variant-numeric: tabular-nums;
 }
 .hub-tile-played > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hub-tile-played svg { flex: none; opacity: .85; }
-.hub-tile-played.is-empty { flex-shrink: 3; color: color-mix(in srgb, var(--text) 42%, transparent); font-weight: 520; }
+.hub-tile-played.is-empty { flex-shrink: 3; color: color-mix(in srgb, var(--text) 48%, transparent); font-weight: 520; }
 .hub-tile-played.is-empty svg { opacity: .55; }
 .hub-tile:hover .hub-tile-meta { color: color-mix(in srgb, var(--text) 80%, transparent); }
 .hub-tile:hover .hub-tile-played { color: color-mix(in srgb, var(--text) 68%, transparent); }
@@ -8695,7 +8698,7 @@ html[data-reduce-motion="true"] .set-hotkey-status, html[data-reduce-motion="tru
 .hub-tile:hover .hub-tile-status .hub-tile-dot[data-status="Completed"] { box-shadow: 0 0 9px color-mix(in srgb, var(--accent) 86%, transparent); }
 
 @media (prefers-reduced-motion: reduce) {
-  .hub-cv-fan, .hub-cv-fan .fan-slot { transition: none; }
+  .hub-cv-fan, .hub-cv-fan .fan-slot, .hub-chip-ind { transition: none; }
   .hub-cv-hero:hover .hub-cv-fan { transform: translateY(-50%); }
   .hub-tile-meta, .hub-tile-played, .hub-tile-status .hub-tile-dot { transition: none; }
 }
@@ -8718,10 +8721,21 @@ html[data-reduce-motion="true"] .set-hotkey-status, html[data-reduce-motion="tru
 .hub-chip:hover { border: 0; background-color: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
 .hub-chip:active { transform: none; }
 .hub-chip.on { border: 0; background: transparent; color: var(--text); box-shadow: none; }
+/* the shared underline (.hub-chip-ind, rendered by Chips) glides between tabs; a chip's own ::after
+   is kept as the no-JS/first-frame fallback only */
+.hub-chip-ind {
+  position: absolute; left: 0; bottom: 1px; z-index: 1; width: 1px; height: 2px; border-radius: 2px;
+  background: var(--accent); box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 55%, transparent);
+  transform-origin: 0 50%; pointer-events: none;
+  transition: transform .32s cubic-bezier(.2, .8, .2, 1);
+  animation: hubIndFade .22s ease both;
+}
+@keyframes hubIndFade { from { opacity: 0; } to { opacity: 1; } }
+.hub-chips { position: relative; }
+.hub-chips:has(.hub-chip-ind) .hub-chip.on::after { display: none; }
 .hub-chip.on::after {
   content: ""; position: absolute; left: 11px; right: 11px; bottom: 1px; height: 2px; border-radius: 2px;
   background: var(--accent); box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 55%, transparent);
-  animation: hubTabIn .24s cubic-bezier(.2, .8, .2, 1) both;
 }
 .hub-chip.on:hover { background-color: transparent; color: var(--accent); }
 @keyframes hubTabIn { from { opacity: 0; transform: scaleX(.4); } to { opacity: 1; transform: none; } }

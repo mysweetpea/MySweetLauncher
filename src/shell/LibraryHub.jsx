@@ -366,9 +366,41 @@ function GameGrid({ games, selection, onTileClick, onMenu, zoom, updates, dragFo
 }
 
 function Chips({ items, activeKey, onPick }) {
+  const rowRef = useRef(null);
+  const [indicator, setIndicator] = useState(null);
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    if (!row || !items.length) return;
+    const measure = () => {
+      const active = row.querySelector(".hub-chip.on");
+      if (!active) {
+        setIndicator(null);
+        return;
+      }
+      setIndicator({ x: active.offsetLeft + 11, width: Math.max(0, active.offsetWidth - 22) });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    row.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      row.removeEventListener("scroll", measure);
+      window.removeEventListener("resize", measure);
+    };
+  }, [activeKey, items.length]);
   if (!items.length) return null;
   return (
-    <div className="hub-chips" role="tablist" aria-label="Collections">
+    <div className="hub-chips" role="tablist" aria-label="Collections" ref={rowRef}>
+      {/* one underline that glides between the active tab (transform only) */}
+      {indicator ? (
+        <span
+          className="hub-chip-ind"
+          aria-hidden="true"
+          style={{ transform: `translateX(${indicator.x}px) scaleX(${indicator.width})` }}
+        />
+      ) : null}
       {items.map(item => (
         <button
           key={item.key}
@@ -447,8 +479,8 @@ function PlayStyleSection({ id, title, hint, cards, onView, grip, sectionProps, 
     <section className="hub-sec hub-sec-row" data-sec={id} {...sectionProps}>
       <div className="hub-sec-head">
         <h2>{title}</h2>
-        {grip}
         <span>{hint}</span>
+        {grip}
       </div>
       <div className="hub-grid">
         {cards.map(item => {
@@ -1211,8 +1243,8 @@ export default function LibraryHub({
         <section className="hub-sec" data-sec="store" {...rowDropProps("store")}>
             <div className="hub-sec-head">
               <h2>Store</h2>
-              {rowGrip("store", "Store")}
               <span>Where the games came from</span>
+              {rowGrip("store", "Store")}
             </div>
             <div className="hub-grid">
               {orderedStores.map(item => {

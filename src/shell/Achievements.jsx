@@ -11,6 +11,8 @@ const api = () => window.electron?.msp?.achievements;
 
 const errText = error => String((error && error.message) || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 
+const thousands = n => Number(n || 0).toLocaleString("en-US");
+
 function formatDate(value) {
   if (!value) return "";
   try {
@@ -270,7 +272,6 @@ export function AchievementsPage() {
 
   return (
     <article className="page page-wide" data-testid="achievements-page">
-      <div className="page-eyebrow">Achievements</div>
       <h1 className="page-title">Achievements</h1>
       <p className="page-lede">
         Local achievement tracking for DRM-free games plus everything imported from Playnite Achievements — categories,
@@ -286,23 +287,23 @@ export function AchievementsPage() {
       <section className="card ach-summary" data-testid="ach-summary">
         <div className="ach-summary-cell">
           <div className="ach-summary-value" data-testid="ach-summary-unlocked">
-            {summary.unlocked}
+            {thousands(summary.unlocked)}
           </div>
           <div className="ach-summary-label">unlocked</div>
         </div>
         <div className="ach-summary-cell">
-          <div className="ach-summary-value">{summary.total}</div>
+          <div className="ach-summary-value">{thousands(summary.total)}</div>
           <div className="ach-summary-label">tracked</div>
         </div>
         <div className="ach-summary-cell">
-          <div className="ach-summary-value">{summary.games}</div>
+          <div className="ach-summary-value">{thousands(summary.games)}</div>
           <div className="ach-summary-label">games</div>
         </div>
         {stats && stats.pointsTotal > 0 && (
           <div className="ach-summary-cell">
             <div className="ach-summary-value" data-testid="ach-summary-points">
-              {stats.pointsEarned}
-              <small>/{stats.pointsTotal}</small>
+              {thousands(stats.pointsEarned)}
+              <small> / {thousands(stats.pointsTotal)}</small>
             </div>
             <div className="ach-summary-label">points</div>
           </div>
@@ -365,15 +366,15 @@ export function AchievementsPage() {
         <section className="card ach-scores" data-testid="ach-scores">
           <div className="ach-summary-cell">
             <div className="ach-summary-value" data-testid="ach-scores-completed">
-              {stats.completedGames || 0}
+              {thousands(stats.completedGames)}
             </div>
             <div className="ach-summary-label">completed games</div>
           </div>
           {scores && scores.collectionPossible > 0 && (
             <div className="ach-summary-cell">
               <div className="ach-summary-value" data-testid="ach-scores-collection">
-                {scores.collection}
-                <small>/{scores.collectionPossible}</small>
+                {thousands(scores.collection)}
+                <small> / {thousands(scores.collectionPossible)}</small>
               </div>
               <div className="ach-summary-label">collection score</div>
             </div>
@@ -381,8 +382,8 @@ export function AchievementsPage() {
           {scores && scores.prestigePossible > 0 && (
             <div className="ach-summary-cell">
               <div className="ach-summary-value" data-testid="ach-scores-prestige">
-                {scores.prestige}
-                <small>/{scores.prestigePossible}</small>
+                {thousands(scores.prestige)}
+                <small> / {thousands(scores.prestigePossible)}</small>
               </div>
               <div className="ach-summary-label">prestige score</div>
             </div>
@@ -419,7 +420,7 @@ export function AchievementsPage() {
               <div className="ach-rarity-head">
                 <span className="ach-rarity-label">{String(rarity.label).replace(/([a-z])([A-Z])/g, "$1 $2")}</span>
                 <span className="ach-rarity-count">
-                  {rarity.unlocked} / {rarity.total}
+                  {thousands(rarity.unlocked)} / {thousands(rarity.total)}
                 </span>
               </div>
               <span className="ach-rarity-bar" aria-hidden="true">
