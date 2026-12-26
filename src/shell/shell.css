@@ -7966,7 +7966,6 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
 .pt-break-time em { font-style: normal; font-size: 10.5px; font-weight: 500; color: var(--faint); min-width: 30px; text-align: right; }
 .pt-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 2px; }
 .pt-card-head .card-title { margin: 0; }
-.pt-row { grid-template-columns: 22px minmax(0, 1.4fr) minmax(0, 2fr) 78px 96px 24px; }
 .pt-edit { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--muted); cursor: pointer; transition: color .12s ease, background .12s ease; }
 .pt-edit:hover { color: var(--accent); background: var(--accent-dim); }
 .pt-edit:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 1px; }
@@ -7999,7 +7998,6 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
 }
 @media (max-width: 860px) {
   .pt-analytics { grid-template-columns: minmax(0, 1fr); }
-  .pt-row { grid-template-columns: 20px minmax(0, 1.4fr) minmax(0, 1fr) 70px 24px; }
 }
 @media (max-width: 560px) {
   .ptd-row, .ptd-sec:last-child .ptd-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
