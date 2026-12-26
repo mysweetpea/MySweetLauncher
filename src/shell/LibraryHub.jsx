@@ -377,6 +377,7 @@ function Chips({ items, activeKey, onPick }) {
       frame = 0;
       const active = row.querySelector(".hub-chip.on");
       if (!active) {
+        last = "";
         setIndicator(null);
         return;
       }
