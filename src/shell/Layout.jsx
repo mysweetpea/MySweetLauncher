@@ -124,8 +124,8 @@ export default function Layout() {
           if (
             !result?.stopped &&
             Number(result?.failed || 0) === 0 &&
-            Number(result?.pending || 0) >= ENRICH_BATCH_LIMIT &&
-            chain < 40
+            chain < 40 &&
+            (Number(result?.pending || 0) >= ENRICH_BATCH_LIMIT || Number(result?.webLimited || 0) > 0)
           ) {
             kick(1000, true);
           }

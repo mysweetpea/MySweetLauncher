@@ -9335,3 +9335,91 @@ html[data-reduce-motion="true"] .ia-bar { display: none; }
 .yr-top-item { grid-template-columns: 26px minmax(0, 1fr) minmax(0, 1.2fr) auto; }
 .ach-game-row { gap: 12px; }
 .ach-game-row .game-icon { margin-right: 2px; }
+
+/* ---- Scan Folder deep polish (Dec 27 2026) ----------------------------------------------------- */
+/* Wider modal for the scan list; consistent one-line rows, readable metadata, calm states, gentle
+   entrance motion. Copy progress is reported in the footer + integration bar while prefixes copy. */
+.wz-modal:has([data-testid="wz-folder"]) { width: min(860px, 100%); }
+.wz-body:has([data-testid="fscan-results"]) { padding-bottom: 20px; }
+.fscan-results { animation: fscanRise .28s cubic-bezier(.2, .8, .2, 1) backwards; }
+.fscan-group {
+  padding: 12px 10px 10px; border-radius: 14px;
+  background: color-mix(in srgb, var(--wz-panel) 54%, transparent);
+  animation: fscanGroupIn .3s cubic-bezier(.2, .8, .2, 1) backwards;
+}
+.fscan-group-title { font-size: 13px; font-weight: 700; letter-spacing: -.005em; }
+.fscan-group-head { padding-bottom: 8px; }
+.fscan-gcheck { color: var(--muted); }
+.fscan-list { gap: 4px; }
+.fscan-item {
+  display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 12px;
+  padding: 10px 12px; border-radius: 10px; border: 1px solid transparent;
+  animation: fscanRowIn .26s cubic-bezier(.2, .8, .2, 1) backwards;
+}
+.fscan-list .fscan-item:nth-child(1) { animation-delay: .02s; }
+.fscan-list .fscan-item:nth-child(2) { animation-delay: .04s; }
+.fscan-list .fscan-item:nth-child(3) { animation-delay: .06s; }
+.fscan-list .fscan-item:nth-child(4) { animation-delay: .08s; }
+.fscan-list .fscan-item:nth-child(5) { animation-delay: .1s; }
+.fscan-list .fscan-item:nth-child(6) { animation-delay: .12s; }
+.fscan-list .fscan-item:nth-child(7) { animation-delay: .14s; }
+.fscan-list .fscan-item:nth-child(8) { animation-delay: .16s; }
+.fscan-list .fscan-item:nth-child(9) { animation-delay: .18s; }
+.fscan-list .fscan-item:nth-child(n + 10) { animation-delay: .2s; }
+.fscan-item:hover { border-color: color-mix(in srgb, var(--text) 11%, transparent); background: color-mix(in srgb, var(--text) 4%, transparent); }
+.fscan-item:has(input:checked) { border-color: color-mix(in srgb, var(--wz-amber-hi) 28%, transparent); background: color-mix(in srgb, var(--wz-deep, var(--wz-amber-deep)) 6%, transparent); }
+.fscan-check { flex: 1 1 auto; min-width: 0; align-items: flex-start; }
+.fscan-check input:checked::before { animation: fscanTick .18s cubic-bezier(.2, .8, .2, 1); }
+.fscan-info { gap: 3px; }
+.fscan-info b { font-size: 13px; font-weight: 660; }
+.fscan-info em { font-size: 11.5px; color: color-mix(in srgb, var(--text) 62%, transparent); }
+.fscan-evidence {
+  font-size: 11.5px; color: color-mix(in srgb, var(--text) 56%, transparent);
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.fscan-inlib-note { display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; margin-top: 2px; }
+.fscan-inlib-text { min-width: 0; align-items: center; }
+.fscan-inlib-text span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fscan-add-anyway { flex: none; white-space: nowrap; }
+.fscan-tools { flex: 0 1 auto; min-width: 0; max-width: 48%; align-items: center; align-self: center; gap: 8px; }
+.fscan-item .fscan-exe-wrap { min-width: 0; }
+.fscan-exe-label { font-size: 11px; color: color-mix(in srgb, var(--text) 56%, transparent); }
+.fscan-exe-single { font-size: 11.5px; color: color-mix(in srgb, var(--text) 66%, transparent); }
+.fscan-dismiss {
+  flex: none; padding: 5px 11px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--text) 13%, transparent);
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+  color: color-mix(in srgb, var(--text) 68%, transparent);
+  transition: color .15s ease, border-color .15s ease, background .15s ease;
+}
+.fscan-dismiss:hover { color: var(--text); border-color: color-mix(in srgb, var(--text) 26%, transparent); background: color-mix(in srgb, var(--text) 6%, transparent); }
+.fscan-stat { padding: 5px 11px; gap: 5px; }
+.fscan-stat.is-on.is-zero {
+  color: var(--muted); border-color: var(--border-soft);
+  background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+}
+.fscan-stat.is-on.is-zero b { color: var(--text); }
+.fscan-banner {
+  width: 34px; height: 44px; flex: none; border-radius: 7px; overflow: hidden;
+  display: inline-grid; place-items: center;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+  color: color-mix(in srgb, var(--text) 40%, transparent);
+}
+.wz-next-hint.is-progress { color: color-mix(in srgb, var(--wz-amber-hi) 88%, var(--text)); font-weight: 600; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes fscanRise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes fscanGroupIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes fscanRowIn { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+@keyframes fscanTick { from { transform: rotate(-45deg) scale(.4); } to { transform: rotate(-45deg) scale(1); } }
+@media (max-width: 720px) {
+  .fscan-item { flex-wrap: wrap; }
+  .fscan-tools { max-width: 100%; width: 100%; justify-content: space-between; margin-left: 28px; align-self: auto; }
+  .fscan-inlib-note { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fscan-results, .fscan-group, .fscan-list .fscan-item, .fscan-check input:checked::before { animation: none; }
+}
+html[data-reduce-motion="true"] .fscan-results,
+html[data-reduce-motion="true"] .fscan-group,
+html[data-reduce-motion="true"] .fscan-list .fscan-item,
+html[data-reduce-motion="true"] .fscan-check input:checked::before { animation: none; }

@@ -96,7 +96,7 @@ function steamFixture(t) {
   return { home, root };
 }
 
-test("steam-local reads account, playtime and unlocks from disk", t => {
+test("steam-local reads account, playtime and unlocks from disk", async t => {
   const { home, root } = steamFixture(t);
   assert.equal(steamAccountId(root), ACCOUNT);
   const stats = steamLocalStats([root]);
@@ -117,7 +117,7 @@ test("steam-local reads account, playtime and unlocks from disk", t => {
   assert.equal(steamLocalStats([path.join(home, "nowhere")]), null);
 });
 
-test("scanSteam attaches Steam playtime, last played and unlocks", t => {
+test("scanSteam attaches Steam playtime, last played and unlocks", async t => {
   const { home } = steamFixture(t);
   const scan = importer.scanSteam({ homedir: home, env: {}, xdgDataHome: path.join(home, ".local", "share") });
   assert.equal(scan.entries.length, 1);
@@ -128,7 +128,7 @@ test("scanSteam attaches Steam playtime, last played and unlocks", t => {
   assert.equal(entry.steamAchievements.achievements.length, 2);
 });
 
-test("importEntries merges local Steam unlocks into the achievements table", t => {
+test("importEntries merges local Steam unlocks into the achievements table", async t => {
   const { home } = steamFixture(t);
   const db = openDatabase(path.join(tmpDir(t, "msp-steam-local-db-"), "test.db"));
   t.after(() => {
@@ -137,7 +137,7 @@ test("importEntries merges local Steam unlocks into the achievements table", t =
     } catch {}
   });
   const scan = importer.scanSteam({ homedir: home, env: {}, xdgDataHome: path.join(home, ".local", "share") });
-  const summary = importer.importEntries({ db, entries: scan.entries, library, scannedSources: ["steam"] });
+  const summary = await importer.importEntries({ db, entries: scan.entries, library, scannedSources: ["steam"] });
   assert.equal(summary.imported, 1);
   const game = library.listGames(db).find(item => item.name === "Portal 2");
   assert.ok(game, "game created");
@@ -153,7 +153,7 @@ test("importEntries merges local Steam unlocks into the achievements table", t =
   assert.equal(rows[0].unlocked_at, new Date(1690000000 * 1000).toISOString());
   assert.equal(rows[1].unlocked_at, null);
   // a second import keeps the unlocks (idempotent)
-  importer.importEntries({ db, entries: scan.entries, library, scannedSources: ["steam"] });
+  await importer.importEntries({ db, entries: scan.entries, library, scannedSources: ["steam"] });
   const unlocked = db
     .prepare("SELECT COUNT(*) AS n FROM achievements WHERE game_id = ? AND unlocked_at IS NOT NULL")
     .get(game.id);
@@ -171,7 +171,7 @@ function steamRoot(t, prefix) {
   return { root, write };
 }
 
-test("real Steam schemas carry the string type ACHIEVEMENTS and parse unlocks", t => {
+test("real Steam schemas carry the string type ACHIEVEMENTS and parse unlocks", async t => {
   const { root, write } = steamRoot(t, "msp-steam-schema-");
   write(
     `appcache/stats/UserGameStatsSchema_${APP}.bin`,
@@ -210,7 +210,7 @@ test("real Steam schemas carry the string type ACHIEVEMENTS and parse unlocks", 
   );
 });
 
-test("two saved accounts without mostrecent: newest login that has local data wins", t => {
+test("two saved accounts without mostrecent: newest login that has local data wins", async t => {
   const { root, write } = steamRoot(t, "msp-steam-two-");
   const OTHER_ID = "76561199128941518";
   const OTHER_ACCOUNT = "1168675790";

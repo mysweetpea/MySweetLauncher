@@ -5,18 +5,24 @@
  * prefix layout: umu-run gets the root, Proton uses the pfx/ inside). The source is left untouched,
  * so the other launcher can be uninstalled afterwards. A second copy (refresh) merges only the
  * user data + registry into the existing prefix so Proton's own files and newer game data stay put.
+ *
+ * Everything is async (fs.promises): copying a multi-GB prefix must never block the Electron main
+ * thread — a folder-scan import can copy dozens of prefixes in one go. The first clone lands in a
+ * sibling staging folder and is renamed into place, so a killed process never leaves a half-written
+ * prefix that a later refresh would mistake for a real one.
  */
 
 const fs = require("node:fs");
+const fsp = fs.promises;
 const path = require("node:path");
 const { winePrefixFor } = require("./prefixPaths");
 
 const USER_DIRS = ["users", "ProgramData"];
 const USER_FILES = ["user.reg", "userdef.reg"];
 
-function lstatSafe(file) {
+async function lstatSafe(file) {
   try {
-    return fs.lstatSync(file);
+    return await fsp.lstat(file);
   } catch {
     return null;
   }
@@ -28,26 +34,26 @@ function lstatSafe(file) {
  * them: users/<name> -> steamuser, Application Data -> ./AppData/Roaming, …), so links are
  * removed and recreated here instead of copied over.
  */
-function mergeCopy(from, to) {
-  const stat = fs.lstatSync(from);
-  const existing = lstatSafe(to);
+async function mergeCopy(from, to) {
+  const stat = await fsp.lstat(from);
+  const existing = await lstatSafe(to);
   if (stat.isDirectory()) {
-    if (existing && !existing.isDirectory()) fs.rmSync(to, { recursive: true, force: true });
-    fs.mkdirSync(to, { recursive: true });
-    for (const name of fs.readdirSync(from)) mergeCopy(path.join(from, name), path.join(to, name));
+    if (existing && !existing.isDirectory()) await fsp.rm(to, { recursive: true, force: true });
+    await fsp.mkdir(to, { recursive: true });
+    for (const name of await fsp.readdir(from)) await mergeCopy(path.join(from, name), path.join(to, name));
     return;
   }
   if (stat.isSymbolicLink()) {
-    if (existing) fs.rmSync(to, { recursive: true, force: true });
-    fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.symlinkSync(fs.readlinkSync(from), to);
+    if (existing) await fsp.rm(to, { recursive: true, force: true });
+    await fsp.mkdir(path.dirname(to), { recursive: true });
+    await fsp.symlink(await fsp.readlink(from), to);
     return;
   }
-  if (existing) fs.rmSync(to, { recursive: true, force: true });
-  fs.mkdirSync(path.dirname(to), { recursive: true });
-  fs.copyFileSync(from, to);
+  if (existing) await fsp.rm(to, { recursive: true, force: true });
+  await fsp.mkdir(path.dirname(to), { recursive: true });
+  await fsp.copyFile(from, to);
   try {
-    fs.chmodSync(to, stat.mode);
+    await fsp.chmod(to, stat.mode);
   } catch {}
 }
 
@@ -56,7 +62,7 @@ function mergeCopy(from, to) {
  * own prefix. `source` is the data home root (compatdata root or direct WINEPREFIX).
  * Returns { mode: "clone" | "refresh", path } or throws when the source is not a prefix.
  */
-function copyGamePrefix({ source, prefixesDir, gameId, targetDir }) {
+async function copyGamePrefix({ source, prefixesDir, gameId, targetDir }) {
   if (!source || !prefixesDir || !gameId) throw new Error("A source prefix and a target game are required");
   const src = winePrefixFor(source);
   if (!src) {
@@ -67,15 +73,19 @@ function copyGamePrefix({ source, prefixesDir, gameId, targetDir }) {
   const gameRoot = targetDir ? path.resolve(String(targetDir)) : path.join(prefixesDir, gameId);
   const dst = path.join(gameRoot, "pfx");
   const existing = fs.existsSync(path.join(dst, "drive_c"));
-  fs.mkdirSync(gameRoot, { recursive: true });
+  await fsp.mkdir(prefixesDir, { recursive: true });
   if (!existing) {
-    fs.mkdirSync(dst, { recursive: true });
+    const stage = path.join(prefixesDir, `.${path.basename(gameRoot)}.msp-copying-${process.pid}-${Date.now()}`);
     try {
+      await fsp.mkdir(path.join(stage, "pfx"), { recursive: true });
       // verbatimSymlinks keeps relative links such as dosdevices/c: -> ../drive_c valid
-      fs.cpSync(src, dst, { recursive: true, force: true, verbatimSymlinks: true });
+      await fsp.cp(src, path.join(stage, "pfx"), { recursive: true, force: true, verbatimSymlinks: true });
+      // swap the finished copy in: remove whatever partial folder sits at the target first
+      await fsp.rm(gameRoot, { recursive: true, force: true });
+      await fsp.rename(stage, gameRoot);
     } catch (error) {
       // never leave a half-written prefix behind: a retry would mistake it for an existing one
-      fs.rmSync(gameRoot, { recursive: true, force: true });
+      await fsp.rm(stage, { recursive: true, force: true }).catch(() => {});
       throw error;
     }
     return { mode: "clone", path: gameRoot };
@@ -85,13 +95,13 @@ function copyGamePrefix({ source, prefixesDir, gameId, targetDir }) {
   for (const dir of USER_DIRS) {
     const from = path.join(src, "drive_c", dir);
     if (!fs.existsSync(from)) continue;
-    mergeCopy(from, path.join(dst, "drive_c", dir));
+    await mergeCopy(from, path.join(dst, "drive_c", dir));
     copied = true;
   }
   for (const file of USER_FILES) {
     const from = path.join(src, file);
     if (!fs.existsSync(from)) continue;
-    fs.copyFileSync(from, path.join(dst, file));
+    await fsp.copyFile(from, path.join(dst, file));
     copied = true;
   }
   if (!copied) {

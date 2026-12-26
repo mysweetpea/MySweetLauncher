@@ -143,6 +143,11 @@ contextBridge.exposeInMainWorld("electron", {
       diskFree: dir => ipcRenderer.invoke("msp:import:diskFree", dir),
       suggestRoots: () => ipcRenderer.invoke("msp:import:suggestRoots"),
       locateGame: payload => ipcRenderer.invoke("msp:import:locateGame", payload),
+      onFolderProgress: handler => {
+        const listener = (_event, info) => handler(info);
+        ipcRenderer.on("msp:import:folderProgress", listener);
+        return () => ipcRenderer.removeListener("msp:import:folderProgress", listener);
+      },
     },
     achievements: {
       state: () => ipcRenderer.invoke("msp:achievements:state"),

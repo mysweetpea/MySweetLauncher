@@ -37,6 +37,9 @@ export const LINK_SWEEP_VERSION = 1;
 export const EPIC_POLICY_VERSION = 1;
 
 /** Shapes the main process enforces on downloaded artwork (wrong aspect / too small = rejected). */
+/** How long a failed artwork kind waits before a later enrichment pass retries it. */
+const ART_PENDING_RETRY_MS = 6 * 60 * 60 * 1000;
+
 export const ART_CONSTRAINTS = {
   cover: { minWidth: 600, minHeight: 800, minRatio: 0.6, maxRatio: 0.72 },
   // Cover search prefilter for the manual picker's results (slightly looser than the download
@@ -938,6 +941,14 @@ async function computeArtWorklist(details, marks, api, now = Date.now()) {
       const shouldRetry = !mark || (mark.artV !== ARTWORK_POLICY_VERSION && !retryBlocked);
       if (shouldRetry) kinds.push(...missingKinds);
     }
+    // Artwork that failed to download on the first pass (too small, 404, transient outage) is
+    // remembered in the mark and retried on a later pass (6h cooldown) until it lands or the
+    // web search itself was tried (webArtAt) — otherwise those games stayed art-less forever.
+    if (mark && Array.isArray(mark.artPending) && missingKinds.length) {
+      const cooled = !mark.artPendingAt || now - Number(mark.artPendingAt) >= ART_PENDING_RETRY_MS;
+      const pending = mark.artPending.filter(kind => missingKinds.includes(kind) && !(kind === "cover" && mark.webArtAt));
+      if (pending.length && cooled && !retryBlocked) kinds.push(...pending);
+    }
     // Artwork policy bumps refresh existing Steam backgrounds only when an older auto-download
     // left no applied-art URL in the mark (wizard defaults, legacy fetches): that is how blue
     // page_bg_generated fills get replaced by raw/key art on the next enrichment pass. Known
@@ -1235,7 +1246,7 @@ export async function runMetadataEnrichment({
   services = DEFAULT_SERVICES,
   now = Date.now(),
   limit = ENRICH_BATCH_LIMIT,
-  concurrency = 2,
+  concurrency = 4,
   onChange,
 } = {}) {
   if (!api || typeof api.list !== "function") return { checked: 0, pending: 0, updated: 0, failed: 0, stopped: true };
@@ -1279,6 +1290,7 @@ export async function runMetadataEnrichment({
     let failed = 0;
     let done = 0;
     let streak = 0;
+    let webLimited = 0;
     let cursor = 0;
     let stopped = false;
     let notifyTimer = null;
@@ -1505,6 +1517,31 @@ export async function runMetadataEnrichment({
             webArtSlot = false;
           }
           if (webArtSlot && artStats.webSearched && !fetchedKinds.has("cover")) nextMark.webArtAt = now;
+          // Still needs a client-side cover search but this pass already spent its search budget:
+          // keep the mark "unsettled" (old artV, no webArtAt) so the next pass picks it up again.
+          const needsWebCover =
+            webArtEnabled &&
+            kindsToFetch.includes("cover") &&
+            !fetchedKinds.has("cover") &&
+            !game.media?.cover &&
+            !appid &&
+            !(epic && epic.matched !== false && epic.artwork && epic.artwork.cover);
+          if (needsWebCover && !webArtSlot && webBudget.left <= 0 && !nextMark.webArtAt) {
+            webLimited += 1;
+            nextMark.artV = (mark && mark.artV) || 0;
+            delete nextMark.artPending;
+          }
+          // Official artwork that failed this pass is retried after a cooldown on a later pass.
+          if (!needsWebCover) {
+            const stillMissing = kindsToFetch.filter(kind => !fetchedKinds.has(kind) && !game.media?.[kind]);
+            if (stillMissing.length) {
+              nextMark.artPending = stillMissing;
+              nextMark.artPendingAt = now;
+            } else {
+              delete nextMark.artPending;
+              delete nextMark.artPendingAt;
+            }
+          }
           if (refreshFailed) {
             // Cap background refresh attempts so a delisted/unusable appid cannot retry forever.
             const failures = Number((mark && mark.artRefreshFails) || 0) + 1;
@@ -1582,7 +1619,7 @@ export async function runMetadataEnrichment({
         clearTimeout(notifyTimer);
         onChange?.();
       }
-      return { checked: details.length, pending: total, updated, failed, stopped };
+      return { checked: details.length, pending: total, updated, failed, stopped, webLimited };
     } finally {
       if (total > 0) integrationEnd("metadata-enrich");
     }

@@ -115,7 +115,7 @@ function makeBackup(root) {
   fs.writeFileSync(path.join(root, "ExtraMetadata", "games", G1, "Logo.png"), TINY_PNG);
 }
 
-test("schema v6 adds categories, presets, logo media, achievement richness", t => {
+test("schema v6 adds categories, presets, logo media, achievement richness", async t => {
   const { db } = freshDb(t);
   assert.equal(db.prepare("PRAGMA user_version").get().user_version, SCHEMA_VERSION);
   assert.ok(SCHEMA_VERSION >= 12, "schema keeps the v6+ additions (v12 smart collections, v13 genre taxonomy)");
@@ -176,7 +176,7 @@ test("Playnite import maps categories, presets and ExtraMetadata logos", async t
   assert.deepEqual(dups[0].map(g => g.id).sort(), [G1, G2]);
 });
 
-test("bulk edit, tag add/remove, category and delete", t => {
+test("bulk edit, tag add/remove, category and delete", async t => {
   const { db } = freshDb(t);
   const a = library.createGame(db, { name: "Bulk A", tags: ["keep"] });
   const b = library.createGame(db, { name: "Bulk B" });
@@ -208,7 +208,7 @@ test("bulk edit, tag add/remove, category and delete", t => {
   assert.throws(() => library.updateMany(db, [], { favorite: true }), /Choose at least one game/);
 });
 
-test("category filter and single-game category edit", t => {
+test("category filter and single-game category edit", async t => {
   const { db } = freshDb(t);
   const g = library.createGame(db, { name: "Cat Game", categories: ["Puzzle"] });
   const cat = library.lookups(db).categories.find(x => x.name === "Puzzle");
@@ -217,7 +217,7 @@ test("category filter and single-game category edit", t => {
   assert.deepEqual(library.getGame(db, g.id).categories.map(x => x.name).sort(), ["Puzzle", "RPG"]);
 });
 
-test("Lutris importer: installed games from pga.db (wine + linux), executable from YAML", t => {
+test("Lutris importer: installed games from pga.db (wine + linux), executable from YAML", async t => {
   const { DatabaseSync } = require("node:sqlite");
   const { dir, db } = freshDb(t);
   const homedir = path.join(dir, "home");
@@ -251,7 +251,7 @@ test("Lutris importer: installed games from pga.db (wine + linux), executable fr
   assert.equal(lin.executable, path.join(linDir, "game.sh"));
   assert.equal(lin.prefix, "");
 
-  const summary = importer.importEntries({ db, entries: res.entries, library, scannedSources: res.scannedSources });
+  const summary = await importer.importEntries({ db, entries: res.entries, library, scannedSources: res.scannedSources });
   assert.equal(summary.imported, 2);
   const listed = library.listGames(db, { sort: "name" });
   const wineGame = listed.find(g => g.name === "Wine Game");
@@ -263,22 +263,22 @@ test("Lutris importer: installed games from pga.db (wine + linux), executable fr
 
   // a re-import never shrinks a larger total the user already has
   library.updateGame(db, wineGame.id, { playtimeSeconds: 9000 });
-  importer.importEntries({ db, entries: res.entries, library, scannedSources: res.scannedSources });
+  await importer.importEntries({ db, entries: res.entries, library, scannedSources: res.scannedSources });
   assert.equal(library.getGame(db, wineGame.id).playtimeSeconds, 9000);
 
   // a lowered (non-manual) total is raised again by the next import
   library.updateGame(db, wineGame.id, { playtimeSeconds: 1000 });
-  importer.importEntries({ db, entries: res.entries, library, scannedSources: res.scannedSources });
+  await importer.importEntries({ db, entries: res.entries, library, scannedSources: res.scannedSources });
   assert.equal(library.getGame(db, wineGame.id).playtimeSeconds, 5400);
 
   // a manual correction (setPlaytime) is authoritative and survives re-imports
   library.setPlaytime(db, wineGame.id, 1000);
-  importer.importEntries({ db, entries: res.entries, library, scannedSources: res.scannedSources });
+  await importer.importEntries({ db, entries: res.entries, library, scannedSources: res.scannedSources });
   assert.equal(library.getGame(db, wineGame.id).playtimeSeconds, 1000);
 
   // a regular edit (updateGame) clears the manual lock so imports can sync it again
   library.updateGame(db, wineGame.id, { playtimeSeconds: 1200 });
-  importer.importEntries({ db, entries: res.entries, library, scannedSources: res.scannedSources });
+  await importer.importEntries({ db, entries: res.entries, library, scannedSources: res.scannedSources });
   assert.equal(library.getGame(db, wineGame.id).playtimeSeconds, 5400);
 
   // the lock is per game and is cleaned up when the game is deleted

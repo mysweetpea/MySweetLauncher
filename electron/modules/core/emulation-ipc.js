@@ -46,7 +46,7 @@ function registerHandlers() {
       : [];
     if (!roots.length) throw new Error("Add at least one ROM folder to scan");
     const scan = await emulation.scanRoms({ roots });
-    const summary = importer.importEntries({
+    const summary = await importer.importEntries({
       db: msp.getDb(),
       entries: scan.entries,
       library,

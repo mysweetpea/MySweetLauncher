@@ -47,11 +47,11 @@ function fakeTrash(root) {
   };
 }
 
-test("gameDataInfo reports the default data set, its location and save size", t => {
+test("gameDataInfo reports the default data set, its location and save size", async t => {
   const root = tmp(t, "msp-gamedata-info-");
   const source = makeSource(root, "ascendara");
   const prefixesDir = path.join(root, "prefixes");
-  copyGamePrefix({ source, prefixesDir, gameId: "g1" });
+  await copyGamePrefix({ source, prefixesDir, gameId: "g1" });
   const info = gameDataInfo({
     prefixesDir,
     gameId: "g1",
@@ -70,11 +70,11 @@ test("gameDataInfo reports the default data set, its location and save size", t 
   assert.equal(info.shared, false);
 });
 
-test("newGameDataSet adds a second data set without touching the existing prefix", t => {
+test("newGameDataSet adds a second data set without touching the existing prefix", async t => {
   const root = tmp(t, "msp-gamedata-new-");
   const source = makeSource(root, "ascendara");
   const prefixesDir = path.join(root, "prefixes");
-  copyGamePrefix({ source, prefixesDir, gameId: "g2" });
+  await copyGamePrefix({ source, prefixesDir, gameId: "g2" });
   const lc = { prefix: "", prefixSource: source, prefixCopiedAt: "2026-12-24T00:00:00.000Z", runner: "proton" };
   const next = newGameDataSet({ prefixesDir, gameId: "g2", launchConfig: lc });
   assert.equal(next.prefix, "");
@@ -100,11 +100,11 @@ test("newGameDataSet adds a second data set without touching the existing prefix
   assert.equal(info.sets[1].active, true);
 });
 
-test("selectGameDataSet switches between sets and restores each set's copy metadata", t => {
+test("selectGameDataSet switches between sets and restores each set's copy metadata", async t => {
   const root = tmp(t, "msp-gamedata-select-");
   const source = makeSource(root, "steam");
   const prefixesDir = path.join(root, "prefixes");
-  copyGamePrefix({ source, prefixesDir, gameId: "g3" });
+  await copyGamePrefix({ source, prefixesDir, gameId: "g3" });
   const copiedAt = "2026-12-24T00:00:00.000Z";
   const lc = { prefix: "", prefixSource: source, prefixCopiedAt: copiedAt };
   const withSecond = newGameDataSet({ prefixesDir, gameId: "g3", launchConfig: lc });
@@ -131,7 +131,7 @@ test("selectGameDataSet switches between sets and restores each set's copy metad
   assert.equal(toSecond.prefixCopiedAt, "");
 });
 
-test("activeOwnPrefixRoot resolves the active set's folder for launch/watcher code", t => {
+test("activeOwnPrefixRoot resolves the active set's folder for launch/watcher code", async t => {
   const root = tmp(t, "msp-gamedata-root-");
   const prefixesDir = path.join(root, "prefixes");
   const lc = newGameDataSet({
@@ -149,7 +149,7 @@ test("deleteGameDataSet removes only the chosen set to Trash and keeps the other
   const root = tmp(t, "msp-gamedata-delete-");
   const source = makeSource(root, "ascendara");
   const prefixesDir = path.join(root, "prefixes");
-  copyGamePrefix({ source, prefixesDir, gameId: "g5" });
+  await copyGamePrefix({ source, prefixesDir, gameId: "g5" });
   const copiedAt = "2026-12-24T00:00:00.000Z";
   const lc = { prefix: "", prefixSource: source, prefixCopiedAt: copiedAt, runner: "proton" };
   const withSecond = newGameDataSet({ prefixesDir, gameId: "g5", launchConfig: lc });
@@ -214,7 +214,7 @@ test("deleteGameDataSet on a shared external prefix only unlinks it", async t =>
   );
 });
 
-test("gameDataInfo describes a linked shared prefix and its own sets stay listed", t => {
+test("gameDataInfo describes a linked shared prefix and its own sets stay listed", async t => {
   const root = tmp(t, "msp-gamedata-linked-");
   const external = makeSource(root, "heroic");
   const info = gameDataInfo({
@@ -231,7 +231,7 @@ test("gameDataInfo describes a linked shared prefix and its own sets stay listed
   assert.equal(info.sets[0].active, false);
 });
 
-test("launch_configs.prefix_sets round-trips through the DB and survives plain launchConfig saves", t => {
+test("launch_configs.prefix_sets round-trips through the DB and survives plain launchConfig saves", async t => {
   const root = tmp(t, "msp-gamedata-db-");
   const db = openDatabase(path.join(root, "test.db"));
   t.after(() => db.close());

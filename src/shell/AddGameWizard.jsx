@@ -292,6 +292,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
   const [scanHomes, setScanHomes] = useState({});
   const [scanPrefix, setScanPrefix] = useState({});
   const [scanNotice, setScanNotice] = useState(null);
+  const [scanCopy, setScanCopy] = useState(null);
   const scanNoticeRef = useRef(null);
   const noticeReturnRef = useRef(null);
   const scanHomesRef = useRef({ pending: null, homes: {}, picks: {}, inflight: {} });
@@ -1417,6 +1418,15 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
     const task = beginActivity("folder-import", `Adding ${selections.length} ${selections.length === 1 ? "game" : "games"}…`, {
       detail: "Copying game data when requested",
     });
+    const offProgress = window.electron?.msp?.importLibraries?.onFolderProgress?.(info => {
+      if (!info || info.phase !== "copy") return;
+      setScanCopy({ index: info.index, total: info.total, name: info.name });
+      task.update({
+        detail: `Copying game data (${info.index} of ${info.total}) — ${info.name}`,
+        done: info.index,
+        total: info.total,
+      });
+    });
     try {
       const out = await window.electron.msp.importLibraries.importFolder(selections);
       setScanPhase("done");
@@ -1427,6 +1437,8 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
       setScanError(cleanError(e));
       setScanPhase("ready");
     } finally {
+      if (typeof offProgress === "function") offProgress();
+      setScanCopy(null);
       task.end();
       scanImportRef.current = false;
     }
@@ -1465,7 +1477,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
   const rootBaseName = dir => String(dir || "").replace(/\\/g, "/").split("/").filter(Boolean).pop() || String(dir || "");
 
   let folderAddLabel = "Add games";
-  if (scanPhase === "importing") folderAddLabel = "Adding…";
+  if (scanPhase === "importing") folderAddLabel = scanCopy ? `Copying ${scanCopy.index}/${scanCopy.total}…` : "Adding…";
   else if (scanSelected.size > 0) folderAddLabel = `Add ${scanSelected.size} ${scanSelected.size === 1 ? "game" : "games"}`;
   const scanNoticeRows = scanNotice ? scanRows.filter(item => scanNotice.paths.includes(item.installPath)) : [];
 
@@ -1734,7 +1746,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
                         <span className="fscan-stat is-lead" data-testid="fscan-count">
                           <b>{scanData.counts.found || 0}</b> found
                         </span>
-                        <span className="fscan-stat is-on">
+                        <span className={"fscan-stat is-on" + (scanSelected.size ? "" : " is-zero")}>
                           <b>{scanSelected.size}</b> selected
                         </span>
                         <span
@@ -1856,7 +1868,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
                                   disabled={scanPhase === "importing" || pickable.length === 0}
                                   onChange={() => setScanRowsSelected(pickable, !allInGroup)}
                                 />
-                                <span>All</span>
+                                <span>Select all</span>
                               </label>
                             </header>
                             <ul className="fscan-list">
@@ -1886,10 +1898,10 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
                                     />
                                     <ScanBanner item={item} />
                                     <span className="fscan-info">
-                                      <b>{item.name}</b>
+                                      <b title={item.name}>{item.name}</b>
                                       <em title={item.installPath}>{shortScanPath(item)}</em>
                                       {item.evidence.length > 0 && (
-                                        <span className="fscan-evidence">{item.evidence.join("; ")}</span>
+                                        <span className="fscan-evidence" title={item.evidence.join("; ")}>{item.evidence.join("; ")}</span>
                                       )}
                                       {item.inLibrary ? (
                                         <span
@@ -1898,7 +1910,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
                                         >
                                           <span className="fscan-inlib-text">
                                             <AlertTriangle size={12} aria-hidden="true" />
-                                            <span>{inlibText}</span>
+                                            <span title={inlibText}>{inlibText}</span>
                                           </span>
                                           <button
                                             type="button"
@@ -2672,7 +2684,12 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
             </button>
           )}
           <span className="pnl-spacer" />
-          {!canNext && (
+          {scanPhase === "importing" && scanCopy && (
+            <span className="wz-next-hint is-progress" data-testid="fscan-progress" role="status">
+              Copying game data ({scanCopy.index} of {scanCopy.total}) — {scanCopy.name}
+            </span>
+          )}
+          {!canNext && !(scanPhase === "importing" && scanCopy) && (
             <span
               className={"wz-next-hint" + (step === 2 && runCheck.state === "error" ? " is-error" : "")}
               data-testid="wz-next-hint"

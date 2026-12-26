@@ -46,14 +46,23 @@ function registerHandlers() {
     if (!roots.length) throw new Error("Add at least one folder to scan");
     return importer.scanFolderCandidates({ db: msp.getDb(), roots });
   });
-  ipcMain.handle("msp:import:importFolder", (_event, payload) => {
+  ipcMain.handle("msp:import:importFolder", async (event, payload) => {
     const selections = payload && Array.isArray(payload.selections) ? payload.selections : [];
     if (!selections.length) throw new Error("Select at least one game to add");
-    const summary = importer.importFolderSelections({
+    const sender = event.sender;
+    const onProgress = info => {
+      try {
+        if (!sender.isDestroyed()) sender.send("msp:import:folderProgress", info);
+      } catch {
+        // window closed mid-import — the copy still finishes
+      }
+    };
+    const summary = await importer.importFolderSelections({
       db: msp.getDb(),
       library,
       selections,
       prefixesDir: path.join(msp.xdgDataDir(), "prefixes"),
+      onProgress,
     });
     require("./achievements-ipc").scheduleAutoRefresh("folder-import");
     return summary;
@@ -78,9 +87,9 @@ function registerHandlers() {
       roots: Array.isArray(input.roots) ? input.roots : [],
     });
   });
-  ipcMain.handle("msp:import:run", (_event, payload) => {
+  ipcMain.handle("msp:import:run", async (_event, payload) => {
     const result = scan(payload);
-    const summary = importer.importEntries({
+    const summary = await importer.importEntries({
       db: msp.getDb(),
       entries: result.entries,
       library,

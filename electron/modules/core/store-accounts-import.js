@@ -112,7 +112,7 @@ function mergeWishlist(wishlist, settings) {
  * Core of the owned-library import. `accounts` are vault records ({store, games, wishlist}).
  * Returns the summary; a non-null `wishlist` entry is the merged mspWishlist array to persist.
  */
-function importFromAccounts({ db, library, importer, accounts, options, settings, detectInstalled }) {
+async function importFromAccounts({ db, library, importer, accounts, options, settings, detectInstalled }) {
   const summary = {
     stores: {},
     imported: 0,
@@ -184,7 +184,7 @@ function importFromAccounts({ db, library, importer, accounts, options, settings
       }
       try {
         // scannedSources: [] — the owned list must never flag installed entries as missing
-        result = importer.importEntries({ db, entries, library, scannedSources: [] });
+        result = await importer.importEntries({ db, entries, library, scannedSources: [] });
       } catch (error) {
         summary.errors.push(`${meta.label}: ${error.message}`);
       }
@@ -219,7 +219,7 @@ function importFromAccounts({ db, library, importer, accounts, options, settings
   return summary;
 }
 
-function runImport({ store = "" } = {}) {
+async function runImport({ store = "" } = {}) {
   const { getSettingsManager } = require("./settings");
   const msp = require("./msp");
   const library = require("./library");
@@ -230,7 +230,7 @@ function runImport({ store = "" } = {}) {
   const { accounts: all, vaultError } = readAccounts();
   const inScope = all.filter(account => !store || account.store === store);
   const accounts = inScope.filter(account => account.connected);
-  const summary = importFromAccounts({ db, library, importer, accounts, options, settings });
+  const summary = await importFromAccounts({ db, library, importer, accounts, options, settings });
   if (summary.wishlist) getSettingsManager().updateSetting("mspWishlist", summary.wishlist);
   delete summary.wishlist;
   // a connected store whose vault record failed to decrypt must say so, not look like "0 games"
@@ -245,9 +245,9 @@ function runImport({ store = "" } = {}) {
 
 function registerStoreAccountImportHandlers() {
   const { ipcMain } = require("electron");
-  ipcMain.handle("msp:storeAccounts:import", (_event, store) => {
+  ipcMain.handle("msp:storeAccounts:import", async (_event, store) => {
     try {
-      return { success: true, data: runImport({ store: typeof store === "string" ? store : "" }) };
+      return { success: true, data: await runImport({ store: typeof store === "string" ? store : "" }) };
     } catch (error) {
       return { success: false, error: error.message };
     }

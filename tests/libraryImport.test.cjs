@@ -166,7 +166,7 @@ function makeFolderTree(root) {
   writeFile(path.join(root, ".hidden", "Hidden.exe"), "MZ");
 }
 
-test("scanSteam finds installed games across libraries and skips support content", t => {
+test("scanSteam finds installed games across libraries and skips support content", async t => {
   const home = tmpDir(t, "msp-steam-");
   const { steamApps, lib2Apps } = makeSteamTree(home);
   const scan = importer.scanSteam({ homedir: home, env: {} });
@@ -190,7 +190,7 @@ test("scanSteam finds installed games across libraries and skips support content
   assert.ok(!scan.entries.some(entry => entry.name === "Some DLC"));
 });
 
-test("locateInstalledGame finds an installed copy by app id, title, launcher record or scan folder", t => {
+test("locateInstalledGame finds an installed copy by app id, title, launcher record or scan folder", async t => {
   const home = tmpDir(t, "msp-locate-");
   const { steamApps } = makeSteamTree(home);
   writeFile(path.join(steamApps, "common", "Brawlhalla", "Brawlhalla.exe"), "MZ");
@@ -238,7 +238,7 @@ test("locateInstalledGame finds an installed copy by app id, title, launcher rec
   assert.deepEqual(importer.locateInstalledGame({ name: "", appid: "", homedir: home, env: {} }), { found: false });
 });
 
-test("scanSteam without a Steam install returns a warning and no sources", t => {
+test("scanSteam without a Steam install returns a warning and no sources", async t => {
   const home = tmpDir(t, "msp-steam-none-");
   const scan = importer.scanSteam({ homedir: home, env: {} });
   assert.equal(scan.entries.length, 0);
@@ -246,7 +246,7 @@ test("scanSteam without a Steam install returns a warning and no sources", t => 
   assert.match(scan.warnings.join("\n"), /No Steam library was found/);
 });
 
-test("scanHeroic reads Epic + GOG installed lists and per-game prefixes", t => {
+test("scanHeroic reads Epic + GOG installed lists and per-game prefixes", async t => {
   const home = tmpDir(t, "msp-heroic-");
   const { epicDir, gogWin, gogLin } = makeHeroicTree(home);
   const scan = importer.scanHeroic({ homedir: home });
@@ -272,7 +272,7 @@ test("scanHeroic reads Epic + GOG installed lists and per-game prefixes", t => {
   assert.equal(lin.executable, path.join(gogLin, "start.sh"));
 });
 
-test("scanHeroic surfaces missing libraries without failing", t => {
+test("scanHeroic surfaces missing libraries without failing", async t => {
   const home = tmpDir(t, "msp-heroic-missing-");
   fs.mkdirSync(path.join(home, ".config", "heroic"), { recursive: true });
   const scan = importer.scanHeroic({ homedir: home });
@@ -282,7 +282,7 @@ test("scanHeroic surfaces missing libraries without failing", t => {
   assert.match(scan.warnings.join("\n"), /Heroic GOG library/);
 });
 
-test("scanFolders picks one executable per game folder with heuristics", t => {
+test("scanFolders picks one executable per game folder with heuristics", async t => {
   const root = path.join(tmpDir(t, "msp-folders-"), "games");
   makeFolderTree(root);
   const scan = importer.scanFolders({ roots: [root] });
@@ -303,7 +303,7 @@ test("scanFolders picks one executable per game folder with heuristics", t => {
   assert.ok(!byName.has(".hidden"));
 });
 
-test("folder scan accepts Linux native builds (ELF without extension, .amd64) and skips non-ELF files", t => {
+test("folder scan accepts Linux native builds (ELF without extension, .amd64) and skips non-ELF files", async t => {
   const root = path.join(tmpDir(t, "msp-linux-exe-"), "games");
   const elf = Buffer.concat([Buffer.from([0x7f, 0x45, 0x4c, 0x46]), Buffer.from("elf-header-rest")]);
   writeFile(path.join(root, "Moonlit", "Moonlit"), elf);
@@ -319,7 +319,7 @@ test("folder scan accepts Linux native builds (ELF without extension, .amd64) an
   assert.ok(!byName.has("NotAGame"), "an extensionless non-ELF file is not a game executable");
 });
 
-test("buildLaunchConfig maps sources onto runnable configs", () => {
+test("buildLaunchConfig maps sources onto runnable configs", async () => {
   const steam = importer.buildLaunchConfig({ source: "steam", externalId: "291550" });
   assert.equal(steam.runner, "steam");
   assert.equal(steam.executable, "steam://rungameid/291550");
@@ -348,7 +348,7 @@ test("buildLaunchConfig maps sources onto runnable configs", () => {
   assert.equal(linux.prefix, "");
 });
 
-test("import is idempotent, merges by name/path and keeps user launch configs", t => {
+test("import is idempotent, merges by name/path and keeps user launch configs", async t => {
   const home = tmpDir(t, "msp-import-");
   makeSteamTree(home);
   makeHeroicTree(home);
@@ -368,7 +368,7 @@ test("import is idempotent, merges by name/path and keeps user launch configs", 
   assert.equal(preview.existingCount, 0);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM games").get().n, 0, "preview writes nothing");
 
-  const first = importer.importEntries({ db, entries: all, library, scannedSources: ["steam", "epic", "gog", "folder"] });
+  const first = await importer.importEntries({ db, entries: all, library, scannedSources: ["steam", "epic", "gog", "folder"] });
   assert.equal(first.imported, 10);
   assert.equal(first.linked, 0);
   assert.equal(first.existing, 0);
@@ -409,14 +409,14 @@ test("import is idempotent, merges by name/path and keeps user launch configs", 
   assert.equal(preview2.newCount, 0);
   assert.equal(preview2.existingCount, 10);
   assert.equal(preview2.missingCount, 0);
-  const second = importer.importEntries({ db, entries: all, library, scannedSources: ["steam", "epic", "gog", "folder"] });
+  const second = await importer.importEntries({ db, entries: all, library, scannedSources: ["steam", "epic", "gog", "folder"] });
   assert.equal(second.imported, 0);
   assert.deepEqual(second.importedIds, [], "re-import creates nothing new to mark");
   assert.equal(second.existing, 10);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM games").get().n, 10, "no duplicates on rescan");
 });
 
-test("merge rules: same name or install path links instead of duplicating", t => {
+test("merge rules: same name or install path links instead of duplicating", async t => {
   const home = tmpDir(t, "msp-merge-");
   const { lib2Apps } = makeSteamTree(home);
   const db = freshDb(t);
@@ -439,7 +439,7 @@ test("merge rules: same name or install path links instead of duplicating", t =>
   assert.equal(preview.newCount, 0);
 
   // import with Deadlock's manifest present: the entry links to the path-matched game first
-  const result = importer.importEntries({ db, entries: [deadlock], library, scannedSources: ["steam"] });
+  const result = await importer.importEntries({ db, entries: [deadlock], library, scannedSources: ["steam"] });
   assert.equal(result.linked, 1);
   assert.equal(result.imported, 0);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM games").get().n, 2);
@@ -452,21 +452,21 @@ test("merge rules: same name or install path links instead of duplicating", t =>
   const brawlScan = scan.entries.find(entry => entry.name === "Brawlhalla");
   const named = library.createGame(db, { name: "Brawlhalla" });
   assert.equal(named.id !== existing.id, true);
-  const linkedNamed = importer.importEntries({ db, entries: [brawlScan], library, scannedSources: ["steam"] });
+  const linkedNamed = await importer.importEntries({ db, entries: [brawlScan], library, scannedSources: ["steam"] });
   assert.equal(linkedNamed.linked, 1);
   const namedAfter = library.getGame(db, named.id);
   assert.equal(namedAfter.launchConfig.runner, "steam");
   assert.equal(namedAfter.source, "Steam");
 });
 
-test("a rescan flags vanished installs as missing and restores them", t => {
+test("a rescan flags vanished installs as missing and restores them", async t => {
   const home = tmpDir(t, "msp-missing-");
   const { steamApps, steam, lib2 } = makeSteamTree(home);
   const db = freshDb(t);
   const sources = ["steam"];
 
   const scan1 = importer.scanSteam({ homedir: home, env: {} });
-  const first = importer.importEntries({ db, entries: scan1.entries, library, scannedSources: sources });
+  const first = await importer.importEntries({ db, entries: scan1.entries, library, scannedSources: sources });
   assert.equal(first.imported, 4);
   const deadlockRow = db
     .prepare("SELECT game_id FROM external_entries WHERE source = 'steam' AND external_id = '1422450'")
@@ -480,7 +480,7 @@ test("a rescan flags vanished installs as missing and restores them", t => {
   const preview = importer.previewImport({ db, entries: scan2.entries, scannedSources: sources });
   assert.equal(preview.missingCount, 1);
   assert.deepEqual(preview.missingNames, ["1422450"]);
-  const second = importer.importEntries({ db, entries: scan2.entries, library, scannedSources: sources });
+  const second = await importer.importEntries({ db, entries: scan2.entries, library, scannedSources: sources });
   assert.equal(second.missing, 1);
   assert.equal(second.existing, 3);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM games").get().n, 4, "the game is kept, not silently removed");
@@ -495,7 +495,7 @@ test("a rescan flags vanished installs as missing and restores them", t => {
     appManifest("1422450", { name: "Deadlock", StateFlags: "4", installdir: "Deadlock" })
   );
   const scan3 = importer.scanSteam({ homedir: home, env: {} });
-  const third = importer.importEntries({ db, entries: scan3.entries, library, scannedSources: sources });
+  const third = await importer.importEntries({ db, entries: scan3.entries, library, scannedSources: sources });
   assert.equal(third.existing, 4);
   assert.equal(third.missing, 0);
   assert.equal(library.getGame(db, deadlockId).imported.installed, true);
@@ -505,12 +505,12 @@ test("a rescan flags vanished installs as missing and restores them", t => {
   void steamApps;
 });
 
-test("folder rescan: a moved game folder links to the same game and flags the old path", t => {
+test("folder rescan: a moved game folder links to the same game and flags the old path", async t => {
   const root = path.join(tmpDir(t, "msp-move-"), "games");
   makeFolderTree(root);
   const db = freshDb(t);
   const scan1 = importer.scanFolders({ roots: [root] });
-  const first = importer.importEntries({ db, entries: scan1.entries, library, scannedSources: ["folder"] });
+  const first = await importer.importEntries({ db, entries: scan1.entries, library, scannedSources: ["folder"] });
   assert.equal(first.imported, 3);
 
   // the game moves to a second root (same folder name, new path)
@@ -518,7 +518,7 @@ test("folder rescan: a moved game folder links to the same game and flags the ol
   fs.mkdirSync(root2, { recursive: true });
   fs.renameSync(path.join(root, "Alpha Game"), path.join(root2, "Alpha Game"));
   const scan2 = importer.scanFolders({ roots: [root, root2] });
-  const second = importer.importEntries({ db, entries: scan2.entries, library, scannedSources: ["folder"] });
+  const second = await importer.importEntries({ db, entries: scan2.entries, library, scannedSources: ["folder"] });
   assert.equal(second.missing, 1, "the old path is flagged missing");
   assert.equal(second.linked, 1, "the moved folder links to the existing game by name");
   assert.equal(second.imported, 0);
@@ -529,7 +529,7 @@ test("folder rescan: a moved game folder links to the same game and flags the ol
   assert.equal(detail.imported.installed, true);
 });
 
-test("scanFolders: publisher folders split into games, single-game roots keep their name", t => {
+test("scanFolders: publisher folders split into games, single-game roots keep their name", async t => {
   const base = tmpDir(t, "msp-layouts-");
   // publisher layout: root/Publisher/Game/...
   const pubRoot = path.join(base, "lib");
@@ -563,7 +563,7 @@ test("scanFolders: publisher folders split into games, single-game roots keep th
   assert.deepEqual(stray.entries.map(e => e.name), ["Real Game"]);
 });
 
-test("scanFolderCandidates rates folders, offers executables and skips library duplicates", t => {
+test("scanFolderCandidates rates folders, offers executables and skips library duplicates", async t => {
   const home = tmpDir(t, "msp-cand-home-");
   makeSteamTree(home); // Steam records: Brawlhalla 291550, Deadlock, THE FINALS, Vanished Game
   const root = path.join(tmpDir(t, "msp-cand-"), "games");
@@ -599,7 +599,7 @@ test("scanFolderCandidates rates folders, offers executables and skips library d
 
   // import only the picked folder, with the executable the user chose
   const chosen = possible.executables.find(exe => exe.name === "Extra Mode.exe") || possible.executables[1];
-  const summary = importer.importFolderSelections({
+  const summary = await importer.importFolderSelections({
     db,
     library,
     selections: [{ installPath: possible.installPath, name: possible.name, executable: chosen.path }],
@@ -616,7 +616,7 @@ test("scanFolderCandidates rates folders, offers executables and skips library d
 
   // a folder scan's embedded Steam App ID (carried by the selection) becomes a Steam link at import
   const mysteryPath = path.join(root, "Mystery Game");
-  const mysterySummary = importer.importFolderSelections({
+  const mysterySummary = await importer.importFolderSelections({
     db,
     library,
     selections: [{ installPath: mysteryPath, name: "Mystery Game", executable: path.join(mysteryPath, "MysteryGame.exe"), appid: "9999990" }],
@@ -658,7 +658,7 @@ test("scanFolderCandidates rates folders, offers executables and skips library d
 
   // import validates the renderer-supplied executable: outside the folder or not an exe is ignored
   const hackDb = freshDb(t);
-  const hack = importer.importFolderSelections({
+  const hack = await importer.importFolderSelections({
     db: hackDb,
     library,
     selections: [{ installPath: binRoot, name: "  ", executable: "/bin/sh" }],
@@ -670,7 +670,7 @@ test("scanFolderCandidates rates folders, offers executables and skips library d
   assert.ok(hackDetail.launchConfig.executable.startsWith(binRoot + path.sep), "executable outside the install folder is rejected");
 });
 
-test("scanFolderCandidates skips junk folders and official launcher games", t => {
+test("scanFolderCandidates skips junk folders and official launcher games", async t => {
   const home = tmpDir(t, "msp-junk-home-");
   makeSteamTree(home);
   const steamCommon = path.join(home, ".local", "share", "Steam", "steamapps", "common");
@@ -690,7 +690,7 @@ test("scanFolderCandidates skips junk folders and official launcher games", t =>
   assert.ok(!names.includes("Brawlhalla"));
 });
 
-test("scanFolders skips junk folders and official launcher installs", t => {
+test("scanFolders skips junk folders and official launcher installs", async t => {
   const home = tmpDir(t, "msp-sf-home-");
   makeSteamTree(home);
   const steamCommon = path.join(home, ".local", "share", "Steam", "steamapps", "common");
@@ -704,7 +704,7 @@ test("scanFolders skips junk folders and official launcher installs", t => {
   assert.deepEqual(scan.entries.map(entry => entry.name), ["Game One"]);
 });
 
-test("scanSource epic and gog filter the Heroic scanner to one store", t => {
+test("scanSource epic and gog filter the Heroic scanner to one store", async t => {
   const home = tmpDir(t, "msp-src-home-");
   makeHeroicTree(home);
   const epic = importer.scanSource("epic", { homedir: home });
@@ -715,15 +715,15 @@ test("scanSource epic and gog filter the Heroic scanner to one store", t => {
   assert.ok(heroic.entries.some(entry => entry.source === "epic") && heroic.entries.some(entry => entry.source === "gog"));
 });
 
-test("importFolderSelections skips a folder with no executable and reports a warning", t => {
+test("importFolderSelections skips a folder with no executable and reports a warning", async t => {
   const db = freshDb(t);
   const empty = tmpDir(t, "msp-cand-empty-");
-  const summary = importer.importFolderSelections({ db, library, selections: [{ installPath: empty, name: "Empty" }] });
+  const summary = await importer.importFolderSelections({ db, library, selections: [{ installPath: empty, name: "Empty" }] });
   assert.equal(summary.imported, 0);
   assert.ok(summary.warnings.length >= 1);
 });
 
-test("scanFolderCandidates collapses nested variant folders into one game (no cross-tier duplicates)", t => {
+test("scanFolderCandidates collapses nested variant folders into one game (no cross-tier duplicates)", async t => {
   const home = tmpDir(t, "msp-dup-home-");
   makeSteamTree(home);
   const root = path.join(tmpDir(t, "msp-dup-"), "drmfree");
@@ -756,7 +756,7 @@ test("scanFolderCandidates collapses nested variant folders into one game (no cr
   assert.deepEqual(legacy.entries.map(entry => entry.name).sort(), ["Alpha", "Beta", "Phantom Clone"]);
 });
 
-test("scanFolderCandidates keeps a game with direct exe + helper sub-folders as one entry", t => {
+test("scanFolderCandidates keeps a game with direct exe + helper sub-folders as one entry", async t => {
   const home = tmpDir(t, "msp-helper-home-");
   makeSteamTree(home);
   const root = path.join(tmpDir(t, "msp-helper-"), "games");
@@ -776,7 +776,7 @@ test("scanFolderCandidates keeps a game with direct exe + helper sub-folders as 
   assert.equal(entry.confidence, "possible", "app id 480 does not promote the tier");
 });
 
-test("executable scoring prefers the real game binary, penalises helpers and collapses duplicate names", t => {
+test("executable scoring prefers the real game binary, penalises helpers and collapses duplicate names", async t => {
   const root = path.join(tmpDir(t, "msp-exe-score-"), "Phantom Blade Zero");
   writeFile(path.join(root, "PBZ.exe"), Buffer.alloc(200 * 1024));
   writeFile(path.join(root, "utils", "8za_v2.exe"), Buffer.alloc(120 * 1024));
@@ -793,7 +793,7 @@ test("executable scoring prefers the real game binary, penalises helpers and col
   assert.ok(guide > 0 && checkEnv > 0, "a big guide/helper exe is ranked behind the game binary");
 });
 
-test("scanFolderCandidates promotes folders with game-file evidence to likely", t => {
+test("scanFolderCandidates promotes folders with game-file evidence to likely", async t => {
   const home = tmpDir(t, "msp-mark-home-");
   const root = path.join(tmpDir(t, "msp-mark-"), "games");
   // no markers → stays possible
@@ -814,7 +814,7 @@ test("scanFolderCandidates promotes folders with game-file evidence to likely", 
   assert.deepEqual(scan.groups.possible.map(item => item.name), ["No Steam Data"]);
 });
 
-test("scanFolderCandidates dedupes symlinked roots by canonical path", t => {
+test("scanFolderCandidates dedupes symlinked roots by canonical path", async t => {
   const home = tmpDir(t, "msp-sym-home-");
   const root = path.join(tmpDir(t, "msp-sym-"), "games");
   writeFile(path.join(root, "Alpha", "Alpha.exe"), "MZ");
@@ -832,7 +832,7 @@ test("scanFolderCandidates dedupes symlinked roots by canonical path", t => {
   assert.equal(scan.roots.length, 1);
 });
 
-test("scanEpicLocal reads the Epic Games Launcher journal and classic .item manifests", t => {
+test("scanEpicLocal reads the Epic Games Launcher journal and classic .item manifests", async t => {
   const home = tmpDir(t, "msp-epic-home-");
   const dataDir = path.join(home, ".local", "share", "com.epicgames.eglv2");
   const fortniteDir = path.join(home, "epic games", "Fortnite");
@@ -968,7 +968,7 @@ test("scanEpicLocal reads the Epic Games Launcher journal and classic .item mani
   assert.equal(config.workingDir, fortniteDir);
 });
 
-test("importEntries creates an Epic game that launches through the Epic deep link", t => {
+test("importEntries creates an Epic game that launches through the Epic deep link", async t => {
   const home = tmpDir(t, "msp-epic-import-");
   const dataDir = path.join(home, ".local", "share", "com.epicgames.eglv2");
   const gameDir = path.join(home, "epic games", "Control");
@@ -991,7 +991,7 @@ test("importEntries creates an Epic game that launches through the Epic deep lin
   );
   const scan = importer.scanSource("epic", { homedir: home, env: {}, epicManifestDirs: [] });
   const db = freshDb(t);
-  const summary = importer.importEntries({ db, entries: scan.entries, library, scannedSources: ["epic"] });
+  const summary = await importer.importEntries({ db, entries: scan.entries, library, scannedSources: ["epic"] });
   assert.equal(summary.imported, 1);
   const game = library.getGame(db, summary.importedIds[0]);
   assert.equal(game.name, "Control");
@@ -1010,12 +1010,12 @@ test("importEntries creates an Epic game that launches through the Epic deep lin
   // a rescan after the folder disappears flags the linked entry missing (uninstalled)
   fs.rmSync(gameDir, { recursive: true, force: true });
   const empty = importer.scanSource("epic", { homedir: home, env: {}, epicManifestDirs: [] });
-  const again = importer.importEntries({ db, entries: empty.entries, library, scannedSources: empty.scannedSources });
+  const again = await importer.importEntries({ db, entries: empty.entries, library, scannedSources: empty.scannedSources });
   assert.equal(again.missing, 1);
   assert.equal(db.prepare("SELECT installed FROM external_entries WHERE game_id = ?").get(game.id).installed, 0);
 });
 
-test("Epic scan treats an unreadable journal as unscanned but a header-only journal as a readable empty library", t => {
+test("Epic scan treats an unreadable journal as unscanned but a header-only journal as a readable empty library", async t => {
   const home = tmpDir(t, "msp-epic-journal-");
   const dataDir = path.join(home, ".local", "share", "com.epicgames.eglv2");
   writeFile(path.join(dataDir, "installations.jsonl"), "not json at all\n{broken\n");
@@ -1040,7 +1040,7 @@ test("Epic scan treats an unreadable journal as unscanned but a header-only jour
   assert.ok(!mixed.scannedSources.includes("epic"), "readable Heroic does not mark an unreadable EGL journal as scanned");
 });
 
-test("linked Epic games get the EGL launch config when none exists; user edits survive later rescans", t => {
+test("linked Epic games get the EGL launch config when none exists; user edits survive later rescans", async t => {
   const home = tmpDir(t, "msp-epic-relink-");
   const gameDir = path.join(home, "Epic Games", "Relink Test");
   fs.mkdirSync(gameDir, { recursive: true });
@@ -1059,7 +1059,7 @@ test("linked Epic games get the EGL launch config when none exists; user edits s
   };
   const db = freshDb(t);
   const game = library.createGame(db, { name: "Relink Test", source: "Epic Games" });
-  importer.importEntries({ db, entries: [entry], library, scannedSources: ["epic"] });
+  await importer.importEntries({ db, entries: [entry], library, scannedSources: ["epic"] });
   const linked = library.getGame(db, game.id);
   assert.equal(linked.installDir, gameDir);
   assert.equal(linked.launchConfig.runner, "command");
@@ -1069,7 +1069,7 @@ test("linked Epic games get the EGL launch config when none exists; user edits s
   library.updateGame(db, game.id, {
     launchConfig: { ...linked.launchConfig, args: `${entry.launchUri}&custom=hello%20world&x=a+b`, env: { CUSTOM_FLAG: "1" } },
   });
-  importer.importEntries({ db, entries: [entry], library, scannedSources: ["epic"] });
+  await importer.importEntries({ db, entries: [entry], library, scannedSources: ["epic"] });
   const again = library.getGame(db, game.id);
   assert.equal(again.launchConfig.args, `${entry.launchUri}&custom=hello%20world&x=a+b`, "custom deep-link args survive verbatim");
   assert.equal(again.launchConfig.env.CUSTOM_FLAG, "1", "custom env survives a rescan");
@@ -1082,7 +1082,7 @@ test("linked Epic games get the EGL launch config when none exists; user edits s
     scannedSources: ["epic"],
   });
   assert.equal(preview.missingCount, 0, "preview agrees with the import about the superseded Epic link");
-  importer.importEntries({
+  await importer.importEntries({
     db,
     entries: [{ ...entry, externalId: "relink:new:RelinkTestV2", launchUri: newUri }],
     library,
@@ -1096,7 +1096,7 @@ test("linked Epic games get the EGL launch config when none exists; user edits s
   assert.equal(links[0].installed, 1, "the game stays installed after an Epic republish");
 });
 
-test("a hand-tuned Proton launch config on a same-name Epic entry is left untouched", t => {
+test("a hand-tuned Proton launch config on a same-name Epic entry is left untouched", async t => {
   const home = tmpDir(t, "msp-epic-tuned-");
   const gameDir = path.join(home, "Epic Games", "Tuned Game");
   fs.mkdirSync(gameDir, { recursive: true });
@@ -1109,7 +1109,7 @@ test("a hand-tuned Proton launch config on a same-name Epic entry is left untouc
     installDir: gameDir,
     launchConfig: { runner: "proton", executable: exe, args: "--hand-tuned", workingDir: gameDir, env: { A: "1" }, prefix: "" },
   });
-  importer.importEntries({
+  await importer.importEntries({
     db,
     entries: [
       {
@@ -1135,7 +1135,7 @@ test("a hand-tuned Proton launch config on a same-name Epic entry is left untouc
   assert.equal(after.installDir, gameDir);
 });
 
-test("EGL journal keeps the latest complete record per AppName when Epic issues a new installation id", t => {
+test("EGL journal keeps the latest complete record per AppName when Epic issues a new installation id", async t => {
   const home = tmpDir(t, "msp-epic-reinstall-");
   const dataDir = path.join(home, ".local", "share", "com.epicgames.eglv2");
   const oldDir = path.join(home, "epic games", "Old Place");
@@ -1172,7 +1172,7 @@ test("EGL journal keeps the latest complete record per AppName when Epic issues 
   assert.equal(matching[0].installPath, newDir, "the newest complete record wins");
 });
 
-test("a corrupt Heroic installed.json does not let a valid EGL journal flag Heroic Epic games missing", t => {
+test("a corrupt Heroic installed.json does not let a valid EGL journal flag Heroic Epic games missing", async t => {
   const home = tmpDir(t, "msp-epic-heroic-corrupt-");
   const dataDir = path.join(home, ".local", "share", "com.epicgames.eglv2");
   writeFile(path.join(dataDir, "installations.jsonl"), JSON.stringify({ version: 1 }) + "\n");
@@ -1182,7 +1182,7 @@ test("a corrupt Heroic installed.json does not let a valid EGL journal flag Hero
   assert.ok(!scan.scannedSources.includes("epic"), "epic rows are not flagged missing while Heroic's Epic file is unreadable");
 });
 
-test("manual edits and manual artwork are protected from automatic writers", t => {
+test("manual edits and manual artwork are protected from automatic writers", async t => {
   const db = freshDb(t);
   const game = library.createGame(db, { name: "Manual Game" });
   library.updateGame(db, game.id, {
@@ -1225,7 +1225,7 @@ test("manual edits and manual artwork are protected from automatic writers", t =
   assert.equal(library.getGame(db, game.id).media.cover || null, null, "auto artwork never refills a deliberately cleared cover");
 });
 
-test("automatic launcher import fill cannot overwrite a manually saved launch config", t => {
+test("automatic launcher import fill cannot overwrite a manually saved launch config", async t => {
   const db = freshDb(t);
   const game = library.createGame(db, { name: "Custom Launch" });
   library.updateGame(db, game.id, {
@@ -1241,7 +1241,7 @@ test("automatic launcher import fill cannot overwrite a manually saved launch co
   assert.equal(library.getGame(db, game.id).launchConfig.executable, "/games/Custom.exe");
 });
 
-test("replacing a manual field with metadata releases its manual lock", t => {
+test("replacing a manual field with metadata releases its manual lock", async t => {
   const db = freshDb(t);
   const game = library.createGame(db, { name: "Locked Game" });
   library.updateGame(db, game.id, { description: "Custom words", developer: "Custom Dev" });
@@ -1262,7 +1262,7 @@ test("replacing a manual field with metadata releases its manual lock", t => {
 });
 
 
-test("unlockArt releases only the requested manual artwork kinds", t => {
+test("unlockArt releases only the requested manual artwork kinds", async t => {
   const db = freshDb(t);
   const game = library.createGame(db, { name: "Art Lock" });
   library.setMedia(db, game.id, "cover", "custom-cover.png");
@@ -1275,7 +1275,7 @@ test("unlockArt releases only the requested manual artwork kinds", t => {
   assert.equal(library.getGame(db, game.id).media.cover, "automatic-cover.jpg", "released artwork can be refetched");
 });
 
-test("scanFolderCandidates ignores relative launch paths deciding 'from another folder'", t => {
+test("scanFolderCandidates ignores relative launch paths deciding 'from another folder'", async t => {
   const home = tmpDir(t, "msp-cand-rel-home-");
   const root = path.join(tmpDir(t, "msp-cand-rel-"), "games");
   writeFile(path.join(root, "Rel Game", "RelGame.exe"), "MZ");
@@ -1291,7 +1291,7 @@ test("scanFolderCandidates ignores relative launch paths deciding 'from another 
   assert.equal(row.inLibraryPath, "", "no absolute folder recorded");
 });
 
-test("importFolderSelections addAnyway adds a separate Folder Scan copy and keeps the folder link", t => {
+test("importFolderSelections addAnyway adds a separate Folder Scan copy and keeps the folder link", async t => {
   const db = freshDb(t);
   const root = path.join(tmpDir(t, "msp-anyway-"), "games");
   const folder = path.join(root, "Known Game");
@@ -1305,7 +1305,7 @@ test("importFolderSelections addAnyway adds a separate Folder Scan copy and keep
     ...extra,
   });
 
-  const first = importer.importFolderSelections({ db, library, selections: [pick({ addAnyway: true })] });
+  const first = await importer.importFolderSelections({ db, library, selections: [pick({ addAnyway: true })] });
   assert.equal(first.imported, 1, "addAnyway creates a new game");
   const games = library.listGames(db, { q: "Known Game" });
   assert.equal(games.length, 2, "original + duplicate row");
@@ -1323,15 +1323,15 @@ test("importFolderSelections addAnyway adds a separate Folder Scan copy and keep
 
   // second run: the folder is now linked to the duplicate — a plain import does nothing, addAnyway
   // adds another row without re-pointing the existing folder link
-  const plain = importer.importFolderSelections({ db, library, selections: [pick()] });
+  const plain = await importer.importFolderSelections({ db, library, selections: [pick()] });
   assert.equal(plain.imported, 0, "plain selection of the linked folder imports nothing");
-  const second = importer.importFolderSelections({ db, library, selections: [pick({ addAnyway: true })] });
+  const second = await importer.importFolderSelections({ db, library, selections: [pick({ addAnyway: true })] });
   assert.equal(second.imported, 1, "another Add anyway row");
   assert.equal(library.listGames(db, { q: "Known Game" }).length, 3);
   assert.equal(folderLink().game_id, dup.id, "existing folder link stays on its game");
 });
 
-test("libraryImport: steamInstallStatus reads StateFlags across Steam libraries", t => {
+test("libraryImport: steamInstallStatus reads StateFlags across Steam libraries", async t => {
   const home = tmpDir(t, "msp-steam-status-");
   const steam = path.join(home, ".local", "share", "Steam");
   const steamApps = path.join(steam, "steamapps");

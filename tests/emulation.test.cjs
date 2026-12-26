@@ -117,7 +117,7 @@ test("scanRoms finds games across consoles and maps platforms", async () => {
   assert.ok(!scan.scannedSources.includes("rom:ps4"));
 });
 
-test("scanRoms cleanRomName strips tags, metadata and underscores", () => {
+test("scanRoms cleanRomName strips tags, metadata and underscores", async () => {
   assert.equal(emulation.cleanRomName("Pokemon Sword [0100ABF008968000][v0] (9.53 GB).nsp"), "Pokemon Sword");
   assert.equal(emulation.cleanRomName("Spore Hero (USA) (En,Fr,Es).rvz"), "Spore Hero");
   assert.equal(emulation.cleanRomName("Pokemon_Diamond_USA_NDS-LGC.nds"), "Pokemon Diamond");
@@ -125,7 +125,7 @@ test("scanRoms cleanRomName strips tags, metadata and underscores", () => {
   assert.equal(emulation.cleanRomName("Game (Special Edition)"), "Game (Special Edition)");
 });
 
-test("xbox360 unknown title id falls back to the title id name", () => {
+test("xbox360 unknown title id falls back to the title id name", async () => {
   const dir = path.join(tmp("msp-x360-"), "xbox360");
   const file = path.join(dir, "0000000000000000", "ABCD1234", "00000002", "GAMEFILE");
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -142,7 +142,7 @@ test("scanRoms reports an unreadable root as a warning", async () => {
   assert.ok(scan.warnings[0].includes("/nonexistent/roms"));
 });
 
-test("detectEmulators finds executables in the search dirs", () => {
+test("detectEmulators finds executables in the search dirs", async () => {
   const bin = tmp("msp-bin-");
   const melon = write(path.join(bin, "melonDS"), "#!/bin/sh\n");
   fs.chmodSync(melon, 0o755);
@@ -153,7 +153,7 @@ test("detectEmulators finds executables in the search dirs", () => {
   assert.equal(found.duckstation, undefined);
 });
 
-test("autoDetectProfiles creates profiles for detected emulators and keeps user binaries", () => {
+test("autoDetectProfiles creates profiles for detected emulators and keeps user binaries", async () => {
   const db = openDatabase(path.join(tmp("msp-db-"), "test.db"));
   const bin = tmp("msp-bin-");
   const melon = write(path.join(bin, "melonDS"), "#!/bin/sh\n");
@@ -178,7 +178,7 @@ test("autoDetectProfiles creates profiles for detected emulators and keeps user 
   db.close();
 });
 
-test("upsertProfile validates the console and cleans save dirs", () => {
+test("upsertProfile validates the console and cleans save dirs", async () => {
   const db = openDatabase(path.join(tmp("msp-db-"), "test.db"));
   assert.throws(() => emulation.upsertProfile(db, "dreamcast", {}), /Unknown console/);
   const saved = emulation.upsertProfile(db, "ps3", {
@@ -193,7 +193,7 @@ test("upsertProfile validates the console and cleans save dirs", () => {
   db.close();
 });
 
-test("emulationContext resolves the ROM path, console and profile", () => {
+test("emulationContext resolves the ROM path, console and profile", async () => {
   const db = openDatabase(path.join(tmp("msp-db-"), "test.db"));
   const rom = write(path.join(tmp("msp-roms-"), "Stub PS3", "PS3_GAME", "USRDIR", "EBOOT.BIN"), "EB");
   const game = library.createGame(db, {
@@ -220,7 +220,7 @@ test("emulationContext resolves the ROM path, console and profile", () => {
   db.close();
 });
 
-test("emulator runner builds args from the profile template and honours per-game overrides", () => {
+test("emulator runner builds args from the profile template and honours per-game overrides", async () => {
   const launch = require("../electron/modules/core/launch.js");
   const home = tmp("msp-home-");
   const stub = write(path.join(home, "emu-stub.sh"), "#!/bin/sh\n");
@@ -262,7 +262,7 @@ test("emulator runner builds args from the profile template and honours per-game
   assert.deepEqual(override.args, ["--alt", rom]);
 });
 
-test("emulator runner errors are honest about what is missing", () => {
+test("emulator runner errors are honest about what is missing", async () => {
   const launch = require("../electron/modules/core/launch.js");
   const home = tmp("msp-home-");
   const stub = write(path.join(home, "emu-stub.sh"), "#!/bin/sh\n");
@@ -299,7 +299,7 @@ test("emulator runner errors are honest about what is missing", () => {
   );
 });
 
-test("saveDirToOpen prefers an existing save folder and falls back to the ROM folder", () => {
+test("saveDirToOpen prefers an existing save folder and falls back to the ROM folder", async () => {
   const db = openDatabase(path.join(tmp("msp-db-"), "test.db"));
   const saves = tmp("msp-saves-");
   const rom = write(path.join(tmp("msp-roms-"), "Game.3ds"), "rom");
@@ -328,7 +328,7 @@ test("ROM entries import through library-import: new games, links, idempotent re
   assert.equal(preview.newCount, 9);
   assert.ok(preview.linkedNames.includes("Stub 3DS"));
 
-  const summary = importer.importEntries({ db, entries: scan.entries, library, scannedSources: scan.scannedSources });
+  const summary = await importer.importEntries({ db, entries: scan.entries, library, scannedSources: scan.scannedSources });
   assert.equal(summary.imported, 9);
   assert.equal(summary.linked, 1);
   assert.equal(summary.existing, 0);
@@ -347,7 +347,7 @@ test("ROM entries import through library-import: new games, links, idempotent re
   db.close();
 });
 
-test("ROM fuzzy matching links release-name variants but never sequel numbers", () => {
+test("ROM fuzzy matching links release-name variants but never sequel numbers", async () => {
   const db = openDatabase(path.join(tmp("msp-db-"), "test.db"));
   library.createGame(db, { name: "Pokémon FireRed", platform: "Nintendo Game Boy Advance" });
   library.createGame(db, { name: "Pokémon White Version", platform: "Nintendo DS" });

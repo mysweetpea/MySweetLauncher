@@ -45,9 +45,9 @@ function explorerGames(db) {
   return library.explorer(db).categories.flatMap(category => category.games.map(game => ({ ...game, cats: category.name })));
 }
 
-test("owned games import into their Store category with installed / not-installed flags", t => {
+test("owned games import into their Store category with installed / not-installed flags", async t => {
   const db = freshDb(t);
-  const summary = importFromAccounts({
+  const summary = await importFromAccounts({
     db,
     library,
     importer,
@@ -83,7 +83,7 @@ test("owned games import into their Store category with installed / not-installe
   assert.equal(summary.wishlist.find(item => item.appid === "500").addedAt, "2023-01-01");
 
   // second run is a no-op
-  const again = importFromAccounts({
+  const again = await importFromAccounts({
     db,
     library,
     importer,
@@ -98,9 +98,9 @@ test("owned games import into their Store category with installed / not-installe
   assert.equal(again.playtimeChanged, 0);
 });
 
-test("a game owned on two stores stays installed when either copy is installed", t => {
+test("a game owned on two stores stays installed when either copy is installed", async t => {
   const db = freshDb(t);
-  importFromAccounts({
+  await importFromAccounts({
     db,
     library,
     importer,
@@ -137,9 +137,9 @@ test("a game owned on two stores stays installed when either copy is installed",
   assert.equal(explorerRow.installed, true, "installed if ANY store copy is installed");
 });
 
-test("import options can be switched off individually", t => {
+test("import options can be switched off individually", async t => {
   const db = freshDb(t);
-  const summary = importFromAccounts({
+  const summary = await importFromAccounts({
     db,
     library,
     importer,
@@ -153,7 +153,7 @@ test("import options can be switched off individually", t => {
   assert.equal(summary.wishlistAdded, 1, "wishlist still merges");
 });
 
-test("re-importing an owned game keeps the install path the scanner stored", t => {
+test("re-importing an owned game keeps the install path the scanner stored", async t => {
   const db = freshDb(t);
   // what scanSteam would have written for an installed copy
   const game = library.createGame(db, { name: "Portal 2", source: "steam" });
@@ -162,7 +162,7 @@ test("re-importing an owned game keeps the install path the scanner stored", t =
     "INSERT INTO external_entries (game_id, source, external_id, install_path, installed, executable, first_seen_at, last_seen_at) VALUES (?, 'steam', '620', '/games/Portal 2', 1, 'portal2.exe', ?, ?)"
   ).run(game.id, seen, seen);
 
-  importFromAccounts({
+  await importFromAccounts({
     db,
     library,
     importer,
@@ -177,7 +177,7 @@ test("re-importing an owned game keeps the install path the scanner stored", t =
   assert.equal(row.executable, "portal2.exe", "owned-list import must not wipe executable");
 });
 
-test("importOptions forces playtime off when owned games are switched off", () => {
+test("importOptions forces playtime off when owned games are switched off", async () => {
   assert.deepEqual(importOptions({ mspStoreImportOptions: { games: false, playtime: true, wishlist: true } }), {
     games: false,
     playtime: false,
@@ -186,7 +186,7 @@ test("importOptions forces playtime off when owned games are switched off", () =
   assert.deepEqual(importOptions({}), { games: true, playtime: true, wishlist: true });
 });
 
-test("an install appearing or vanishing flips installedChanged on the summary", t => {
+test("an install appearing or vanishing flips installedChanged on the summary", async t => {
   const db = freshDb(t);
   const run = detectInstalled =>
     importFromAccounts({
@@ -198,16 +198,16 @@ test("an install appearing or vanishing flips installedChanged on the summary", 
       settings: {},
       detectInstalled,
     });
-  const first = run(() => new Set());
+  const first = await run(() => new Set());
   assert.equal(first.installedChanged, 0);
-  const second = run(() => new Set(["620"]));
+  const second = await run(() => new Set(["620"]));
   assert.equal(second.installedChanged, 1, "installed 0 -> 1 is reported");
   // the owned list is sticky: an entry that is installed stays installed (the local scanners are
   // what flag a vanished install), so a later empty scan is not a change
-  assert.equal(run(() => new Set()).installedChanged, 0);
+  assert.equal((await run(() => new Set())).installedChanged, 0);
 });
 
-test("owned Steam import brings local Steam unlocks and playtime fallback with it", t => {
+test("owned Steam import brings local Steam unlocks and playtime fallback with it", async t => {
   const db = freshDb(t);
   const local = {
     playtime: id => (id === "620" ? { seconds: 999, lastPlayed: "2026-02-02T00:00:00.000Z" } : null),
@@ -232,9 +232,9 @@ test("owned Steam import brings local Steam unlocks and playtime fallback with i
       settings: {},
       detectInstalled: () => new Set(),
     });
-  const summary = call();
+  const summary = await call();
   assert.equal(summary.achievementsUnlocked, 1, "summary reports the newly unlocked count");
-  assert.equal(call().achievementsUnlocked, 0, "a re-import unlocks nothing new");
+  assert.equal((await call()).achievementsUnlocked, 0, "a re-import unlocks nothing new");
   const game = library.listGames(db).find(item => item.name === "Portal 2");
   assert.ok(game, "owned game created");
   assert.equal(game.playtimeSeconds, 999, "local playtime fills in when the account had none");

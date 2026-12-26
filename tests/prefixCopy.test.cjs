@@ -30,13 +30,13 @@ function makePrefix(pfxDir) {
   fs.symlinkSync("../drive_c", path.join(pfxDir, "dosdevices", "c:"));
 }
 
-test("copyGamePrefix clones a compatdata prefix (with relative symlinks) into the game's own prefix", t => {
+test("copyGamePrefix clones a compatdata prefix (with relative symlinks) into the game's own prefix", async t => {
   const root = tmp(t, "msp-prefixcopy-");
   const source = path.join(root, "ascendara", "compatdata", "Some_Game");
   makePrefix(path.join(source, "pfx"));
   const prefixesDir = path.join(root, "msp", "prefixes");
 
-  const out = copyGamePrefix({ source, prefixesDir, gameId: "game-1" });
+  const out = await copyGamePrefix({ source, prefixesDir, gameId: "game-1" });
   assert.equal(out.mode, "clone");
   const dst = path.join(prefixesDir, "game-1", "pfx");
   assert.equal(fs.readFileSync(path.join(dst, "drive_c", "users", "steamuser", "Saved Games", "Game", "slot.sav"), "utf8"), "save-1");
@@ -48,25 +48,25 @@ test("copyGamePrefix clones a compatdata prefix (with relative symlinks) into th
   assert.equal(fs.readFileSync(path.join(source, "pfx", "drive_c", "users", "steamuser", "Saved Games", "Game", "slot.sav"), "utf8"), "save-1");
 });
 
-test("copyGamePrefix clones a direct WINEPREFIX (drive_c at the root)", t => {
+test("copyGamePrefix clones a direct WINEPREFIX (drive_c at the root)", async t => {
   const root = tmp(t, "msp-prefixcopy-direct-");
   const source = path.join(root, "lutris-prefix");
   write(path.join(source, "drive_c", "users", "steamuser", "Documents", "save.dat"), "s");
   const prefixesDir = path.join(root, "prefixes");
-  copyGamePrefix({ source, prefixesDir, gameId: "g2" });
+  await copyGamePrefix({ source, prefixesDir, gameId: "g2" });
   assert.equal(
     fs.readFileSync(path.join(prefixesDir, "g2", "pfx", "drive_c", "users", "steamuser", "Documents", "save.dat"), "utf8"),
     "s"
   );
 });
 
-test("a second copy refreshes user data + registry and leaves the rest of the existing prefix alone", t => {
+test("a second copy refreshes user data + registry and leaves the rest of the existing prefix alone", async t => {
   const root = tmp(t, "msp-prefixcopy-refresh-");
   const source = path.join(root, "ascendara", "compatdata", "Some_Game");
   const pfx = path.join(source, "pfx");
   makePrefix(pfx);
   const prefixesDir = path.join(root, "prefixes");
-  copyGamePrefix({ source, prefixesDir, gameId: "g3" });
+  await copyGamePrefix({ source, prefixesDir, gameId: "g3" });
   const dst = path.join(prefixesDir, "g3", "pfx");
 
   // Proton wrote its own files + the player progressed in MySweetLauncher, then Ascendara has newer saves
@@ -75,24 +75,24 @@ test("a second copy refreshes user data + registry and leaves the rest of the ex
   write(path.join(pfx, "drive_c", "users", "steamuser", "Saved Games", "Game", "slot.sav"), "save-2");
   write(path.join(pfx, "user.reg"), "reg-2");
 
-  const out = copyGamePrefix({ source, prefixesDir, gameId: "g3" });
+  const out = await copyGamePrefix({ source, prefixesDir, gameId: "g3" });
   assert.equal(out.mode, "refresh");
   assert.equal(fs.readFileSync(path.join(dst, "drive_c", "users", "steamuser", "Saved Games", "Game", "slot.sav"), "utf8"), "save-2");
   assert.equal(fs.readFileSync(path.join(dst, "user.reg"), "utf8"), "reg-2");
   assert.equal(fs.readFileSync(path.join(dst, "drive_c", "windows", "system32", "msp-only.dll"), "utf8"), "keep");
 });
 
-test("copyGamePrefix rejects a folder that is not a prefix and a source without user data", t => {
+test("copyGamePrefix rejects a folder that is not a prefix and a source without user data", async t => {
   const root = tmp(t, "msp-prefixcopy-bad-");
   const prefixesDir = path.join(root, "prefixes");
-  assert.throws(() => copyGamePrefix({ source: path.join(root, "nope"), prefixesDir, gameId: "x" }), /no longer available/);
+  await assert.rejects(copyGamePrefix({ source: path.join(root, "nope"), prefixesDir, gameId: "x" }), /no longer available/);
   const plain = path.join(root, "plain");
   fs.mkdirSync(plain, { recursive: true });
-  assert.throws(() => copyGamePrefix({ source: plain, prefixesDir, gameId: "x" }), /no longer available/);
+  await assert.rejects(copyGamePrefix({ source: plain, prefixesDir, gameId: "x" }), /no longer available/);
 });
 
 
-test("launch configs persist prefixSource + prefixCopiedAt (and default them to empty)", t => {
+test("launch configs persist prefixSource + prefixCopiedAt (and default them to empty)", async t => {
   const root = tmp(t, "msp-prefixcopy-db-");
   const db = openDatabase(path.join(root, "test.db"));
   t.after(() => {
@@ -120,7 +120,7 @@ test("launch configs persist prefixSource + prefixCopiedAt (and default them to 
   assert.equal(copied.launchConfig.prefixCopiedAt, "2026-12-23T20:00:00.000Z");
 });
 
-test("importFolderSelections copies the chosen prefix into the game's own prefix", t => {
+test("importFolderSelections copies the chosen prefix into the game's own prefix", async t => {
   const root = tmp(t, "msp-prefixcopy-import-");
   const db = openDatabase(path.join(root, "test.db"));
   t.after(() => {
@@ -134,7 +134,7 @@ test("importFolderSelections copies the chosen prefix into the game's own prefix
   write(path.join(gameDir, "Scanned Game.exe"), "MZ");
   const prefixesDir = path.join(root, "msp", "prefixes");
 
-  const summary = importer.importFolderSelections({
+  const summary = await importer.importFolderSelections({
     db,
     library,
     prefixesDir,
@@ -160,7 +160,7 @@ test("importFolderSelections copies the chosen prefix into the game's own prefix
   // share mode (no copyPrefix) keeps the source as the stored prefix
   const otherDir = path.join(root, "Shared Game");
   write(path.join(otherDir, "Shared Game.exe"), "MZ");
-  const sharedSummary = importer.importFolderSelections({
+  const sharedSummary = await importer.importFolderSelections({
     db,
     library,
     prefixesDir,
@@ -174,7 +174,7 @@ test("importFolderSelections copies the chosen prefix into the game's own prefix
 });
 
 
-test("importFolderSelections expands a ~ prefix, validates it, and applies it to an existing game", t => {
+test("importFolderSelections expands a ~ prefix, validates it, and applies it to an existing game", async t => {
   const root = tmp(t, "msp-prefixcopy-expand-");
   const db = openDatabase(path.join(root, "test.db"));
   t.after(() => {
@@ -189,7 +189,7 @@ test("importFolderSelections expands a ~ prefix, validates it, and applies it to
   write(path.join(gameDir, "Tilde Game.exe"), "MZ");
 
   // "~/…" is expanded against the supplied home, validated as a real prefix, then copied
-  const summary = importer.importFolderSelections({
+  const summary = await importer.importFolderSelections({
     db,
     library,
     prefixesDir,
@@ -232,7 +232,7 @@ test("importFolderSelections expands a ~ prefix, validates it, and applies it to
       prefix: "",
     },
   });
-  const merged = importer.importFolderSelections({
+  const merged = await importer.importFolderSelections({
     db,
     library,
     prefixesDir,
@@ -269,7 +269,7 @@ test("importFolderSelections expands a ~ prefix, validates it, and applies it to
     name: "Shared Existing",
     launchConfig: { runner: "proton", executable: sharedExe, args: "", workingDir: sharedDir, env: {}, prefix: "" },
   });
-  importer.importFolderSelections({
+  await importer.importFolderSelections({
     db,
     library,
     prefixesDir,
@@ -283,7 +283,7 @@ test("importFolderSelections expands a ~ prefix, validates it, and applies it to
   assert.equal(afterShare.launchConfig.prefixSource, "");
 });
 
-test("importFolderSelections rejects a prefix that is not a Wine prefix and reports it", t => {
+test("importFolderSelections rejects a prefix that is not a Wine prefix and reports it", async t => {
   const root = tmp(t, "msp-prefixcopy-invalid-");
   const db = openDatabase(path.join(root, "test.db"));
   t.after(() => {
@@ -295,7 +295,7 @@ test("importFolderSelections rejects a prefix that is not a Wine prefix and repo
   write(path.join(notPrefix, "readme.txt"), "hi");
   const gameDir = path.join(root, "Plain Game");
   write(path.join(gameDir, "Plain Game.exe"), "MZ");
-  const summary = importer.importFolderSelections({
+  const summary = await importer.importFolderSelections({
     db,
     library,
     prefixesDir: path.join(root, "prefixes"),
@@ -320,7 +320,7 @@ test("importFolderSelections rejects a prefix that is not a Wine prefix and repo
 });
 
 
-test("copyGamePrefix refresh merges prefixes whose users/ contains the same symlinks (no EEXIST)", t => {
+test("copyGamePrefix refresh merges prefixes whose users/ contains the same symlinks (no EEXIST)", async t => {
   const root = tmp(t, "msp-prefixcopy-links-");
   const source = path.join(root, "asc", "compatdata", "Game");
   const srcPfx = path.join(source, "pfx");
@@ -338,7 +338,7 @@ test("copyGamePrefix refresh merges prefixes whose users/ contains the same syml
   fs.symlinkSync("steamuser", path.join(dstPfx, "drive_c", "users", "mysweetpea"));
   fs.symlinkSync("./AppData/Roaming", path.join(dstPfx, "drive_c", "users", "steamuser", "Application Data"));
 
-  const out = copyGamePrefix({ source, prefixesDir, gameId });
+  const out = await copyGamePrefix({ source, prefixesDir, gameId });
   assert.equal(out.mode, "refresh");
   assert.equal(
     fs.readFileSync(path.join(dstPfx, "drive_c", "users", "steamuser", "Saved Games", "Game", "new.sav"), "utf8"),

@@ -462,7 +462,7 @@ function registerHandlers() {
   const db = () => msp.getDb();
   ipcMain.handle("msp:library:list", (_event, filters) => library.listGames(db(), filters || {}));
   ipcMain.handle("msp:library:get", (_event, id) => library.getGame(db(), id));
-  ipcMain.handle("msp:library:create", (_event, input) => {
+  ipcMain.handle("msp:library:create", async (_event, input) => {
     const payload = { ...(input || {}) };
     const { launchConfig, source } = normalizeCopyRequest(payload.launchConfig);
     if (payload.launchConfig !== undefined) payload.launchConfig = launchConfig;
@@ -480,7 +480,7 @@ function registerHandlers() {
         error.code = "MSP_CONFLICT";
         throw error;
       }
-      copyGamePrefix({ source, prefixesDir: prefixesDir(), gameId: payload.id });
+      await copyGamePrefix({ source, prefixesDir: prefixesDir(), gameId: payload.id });
       payload.launchConfig = {
         ...payload.launchConfig,
         prefixSource: source,
@@ -491,13 +491,13 @@ function registerHandlers() {
     try {
       created = library.createGame(db(), payload);
     } catch (error) {
-      if (source) fs.rmSync(path.join(prefixesDir(), String(payload.id)), { recursive: true, force: true });
+      if (source) await fs.promises.rm(path.join(prefixesDir(), String(payload.id)), { recursive: true, force: true });
       throw error;
     }
     require("./achievements-ipc").scheduleAutoRefresh("game-created");
     return created;
   });
-  ipcMain.handle("msp:library:update", (_event, id, patch, options) => {
+  ipcMain.handle("msp:library:update", async (_event, id, patch, options) => {
     const next = { ...(patch || {}) };
     const { launchConfig, source } = normalizeCopyRequest(next.launchConfig);
     if (next.launchConfig !== undefined) next.launchConfig = launchConfig;
@@ -507,7 +507,7 @@ function registerHandlers() {
       const prevLc = prev.launchConfig || {};
       const pDir = prefixesDir();
       const targetDir = activeOwnPrefixRoot({ prefixesDir: pDir, gameId: id, launchConfig: prevLc });
-      copyGamePrefix({ source, prefixesDir: pDir, gameId: id, targetDir });
+      await copyGamePrefix({ source, prefixesDir: pDir, gameId: id, targetDir });
       const copiedAt = new Date().toISOString();
       next.launchConfig = gameData.rememberActiveCopy({
         prefixesDir: pDir,
@@ -535,7 +535,7 @@ function registerHandlers() {
     if (source) syncGoldbergIdentity(id);
     return updated;
   });
-  ipcMain.handle("msp:library:copyData", (_event, payload) => {
+  ipcMain.handle("msp:library:copyData", async (_event, payload) => {
     // one-click detach / refresh: copy a data home into the active MySweetLauncher game data set
     const input = payload || {};
     const gameId = typeof input.gameId === "string" ? input.gameId : "";
@@ -551,7 +551,7 @@ function registerHandlers() {
     if (path.resolve(resolved) === path.resolve(targetDir, "pfx")) {
       throw new Error("This game already uses its own prefix");
     }
-    copyGamePrefix({ source, prefixesDir: pDir, gameId, targetDir });
+    await copyGamePrefix({ source, prefixesDir: pDir, gameId, targetDir });
     const nextLc = gameData.rememberActiveCopy({
       prefixesDir: pDir,
       gameId,
