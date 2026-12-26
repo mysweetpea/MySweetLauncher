@@ -40,63 +40,6 @@ function formatHours(seconds) {
   return `${(s / 3600).toFixed(1)}h`;
 }
 
-/** Short WebAudio chime — tone follows rarity/capstone; respects sound + volume settings. */
-function playChime(payload = {}) {
-  try {
-    if (payload.sound === false) return;
-    const volume = Math.max(0, Math.min(1, Number(payload.volume ?? 0.7)));
-    if (volume <= 0) return;
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
-    const notes =
-      payload.kind === "completion" || payload.tone === "completion"
-        ? [880, 1108.7, 1318.5, 1760]
-        : payload.tone === "ultra"
-          ? [1174.7, 1760]
-          : payload.tone === "rare"
-            ? [987.8, 1480]
-            : payload.tone === "uncommon"
-              ? [880, 1318.5]
-              : [783.99, 1174.7];
-    const ctx = new Ctx();
-    notes.forEach((freq, index) => {
-      const at = ctx.currentTime + index * (payload.kind === "completion" ? 0.09 : 0.13);
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.value = freq;
-      const peak = 0.03 + 0.2 * volume;
-      gain.gain.setValueAtTime(0.0001, at);
-      gain.gain.exponentialRampToValueAtTime(peak, at + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.3);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(at);
-      osc.stop(at + 0.32);
-    });
-    setTimeout(() => ctx.close?.().catch?.(() => {}), 1200);
-  } catch {
-    // audio unavailable — toast still shows
-  }
-}
-
-/**
- * Plays the unlock chime. The visible toast is the OS-level overlay window created by the
- * watcher in the main process, so every unlock shows the same overlay toast whether the
- * launcher is focused or a fullscreen game covers it.
- */
-export function AchievementToasts() {
-  useEffect(() => {
-    const unsubscribe = api()?.onUnlock?.(payload => {
-      playChime(payload || {});
-    });
-    return () => {
-      if (typeof unsubscribe === "function") unsubscribe();
-    };
-  }, []);
-  return null;
-}
-
 const NOTIFY_FORM_DEFAULTS = {
   screenshots: true,
   sound: true,

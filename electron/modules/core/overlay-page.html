@@ -61,6 +61,10 @@
   --status-err: #ff9d94;
   --status-ok: #b7e4c7;
   --empty-bg: rgba(255, 255, 255, .025);
+  --tone-common: #b9c2d0;
+  --tone-uncommon: #a9d9b8;
+  --tone-rare: #ffcf8a;
+  --tone-ultra: #9fc7ff;
 }
 
 * { box-sizing: border-box; }
@@ -79,7 +83,8 @@ html, body {
 button { font: inherit; }
 body[data-mode="toast"] .menu { display: none; }
 body[data-mode="menu"] .stack { display: none; }
-
+/* Toast stack: the window is sized once for the full stack capacity (maxStack cards) and anchored
+   to the chosen corner; cards animate inside it — no per-toast window resize or remap. */
 .stack {
   height: 100vh;
   display: flex;
@@ -89,10 +94,17 @@ body[data-mode="menu"] .stack { display: none; }
   padding: 12px 16px 16px;
 }
 body[data-corner="top-right"] .stack,
-body[data-corner="top-left"] .stack { justify-content: flex-start; }
+body[data-corner="top-left"] .stack { justify-content: flex-start; padding: 16px 16px 12px; }
 body[data-corner="bottom-center"] .stack { align-items: center; }
 body[data-corner="bottom-center"] .slot { width: min(394px, 100%); }
-.slot { flex: none; animation: toast-in .42s cubic-bezier(.2, .9, .25, 1.05) both; }
+/* each corner slides in from its own edge (Steam-style directional toast) */
+body[data-corner="bottom-right"] { --in-x: 30px; --in-y: 10px; --out-x: 22px; --out-y: 8px; }
+body[data-corner="bottom-left"] { --in-x: -30px; --in-y: 10px; --out-x: -22px; --out-y: 8px; }
+body[data-corner="top-right"] { --in-x: 30px; --in-y: -10px; --out-x: 22px; --out-y: -8px; }
+body[data-corner="top-left"] { --in-x: -30px; --in-y: -10px; --out-x: -22px; --out-y: -8px; }
+body[data-corner="bottom-center"] { --in-x: 0px; --in-y: 12px; --out-x: 0px; --out-y: 10px; }
+.slot { flex: none; width: 100%; animation: toast-in .46s cubic-bezier(.16, .84, .24, 1) backwards; will-change: transform, opacity; }
+.slot.is-leaving { animation: toast-out .26s cubic-bezier(.4, 0, .62, 1) forwards; pointer-events: none; }
 .toast {
   position: relative;
   display: flex;
@@ -103,6 +115,24 @@ body[data-corner="bottom-center"] .slot { width: min(394px, 100%); }
   background: linear-gradient(135deg, var(--toast-bg-1), var(--toast-bg-2));
   border: 1px solid var(--toast-border);
   box-shadow: 0 4px 8px var(--shadow-color), inset 0 1px 0 var(--toast-inset);
+}
+.toast[data-tone="uncommon"] {
+  --tone-ink: var(--tone-uncommon);
+  --tone-line: color-mix(in srgb, var(--tone-uncommon) 46%, transparent);
+  --tone-bg: color-mix(in srgb, var(--tone-uncommon) 10%, transparent);
+  border-color: color-mix(in srgb, var(--tone-uncommon) 44%, transparent);
+}
+.toast[data-tone="rare"] {
+  --tone-ink: var(--tone-rare);
+  --tone-line: color-mix(in srgb, var(--tone-rare) 50%, transparent);
+  --tone-bg: color-mix(in srgb, var(--tone-rare) 11%, transparent);
+  border-color: color-mix(in srgb, var(--tone-rare) 50%, transparent);
+}
+.toast[data-tone="ultra"] {
+  --tone-ink: var(--tone-ultra);
+  --tone-line: color-mix(in srgb, var(--tone-ultra) 56%, transparent);
+  --tone-bg: color-mix(in srgb, var(--tone-ultra) 12%, transparent);
+  border-color: color-mix(in srgb, var(--tone-ultra) 56%, transparent);
 }
 .toast-completion {
   border-color: var(--toast-border-done);
@@ -130,17 +160,32 @@ body[data-corner="bottom-center"] .slot { width: min(394px, 100%); }
 .eyebrow {
   display: flex;
   align-items: center;
-  gap: 4px;
+  justify-content: space-between;
+  gap: 8px;
   font-size: 11px;
   font-weight: 700;
   color: var(--accent);
 }
-.eyebrow i {
+.eyebrow-main { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.eyebrow-main i {
   display: inline-block;
   width: 6px;
   height: 6px;
+  flex: none;
   border-radius: 50%;
   background: var(--accent);
+}
+.rarity {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 760;
+  letter-spacing: .03em;
+  white-space: nowrap;
+  color: var(--tone-ink, var(--ink-soft));
+  border: 1px solid var(--tone-line, var(--line-strong));
+  background: var(--tone-bg, transparent);
 }
 .name {
   font-size: 16px;
@@ -150,8 +195,10 @@ body[data-corner="bottom-center"] .slot { width: min(394px, 100%); }
   line-height: 1.22;
   margin-top: 4px;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 .game {
   font-size: 12px;
@@ -180,18 +227,18 @@ body[data-corner="bottom-center"] .slot { width: min(394px, 100%); }
   background: linear-gradient(90deg, var(--accent), var(--accent-soft));
   animation: drain var(--ms, 6200ms) linear forwards;
 }
-.slot.is-leaving { animation: toast-out .22s ease forwards; }
 @keyframes toast-in {
-  from { opacity: 0; transform: translateY(10px) scale(.96); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; transform: translate3d(var(--in-x, 0px), var(--in-y, 10px), 0) scale(.96); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 @keyframes toast-out {
-  to { opacity: 0; transform: translateY(8px) scale(.98); }
+  to { opacity: 0; transform: translate3d(var(--out-x, 0px), var(--out-y, 8px), 0) scale(.98); }
 }
 @keyframes drain {
   from { transform: scaleX(1); }
   to { transform: scaleX(0); }
 }
+
 
 .menu {
   position: absolute;
@@ -339,7 +386,7 @@ kbd {
 </style>
 </head>
 <body data-mode="toast" data-corner="bottom-right">
-<div id="stack" class="stack" data-testid="overlay-toast-stack"></div>
+<div id="stack" class="stack" data-testid="overlay-toast-stack" role="status" aria-live="polite"></div>
 
 <main id="menu" class="menu" data-testid="overlay-menu" aria-label="MySweetLauncher overlay" tabindex="-1">
   <header class="menu-top">
@@ -395,34 +442,133 @@ function isSafeIconUrl(icon) {
   return typeof icon === "string" && (icon.startsWith("https://") || icon.startsWith("data:image/"));
 }
 
-function iconEl(icon) {
-  if (isSafeIconUrl(icon)) {
-    const img = document.createElement("img");
-    img.className = "icon";
-    img.src = icon;
-    img.alt = "";
-    return img;
-  }
+function fallbackIcon() {
   const fallback = document.createElement("div");
   fallback.className = "icon fallback";
   fallback.innerHTML = TROPHY_SVG;
   return fallback;
 }
 
+function iconEl(icon) {
+  if (isSafeIconUrl(icon)) {
+    const img = document.createElement("img");
+    img.className = "icon";
+    img.src = icon;
+    img.alt = "";
+    img.addEventListener("error", () => img.replaceWith(fallbackIcon()));
+    return img;
+  }
+  return fallbackIcon();
+}
+
+const TONE_LABELS = { common: "Common", uncommon: "Uncommon", rare: "Rare", ultra: "Ultra Rare" };
+
+/** Short WebAudio chime (tone follows rarity/capstone) — played by the surface that draws the toast. */
+function playChime(toast) {
+  try {
+    if (toast.sound === false) return;
+    const volume = Math.max(0, Math.min(1, Number(toast.volume ?? 0.7)));
+    if (volume <= 0) return;
+    window.__mspOverlaySound = { tone: toast.tone || "common", at: Date.now() };
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const notes =
+      toast.kind === "completion" || toast.tone === "completion"
+        ? [880, 1108.7, 1318.5, 1760]
+        : toast.tone === "ultra"
+          ? [1174.7, 1760]
+          : toast.tone === "rare"
+            ? [987.8, 1480]
+            : toast.tone === "uncommon"
+              ? [880, 1318.5]
+              : [783.99, 1174.7];
+    const ctx = new Ctx();
+    ctx.resume?.().catch?.(() => {});
+    notes.forEach((freq, index) => {
+      const at = ctx.currentTime + index * (toast.kind === "completion" ? 0.09 : 0.13);
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      const peak = 0.03 + 0.2 * volume;
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(peak, at + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.3);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(at);
+      osc.stop(at + 0.32);
+    });
+    setTimeout(() => ctx.close?.().catch?.(() => {}), 1200);
+  } catch {
+    // audio unavailable — the toast still shows
+  }
+}
+
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+function captureRects() {
+  const rects = new Map();
+  for (const node of stack.children) {
+    if (!node.classList.contains("is-leaving")) rects.set(node, node.getBoundingClientRect().top);
+  }
+  return rects;
+}
+
+/** FLIP: slide surviving cards to their new places instead of snapping when a card joins or leaves. */
+function animateShift(previous) {
+  if (reduceMotion.matches) return;
+  const moved = [];
+  for (const node of stack.children) {
+    const before = previous.get(node);
+    if (before === undefined) continue;
+    const delta = before - node.getBoundingClientRect().top;
+    if (Math.abs(delta) < 0.5) continue;
+    node.style.transition = "none";
+    node.style.transform = "translate3d(0, " + delta + "px, 0)";
+    moved.push(node);
+  }
+  if (!moved.length) return;
+  stack.getBoundingClientRect(); // flush styles so the jump itself is not animated
+  for (const node of moved) {
+    node.style.transition = "transform .3s cubic-bezier(.2, .8, .2, 1)";
+    node.style.transform = "";
+    const clear = () => {
+      node.style.transition = "";
+      node.removeEventListener("transitionend", clear);
+    };
+    node.addEventListener("transitionend", clear);
+    setTimeout(clear, 420);
+  }
+}
+
 function addToast(toast) {
+  const previous = captureRects();
   const slot = document.createElement("div");
   slot.className = "slot";
   slot.dataset.id = toast.id;
   slot.dataset.testid = "overlay-toast";
   const card = document.createElement("div");
   card.className = "toast" + (toast.kind === "completion" ? " toast-completion" : "");
+  card.dataset.tone = toast.tone || (toast.kind === "completion" ? "completion" : "common");
   card.appendChild(iconEl(toast.icon || ""));
   const body = document.createElement("div");
   body.className = "toast-body";
   const eyebrow = document.createElement("div");
   eyebrow.className = "eyebrow";
-  eyebrow.appendChild(document.createElement("i"));
-  eyebrow.appendChild(document.createTextNode(toast.kind === "completion" ? "Game completed" : "Achievement unlocked"));
+  const eyebrowMain = document.createElement("span");
+  eyebrowMain.className = "eyebrow-main";
+  eyebrowMain.appendChild(document.createElement("i"));
+  eyebrowMain.appendChild(document.createTextNode(toast.kind === "completion" ? "Game completed" : "Achievement unlocked"));
+  eyebrow.appendChild(eyebrowMain);
+  const toneKey = String(toast.tone || "").toLowerCase();
+  if (toast.kind !== "completion" && toast.rarityRated && TONE_LABELS[toneKey]) {
+    const rarity = document.createElement("span");
+    rarity.className = "rarity";
+    const pct = Number(toast.rarityPct);
+    rarity.textContent = TONE_LABELS[toneKey] + (Number.isFinite(pct) && pct > 0 ? " · " + (pct < 1 ? "<1" : Math.round(pct)) + "%" : "");
+    eyebrow.appendChild(rarity);
+  }
   const name = document.createElement("div");
   name.className = "name";
   name.textContent = toast.name || "Achievement unlocked";
@@ -439,13 +585,19 @@ function addToast(toast) {
   card.appendChild(bar);
   slot.appendChild(card);
   stack.appendChild(slot);
+  animateShift(previous);
+  playChime(toast);
 }
 
 function removeToast(id) {
   const slot = [...stack.children].find(node => node.dataset.id === String(id));
   if (!slot) return;
   slot.classList.add("is-leaving");
-  setTimeout(() => slot.remove(), 240);
+  setTimeout(() => {
+    const previous = captureRects();
+    slot.remove();
+    animateShift(previous);
+  }, 260);
 }
 
 function emptyRow(title, help, svg) {

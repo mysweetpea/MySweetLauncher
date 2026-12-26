@@ -19,7 +19,6 @@ import { GAME_LAUNCHERS, LAUNCHERS_SETTING_KEY, LIBRARY_CHANGED_EVENT, normalize
 import { autoRefreshStoreAccounts, importStoreOwned } from "./storeAccounts.mjs";
 import { ENRICH_BATCH_LIMIT, runMetadataEnrichment } from "./enrich.mjs";
 import { subscribeIntegration } from "./integration.mjs";
-import { AchievementToasts } from "./Achievements.jsx";
 import { PluginRuntime } from "./Plugins.jsx";
 import Onboarding from "./Onboarding.jsx";
 
@@ -245,7 +244,6 @@ export default function Layout() {
       <main className="content" id="main-content" tabIndex={-1}>
         <Outlet />
       </main>
-      <AchievementToasts />
       <PluginRuntime />
       <IntegrationProgress state={integration} />
       {showWizard && (

@@ -67,6 +67,8 @@ if (process.platform === "linux") {
   app.commandLine.appendSwitch("--ignore-gpu-blocklist");
   // Disable GPU process crash limit to prevent crashes from affecting the app
   app.commandLine.appendSwitch("--disable-gpu-process-crash-limit");
+  // the overlay toast page plays the unlock chime itself (no user gesture there)
+  app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
 }
 
 // Same keyring as the launch that sealed the saved logins (must be set before app ready)

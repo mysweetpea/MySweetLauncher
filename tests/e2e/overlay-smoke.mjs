@@ -88,7 +88,9 @@ async function main() {
       "overlay hotkey is registered"
     );
 
-    // One toast: window is exactly one card tall, shows the card, and is destroyed after dismissal.
+    // One toast: the surface is sized once for the full stack capacity (4 cards × 120 + 24 pad =
+    // 504), shows the card, plays its chime from the overlay page itself, and is destroyed after
+    // the dismissal + idle-linger window (6200 ms life + 260 ms exit + 8000 ms linger).
     await page.evaluate(() => window.electron.msp.achievements.testToast());
     let state = [];
     for (let i = 0; i < 60; i += 1) {
@@ -99,24 +101,30 @@ async function main() {
     const visibleToast = state.find(win => win.visible);
     assert.ok(visibleToast, "toast overlay becomes visible");
     assert.ok(Math.abs(visibleToast.bounds.width - 430) <= 2, `toast width close to 430 (got ${visibleToast.bounds.width})`);
-    assert.ok(Math.abs(visibleToast.bounds.height - 124) <= 2, `single toast window is one card tall (got ${visibleToast.bounds.height})`);
+    assert.ok(Math.abs(visibleToast.bounds.height - 504) <= 2, `toast window holds the full stack capacity (got ${visibleToast.bounds.height})`);
     const toastText = await overlayText(app);
     assert.match(toastText, /Test achievement unlocked/i);
     assert.match(toastText, /ACHIEVEMENT UNLOCKED/i);
-    assert.equal(await waitOverlayCount(app, 0, 9000).then(list => list.length), 0, "toast window is destroyed after dismissal");
+    assert.match(toastText, /Rare · 2%/, "rated toasts show the rarity chip");
+    const sound = await app.evaluate(async ({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows().find(item => item.mspOverlay && !item.isDestroyed());
+      return win ? win.webContents.executeJavaScript("window.__mspOverlaySound || null") : null;
+    });
+    assert.equal(sound && sound.tone, "rare", "overlay page plays the unlock chime itself");
+    assert.equal(await waitOverlayCount(app, 0, 18000).then(list => list.length), 0, "toast window is destroyed after dismissal + linger");
 
-    // Two toasts stack in one window sized for two cards, then the window is destroyed once empty.
+    // Two toasts stack inside the same fixed-size surface (no window resize), then it is destroyed.
     await page.evaluate(() => Promise.all([
       window.electron.msp.achievements.testToast(),
       window.electron.msp.achievements.testToast(),
     ]));
     for (let i = 0; i < 60; i += 1) {
       state = await overlayState(app);
-      if (state.some(win => win.visible && Math.abs(win.bounds.height - 224) <= 2)) break;
+      if (state.some(win => win.visible && Math.abs(win.bounds.height - 504) <= 2)) break;
       await sleep(100);
     }
-    assert.ok(state.some(win => win.visible && Math.abs(win.bounds.height - 224) <= 2), "stacked toasts resize the window to two cards");
-    assert.equal(await waitOverlayCount(app, 0, 12000).then(list => list.length), 0, "stacked toast window is destroyed after the last card");
+    assert.ok(state.some(win => win.visible && Math.abs(win.bounds.height - 504) <= 2), "stacked toasts keep the fixed capacity window");
+    assert.equal(await waitOverlayCount(app, 0, 19000).then(list => list.length), 0, "stacked toast window is destroyed after the last card");
 
     // Seed one recent unlock so the menu list is real data, not only empty states.
     await page.evaluate(async () => {
@@ -248,7 +256,7 @@ async function main() {
     await sleep(500);
 
     assert.deepEqual(errors, [], `console/page errors:\n${errors.join("\n")}`);
-    console.log("overlay smoke: PASS — exact-size toast + teardown, menu focus/Escape, Open launcher, hotkey + shortcut setting");
+    console.log("overlay smoke: PASS — fixed-capacity toast surface + chime + rarity chip + teardown, menu focus/Escape, Open launcher, hotkey + shortcut setting");
   } finally {
     await app.close().catch(() => {});
     rmSync(configDir, { recursive: true, force: true });

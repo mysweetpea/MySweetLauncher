@@ -1,13 +1,15 @@
 /**
  * Launcher overlay host: one owner for every topmost overlay surface.
  *
- * - Toast mode: one short-lived transparent window sized to the active card stack; it is
- *   destroyed (never left mapped) when the stack empties or on any failure.
+ * - Toast mode: one transparent surface sized once for the full stack capacity and anchored to the
+ *   notification corner; cards cascade inside it (directional slide + FLIP re-stack) so no OS window
+ *   is resized or remapped per toast. It lingers briefly after the last card and is then destroyed
+ *   (never left mapped), or on any failure.
  * - Menu mode: a compact topmost panel summoned by the global shortcut or the tray.
  *
  * The renderer is bundled HTML + a narrow preload bridge; main owns the lifecycle, queue,
- * dismiss timers and bounds. No executeJavaScript string injection and no persistent hidden
- * transparent window.
+ * dismiss timers and bounds. The overlay page also owns the unlock chime so sound and motion come
+ * from the same surface. No executeJavaScript string injection and no persistent hidden window.
  */
 const { app, BrowserWindow, ipcMain, screen, globalShortcut } = require("electron");
 const fs = require("node:fs");
@@ -18,14 +20,18 @@ const { markOverlayWindow, isOverlayWindow } = require("./window-identity");
 const hyprland = require("./hyprland-hotkey");
 
 const TOAST_W = 430;
-const CARD_H = 100;
+// Tallest card (two-line title); the toast window is sized for the full stack capacity once, so
+// adding/expiring cards never resizes or remaps the OS window mid-animation (Steam's overlay keeps
+// one compositing surface and animates inside it).
+const CARD_H = 120;
 const TOAST_PAD = 24;
 const MENU_W = 760;
 const MENU_H = 480;
 const MAX_QUEUE = 30;
 const ACK_TIMEOUT_MS = 1500;
 const MENU_READY_TIMEOUT_MS = 2000;
-const LEAVE_MS = 260;
+const STAGGER_MS = 110; // cascade: each queued card slides in just after the previous one
+const IDLE_LINGER_MS = 8000; // keep the composited surface warm briefly across quick unlock bursts
 const DEFAULT_OVERLAY_HOTKEY = "CommandOrControl+Alt+O";
 const HYPRLAND_TRIGGER_FILE = "overlay-hotkey.trigger";
 const HYPRLAND_RECORD_FILE = "overlay-hotkey.json";
@@ -139,6 +145,17 @@ function hotkeyLabel() {
 }
 
 function activeDisplay() {
+  // Like Steam's overlay, notifications follow the window the user is looking at (the game or the
+  // launcher) — fall back to the display under the pointer when nothing relevant is focused.
+  try {
+    const focused = BrowserWindow.getFocusedWindow();
+    if (focused && !focused.isDestroyed() && focused.isVisible() && !isOverlayWindow(focused)) {
+      const display = screen.getDisplayMatching(focused.getBounds());
+      if (display) return display;
+    }
+  } catch {
+    // fall through to the cursor display
+  }
   try {
     return screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   } catch {
@@ -146,16 +163,18 @@ function activeDisplay() {
   }
 }
 
-function toastBounds(count) {
+function toastBounds() {
   const { bounds } = activeDisplay();
-  const height = TOAST_PAD + Math.max(1, Math.min(prefs.maxStack, count)) * CARD_H;
-  let x = bounds.x + bounds.width - TOAST_W;
+  const capacity = Math.max(1, Math.min(5, Number(prefs.maxStack) || 1));
+  const width = Math.min(TOAST_W, bounds.width);
+  const height = TOAST_PAD + capacity * CARD_H;
+  let x = bounds.x + bounds.width - width;
   let y = bounds.y + bounds.height - height;
   const corner = prefs.corner;
   if (corner === "bottom-left" || corner === "top-left") x = bounds.x;
-  else if (corner === "bottom-center") x = bounds.x + Math.round((bounds.width - TOAST_W) / 2);
+  else if (corner === "bottom-center") x = bounds.x + Math.round((bounds.width - width) / 2);
   if (corner.startsWith("top")) y = bounds.y;
-  return { x, y, width: TOAST_W, height };
+  return { x, y, width, height };
 }
 
 function menuBounds() {
@@ -222,7 +241,7 @@ function createWindow(mode) {
   windowMode = mode;
   const isMenu = mode === "menu";
   const win = new BrowserWindow({
-    ...(isMenu ? menuBounds() : toastBounds(1)),
+    ...(isMenu ? menuBounds() : toastBounds()),
     frame: false,
     transparent: true,
     backgroundColor: "#00000000",
@@ -269,7 +288,13 @@ function createWindow(mode) {
     }
   });
   overlayWin = win;
-  readyPromise = win.loadFile(path.join(__dirname, "overlay-page.html")).then(() => win);
+  readyPromise = win.loadFile(path.join(__dirname, "overlay-page.html")).then(() => {
+    // toast mode initialises once per surface; later cards animate inside the same window
+    if (!win.isDestroyed() && windowMode === "toast" && mode === "toast") {
+      win.webContents.send("overlay:init", { mode: "toast", corner: prefs.corner });
+    }
+    return win;
+  });
   return win;
 }
 
@@ -301,11 +326,15 @@ function toastPayload(entry) {
     icon: String(p.icon || ""),
     kind: p.kind || "",
     tone: p.tone || "",
+    rarityRated: Boolean(p.rarityRated),
+    rarityPct: p.rarityPct === null || p.rarityPct === undefined ? null : Number(p.rarityPct),
+    sound: p.sound !== false,
+    volume: typeof p.volume === "number" ? p.volume : 0.7,
     ms: prefs.durationMs,
   };
 }
 
-function scheduleTeardown(delay = LEAVE_MS) {
+function scheduleTeardown(delay = IDLE_LINGER_MS) {
   cancelHideTimer();
   hideTimer = setTimeout(() => {
     hideTimer = null;
@@ -331,19 +360,8 @@ function expireToast(id) {
   if (pendingToasts.length > 0 && activeToasts.length < prefs.maxStack) {
     pumpToasts().catch(() => {});
   }
-  if (activeToasts.length > 0 && windowMode === "toast") {
-    setTimeout(() => {
-      if (windowMode === "toast" && overlayWin && !overlayWin.isDestroyed() && activeToasts.length > 0) {
-        try {
-          overlayWin.setBounds(toastBounds(activeToasts.length));
-        } catch {
-          // window is going away
-        }
-      }
-    }, 280);
-  }
   if (activeToasts.length === 0 && pendingToasts.length === 0 && windowMode === "toast") {
-    scheduleTeardown(LEAVE_MS);
+    scheduleTeardown();
   }
 }
 
@@ -362,8 +380,6 @@ async function pumpToasts() {
           pendingToasts.unshift(entry);
           break;
         }
-        win.setBounds(toastBounds(activeToasts.length + 1));
-        win.webContents.send("overlay:init", { mode: "toast", corner: prefs.corner });
         win.webContents.send("overlay:toast", toastPayload(entry));
         await waitForToastAck(entry.id);
         if (menuOpen || windowMode !== "toast" || !overlayWin || overlayWin.isDestroyed()) {
@@ -374,6 +390,9 @@ async function pumpToasts() {
         entry.timer = setTimeout(() => expireToast(entry.id), prefs.durationMs);
         shown = true;
         if (!overlayWin.isVisible()) overlayWin.showInactive();
+        if (activeToasts.length < prefs.maxStack && pendingToasts.length > 0) {
+          await new Promise(resolve => setTimeout(resolve, STAGGER_MS));
+        }
       } catch (error) {
         if (error && error.cancelled) {
           pendingToasts.unshift(entry);
@@ -403,7 +422,7 @@ async function pumpToasts() {
   } finally {
     busy = false;
   }
-  if (!activeToasts.length && !pendingToasts.length && windowMode === "toast") scheduleTeardown(LEAVE_MS);
+  if (!activeToasts.length && !pendingToasts.length && windowMode === "toast") scheduleTeardown();
 }
 
 function normalizePrefs(settings, current = prefs) {
@@ -436,7 +455,7 @@ function applyPreferences(settings) {
   prefs = normalizePrefs(settings, prefs);
   if (windowMode === "toast" && overlayWin && !overlayWin.isDestroyed()) {
     try {
-      if (activeToasts.length > 0) overlayWin.setBounds(toastBounds(activeToasts.length));
+      overlayWin.setBounds(toastBounds());
       overlayWin.webContents.send("overlay:prefs", { corner: prefs.corner });
     } catch {
       // window is going away

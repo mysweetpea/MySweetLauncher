@@ -302,12 +302,14 @@ function buildPlan() {
 function emitUnlock(payload) {
   const settings = notifySettings();
   const enriched = { ...payload, sound: settings.sound, volume: settings.volume };
+  // In-app listeners (plugins' onAchievement hook) still receive the event; the visible toast and
+  // its chime are owned by the overlay page so they stay in sync even when the launcher is hidden.
   for (const win of BrowserWindow.getAllWindows()) {
     if (win.isDestroyed() || isOverlayWindow(win)) continue;
-    win.webContents.send("msp:achievements:unlocked", enriched); // renderer plays the chime
+    win.webContents.send("msp:achievements:unlocked", enriched);
   }
   // Every unlock — live or discovered/backfilled when a game is added — shows the overlay toast,
-  // even when the launcher is in front (the overlay replaces the old in-app DOM toast).
+  // even when the launcher is in front.
   overlay.showToast(enriched, settings);
 }
 
@@ -317,7 +319,9 @@ function showDesktopUnlock(payload) {
     const options = {
       title: "Achievement unlocked",
       body: payload.gameName ? `${payload.name} — ${payload.gameName}` : payload.name,
-      silent: true, // the in-app toast already plays the chime
+      // Overlay toast failed to open: let the OS notification play its own sound so the unlock is
+      // still announced now that the overlay owns the chime.
+      silent: false
     };
     if (payload.icon && payload.icon.startsWith("/") && fs.existsSync(payload.icon)) options.icon = payload.icon;
     const notification = new Notification(options);
@@ -342,7 +346,7 @@ function emitFreshUnlocks(db, entry, fresh, bucket) {
     const nowS = Math.floor(Date.now() / 1000);
     const recent = !unlock.unlockTime || Math.abs(nowS - unlock.unlockTime) <= CATCH_UP_WINDOW_S;
     const def = defStmt.get(entry.gameId, unlock.apiName) || {};
-    const tone = ach.rarityBucket(def.rarity, def.rarity_label).tone;
+    const bucket = ach.rarityBucket(def.rarity, def.rarity_label);
     emitUnlock({
       gameId: entry.gameId,
       gameName: entry.name,
@@ -350,7 +354,9 @@ function emitFreshUnlocks(db, entry, fresh, bucket) {
       name: def.name || unlock.apiName,
       description: def.description || "",
       icon: def.icon_unlocked || "",
-      tone,
+      tone: bucket.tone,
+      rarityRated: bucket.rated,
+      rarityPct: bucket.rated ? bucket.pct : null,
       unlockedAt: unlock.unlockedAt,
       unlockTime: unlock.unlockTime || nowS,
     });
@@ -857,6 +863,8 @@ function registerHandlers() {
       name: "Test achievement unlocked",
       icon: "",
       tone: "rare",
+      rarityRated: true,
+      rarityPct: 1.6,
       unlockedAt: new Date().toISOString(),
       unlockTime: Math.floor(Date.now() / 1000),
     });
