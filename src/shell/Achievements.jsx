@@ -14,13 +14,14 @@ const errText = error => String((error && error.message) || error).replace(/^Err
 const thousands = n => Number(n || 0).toLocaleString("en-US");
 
 /** Rarity breakdown reads from commonest to rarest. */
-const RARITY_ORDER = ["common", "uncommon", "rare", "ultra"];
+const RARITY_ORDER = ["common", "uncommon", "rare", "ultra", "unknown"];
 const rarityKey = label => {
   const key = String(label || "").toLowerCase();
   if (key.includes("ultra")) return "ultra";
   if (key.includes("uncommon")) return "uncommon";
   if (key.includes("rare")) return "rare";
-  return "common";
+  if (key.includes("common")) return "common";
+  return "unknown";
 };
 
 function formatDate(value) {

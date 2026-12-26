@@ -34,6 +34,7 @@ export function YearReview() {
   }, [year]);
 
   const maxMonth = data && data.monthly ? Math.max(1, ...data.monthly) : 1;
+  const maxTop = data && data.top ? Math.max(...data.top.map(item => item.seconds), 1) : 1;
 
   return (
     <div className="card year-review" data-testid="year-review">
@@ -108,7 +109,7 @@ export function YearReview() {
                   <li key={item.id} className="yr-top-item">
                     <span className="yr-top-name">{item.name}</span>
                     <span className="yr-top-bar" aria-hidden="true">
-                      <i style={{ width: `${Math.max(6, Math.round((item.seconds / Math.max(...data.top.map(t => t.seconds), 1)) * 100))}%` }} />
+                      <i style={{ width: `${Math.max(6, Math.round((item.seconds / maxTop) * 100))}%` }} />
                     </span>
                     <span className="yr-top-time muted-text">{hours(item.seconds)}</span>
                   </li>

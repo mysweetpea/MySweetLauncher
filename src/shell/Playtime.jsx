@@ -45,9 +45,7 @@ function BreakdownCard({ title, rows, empty, testid }) {
         <ul className="pt-break">
           {list.map((row, index) => (
             <li key={row.label}>
-              <span className="pt-break-label" title={row.label}>
-                {row.label === "Uncategorized" ? "Uncategorised" : row.label}
-              </span>
+              <span className="pt-break-label" title={row.label}>{row.label}</span>
               <span className="pt-break-bar" aria-hidden="true">
                 <i style={{ width: `${Math.max(3, Math.round(Math.sqrt(row.seconds / max) * 100))}%` }} />
               </span>
@@ -97,6 +95,8 @@ export default function PlaytimePage() {
   const top = games[0] || null;
   const imported = data ? Number(data.importedSeconds) || 0 : 0;
   const recorded = data ? Math.max(0, (Number(data.totalSeconds) || 0) - imported) : 0;
+  const perGame = data && data.playedGames > 0 ? Number(data.launches) / data.playedGames : null;
+  const perGameText = perGame === null ? "No launches recorded" : `${perGame > 0 && perGame < 0.1 ? "<0.1" : perGame.toFixed(1)} per played game`;
 
   return (
     <article className="page page-wide pt-page" data-testid="playtime-page">
@@ -135,14 +135,7 @@ export default function PlaytimePage() {
             <div className="pt-stat card">
               <span className="pt-stat-label">Launches</span>
               <strong data-testid="pt-launches">{data.launches}</strong>
-              <span className="pt-stat-sub">
-                {data.playedGames > 0
-                  ? (() => {
-                      const perGame = Number(data.launches) / data.playedGames;
-                      return `${perGame > 0 && perGame < 0.1 ? "<0.1" : perGame.toFixed(1)} per played game`;
-                    })()
-                  : "No launches recorded"}
-              </span>
+              <span className="pt-stat-sub">{perGameText}</span>
             </div>
             <div className="pt-stat card">
               <span className="pt-stat-label">Most played</span>
