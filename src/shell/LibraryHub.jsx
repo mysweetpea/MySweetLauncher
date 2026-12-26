@@ -371,23 +371,34 @@ function Chips({ items, activeKey, onPick }) {
   useLayoutEffect(() => {
     const row = rowRef.current;
     if (!row || !items.length) return;
+    let frame = 0;
+    let last = "";
     const measure = () => {
+      frame = 0;
       const active = row.querySelector(".hub-chip.on");
       if (!active) {
         setIndicator(null);
         return;
       }
-      setIndicator({ x: active.offsetLeft + 11, width: Math.max(0, active.offsetWidth - 22) });
+      const next = { x: active.offsetLeft + 11, width: Math.max(0, active.offsetWidth - 22) };
+      const key = `${next.x}:${next.width}`;
+      if (key === last) return;
+      last = key;
+      setIndicator(next);
+    };
+    // the indicator is a child of the scroll container, so it scrolls with the chips — no scroll
+    // listener needed; resize + active change are the only things that can move the underline
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
     };
     measure();
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver(schedule);
     observer.observe(row);
-    row.addEventListener("scroll", measure, { passive: true });
-    window.addEventListener("resize", measure);
+    window.addEventListener("resize", schedule);
     return () => {
+      if (frame) cancelAnimationFrame(frame);
       observer.disconnect();
-      row.removeEventListener("scroll", measure);
-      window.removeEventListener("resize", measure);
+      window.removeEventListener("resize", schedule);
     };
   }, [activeKey, items.length]);
   if (!items.length) return null;

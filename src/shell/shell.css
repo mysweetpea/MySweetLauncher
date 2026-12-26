@@ -8699,6 +8699,7 @@ html[data-reduce-motion="true"] .set-hotkey-status, html[data-reduce-motion="tru
 
 @media (prefers-reduced-motion: reduce) {
   .hub-cv-fan, .hub-cv-fan .fan-slot, .hub-chip-ind { transition: none; }
+  .hub-chip-ind { animation: none; }
   .hub-cv-hero:hover .hub-cv-fan { transform: translateY(-50%); }
   .hub-tile-meta, .hub-tile-played, .hub-tile-status .hub-tile-dot { transition: none; }
 }
@@ -8724,7 +8725,7 @@ html[data-reduce-motion="true"] .set-hotkey-status, html[data-reduce-motion="tru
 /* the shared underline (.hub-chip-ind, rendered by Chips) glides between tabs; a chip's own ::after
    is kept as the no-JS/first-frame fallback only */
 .hub-chip-ind {
-  position: absolute; left: 0; bottom: 1px; z-index: 1; width: 1px; height: 2px; border-radius: 2px;
+  position: absolute; left: 0; bottom: 5px; z-index: 1; width: 1px; height: 2px; border-radius: 2px;
   background: var(--accent); box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 55%, transparent);
   transform-origin: 0 50%; pointer-events: none;
   transition: transform .32s cubic-bezier(.2, .8, .2, 1);
@@ -8738,7 +8739,6 @@ html[data-reduce-motion="true"] .set-hotkey-status, html[data-reduce-motion="tru
   background: var(--accent); box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 55%, transparent);
 }
 .hub-chip.on:hover { background-color: transparent; color: var(--accent); }
-@keyframes hubTabIn { from { opacity: 0; transform: scaleX(.4); } to { opacity: 1; transform: none; } }
 
 .hub-tools {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 12px 0 0;
