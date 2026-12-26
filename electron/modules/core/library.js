@@ -1233,6 +1233,15 @@ function yearReview(db, yearParam) {
   const yearText = String(year);
   const sessions = db.prepare("SELECT game_id, seconds, started_at FROM play_sessions WHERE substr(started_at, 1, 4) = ?").all(yearText);
   const names = new Map(db.prepare("SELECT id, name FROM games").all().map(row => [row.id, row.name]));
+  const iconMeta = new Map(
+    db
+      .prepare(
+        `SELECT g.id, g.updated_at AS updatedAt FROM games g
+         WHERE EXISTS (SELECT 1 FROM media m WHERE m.game_id = g.id AND m.kind = 'icon')`
+      )
+      .all()
+      .map(row => [row.id, row.updatedAt || ""])
+  );
   let totalSeconds = 0;
   const perGame = new Map();
   const monthly = Array(12).fill(0);
@@ -1248,7 +1257,13 @@ function yearReview(db, yearParam) {
   const top = [...perGame.entries()]
     .sort((a, b) => b[1] - a[1])
     .slice(0, 5)
-    .map(([id, seconds]) => ({ id, name: names.get(id) || id, seconds }));
+    .map(([id, seconds]) => ({
+      id,
+      name: names.get(id) || id,
+      seconds,
+      icon: iconMeta.has(id),
+      updatedAt: iconMeta.get(id) || "",
+    }));
   const achievementsUnlocked = Number(db.prepare("SELECT COUNT(*) AS n FROM achievements WHERE substr(unlocked_at, 1, 4) = ?").get(yearText).n) || 0;
   const gamesAdded = Number(db.prepare("SELECT COUNT(*) AS n FROM games WHERE substr(created_at, 1, 4) = ?").get(yearText).n) || 0;
   // Totals imported from Playnite/Game Scrobbler carry no session dates, so they never enter the
@@ -1723,8 +1738,9 @@ function playtimeOverview(db, options = {}) {
   const games = db
     .prepare(
       `SELECT g.id, g.name, g.source, g.play_count AS playCount, g.playtime_seconds AS seconds,
-              g.last_played_at AS lastPlayedAt,
-              (SELECT 1 FROM media m WHERE m.game_id = g.id AND m.kind = 'cover') AS cover
+              g.last_played_at AS lastPlayedAt, g.updated_at AS updatedAt,
+              (SELECT 1 FROM media m WHERE m.game_id = g.id AND m.kind = 'cover') AS cover,
+              (SELECT 1 FROM media m WHERE m.game_id = g.id AND m.kind = 'icon') AS icon
        FROM games g
        WHERE g.playtime_seconds > 0 OR g.play_count > 0
        ORDER BY g.playtime_seconds DESC, lower(g.name) COLLATE NOCASE`
@@ -1738,6 +1754,8 @@ function playtimeOverview(db, options = {}) {
       playCount: Number(r.playCount),
       lastPlayedAt: r.lastPlayedAt,
       cover: !!r.cover,
+      icon: !!r.icon,
+      updatedAt: r.updatedAt || "",
     }));
   const totals = db
     .prepare(
@@ -1758,7 +1776,9 @@ function playtimeOverview(db, options = {}) {
     .get();
   const sessions = db
     .prepare(
-      `SELECT s.id, s.game_id AS gameId, g.name, s.started_at AS startedAt, s.ended_at AS endedAt, s.seconds
+      `SELECT s.id, s.game_id AS gameId, g.name, g.updated_at AS updatedAt, s.started_at AS startedAt,
+              s.ended_at AS endedAt, s.seconds,
+              (SELECT 1 FROM media m WHERE m.game_id = s.game_id AND m.kind = 'icon') AS icon
        FROM play_sessions s JOIN games g ON g.id = s.game_id
        ORDER BY s.started_at DESC LIMIT ?`
     )
@@ -1770,6 +1790,8 @@ function playtimeOverview(db, options = {}) {
       startedAt: r.startedAt,
       endedAt: r.endedAt,
       seconds: Number(r.seconds),
+      icon: !!r.icon,
+      updatedAt: r.updatedAt || "",
     }));
   const totalSeconds = Number(totals.seconds);
   const trackedSeconds = Number(tracked.seconds);

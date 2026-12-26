@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { ArrowDown, ArrowUp, Bell, Check, ChevronDown, ChevronRight, Download, ExternalLink, Eye, EyeOff, Image as ImageIcon, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Trash2, Upload } from "lucide-react";
 import Select from "./Select.jsx";
 import SteamMatchDialog from "./SteamMatch.jsx";
+import { GameIcon } from "./GameIcon.jsx";
 import { mergeSteamLinks } from "./steamMatch.mjs";
 import { displayName, filterAndSortAchievements, rarityLabelForPct, rarityMeta, rarityPct, rarityTitle, RARITY_FILTER_OPTIONS } from "./achievementFilters.mjs";
 
@@ -470,6 +471,13 @@ export function AchievementsPage() {
       <ul className="ach-game-list" data-testid="ach-game-list">
         {filteredGames.map(game => (
           <li className="ach-game-row" key={game.gameId} data-testid="ach-game-row">
+            <GameIcon
+              gameId={game.gameId}
+              name={game.name}
+              hasIcon={game.icon}
+              updatedAt={game.updatedAt}
+              size="md"
+            />
             <Link className="ach-game-main" to={`/library/${game.gameId}`} data-testid="ach-game-link">
               <span className="ach-game-name">
                 {game.name}

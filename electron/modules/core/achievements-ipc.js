@@ -544,6 +544,16 @@ function state() {
   const db = msp.getDb();
   const hub = ach.hubSummary(db);
   const byGame = new Map(hub.map(row => [row.gameId, row]));
+  const iconMeta = new Map(
+    db
+      .prepare(
+        `SELECT m.game_id AS gameId, g.updated_at AS updatedAt
+         FROM media m JOIN games g ON g.id = m.game_id
+         WHERE m.kind = 'icon'`
+      )
+      .all()
+      .map(row => [row.gameId, row.updatedAt || ""])
+  );
   const games = [];
   for (const entry of plan) {
     const row = byGame.get(entry.gameId) || { total: 0, unlocked: 0, lastUnlockedAt: null, playtimeSeconds: 0, completion: null };
@@ -564,6 +574,8 @@ function state() {
       badge: completion.badge,
       lastUnlockedAt: row.lastUnlockedAt,
       playtimeSeconds: row.playtimeSeconds,
+      icon: iconMeta.has(entry.gameId),
+      updatedAt: iconMeta.get(entry.gameId) || "",
     });
     byGame.delete(entry.gameId);
   }
@@ -585,6 +597,8 @@ function state() {
       badge: completion.badge,
       lastUnlockedAt: row.lastUnlockedAt,
       playtimeSeconds: row.playtimeSeconds,
+      icon: iconMeta.has(row.gameId),
+      updatedAt: iconMeta.get(row.gameId) || "",
     });
   }
   games.sort((a, b) => {

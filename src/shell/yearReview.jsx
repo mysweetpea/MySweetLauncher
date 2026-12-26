@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ChevronLeft } from "lucide-react";
 import { formatPlaytime } from "./playtimeFormat.mjs";
+import { GameIcon } from "./GameIcon.jsx";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -107,6 +108,7 @@ export function YearReview() {
               <ol className="yr-top" data-testid="yr-top">
                 {data.top.map(item => (
                   <li key={item.id} className="yr-top-item">
+                    <GameIcon gameId={item.id} name={item.name} hasIcon={item.icon} updatedAt={item.updatedAt} />
                     <span className="yr-top-name">{item.name}</span>
                     <span className="yr-top-bar" aria-hidden="true">
                       <i style={{ width: `${Math.max(6, Math.round((item.seconds / maxTop) * 100))}%` }} />

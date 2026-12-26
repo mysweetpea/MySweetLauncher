@@ -53,6 +53,17 @@ test("playtimeOverview aggregates totals, ranking and sessions", t => {
   assert.equal(out.sessions[1].seconds, 3600);
   // summaries now carry source too
   assert.equal(library.listGames(db, { q: "Alpha" })[0].source, "");
+  // rows carry the game icon flag + cache-bust stamp so the UI can show the game's artwork
+  assert.equal(out.games.find(g => g.name === "Alpha").icon, false);
+  library.setMedia(db, a.id, "icon", "icon.jpg", { write: () => {} });
+  const withIcon = library.playtimeOverview(db);
+  const alpha = withIcon.games.find(g => g.name === "Alpha");
+  assert.equal(alpha.icon, true);
+  assert.ok(alpha.updatedAt, "icon rows include updatedAt for cache busting");
+  assert.equal(withIcon.games.find(g => g.name === "Beta").icon, false);
+  assert.equal(withIcon.sessions[0].icon, false, "Beta session has no icon");
+  assert.equal(withIcon.sessions[1].icon, true, "Alpha session carries the icon flag");
+  assert.equal(library.yearReview(db, 2026).top.find(row => row.name === "Alpha").icon, true);
 });
 
 test("playtimeOverview: all-sessions option, store/genre/platform breakdowns", t => {

@@ -4,6 +4,7 @@ import { Clock, Gamepad2, Pencil, Play, Trophy } from "lucide-react";
 import { cleanError } from "./GameForm.jsx";
 import { formatPlaytime } from "./playtimeFormat.mjs";
 import PlaytimeDialog from "./PlaytimeDialog.jsx";
+import { GameIcon } from "./GameIcon.jsx";
 import { YearReview } from "./yearReview.jsx";
 
 const api = () => window.electron?.msp?.library;
@@ -238,6 +239,7 @@ export default function PlaytimePage() {
                     {games.map((game, index) => (
                       <li key={game.id} className="pt-row" data-testid={`pt-row-${index}`}>
                         <span className="pt-rank">{index + 1}</span>
+                        <GameIcon gameId={game.id} name={game.name} hasIcon={game.icon} updatedAt={game.updatedAt} />
                         <Link className="pt-name" to={`/library/${game.id}`}>
                           {game.name}
                         </Link>
@@ -295,6 +297,12 @@ export default function PlaytimePage() {
                       {sessions.map(session => (
                         <li key={session.id} className="pt-session" data-testid="pt-session-row">
                           <span className="pt-session-date">{shortDate(session.startedAt)}</span>
+                          <GameIcon
+                            gameId={session.gameId}
+                            name={session.name}
+                            hasIcon={session.icon}
+                            updatedAt={session.updatedAt}
+                          />
                           <Link className="pt-name" to={`/library/${session.gameId}`}>{session.name}</Link>
                           <span className="pt-hours">{formatPlaytime(session.seconds)}</span>
                         </li>
