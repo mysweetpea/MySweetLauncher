@@ -328,7 +328,10 @@ a {
   border-color: color-mix(in srgb, var(--text) 10%, transparent);
   background: color-mix(in srgb, var(--text) 4%, transparent);
 }
-.btn-primary:disabled { color: var(--accent-ink); }
+.btn-primary:disabled {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: color-mix(in srgb, var(--text) 46%, transparent);
+}
 
 .icon-btn {
   padding: 2px 8px;
@@ -8926,15 +8929,6 @@ html[data-reduce-motion="true"] .set-hotkey-status, html[data-reduce-motion="tru
 }
 /* footer hint: one quiet line, never a wrapped orphan next to Next */
 .wz-modal .wz-next-hint { max-width: 340px; font-size: 11.5px; color: color-mix(in srgb, var(--text) 62%, transparent); }
-/* disabled buttons stay readable (state comes from the neutral fill, not from dimming the ink away) */
-.wz-modal .btn:disabled {
-  color: color-mix(in srgb, var(--text) 42%, transparent);
-  border-color: color-mix(in srgb, var(--text) 10%, transparent);
-}
-.wz-modal .btn-primary:disabled {
-  background: color-mix(in srgb, var(--text) 6%, transparent);
-  color: color-mix(in srgb, var(--text) 44%, transparent);
-}
 /* scan folder: the empty state is the drop zone and the add-folder action */
 .fscan-roots-empty.fscan-dropzone {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
@@ -8959,7 +8953,7 @@ html[data-reduce-motion="true"] .set-hotkey-status, html[data-reduce-motion="tru
 }
 .fscan-roots-empty.fscan-dropzone:hover .fscan-drop-ico { transform: translateY(-2px); }
 .fscan-roots-empty.fscan-dropzone b { font-size: 13px; font-weight: 660; color: var(--text); }
-.fscan-roots-empty.fscan-dropzone span { font-size: 11.5px; color: var(--muted); }
+.fscan-roots-empty.fscan-dropzone > span:not(.fscan-drop-ico) { font-size: 11.5px; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) {
   .fscan-roots-empty.fscan-dropzone, .fscan-drop-ico { transition: none; }
   .fscan-roots-empty.fscan-dropzone:hover .fscan-drop-ico { transform: none; }
