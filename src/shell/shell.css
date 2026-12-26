@@ -328,7 +328,7 @@ a {
   border-color: color-mix(in srgb, var(--text) 10%, transparent);
   background: color-mix(in srgb, var(--text) 4%, transparent);
 }
-.btn-primary:disabled {
+.btn.btn-primary:disabled {
   background: color-mix(in srgb, var(--text) 6%, transparent);
   color: color-mix(in srgb, var(--text) 46%, transparent);
   box-shadow: none; border-color: transparent;
