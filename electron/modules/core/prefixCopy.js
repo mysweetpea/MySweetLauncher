@@ -75,7 +75,15 @@ async function copyGamePrefix({ source, prefixesDir, gameId, targetDir }) {
   const existing = fs.existsSync(path.join(dst, "drive_c"));
   await fsp.mkdir(prefixesDir, { recursive: true });
   if (!existing) {
-    const stage = path.join(prefixesDir, `.${path.basename(gameRoot)}.msp-copying-${process.pid}-${Date.now()}`);
+    const stagePrefix = `.${path.basename(gameRoot)}.msp-copying-`;
+    const stageDir = path.dirname(gameRoot);
+    // sweep leftovers of an interrupted copy (a killed process never got to clean its staging dir)
+    try {
+      for (const name of await fsp.readdir(stageDir)) {
+        if (name.startsWith(stagePrefix)) await fsp.rm(path.join(stageDir, name), { recursive: true, force: true }).catch(() => {});
+      }
+    } catch {}
+    const stage = path.join(stageDir, `${stagePrefix}${process.pid}-${Date.now()}`);
     try {
       await fsp.mkdir(path.join(stage, "pfx"), { recursive: true });
       // verbatimSymlinks keeps relative links such as dosdevices/c: -> ../drive_c valid

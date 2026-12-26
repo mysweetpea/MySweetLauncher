@@ -36,10 +36,10 @@ export const ABOUT_MAX_CHARS = 60000;
 export const LINK_SWEEP_VERSION = 1;
 export const EPIC_POLICY_VERSION = 1;
 
-/** Shapes the main process enforces on downloaded artwork (wrong aspect / too small = rejected). */
 /** How long a failed artwork kind waits before a later enrichment pass retries it. */
 const ART_PENDING_RETRY_MS = 6 * 60 * 60 * 1000;
 
+/** Shapes the main process enforces on downloaded artwork (wrong aspect / too small = rejected). */
 export const ART_CONSTRAINTS = {
   cover: { minWidth: 600, minHeight: 800, minRatio: 0.6, maxRatio: 0.72 },
   // Cover search prefilter for the manual picker's results (slightly looser than the download
@@ -947,7 +947,9 @@ async function computeArtWorklist(details, marks, api, now = Date.now()) {
     if (mark && Array.isArray(mark.artPending) && missingKinds.length) {
       const cooled = !mark.artPendingAt || now - Number(mark.artPendingAt) >= ART_PENDING_RETRY_MS;
       const pending = mark.artPending.filter(kind => missingKinds.includes(kind) && !(kind === "cover" && mark.webArtAt));
-      if (pending.length && cooled && !retryBlocked) kinds.push(...pending);
+      if (pending.length && cooled && !retryBlocked) {
+        for (const kind of pending) if (!kinds.includes(kind)) kinds.push(kind);
+      }
     }
     // Artwork policy bumps refresh existing Steam backgrounds only when an older auto-download
     // left no applied-art URL in the mark (wizard defaults, legacy fetches): that is how blue
@@ -1526,21 +1528,25 @@ export async function runMetadataEnrichment({
             !game.media?.cover &&
             !appid &&
             !(epic && epic.matched !== false && epic.artwork && epic.artwork.cover);
-          if (needsWebCover && !webArtSlot && webBudget.left <= 0 && !nextMark.webArtAt) {
-            webLimited += 1;
+          if (needsWebCover && !nextMark.webArtAt) {
+            // The cover still needs a client-side search that did not settle this pass (search
+            // budget exhausted or the search backend was unavailable): keep the mark "unsettled"
+            // (old artV) so a later pass picks the cover up again. Budget exhaustion also asks
+            // the Layout chain for an immediate next pass.
+            if (!webArtSlot && webBudget.left <= 0) webLimited += 1;
             nextMark.artV = (mark && mark.artV) || 0;
-            delete nextMark.artPending;
           }
-          // Official artwork that failed this pass is retried after a cooldown on a later pass.
-          if (!needsWebCover) {
-            const stillMissing = kindsToFetch.filter(kind => !fetchedKinds.has(kind) && !game.media?.[kind]);
-            if (stillMissing.length) {
-              nextMark.artPending = stillMissing;
-              nextMark.artPendingAt = now;
-            } else {
-              delete nextMark.artPending;
-              delete nextMark.artPendingAt;
-            }
+          // Any other kind that failed to download is remembered and retried after a cooldown;
+          // a web-cover miss is governed by webArtAt / artV above.
+          const stillMissing = kindsToFetch.filter(
+            kind => !fetchedKinds.has(kind) && !game.media?.[kind] && !(kind === "cover" && needsWebCover)
+          );
+          if (stillMissing.length) {
+            nextMark.artPending = stillMissing;
+            nextMark.artPendingAt = now;
+          } else {
+            delete nextMark.artPending;
+            delete nextMark.artPendingAt;
           }
           if (refreshFailed) {
             // Cap background refresh attempts so a delisted/unusable appid cannot retry forever.

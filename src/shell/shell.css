@@ -9368,7 +9368,7 @@ html[data-reduce-motion="true"] .ia-bar { display: none; }
 .fscan-list .fscan-item:nth-child(n + 10) { animation-delay: .2s; }
 .fscan-item:hover { border-color: color-mix(in srgb, var(--text) 11%, transparent); background: color-mix(in srgb, var(--text) 4%, transparent); }
 .fscan-item:has(input:checked) { border-color: color-mix(in srgb, var(--wz-amber-hi) 28%, transparent); background: color-mix(in srgb, var(--wz-deep, var(--wz-amber-deep)) 6%, transparent); }
-.fscan-check { flex: 1 1 auto; min-width: 0; align-items: flex-start; }
+.fscan-item .fscan-check { flex: 1 1 auto; min-width: 0; align-items: flex-start; }
 .fscan-check input:checked::before { animation: fscanTick .18s cubic-bezier(.2, .8, .2, 1); }
 .fscan-info { gap: 3px; }
 .fscan-info b { font-size: 13px; font-weight: 660; }
@@ -9381,7 +9381,7 @@ html[data-reduce-motion="true"] .ia-bar { display: none; }
 .fscan-inlib-text { min-width: 0; align-items: center; }
 .fscan-inlib-text span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fscan-add-anyway { flex: none; white-space: nowrap; }
-.fscan-tools { flex: 0 1 auto; min-width: 0; max-width: 48%; align-items: center; align-self: center; gap: 8px; }
+.fscan-item .fscan-tools { flex: 0 1 auto; min-width: 0; max-width: 48%; align-items: center; align-self: center; gap: 8px; }
 .fscan-item .fscan-exe-wrap { min-width: 0; }
 .fscan-exe-label { font-size: 11px; color: color-mix(in srgb, var(--text) 56%, transparent); }
 .fscan-exe-single { font-size: 11.5px; color: color-mix(in srgb, var(--text) 66%, transparent); }
@@ -9413,7 +9413,7 @@ html[data-reduce-motion="true"] .ia-bar { display: none; }
 @keyframes fscanTick { from { transform: rotate(-45deg) scale(.4); } to { transform: rotate(-45deg) scale(1); } }
 @media (max-width: 720px) {
   .fscan-item { flex-wrap: wrap; }
-  .fscan-tools { max-width: 100%; width: 100%; justify-content: space-between; margin-left: 28px; align-self: auto; }
+  .fscan-item .fscan-tools { max-width: 100%; width: 100%; justify-content: space-between; margin-left: 28px; align-self: auto; }
   .fscan-inlib-note { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) {

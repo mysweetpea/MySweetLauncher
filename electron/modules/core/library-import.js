@@ -1546,7 +1546,7 @@ function steamLinkFor(appid) {
 }
 
 /** Fill missing source / launch config / last-played on an existing game. */
-async function mergeIntoGame(db, library, gameId, entry, prefixesDir = "", copyFailures = []) {
+async function mergeIntoGame(db, library, gameId, entry, prefixesDir = "", copyFailures = [], onCopy = null) {
   const game = library.getGame(db, gameId);
   if (!game) return;
   const manualEdits = library.getManualEdits ? library.getManualEdits(db, gameId) : { fields: {}, art: {} };
@@ -1586,6 +1586,7 @@ async function mergeIntoGame(db, library, gameId, entry, prefixesDir = "", copyF
         gameId,
         launchConfig: current || {},
       });
+      if (onCopy) onCopy(entry.name || game.name);
       await copyGamePrefix({ source: wanted.prefix, prefixesDir, gameId, targetDir });
       copySource = wanted.prefix;
     } catch (error) {
@@ -1791,6 +1792,10 @@ async function importEntries({ db, entries, library, scannedSources, prefixesDir
 
   const copyTotal = entries.filter(item => item && item.prefixCopy).length;
   let copyIndex = 0;
+  const reportCopy = name => {
+    copyIndex += 1;
+    if (onProgress) onProgress({ phase: "copy", index: copyIndex, total: Math.max(copyTotal, copyIndex), name });
+  };
   let processed = 0;
   for (const entry of entries) {
     // yield to the event loop on large imports so IPC, timers and window events keep flowing
@@ -1823,12 +1828,12 @@ async function importEntries({ db, entries, library, scannedSources, prefixesDir
         now,
         plan.linkId
       );
-      await mergeIntoGame(db, library, plan.gameId, entry, prefixesDir, copyFailures);
+      await mergeIntoGame(db, library, plan.gameId, entry, prefixesDir, copyFailures, reportCopy);
       applyLocalAchievements(plan.gameId, entry);
     } else if (plan.action === "link") {
       linked++;
       insertEntry(db, plan.gameId, entry, now, installed);
-      await mergeIntoGame(db, library, plan.gameId, entry, prefixesDir, copyFailures);
+      await mergeIntoGame(db, library, plan.gameId, entry, prefixesDir, copyFailures, reportCopy);
       applyLocalAchievements(plan.gameId, entry);
     } else {
       imported++;
@@ -1840,8 +1845,7 @@ async function importEntries({ db, entries, library, scannedSources, prefixesDir
         if (prefixesDir) {
           try {
             newId = crypto.randomUUID();
-            copyIndex += 1;
-            if (onProgress) onProgress({ phase: "copy", index: copyIndex, total: Math.max(copyTotal, copyIndex), name: entry.name });
+            reportCopy(entry.name);
             await copyGamePrefix({ source, prefixesDir, gameId: newId });
             launchConfig = {
               ...launchConfig,
