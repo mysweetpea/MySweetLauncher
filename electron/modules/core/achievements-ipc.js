@@ -845,9 +845,9 @@ function registerHandlers() {
   ipcMain.handle("msp:achievements:save", (_event, payload = {}) => {
     const db = msp.getDb();
     const target = payload.achievement || payload;
-    const before = wasUnlocked(db, payload.gameId, target.apiName);
+    const unlockedBefore = wasUnlocked(db, payload.gameId, target.apiName);
     const res = ach.saveAchievement(db, payload.gameId, target);
-    if (wasUnlocked(db, payload.gameId, res.apiName) && !before) {
+    if (wasUnlocked(db, payload.gameId, res.apiName) && !unlockedBefore) {
       announceManualUnlock(db, payload.gameId, res.apiName);
     }
     return { ...gameDetail(payload.gameId), saved: res };

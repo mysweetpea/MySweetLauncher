@@ -71,14 +71,14 @@ async function launch() {
   return { app, page };
 }
 
-async function overlaySlotCount(app) {
+async function overlaySlotIds(app) {
   return app.evaluate(async ({ BrowserWindow }) => {
     const win = BrowserWindow.getAllWindows().find(item => !item.isDestroyed() && item.mspOverlay && item.isVisible());
-    if (!win) return 0;
+    if (!win) return [];
     try {
-      return await win.webContents.executeJavaScript("document.querySelectorAll('#stack .slot:not(.is-leaving)').length");
+      return await win.webContents.executeJavaScript("[...document.querySelectorAll('#stack .slot')].map(n => n.dataset.id)");
     } catch {
-      return 0;
+      return [];
     }
   });
 }
@@ -233,7 +233,8 @@ async function main() {
   assert.match(manualToggleToast, /PlainGame/);
 
   // already-unlocked rows must not re-toast: re-unlocking and editing an unlocked achievement stay silent
-  const slotsBefore = await overlaySlotCount(first.app);
+  const idsBefore = await overlaySlotIds(first.app);
+  assert.ok(idsBefore.length >= 1, "manual unlock toast is still on screen for the identity check");
   await page.evaluate(plainIdArg => Promise.all([
     window.electron.msp.achievements.unlock({ gameId: plainIdArg, apiName: "manual_spark", unlocked: true }),
     window.electron.msp.achievements.save({
@@ -242,8 +243,8 @@ async function main() {
     }),
   ]), plainId);
   await new Promise(resolve => setTimeout(resolve, 600));
-  const slotsAfter = await overlaySlotCount(first.app);
-  assert.ok(slotsAfter <= slotsBefore, `no extra toast when an unlocked achievement is re-saved (${slotsBefore} → ${slotsAfter})`);
+  const newIds = (await overlaySlotIds(first.app)).filter(id => !idsBefore.includes(id));
+  assert.deepEqual(newIds, [], "no extra toast when an unlocked achievement is re-unlocked or re-saved");
 
   // creating a manual achievement that is already unlocked toasts as well
   await page.evaluate(plainIdArg => window.electron.msp.achievements.save({
