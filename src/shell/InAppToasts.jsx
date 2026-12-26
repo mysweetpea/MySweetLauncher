@@ -81,7 +81,6 @@ export function InAppToasts() {
         setToasts(list => list.map(item => (item.id === id ? { ...item, leaving: true } : item)));
       }, ms);
       const removeTimer = setTimeout(() => {
-        timers.current.delete(leaveTimer);
         timers.current.delete(removeTimer);
         setToasts(list => list.filter(item => item.id !== id));
       }, ms + 240);
