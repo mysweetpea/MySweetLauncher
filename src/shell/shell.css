@@ -331,6 +331,7 @@ a {
 .btn-primary:disabled {
   background: color-mix(in srgb, var(--text) 6%, transparent);
   color: color-mix(in srgb, var(--text) 46%, transparent);
+  box-shadow: none; border-color: transparent;
 }
 
 .icon-btn {
@@ -3677,7 +3678,6 @@ html[data-theme="mythic"] .sidebar { background: linear-gradient(180deg, #191c22
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 4%, transparent);
 }
 .wz-blank-miss { border-color: color-mix(in srgb, var(--accent) 25%, transparent); }
-.wz-modal .btn-primary:disabled { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--faint); box-shadow: none; border-color: transparent; }
 .wz-search-btn:disabled { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--faint); }
 
 /* v10 fixes 2: centre the wizard, secondary Search once metadata is loaded */
