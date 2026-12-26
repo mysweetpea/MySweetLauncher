@@ -53,7 +53,6 @@
   --icon-border: rgba(255, 179, 92, .55);
   --fallback-bg-1: #2a2116;
   --fallback-bg-2: #15171d;
-  --shadow-color: rgba(0, 0, 0, .35);
   --shadow-menu: 0 28px 70px rgba(0, 0, 0, .58);
   --shadow-menu-inset: inset 0 1px 0 rgba(255, 255, 255, .06);
   --menu-1: rgba(18, 22, 30, .97);
@@ -798,8 +797,7 @@ api.onPrefs(prefs => {
 });
 api.onToast(toast => {
   try {
-    addToast(toast);
-    reportSizeNow(); // sent before the ack so the window is already the right size when it shows
+    addToast(toast); // ends with a synchronous reportSizeNow(), so the resize precedes the ack
     api.toastReady(toast.id);
   } catch (error) {
     api.toastFailed(toast.id, error && error.message ? error.message : "Toast render failed");

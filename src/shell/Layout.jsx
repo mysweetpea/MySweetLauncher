@@ -20,7 +20,6 @@ import { autoRefreshStoreAccounts, importStoreOwned } from "./storeAccounts.mjs"
 import { ENRICH_BATCH_LIMIT, runMetadataEnrichment } from "./enrich.mjs";
 import { subscribeIntegration } from "./integration.mjs";
 import { PluginRuntime } from "./Plugins.jsx";
-import { InAppToasts } from "./InAppToasts.jsx";
 import Onboarding from "./Onboarding.jsx";
 
 // Primary destinations keep their labels; the rest are compact icon tabs.
@@ -245,7 +244,6 @@ export default function Layout() {
       <main className="content" id="main-content" tabIndex={-1}>
         <Outlet />
       </main>
-      <InAppToasts />
       <PluginRuntime />
       <IntegrationProgress state={integration} />
       {showWizard && (

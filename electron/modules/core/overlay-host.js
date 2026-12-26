@@ -1,15 +1,15 @@
 /**
  * Launcher overlay host: one owner for every topmost overlay surface.
  *
- * - Toast mode: one transparent surface sized once for the full stack capacity and anchored to the
- *   notification corner; cards cascade inside it (directional slide + FLIP re-stack) so no OS window
- *   is resized or remapped per toast. It lingers briefly after the last card and is then destroyed
- *   (never left mapped), or on any failure.
+ * - Toast mode: one transparent surface that hugs the cards pixel-for-pixel — the page measures the
+ *   stack (overlay:resize) and main re-anchors the window to the notification corner at that exact
+ *   height, so no transparent rectangle surrounds the toast. It collapses to 1px + hides when the
+ *   stack empties, lingers briefly, then is destroyed (never left mapped), or on any failure.
  * - Menu mode: a compact topmost panel summoned by the global shortcut or the tray.
  *
  * The renderer is bundled HTML + a narrow preload bridge; main owns the lifecycle, queue,
- * dismiss timers and bounds. The overlay page also owns the unlock chime so sound and motion come
- * from the same surface. No executeJavaScript string injection and no persistent hidden window.
+ * dismiss timers and bounds. The overlay page owns the unlock chime so sound and motion come from
+ * the same surface. No executeJavaScript string injection and no persistent hidden window.
  */
 const { app, BrowserWindow, ipcMain, screen, globalShortcut } = require("electron");
 const fs = require("node:fs");
@@ -471,10 +471,7 @@ function applyPreferences(settings) {
   prefs = normalizePrefs(settings, prefs);
   if (windowMode === "toast" && overlayWin && !overlayWin.isDestroyed()) {
     try {
-      const current = overlayWin.getBounds();
-      const display = screen.getDisplayMatching(current);
-      const width = Math.min(TOAST_W, display.bounds.width);
-      overlayWin.setBounds(toastPlacement(width, current.height, display.bounds));
+      resizeToast(overlayWin.getBounds().height);
       overlayWin.webContents.send("overlay:prefs", { corner: prefs.corner });
     } catch {
       // window is going away

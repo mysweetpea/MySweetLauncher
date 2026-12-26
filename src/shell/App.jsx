@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { isEditableTarget, isMacPlatform } from "@/utils/dom";
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import Layout from "./Layout.jsx";
+import { InAppToasts } from "./InAppToasts.jsx";
 import { SettingsPage, SocialPage, START_PAGES } from "./pages.jsx";
 import FullscreenPage from "./Fullscreen.jsx";
 import { PluginsPage } from "./Plugins.jsx";
@@ -77,6 +78,8 @@ export default function App() {
           <Route path="*" element={<Navigate to="/library" replace />} />
         </Route>
       </Routes>
+      {/* root-level so the in-launcher toast also works in /fullscreen (console) mode */}
+      <InAppToasts />
     </HashRouter>
   );
 }

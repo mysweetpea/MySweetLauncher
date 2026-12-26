@@ -67,23 +67,31 @@ function ToastIcon({ icon }) {
 export function InAppToasts() {
   const [toasts, setToasts] = useState([]);
   const nextId = useRef(1);
+  const timers = useRef([]);
   useEffect(() => {
     const unsubscribe = window.electron?.msp?.achievements?.onUnlock?.(payload => {
       if (!payload || payload.inApp !== true) return;
       const id = nextId.current++;
       const ms = Math.max(2000, Number(payload.ms) || 6200);
-      setToasts(list => [...list, { id, payload, ms, leaving: false }].slice(-5));
+      const maxStack = Math.max(1, Math.min(5, Number(payload.maxStack) || 5));
+      setToasts(list => [...list, { id, payload, ms, leaving: false }].slice(-maxStack));
       playChime(payload);
-      setTimeout(() => setToasts(list => list.map(item => (item.id === id ? { ...item, leaving: true } : item))), ms);
-      setTimeout(() => setToasts(list => list.filter(item => item.id !== id)), ms + 240);
+      timers.current.push(
+        setTimeout(() => setToasts(list => list.map(item => (item.id === id ? { ...item, leaving: true } : item))), ms),
+        setTimeout(() => setToasts(list => list.filter(item => item.id !== id)), ms + 240)
+      );
     });
+    const pending = timers;
     return () => {
       if (typeof unsubscribe === "function") unsubscribe();
+      for (const timer of pending.current) clearTimeout(timer);
+      pending.current = [];
     };
   }, []);
   if (!toasts.length) return null;
+  const corner = toasts[toasts.length - 1]?.payload?.corner || "bottom-right";
   return (
-    <div className="inapp-toasts" role="status" aria-live="polite">
+    <div className="inapp-toasts" data-corner={corner} role="status" aria-live="polite">
       {toasts.map(({ id, payload, ms, leaving }) => {
         const completion = payload.kind === "completion";
         const toneKey = String(payload.tone || "").toLowerCase();

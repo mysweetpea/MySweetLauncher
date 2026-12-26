@@ -9251,6 +9251,10 @@ html[data-reduce-motion="true"] .ach-recent-item:hover { transform: none; }
   animation: ia-toast-in .38s cubic-bezier(.2, .8, .2, 1) backwards;
 }
 .inapp-toast.is-leaving { animation: ia-toast-out .24s cubic-bezier(.4, 0, .62, 1) forwards; }
+.inapp-toasts[data-corner="bottom-left"] { right: auto; left: 16px; }
+.inapp-toasts[data-corner="top-right"] { top: 16px; bottom: auto; }
+.inapp-toasts[data-corner="top-left"] { top: 16px; bottom: auto; right: auto; left: 16px; }
+.inapp-toasts[data-corner="bottom-center"] { right: auto; left: 50%; transform: translateX(-50%); }
 .inapp-toast[data-tone="uncommon"] {
   --ia-tone: color-mix(in srgb, var(--text) 84%, transparent);
   --ia-tone-line: color-mix(in srgb, var(--text) 24%, transparent);

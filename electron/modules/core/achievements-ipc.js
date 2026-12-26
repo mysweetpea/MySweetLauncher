@@ -344,7 +344,14 @@ function emitUnlock(payload) {
   // Launcher focused → the toast renders inside the launcher DOM (no always-on-top window). Any
   // other foreground app (a game) → the desktop overlay toast.
   const inLauncher = Boolean(main && !main.isDestroyed() && main.isVisible() && main.isFocused());
-  const enriched = { ...payload, sound: settings.sound, volume: settings.volume, ms: settings.durationMs };
+  const enriched = {
+    ...payload,
+    sound: settings.sound,
+    volume: settings.volume,
+    ms: settings.durationMs,
+    corner: settings.corner,
+    maxStack: settings.maxStack,
+  };
   for (const win of BrowserWindow.getAllWindows()) {
     if (win.isDestroyed() || isOverlayWindow(win)) continue;
     win.webContents.send("msp:achievements:unlocked", { ...enriched, inApp: inLauncher });
