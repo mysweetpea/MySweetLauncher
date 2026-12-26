@@ -6077,6 +6077,9 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
 }
 .bstb-meta-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; max-width: 100%; min-width: 0; }
 .bstb-meta-item > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* the counts label may wrap on a narrow card (wide fallback fonts on Linux runners) instead of
+   ellipsizing at the default zoom; the size item stays on one line */
+.bstb-meta-item:first-child > span { white-space: normal; overflow-wrap: anywhere; }
 .bstb-meta svg { flex: none; color: var(--ice); }
 .bstb-open {
   position: absolute; top: 12px; right: 12px; z-index: 5; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px 0 9px;
