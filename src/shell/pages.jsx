@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
+  Check,
+  Copy,
   Info as InfoIcon,
   LoaderCircle,
   RefreshCw,
@@ -43,11 +45,11 @@ const SETTINGS_CATEGORIES = [
   {
     id: "general",
     label: "General",
-    blurb: "Appearance, motion, artwork and where the launcher opens.",
+    blurb: "Appearance, motion, artwork, overlay and startup.",
     icon: SlidersHorizontal,
   },
   { id: "launcher", label: "Launcher", blurb: "Stores, launch behaviour and startup.", icon: Rocket },
-  { id: "updates", label: "Updates", blurb: "App updates.", icon: RefreshCw },
+  { id: "updates", label: "Updates", blurb: "Keeping MySweetLauncher current.", icon: RefreshCw },
   { id: "about", label: "About", blurb: "This install and this PC.", icon: InfoIcon },
 ];
 
@@ -585,7 +587,7 @@ const COLLECTION_CYCLE_PRESETS = [
   [30, "30 seconds"],
   [60, "1 minute"],
   [120, "2 minutes"],
-  [150, "2 min 30 s"],
+  [150, "2.5 minutes"],
   [300, "5 minutes"],
 ];
 
@@ -615,25 +617,24 @@ function CollectionArtCard() {
           </span>
         </span>
       </label>
-      {enabled ? (
-        <label className="row set-row">
-          <span>
-            <strong>Change every</strong>
-            <span className="hint">How long each artwork stays before moving to the next game.</span>
-          </span>
-          <Select
-            data-testid="set-collection-cycle-sec"
-            value={String(current)}
-            onChange={event => setSeconds(Number(event.target.value))}
-          >
-            {presets.map(([value, label]) => (
-              <option key={value} value={String(value)}>
-                {label}
-              </option>
-            ))}
-          </Select>
-        </label>
-      ) : null}
+      <label className={"row set-row" + (enabled ? "" : " is-off")}>
+        <span>
+          <strong>Change every</strong>
+          <span className="hint">How long each artwork stays before moving to the next game.</span>
+        </span>
+        <Select
+          data-testid="set-collection-cycle-sec"
+          value={String(current)}
+          disabled={!enabled}
+          onChange={event => setSeconds(Number(event.target.value))}
+        >
+          {presets.map(([value, label]) => (
+            <option key={value} value={String(value)}>
+              {label}
+            </option>
+          ))}
+        </Select>
+      </label>
     </section>
   );
 }
@@ -781,7 +782,20 @@ function OverlayCard() {
               setRecording(value => !value);
             }}
           >
-            {recording ? "Press keys…" : formatAccelerator(shown, isMac)}
+            {recording ? (
+              "Press keys…"
+            ) : (
+              <span className="set-hotkey-keys">
+                {formatAccelerator(shown, isMac)
+                  .split("+")
+                  .map((key, index) => (
+                    <span key={`${key}-${index}`}>
+                      {index > 0 ? <span className="set-hotkey-plus" aria-hidden="true">+</span> : null}
+                      <kbd>{key}</kbd>
+                    </span>
+                  ))}
+              </span>
+            )}
           </button>
           {!off && shown !== DEFAULT_OVERLAY_HOTKEY && !recording ? (
             <button
@@ -820,8 +834,8 @@ function StartPageCard() {
       <h2 className="card-title">Application</h2>
       <label className="row set-row">
         <span>
-          <strong>Open on launch</strong>
-          <span className="hint">The section MySweetLauncher shows when it starts.</span>
+          <strong>Startup page</strong>
+          <span className="hint">The section that opens when MySweetLauncher starts.</span>
         </span>
         <Select data-testid="set-start-page" value={valid} onChange={event => setStartPage(event.target.value)}>
           {START_PAGES.map(([value, label]) => (
@@ -835,6 +849,29 @@ function StartPageCard() {
   );
 }
 
+function CopyPath({ value }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return undefined;
+    const timer = setTimeout(() => setCopied(false), 1400);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return (
+    <button
+      type="button"
+      className="kv-copy"
+      aria-label="Copy path"
+      data-testid="this-install-copy"
+      onClick={() => {
+        if (!value) return;
+        navigator.clipboard?.writeText(value).then(() => setCopied(true)).catch(() => {});
+      }}
+    >
+      {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+    </button>
+  );
+}
+
 function ThisInstallCard({ info }) {
   return (
     <section className="card" data-testid="this-install-card">
@@ -845,11 +882,20 @@ function ThisInstallCard({ info }) {
         <dt>Database schema</dt>
         <dd>v{info?.schemaVersion ?? "…"}</dd>
         <dt>Database</dt>
-        <dd className="mono">{info?.dbPath ?? "…"}</dd>
+        <dd className="mono kv-path">
+          <span>{info?.dbPath ?? "…"}</span>
+          <CopyPath value={info?.dbPath} />
+        </dd>
         <dt>Data dir</dt>
-        <dd className="mono">{info?.dataDir ?? "…"}</dd>
+        <dd className="mono kv-path">
+          <span>{info?.dataDir ?? "…"}</span>
+          <CopyPath value={info?.dataDir} />
+        </dd>
         <dt>User data</dt>
-        <dd className="mono">{info?.userDataDir ?? "…"}</dd>
+        <dd className="mono kv-path">
+          <span>{info?.userDataDir ?? "…"}</span>
+          <CopyPath value={info?.userDataDir} />
+        </dd>
       </dl>
     </section>
   );
@@ -876,7 +922,6 @@ export function SettingsPage() {
 
   return (
     <article className="page page-wide set-page" data-testid="settings-page">
-      <div className="page-eyebrow">Preferences</div>
       <h1 className="page-title">Settings</h1>
       <div className="set-layout">
         <nav className="set-rail" aria-label="Settings categories">

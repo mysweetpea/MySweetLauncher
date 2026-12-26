@@ -8959,3 +8959,145 @@ html[data-reduce-motion="true"] .set-hotkey-status, html[data-reduce-motion="tru
   .fscan-roots-empty.fscan-dropzone:hover .fscan-drop-ico { transform: none; }
   .fscan-roots-empty.fscan-dropzone:active { transform: none; }
 }
+
+/* ---- Settings deep polish (Dec 26 2026) ---------------------------------------------------- */
+/* rail: taller rows, clearer inactive ink, a glowing 2px accent bar on the active tab */
+.set-layout { grid-template-columns: 200px minmax(0, 1fr); gap: 30px; }
+.set-tab {
+  position: relative; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 12px;
+  border: 0; border-radius: 10px; background: transparent;
+  color: color-mix(in srgb, var(--text) 70%, transparent); font: inherit; font-size: 13.5px; font-weight: 560;
+  cursor: pointer; transition: background-color .16s ease, color .16s ease;
+}
+.set-tab:hover { background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--text); }
+.set-tab.active {
+  background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); font-weight: 620;
+}
+.set-tab.active::before {
+  content: ""; position: absolute; left: -10px; top: 11px; bottom: 11px; width: 2px; border-radius: 2px;
+  background: var(--accent); box-shadow: 0 0 9px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.set-head { padding-bottom: 14px; margin-bottom: 18px; border-bottom: 1px solid color-mix(in srgb, var(--text) 8%, transparent); }
+.set-title { font-size: 22px; font-weight: 700; letter-spacing: -.022em; }
+.set-blurb { margin-top: 5px; font-size: 13.5px; color: color-mix(in srgb, var(--text) 64%, transparent); text-wrap: pretty; }
+
+/* card copy: readable helper ink, no widow lines, even row rhythm */
+.set-page .hint { font-size: 12.5px; line-height: 1.5; color: color-mix(in srgb, var(--text) 56%, transparent); text-wrap: pretty; }
+.set-page .row strong { font-size: 13.5px; font-weight: 600; }
+.set-page .row + .row { margin-top: 14px; }
+
+/* one themed checkbox for every settings row (same geometry as the Stores/Scan boxes) */
+.set-page .row input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none;
+  width: 18px; height: 18px; margin: 1px 0 0; flex: none; display: inline-grid; place-content: center;
+  border-radius: 5px; border: 1.5px solid color-mix(in srgb, var(--text) 26%, transparent);
+  background: color-mix(in srgb, var(--surface-2) 72%, transparent);
+  cursor: pointer; transition: background-color .16s ease, border-color .16s ease;
+}
+.set-page .row input[type="checkbox"]::before {
+  content: ""; width: 9px; height: 5px; margin-top: -2px;
+  border-left: 2px solid var(--accent-ink); border-bottom: 2px solid var(--accent-ink);
+  transform: rotate(-45deg) scale(0); transition: transform .16s cubic-bezier(.16, 1, .3, 1);
+}
+.set-page .row input[type="checkbox"]:hover:not(:disabled):not(:checked) { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.set-page .row input[type="checkbox"]:checked { background: var(--accent); border-color: color-mix(in srgb, var(--accent) 72%, var(--bg)); }
+.set-page .row input[type="checkbox"]:checked::before { transform: rotate(-45deg) scale(1); }
+.set-page .row input[type="checkbox"]:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
+.set-page .row input[type="checkbox"]:disabled {
+  cursor: not-allowed; border-color: color-mix(in srgb, var(--text) 14%, transparent);
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+}
+.set-page .row:has(input:disabled) strong { color: color-mix(in srgb, var(--text) 52%, transparent); }
+.set-page .row:has(input:disabled) .hint { color: color-mix(in srgb, var(--text) 38%, transparent); }
+
+/* collection artwork: the duration row reads as a child of the toggle */
+.set-page [data-testid="collection-art-card"] .row + .row {
+  margin-left: 30px; padding-left: 16px;
+  border-left: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+}
+.set-page [data-testid="collection-art-card"] .row.is-off strong { color: color-mix(in srgb, var(--text) 48%, transparent); }
+.set-page [data-testid="collection-art-card"] .row.is-off .hint { color: color-mix(in srgb, var(--text) 36%, transparent); }
+
+/* shortcut: real keycaps inside the recorder button */
+.set-hotkey-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 4px 8px; }
+.set-hotkey-keys { display: inline-flex; align-items: center; gap: 4px; }
+.set-hotkey-keys > span { display: inline-flex; align-items: center; gap: 4px; }
+.set-hotkey-plus { color: color-mix(in srgb, var(--text) 34%, transparent); margin: 0 1px; }
+.set-hotkey-btn kbd {
+  display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 7px;
+  font-family: inherit; font-size: 11.5px; font-weight: 650; letter-spacing: .01em; color: var(--text);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--text) 26%, transparent);
+  border-radius: 6px; box-shadow: 0 1px 0 color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+/* appearance: custom tile preview + segmented density track + real accent controls */
+.ap-pv-custom {
+  background: linear-gradient(150deg, color-mix(in srgb, var(--accent) 14%, transparent), color-mix(in srgb, var(--surface-2) 82%, transparent) 62%);
+}
+.set-page .ap-density {
+  display: inline-flex; gap: 2px; padding: 3px; border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  background: color-mix(in srgb, var(--bg) 42%, transparent);
+}
+.set-page .ap-density .btn {
+  height: 30px; min-width: 104px; padding: 0 14px; justify-content: center;
+  border: 0; border-radius: 8px; background: transparent; box-shadow: none;
+  color: color-mix(in srgb, var(--text) 62%, transparent); font-size: 12.5px; font-weight: 580;
+  transition: background-color .16s ease, color .16s ease;
+}
+.set-page .ap-density .btn:hover { transform: none; background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--text); }
+.set-page .ap-density .btn.active {
+  background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 8%, transparent);
+}
+.set-page .ap-density .btn.active:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.set-page .ap-ctl input[type="color"] {
+  appearance: none; -webkit-appearance: none; width: 30px; height: 30px; padding: 0; border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); background: transparent; cursor: pointer;
+}
+.set-page .ap-ctl input[type="color"]::-webkit-color-swatch-wrapper { padding: 2px; }
+.set-page .ap-ctl input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 6px; }
+.set-page .ap-ctl .mono {
+  padding: 5px 9px; border-radius: 7px; font-size: 12px; font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--text) 78%, transparent);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+/* launcher: help target and the keyring alert read clearly */
+.sa-help-btn {
+  width: 20px; height: 20px; font-size: 11.5px; color: color-mix(in srgb, var(--text) 72%, transparent);
+  border-color: color-mix(in srgb, var(--text) 26%, transparent); background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+.sa-alert {
+  padding: 10px 13px; border-radius: 12px; gap: 10px; font-size: 12.5px;
+  border-color: color-mix(in srgb, var(--danger) 38%, transparent);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: color-mix(in srgb, var(--danger) 24%, var(--text));
+}
+
+/* updates: readable status, primary check when it can run, calm note measure */
+.updater-line { margin: 0 0 10px; font-size: 14px; font-weight: 520; color: color-mix(in srgb, var(--text) 84%, transparent); }
+.updater-actions { gap: 8px; }
+.updater-note { margin-top: 12px; max-width: 70ch; font-size: 12px; line-height: 1.55; color: color-mix(in srgb, var(--text) 52%, transparent); text-wrap: pretty; }
+
+/* about: quiet key/value grid with per-path copy buttons */
+.set-page .kv { gap: 10px 18px; align-items: start; }
+.set-page .kv dt { font-size: 13px; color: color-mix(in srgb, var(--text) 60%, transparent); }
+.set-page .kv dd { font-size: 13px; color: color-mix(in srgb, var(--text) 84%, transparent); }
+.set-page .kv dd.mono { font-size: 12px; color: color-mix(in srgb, var(--text) 76%, transparent); }
+.kv-path { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.kv-path > span { min-width: 0; overflow-wrap: anywhere; }
+.kv-copy {
+  flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; margin-top: -3px;
+  border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--muted); cursor: pointer;
+  transition: background-color .14s ease, color .14s ease;
+}
+.kv-copy:hover { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); }
+.kv-copy:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) {
+  .set-tab, .set-page .row input[type="checkbox"], .set-page .row input[type="checkbox"]::before,
+  .set-page .ap-density .btn, .kv-copy { transition: none; }
+}

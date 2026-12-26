@@ -60,7 +60,13 @@ export function UpdatesCard() {
         </div>
       )}
       <div className="updater-actions">
-        <button type="button" className="btn btn-sm" data-testid="updater-check" disabled={!canCheck} onClick={() => act(() => api.check())}>
+        <button
+          type="button"
+          className={"btn btn-sm" + (canCheck ? " btn-primary" : "")}
+          data-testid="updater-check"
+          disabled={!canCheck}
+          onClick={() => act(() => api.check())}
+        >
           Check for updates
         </button>
         {(state === "available" || (state === "error" && status?.availableVersion)) && (
