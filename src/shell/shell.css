@@ -9089,3 +9089,147 @@ html[data-reduce-motion="true"] .set-hotkey-status, html[data-reduce-motion="tru
   .set-tab, .set-page .row input[type="checkbox"], .set-page .row input[type="checkbox"]::before,
   .set-page .ap-density .btn, .kv-copy { transition: none; }
 }
+
+/* ---- Playtime deep polish (Dec 26 2026) ------------------------------------------------------ */
+.pt-stats { gap: 12px; }
+.pt-stat {
+  padding: 15px 16px; gap: 3px; min-height: 98px; justify-content: flex-start;
+  background:
+    linear-gradient(170deg, color-mix(in srgb, var(--text) 4%, transparent), transparent 62%),
+    var(--surface);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 5%, transparent), 0 14px 26px -24px var(--sh-deep);
+}
+.pt-stat-label { font-size: 10.5px; font-weight: 620; letter-spacing: .09em; color: color-mix(in srgb, var(--text) 62%, transparent); }
+.pt-stat strong {
+  font-family: var(--font-archivo, var(--mono)); font-size: 26px; font-weight: 680; letter-spacing: -.015em;
+  font-variant-numeric: tabular-nums; line-height: 1.1; color: var(--text);
+}
+.pt-stat-sub {
+  margin-top: 3px; font-size: 11.5px; color: color-mix(in srgb, var(--text) 60%, transparent);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* coverage becomes a quiet chip strip instead of one pipe-delimited sentence */
+.pt-coverage { gap: 8px; margin: 12px 0 14px; }
+.pt-coverage span {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px;
+  border-radius: 999px; border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+  font-size: 12px; color: color-mix(in srgb, var(--text) 74%, transparent);
+}
+.pt-coverage span + span { padding-left: 11px; border-left: 1px solid color-mix(in srgb, var(--text) 10%, transparent); }
+.pt-card-head .pt-card-sub { font-size: 11.5px; color: color-mix(in srgb, var(--text) 60%, transparent); font-variant-numeric: tabular-nums; }
+.pt-break li { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) auto; gap: 12px; }
+.pt-break-label { color: color-mix(in srgb, var(--text) 88%, transparent); }
+.pt-break-bar { height: 7px; background: color-mix(in srgb, var(--text) 7%, transparent); }
+.pt-break-bar i { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 70%, transparent), var(--accent)); }
+.pt-break-time em { min-width: 36px; color: color-mix(in srgb, var(--text) 60%, transparent); }
+.pt-facts dt { color: color-mix(in srgb, var(--text) 56%, transparent); }
+.pt-facts div { border-top-color: color-mix(in srgb, var(--text) 7%, transparent); padding: 8px 0; }
+.pt-row { padding: 4px 8px; margin: 0 -8px; border-radius: 8px; transition: background-color .14s ease; }
+.pt-row:hover { background: color-mix(in srgb, var(--text) 3.5%, transparent); }
+.pt-rank { color: color-mix(in srgb, var(--text) 42%, transparent); font-size: 11.5px; }
+.pt-name { color: color-mix(in srgb, var(--text) 90%, transparent); }
+.pt-bar { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.pt-bar i { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 62%, transparent), var(--accent)); }
+.pt-hours { font-size: 12.5px; }
+.pt-last { font-size: 11.5px; color: color-mix(in srgb, var(--text) 60%, transparent); }
+.pt-edit { color: color-mix(in srgb, var(--text) 46%, transparent); }
+.pt-session-date { font-size: 11.5px; color: color-mix(in srgb, var(--text) 60%, transparent); font-variant-numeric: tabular-nums; }
+.pt-session { padding: 4px 8px; margin: 0 -8px; border-radius: 8px; transition: background-color .14s ease; }
+.pt-session:hover { background: color-mix(in srgb, var(--text) 3.5%, transparent); }
+/* keep the short Recent sessions card in view while the ranked list scrolls */
+.pt-two-col { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.pt-two-col .pt-sessions { position: sticky; top: 16px; }
+
+/* Year in review: stat strip, baseline chart, ranked top games as bars */
+.yr-stats { gap: 0; margin: 0 0 14px; align-items: stretch; }
+.yr-stat { padding: 2px 22px; border-left: 1px solid color-mix(in srgb, var(--text) 8%, transparent); min-width: 0; }
+.yr-stat:first-child { padding-left: 0; border-left: 0; }
+.yr-value {
+  font-family: var(--font-archivo, var(--mono)); font-size: 22px; font-weight: 680; letter-spacing: -.012em;
+  font-variant-numeric: tabular-nums; line-height: 1.15; color: var(--text);
+}
+.yr-label { font-size: 10px; letter-spacing: .09em; color: color-mix(in srgb, var(--text) 52%, transparent); }
+.yr-months { height: 76px; gap: 6px; margin-bottom: 12px; }
+.yr-bar-wrap {
+  background: linear-gradient(transparent calc(100% - 1px), color-mix(in srgb, var(--text) 10%, transparent) calc(100% - 1px));
+}
+.yr-bar { border-radius: 6px 6px 1px 1px; min-height: 2px; background: var(--accent); }
+.yr-bar.is-empty { min-height: 0; background: transparent; }
+.yr-month-label { font-size: 10px; color: color-mix(in srgb, var(--text) 46%, transparent); letter-spacing: .02em; }
+.yr-top-label { margin: 4px 0 8px; font-size: 11px; font-weight: 640; color: color-mix(in srgb, var(--text) 58%, transparent); }
+.yr-top { list-style: none; padding: 0; gap: 6px; font-size: 12.5px; }
+.yr-top-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto; align-items: center; gap: 10px; }
+.yr-top-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: color-mix(in srgb, var(--text) 88%, transparent); }
+.yr-top-bar { display: block; height: 5px; border-radius: 999px; background: color-mix(in srgb, var(--text) 7%, transparent); overflow: hidden; }
+.yr-top-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.yr-top-time { font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 600; color: color-mix(in srgb, var(--text) 72%, transparent); }
+.yr-imported { margin: 10px 0 0; font-size: 11.5px; color: color-mix(in srgb, var(--text) 56%, transparent); }
+.yr-nav { display: inline-flex; align-items: center; gap: 4px; }
+
+/* ---- Achievements deep polish (Dec 26 2026) -------------------------------------------------- */
+.ach-summary { gap: 26px; padding: 16px 20px; }
+.ach-summary-value {
+  font-family: var(--font-archivo, var(--mono)); font-size: 26px; font-weight: 680; letter-spacing: -.015em;
+  font-variant-numeric: tabular-nums; line-height: 1.05; color: var(--text);
+}
+.ach-summary-label { font-size: 10.5px; font-weight: 600; letter-spacing: .09em; color: color-mix(in srgb, var(--text) 52%, transparent); }
+.ach-summary-sub {
+  display: block; margin-top: 4px; font-size: 11px; color: color-mix(in srgb, var(--text) 50%, transparent);
+  white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.ach-summary-actions { gap: 8px; row-gap: 8px; }
+.ach-watcher-pill {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+  font-size: 11.5px; color: color-mix(in srgb, var(--text) 56%, transparent); white-space: nowrap;
+}
+.ach-watcher-pill i { width: 6px; height: 6px; border-radius: 50%; background: color-mix(in srgb, var(--text) 34%, transparent); }
+.ach-watcher-pill.is-on { color: color-mix(in srgb, var(--text) 78%, transparent); }
+.ach-watcher-pill.is-on i { background: var(--accent); box-shadow: 0 0 7px color-mix(in srgb, var(--accent) 60%, transparent); }
+/* scores: spread across the card with share bars */
+.ach-scores { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px 30px; align-items: start; }
+.ach-score-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; min-width: 0; }
+.ach-score-row .ach-summary-sub { margin-top: 0; }
+.ach-score-bar { flex: 1 1 auto; height: 5px; border-radius: 999px; background: color-mix(in srgb, var(--text) 8%, transparent); overflow: hidden; }
+.ach-score-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+/* rarity: titled grid, commonest first, visible share */
+.ach-rarity-card { display: block; padding: 14px 18px; }
+.ach-rarity-title { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.ach-rarity-title .card-title { margin: 0; font-size: 14px; }
+.ach-rarity-title .muted-text { font-size: 11.5px; color: color-mix(in srgb, var(--text) 48%, transparent); }
+.ach-rarity-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 22px; }
+.ach-rarity-item { min-width: 0; }
+.ach-rarity-label { color: color-mix(in srgb, var(--text) 84%, transparent); }
+.ach-rarity-count { color: color-mix(in srgb, var(--text) 58%, transparent); }
+.ach-rarity-bar { height: 6px; background: color-mix(in srgb, var(--text) 9%, transparent); }
+.ach-rarity-bar i { background: var(--accent); min-width: 2px; }
+/* recent unlocks: lift on hover, brighter meta */
+.ach-recent-item { transition: border-color .14s ease, background .14s ease, transform .18s cubic-bezier(.2, .8, .2, 1), box-shadow .18s ease; }
+.ach-recent-item:hover { transform: translateY(-1px); box-shadow: 0 12px 22px -18px var(--sh-deep); }
+.ach-recent-text .muted-text { color: color-mix(in srgb, var(--text) 54%, transparent); }
+/* filter bar: pill search, count at the end */
+.ach-hub-tools .ach-search {
+  height: 36px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.ach-hub-tools .ach-search:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.ach-hub-tools .ach-search input { width: 220px; font-size: 13px; }
+.ach-hub-count { margin-left: auto; font-size: 12px; color: color-mix(in srgb, var(--text) 54%, transparent); font-variant-numeric: tabular-nums; }
+/* game rows: hover affordance, calmer meta */
+.ach-game-row { padding: 11px 16px; transition: border-color .14s ease, background-color .14s ease; }
+.ach-game-row:hover { border-color: color-mix(in srgb, var(--accent) 32%, transparent); background: color-mix(in srgb, var(--text) 3%, var(--surface)); }
+.ach-game-row:focus-within { border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+.ach-game-name { font-size: 14px; font-weight: 650; }
+.ach-game-row .ach-game-meta { font-size: 12px; color: color-mix(in srgb, var(--text) 56%, transparent); }
+.ach-bar { height: 6px; }
+.ach-bar-fill { background: var(--accent); }
+@media (prefers-reduced-motion: reduce) {
+  .pt-row, .pt-session, .ach-recent-item, .ach-game-row { transition: none; }
+  .ach-recent-item:hover { transform: none; }
+}

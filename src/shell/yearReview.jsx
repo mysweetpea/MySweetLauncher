@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ChevronLeft } from "lucide-react";
 import { formatPlaytime } from "./playtimeFormat.mjs";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -39,8 +40,8 @@ export function YearReview() {
       <div className="yr-head">
         <h2 className="card-title">Year in review: {year}</h2>
         <div className="yr-years">
-          <button type="button" className="btn btn-sm" data-testid="yr-prev" onClick={() => setYear(year - 1)}>
-            ← {year - 1}
+          <button type="button" className="btn btn-sm yr-nav" data-testid="yr-prev" onClick={() => setYear(year - 1)}>
+            <ChevronLeft size={13} aria-hidden="true" /> {year - 1}
           </button>
           {year !== currentYear && (
             <button type="button" className="btn btn-sm" data-testid="yr-current" onClick={() => setYear(currentYear)}>
@@ -90,7 +91,10 @@ export function YearReview() {
             {data.monthly.map((seconds, index) => (
               <div className="yr-month" key={MONTHS[index]} title={`${MONTHS[index]}: ${hours(seconds)}`}>
                 <div className="yr-bar-wrap">
-                  <span className="yr-bar" style={{ height: `${Math.round((seconds / maxMonth) * 100)}%` }} />
+                  <span
+                    className={"yr-bar" + (seconds > 0 ? "" : " is-empty")}
+                    style={{ height: `${Math.round((seconds / maxMonth) * 100)}%` }}
+                  />
                 </div>
                 <span className="yr-month-label">{MONTHS[index]}</span>
               </div>
@@ -103,6 +107,9 @@ export function YearReview() {
                 {data.top.map(item => (
                   <li key={item.id} className="yr-top-item">
                     <span className="yr-top-name">{item.name}</span>
+                    <span className="yr-top-bar" aria-hidden="true">
+                      <i style={{ width: `${Math.max(6, Math.round((item.seconds / Math.max(...data.top.map(t => t.seconds), 1)) * 100))}%` }} />
+                    </span>
                     <span className="yr-top-time muted-text">{hours(item.seconds)}</span>
                   </li>
                 ))}
@@ -111,7 +118,7 @@ export function YearReview() {
           )}
           {data.importedSeconds > 0 && (
             <p className="muted-text yr-imported" data-testid="yr-imported">
-              Imported history (all time): {hours(data.importedSeconds)} has no session dates and is not counted above.
+              Imported history ({hours(data.importedSeconds)}) has no session dates — not counted above.
             </p>
           )}
         </>

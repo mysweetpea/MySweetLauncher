@@ -13,6 +13,16 @@ const errText = error => String((error && error.message) || error).replace(/^Err
 
 const thousands = n => Number(n || 0).toLocaleString("en-US");
 
+/** Rarity breakdown reads from commonest to rarest. */
+const RARITY_ORDER = ["common", "uncommon", "rare", "ultra"];
+const rarityKey = label => {
+  const key = String(label || "").toLowerCase();
+  if (key.includes("ultra")) return "ultra";
+  if (key.includes("uncommon")) return "uncommon";
+  if (key.includes("rare")) return "rare";
+  return "common";
+};
+
 function formatDate(value) {
   if (!value) return "";
   try {
@@ -275,7 +285,7 @@ export function AchievementsPage() {
       <h1 className="page-title">Achievements</h1>
       <p className="page-lede">
         Local achievement tracking for DRM-free games plus everything imported from Playnite Achievements — categories,
-        rarity, trophies, progress, points and manual achievements. Steam info is fetched keylessly when you ask for it.
+        rarity, trophies, progress and points. Steam data is fetched without an API key when you ask for it.
       </p>
 
       {error && (
@@ -290,6 +300,9 @@ export function AchievementsPage() {
             {thousands(summary.unlocked)}
           </div>
           <div className="ach-summary-label">unlocked</div>
+          {summary.total > 0 ? (
+            <span className="ach-summary-sub">{((summary.unlocked / summary.total) * 100).toFixed(1)}% of tracked</span>
+          ) : null}
         </div>
         <div className="ach-summary-cell">
           <div className="ach-summary-value">{thousands(summary.total)}</div>
@@ -345,8 +358,12 @@ export function AchievementsPage() {
           <button type="button" className="btn btn-sm" data-testid="ach-gallery-open" onClick={openGallery}>
             <ImageIcon size={13} aria-hidden="true" /> Screenshots
           </button>
-          <span className="muted-text" data-testid="ach-watcher">
-            watcher {state.watcher?.running ? "running" : "stopped"}
+          <span
+            className={"ach-watcher-pill" + (state.watcher?.running ? " is-on" : "")}
+            data-testid="ach-watcher"
+          >
+            <i aria-hidden="true" />
+            Watcher {state.watcher?.running ? "running" : "stopped"}
           </span>
           <button type="button" className="btn btn-sm" data-testid="ach-rescan" disabled={busy} onClick={rescan}>
             {busy ? "Scanning…" : "Rescan now"}
@@ -369,6 +386,11 @@ export function AchievementsPage() {
               {thousands(stats.completedGames)}
             </div>
             <div className="ach-summary-label">completed games</div>
+            {summary.games > 0 ? (
+              <span className="ach-summary-sub">
+                {((stats.completedGames / summary.games) * 100).toFixed(0)}% of tracked games
+              </span>
+            ) : null}
           </div>
           {scores && scores.collectionPossible > 0 && (
             <div className="ach-summary-cell">
@@ -377,6 +399,12 @@ export function AchievementsPage() {
                 <small> / {thousands(scores.collectionPossible)}</small>
               </div>
               <div className="ach-summary-label">collection score</div>
+              <span className="ach-score-row">
+                <span className="ach-score-bar" aria-hidden="true">
+                  <i style={{ width: `${Math.min(100, (scores.collection / scores.collectionPossible) * 100)}%` }} />
+                </span>
+                <span className="ach-summary-sub">{((scores.collection / scores.collectionPossible) * 100).toFixed(1)}%</span>
+              </span>
             </div>
           )}
           {scores && scores.prestigePossible > 0 && (
@@ -386,6 +414,12 @@ export function AchievementsPage() {
                 <small> / {thousands(scores.prestigePossible)}</small>
               </div>
               <div className="ach-summary-label">prestige score</div>
+              <span className="ach-score-row">
+                <span className="ach-score-bar" aria-hidden="true">
+                  <i style={{ width: `${Math.min(100, (scores.prestige / scores.prestigePossible) * 100)}%` }} />
+                </span>
+                <span className="ach-summary-sub">{((scores.prestige / scores.prestigePossible) * 100).toFixed(1)}%</span>
+              </span>
             </div>
           )}
         </section>
@@ -415,19 +449,27 @@ export function AchievementsPage() {
 
       {stats && stats.rarity && stats.rarity.length > 0 && (
         <section className="card ach-rarity-card" data-testid="ach-rarity">
-          {stats.rarity.map(rarity => (
-            <div className="ach-rarity-item" key={rarity.label} data-testid="ach-rarity-item">
-              <div className="ach-rarity-head">
-                <span className="ach-rarity-label">{String(rarity.label).replace(/([a-z])([A-Z])/g, "$1 $2")}</span>
-                <span className="ach-rarity-count">
-                  {thousands(rarity.unlocked)} / {thousands(rarity.total)}
-                </span>
-              </div>
-              <span className="ach-rarity-bar" aria-hidden="true">
-                <i style={{ width: `${rarity.total ? Math.round((rarity.unlocked / rarity.total) * 100) : 0}%` }} />
-              </span>
-            </div>
-          ))}
+          <div className="ach-rarity-title">
+            <h2 className="card-title">Rarity</h2>
+            <span className="muted-text">unlocked of tracked</span>
+          </div>
+          <div className="ach-rarity-grid">
+            {[...stats.rarity]
+              .sort((a, b) => RARITY_ORDER.indexOf(rarityKey(a.label)) - RARITY_ORDER.indexOf(rarityKey(b.label)))
+              .map(rarity => (
+                <div className="ach-rarity-item" key={rarity.label} data-testid="ach-rarity-item">
+                  <div className="ach-rarity-head">
+                    <span className="ach-rarity-label">{String(rarity.label).replace(/([a-z])([A-Z])/g, "$1 $2")}</span>
+                    <span className="ach-rarity-count">
+                      {thousands(rarity.unlocked)} / {thousands(rarity.total)}
+                    </span>
+                  </div>
+                  <span className="ach-rarity-bar" aria-hidden="true">
+                    <i style={{ width: `${rarity.total ? Math.max(2, Math.round((rarity.unlocked / rarity.total) * 100)) : 0}%` }} />
+                  </span>
+                </div>
+              ))}
+          </div>
         </section>
       )}
 
@@ -475,6 +517,9 @@ export function AchievementsPage() {
               <option value="name">Name</option>
             </Select>
           </label>
+          <span className="ach-hub-count muted-text" data-testid="ach-hub-count">
+            {filteredGames.length} of {games.length} game{games.length === 1 ? "" : "s"}
+          </span>
         </div>
       )}
 

@@ -14,28 +14,46 @@ const shortDate = iso => {
   return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 };
 
+/** Round shares to whole percentages that always add up to 100 (largest-remainder method). */
+function wholeShares(values) {
+  if (!values.length) return [];
+  const floors = values.map(value => Math.floor(value));
+  let spare = 100 - floors.reduce((sum, value) => sum + value, 0);
+  const byRemainder = values
+    .map((value, index) => ({ index, remainder: value - Math.floor(value) }))
+    .sort((a, b) => b.remainder - a.remainder);
+  for (let i = 0; i < byRemainder.length && spare > 0; i += 1, spare -= 1) floors[byRemainder[i].index] += 1;
+  return floors;
+}
+
 function BreakdownCard({ title, rows, empty, testid }) {
   const total = rows.reduce((sum, row) => sum + row.seconds, 0);
   const top = rows.slice(0, 6);
   const rest = rows.slice(6).reduce((sum, row) => sum + row.seconds, 0);
   const list = rest > 0 ? [...top, { label: "Other", seconds: rest }] : top;
   const max = Math.max(...list.map(row => row.seconds), 1);
+  const shares = wholeShares(list.map(row => (total > 0 ? (row.seconds / total) * 100 : 0)));
   return (
     <div className="card pt-card" data-testid={testid}>
-      <h2 className="card-title">{title}</h2>
+      <div className="pt-card-head">
+        <h2 className="card-title">{title}</h2>
+        {list.length > 0 ? <span className="pt-card-sub">{formatPlaytime(total)}</span> : null}
+      </div>
       {list.length === 0 ? (
         <p className="muted-text pt-empty-line">{empty}</p>
       ) : (
         <ul className="pt-break">
-          {list.map(row => (
+          {list.map((row, index) => (
             <li key={row.label}>
-              <span className="pt-break-label" title={row.label}>{row.label}</span>
+              <span className="pt-break-label" title={row.label}>
+                {row.label === "Uncategorized" ? "Uncategorised" : row.label}
+              </span>
               <span className="pt-break-bar" aria-hidden="true">
-                <i style={{ width: `${Math.max(3, Math.round((row.seconds / max) * 100))}%` }} />
+                <i style={{ width: `${Math.max(3, Math.round(Math.sqrt(row.seconds / max) * 100))}%` }} />
               </span>
               <span className="pt-break-time">
                 {formatPlaytime(row.seconds)}
-                <em>{total > 0 && Math.round((row.seconds / total) * 100) < 1 ? "<1%" : `${Math.round((row.seconds / total) * 100)}%`}</em>
+                <em>{total > 0 && (row.seconds / total) * 100 < 1 ? "<1%" : `${shares[index]}%`}</em>
               </span>
             </li>
           ))}
@@ -78,6 +96,7 @@ export default function PlaytimePage() {
   const max = games.reduce((m, g) => Math.max(m, g.seconds), 1);
   const top = games[0] || null;
   const imported = data ? Number(data.importedSeconds) || 0 : 0;
+  const recorded = data ? Math.max(0, (Number(data.totalSeconds) || 0) - imported) : 0;
 
   return (
     <article className="page page-wide pt-page" data-testid="playtime-page">
@@ -87,7 +106,7 @@ export default function PlaytimePage() {
           <h1 className="page-title">Playtime</h1>
         </div>
       </div>
-      <p className="page-lede">How long you have played: totals, the most-played games, and the latest sessions.</p>
+      <p className="page-lede">How long you’ve played: totals, the most-played games and the latest sessions.</p>
 
       {error && <p className="form-error">{error}</p>}
 
@@ -99,18 +118,40 @@ export default function PlaytimePage() {
             <div className="pt-stat card">
               <span className="pt-stat-label">Total playtime</span>
               <strong data-testid="pt-total">{formatPlaytime(data.totalSeconds)}</strong>
+              <span className="pt-stat-sub">
+                {formatPlaytime(recorded)} recorded
+                {imported > 0 ? ` · ${formatPlaytime(imported)} imported` : ""}
+              </span>
             </div>
             <div className="pt-stat card">
               <span className="pt-stat-label">Games played</span>
               <strong data-testid="pt-played">{data.playedGames}</strong>
+              <span className="pt-stat-sub">
+                {data.playedGames > 0
+                  ? `${formatPlaytime(Math.round((Number(data.totalSeconds) || 0) / data.playedGames))} average`
+                  : "No games with playtime yet"}
+              </span>
             </div>
             <div className="pt-stat card">
               <span className="pt-stat-label">Launches</span>
               <strong data-testid="pt-launches">{data.launches}</strong>
+              <span className="pt-stat-sub">
+                {data.playedGames > 0
+                  ? (() => {
+                      const perGame = Number(data.launches) / data.playedGames;
+                      return `${perGame > 0 && perGame < 0.1 ? "<0.1" : perGame.toFixed(1)} per played game`;
+                    })()
+                  : "No launches recorded"}
+              </span>
             </div>
             <div className="pt-stat card">
               <span className="pt-stat-label">Most played</span>
-              <strong data-testid="pt-top">{top ? top.name : "—"}</strong>
+              <strong data-testid="pt-top" title={top ? top.name : undefined}>{top ? top.name : "None yet"}</strong>
+              <span className="pt-stat-sub">
+                {top
+                  ? `${formatPlaytime(top.seconds)} · ${Math.round((top.seconds / Math.max(1, Number(data.totalSeconds) || 0)) * 100)}% of total`
+                  : "Not enough playtime yet"}
+              </span>
             </div>
           </div>
 
@@ -208,7 +249,8 @@ export default function PlaytimePage() {
                           {game.name}
                         </Link>
                         <span className="pt-bar" aria-hidden="true">
-                          <i style={{ width: `${Math.max(2, Math.round((game.seconds / max) * 100))}%` }} />
+                          {/* sqrt keeps the long tail comparable when one game dominates the total */}
+                          <i style={{ width: `${Math.max(4, Math.round(Math.sqrt(game.seconds / max) * 100))}%` }} />
                         </span>
                         <span className="pt-hours" data-testid={`pt-hours-${index}`}>{formatPlaytime(game.seconds)}</span>
                         <span className="pt-last">{shortDate(game.lastPlayedAt)}</span>
