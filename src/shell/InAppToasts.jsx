@@ -67,25 +67,31 @@ function ToastIcon({ icon }) {
 export function InAppToasts() {
   const [toasts, setToasts] = useState([]);
   const nextId = useRef(1);
-  const timers = useRef([]);
+  const timers = useRef(new Set());
   useEffect(() => {
     const unsubscribe = window.electron?.msp?.achievements?.onUnlock?.(payload => {
       if (!payload || payload.inApp !== true) return;
       const id = nextId.current++;
       const ms = Math.max(2000, Number(payload.ms) || 6200);
-      const maxStack = Math.max(1, Math.min(5, Number(payload.maxStack) || 5));
+      const maxStack = Math.max(1, Math.min(5, Number(payload.maxStack) || 4));
       setToasts(list => [...list, { id, payload, ms, leaving: false }].slice(-maxStack));
       playChime(payload);
-      timers.current.push(
-        setTimeout(() => setToasts(list => list.map(item => (item.id === id ? { ...item, leaving: true } : item))), ms),
-        setTimeout(() => setToasts(list => list.filter(item => item.id !== id)), ms + 240)
-      );
+      const leaveTimer = setTimeout(() => {
+        timers.current.delete(leaveTimer);
+        setToasts(list => list.map(item => (item.id === id ? { ...item, leaving: true } : item)));
+      }, ms);
+      const removeTimer = setTimeout(() => {
+        timers.current.delete(leaveTimer);
+        timers.current.delete(removeTimer);
+        setToasts(list => list.filter(item => item.id !== id));
+      }, ms + 240);
+      timers.current.add(leaveTimer);
+      timers.current.add(removeTimer);
     });
-    const pending = timers;
     return () => {
       if (typeof unsubscribe === "function") unsubscribe();
-      for (const timer of pending.current) clearTimeout(timer);
-      pending.current = [];
+      for (const timer of timers.current) clearTimeout(timer);
+      timers.current.clear();
     };
   }, []);
   if (!toasts.length) return null;
