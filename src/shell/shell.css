@@ -4534,7 +4534,7 @@ html[data-theme="mythic"] .sidebar { background: linear-gradient(180deg, #191c22
    custom-colours studio, motion + start page)
    ============================================================ */
 .set-page { max-width: 1180px; }
-.set-layout { display: grid; grid-template-columns: 196px minmax(0, 1fr); gap: 26px; align-items: start; }
+.set-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 30px; align-items: start; }
 .set-rail { position: sticky; top: 4px; display: flex; flex-direction: column; gap: 2px; }
 .set-tab {
   display: flex; align-items: center; gap: 10px; padding: 8px 11px;
@@ -8499,23 +8499,30 @@ html[data-reduce-motion="true"] .set-hotkey-status, html[data-reduce-motion="tru
 .sa-switch:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
 .sa-switch:disabled { opacity: .5; cursor: not-allowed; }
 
-.sa-check {
+.sa-check,
+.set-page .row input[type="checkbox"] {
   appearance: none; -webkit-appearance: none;
   width: 16px; height: 16px; margin: 0; flex: none; display: inline-grid; place-content: center;
   border-radius: 5px; border: 1.5px solid color-mix(in srgb, var(--text) 26%, transparent);
   background: color-mix(in srgb, var(--surface-2) 72%, transparent);
   cursor: pointer; transition: background-color .14s ease, border-color .14s ease;
 }
-.sa-check::before {
+.sa-check::before,
+.set-page .row input[type="checkbox"]::before {
   content: ""; width: 8px; height: 4px; margin-top: -2px;
   border-left: 2px solid var(--accent-ink); border-bottom: 2px solid var(--accent-ink);
   transform: rotate(-45deg) scale(0); transition: transform .14s cubic-bezier(.16, 1, .3, 1);
 }
-.sa-check:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 62%, transparent); }
-.sa-check:checked { background: var(--accent); border-color: color-mix(in srgb, var(--accent) 72%, var(--bg)); }
-.sa-check:checked::before { transform: rotate(-45deg) scale(1); }
-.sa-check:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
-.sa-check:disabled { opacity: .45; cursor: not-allowed; }
+.sa-check:hover:not(:disabled),
+.set-page .row input[type="checkbox"]:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 62%, transparent); }
+.sa-check:checked,
+.set-page .row input[type="checkbox"]:checked { background: var(--accent); border-color: color-mix(in srgb, var(--accent) 72%, var(--bg)); }
+.sa-check:checked::before,
+.set-page .row input[type="checkbox"]:checked::before { transform: rotate(-45deg) scale(1); }
+.sa-check:focus-visible,
+.set-page .row input[type="checkbox"]:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
+.sa-check:disabled,
+.set-page .row input[type="checkbox"]:disabled { opacity: .45; cursor: not-allowed; }
 
 @media (max-width: 560px) {
   .sa-opts { padding-left: 0; }
@@ -8962,7 +8969,7 @@ html[data-reduce-motion="true"] .set-hotkey-status, html[data-reduce-motion="tru
 
 /* ---- Settings deep polish (Dec 26 2026) ---------------------------------------------------- */
 /* rail: taller rows, clearer inactive ink, a glowing 2px accent bar on the active tab */
-.set-layout { grid-template-columns: 200px minmax(0, 1fr); gap: 30px; }
+.set-rail { padding-left: 10px; }
 .set-tab {
   position: relative; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 12px;
   border: 0; border-radius: 10px; background: transparent;
@@ -8986,27 +8993,7 @@ html[data-reduce-motion="true"] .set-hotkey-status, html[data-reduce-motion="tru
 .set-page .row strong { font-size: 13.5px; font-weight: 600; }
 .set-page .row + .row { margin-top: 14px; }
 
-/* one themed checkbox for every settings row (same geometry as the Stores/Scan boxes) */
-.set-page .row input[type="checkbox"] {
-  appearance: none; -webkit-appearance: none;
-  width: 18px; height: 18px; margin: 1px 0 0; flex: none; display: inline-grid; place-content: center;
-  border-radius: 5px; border: 1.5px solid color-mix(in srgb, var(--text) 26%, transparent);
-  background: color-mix(in srgb, var(--surface-2) 72%, transparent);
-  cursor: pointer; transition: background-color .16s ease, border-color .16s ease;
-}
-.set-page .row input[type="checkbox"]::before {
-  content: ""; width: 9px; height: 5px; margin-top: -2px;
-  border-left: 2px solid var(--accent-ink); border-bottom: 2px solid var(--accent-ink);
-  transform: rotate(-45deg) scale(0); transition: transform .16s cubic-bezier(.16, 1, .3, 1);
-}
-.set-page .row input[type="checkbox"]:hover:not(:disabled):not(:checked) { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
-.set-page .row input[type="checkbox"]:checked { background: var(--accent); border-color: color-mix(in srgb, var(--accent) 72%, var(--bg)); }
-.set-page .row input[type="checkbox"]:checked::before { transform: rotate(-45deg) scale(1); }
-.set-page .row input[type="checkbox"]:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
-.set-page .row input[type="checkbox"]:disabled {
-  cursor: not-allowed; border-color: color-mix(in srgb, var(--text) 14%, transparent);
-  background: color-mix(in srgb, var(--text) 3%, transparent);
-}
+/* settings rows share the Stores card's themed checkbox (single source of truth below) */
 .set-page .row:has(input:disabled) strong { color: color-mix(in srgb, var(--text) 52%, transparent); }
 .set-page .row:has(input:disabled) .hint { color: color-mix(in srgb, var(--text) 38%, transparent); }
 
@@ -9097,6 +9084,7 @@ html[data-reduce-motion="true"] .set-hotkey-status, html[data-reduce-motion="tru
 }
 .kv-copy:hover { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); }
 .kv-copy:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 1px; }
+.kv-copy.is-failed { color: var(--danger); }
 @media (prefers-reduced-motion: reduce) {
   .set-tab, .set-page .row input[type="checkbox"], .set-page .row input[type="checkbox"]::before,
   .set-page .ap-density .btn, .kv-copy { transition: none; }

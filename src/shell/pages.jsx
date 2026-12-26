@@ -787,10 +787,11 @@ function OverlayCard() {
             ) : (
               <span className="set-hotkey-keys">
                 {formatAccelerator(shown, isMac)
-                  .split("+")
+                  .split(/[+\s]+/)
+                  .filter(Boolean)
                   .map((key, index) => (
                     <span key={`${key}-${index}`}>
-                      {index > 0 ? <span className="set-hotkey-plus" aria-hidden="true">+</span> : null}
+                      {index > 0 && !isMac ? <span className="set-hotkey-plus" aria-hidden="true">+</span> : null}
                       <kbd>{key}</kbd>
                     </span>
                   ))}
@@ -849,25 +850,34 @@ function StartPageCard() {
   );
 }
 
-function CopyPath({ value }) {
-  const [copied, setCopied] = useState(false);
+function CopyPath({ value, id, label }) {
+  const [state, setState] = useState("");
   useEffect(() => {
-    if (!copied) return undefined;
-    const timer = setTimeout(() => setCopied(false), 1400);
+    if (!state) return undefined;
+    const timer = setTimeout(() => setState(""), state === "copied" ? 1400 : 2400);
     return () => clearTimeout(timer);
-  }, [copied]);
+  }, [state]);
+  const copy = async () => {
+    if (!value) return;
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(value);
+      setState("copied");
+    } catch {
+      setState("failed");
+    }
+  };
+  const title = state === "failed" ? "Couldn't copy — select the path and copy it manually" : `Copy ${label.toLowerCase()}`;
   return (
     <button
       type="button"
-      className="kv-copy"
-      aria-label="Copy path"
-      data-testid="this-install-copy"
-      onClick={() => {
-        if (!value) return;
-        navigator.clipboard?.writeText(value).then(() => setCopied(true)).catch(() => {});
-      }}
+      className={"kv-copy" + (state === "failed" ? " is-failed" : "")}
+      aria-label={`Copy ${label} path`}
+      data-testid={`this-install-copy-${id}`}
+      title={title}
+      onClick={copy}
     >
-      {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+      {state === "copied" ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
     </button>
   );
 }
@@ -884,17 +894,17 @@ function ThisInstallCard({ info }) {
         <dt>Database</dt>
         <dd className="mono kv-path">
           <span>{info?.dbPath ?? "…"}</span>
-          <CopyPath value={info?.dbPath} />
+          <CopyPath id="db" label="Database" value={info?.dbPath} />
         </dd>
         <dt>Data dir</dt>
         <dd className="mono kv-path">
           <span>{info?.dataDir ?? "…"}</span>
-          <CopyPath value={info?.dataDir} />
+          <CopyPath id="data" label="Data dir" value={info?.dataDir} />
         </dd>
         <dt>User data</dt>
         <dd className="mono kv-path">
           <span>{info?.userDataDir ?? "…"}</span>
-          <CopyPath value={info?.userDataDir} />
+          <CopyPath id="userdata" label="User data" value={info?.userDataDir} />
         </dd>
       </dl>
     </section>
