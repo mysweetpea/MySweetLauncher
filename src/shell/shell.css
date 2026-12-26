@@ -9423,3 +9423,6 @@ html[data-reduce-motion="true"] .fscan-results,
 html[data-reduce-motion="true"] .fscan-group,
 html[data-reduce-motion="true"] .fscan-list .fscan-item,
 html[data-reduce-motion="true"] .fscan-check input:checked::before { animation: none; }
+
+/* Route boundary used by the top-nav revisit remount (display:contents keeps page layout intact). */
+.route-frame { display: contents; }

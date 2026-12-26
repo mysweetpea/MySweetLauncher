@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   BookMarked,
   Bookmark,
@@ -82,6 +82,8 @@ function IntegrationProgress({ state }) {
 
 export default function Layout() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [navEpoch, setNavEpoch] = useState(0);
   const [info, setInfo] = useState(null);
 
   const [onboardingDone, setOnboardingDone] = useSetting("mspOnboardingDone", false);
@@ -190,6 +192,25 @@ export default function Layout() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Clicking the tab you are already on re-enters it from scratch: the route remounts (hub root,
+  // cleared search, closed detail, top of page) instead of the click being a no-op.
+  const revisit = (event, to) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const here = (location.pathname.replace(/\/+$/, "") || "/").toLowerCase();
+    const there = (String(to).replace(/\/+$/, "") || "/").toLowerCase();
+    if (here !== there) return;
+    event.preventDefault();
+    setNavEpoch(n => n + 1);
+    if (typeof window !== "undefined") {
+      window.requestAnimationFrame(() => {
+        document.querySelectorAll(".content, .hub-scroll").forEach(el => {
+          el.scrollTop = 0;
+        });
+        window.scrollTo?.(0, 0);
+      });
+    }
+  };
+
   return (
     <div className="shell topbar-shell">
       <a className="skip-link" href="#main-content">
@@ -210,6 +231,7 @@ export default function Layout() {
               to={to}
               title={label}
               data-nav-path={to}
+              onClick={event => revisit(event, to)}
               className={({ isActive }) => "nav-item" + (isActive ? " active" : "")}
             >
               <Icon size={17} strokeWidth={1.9} aria-hidden="true" />
@@ -224,6 +246,7 @@ export default function Layout() {
               title={label}
               aria-label={label}
               data-nav-path={to}
+              onClick={event => revisit(event, to)}
               className={({ isActive }) => "nav-item nav-icon" + (isActive ? " active" : "")}
             >
               <Icon size={17} strokeWidth={1.9} aria-hidden="true" />
@@ -242,7 +265,9 @@ export default function Layout() {
         </button>
       </header>
       <main className="content" id="main-content" tabIndex={-1}>
-        <Outlet />
+        <div className="route-frame" key={`${location.pathname}:${navEpoch}`}>
+          <Outlet />
+        </div>
       </main>
       <PluginRuntime />
       <IntegrationProgress state={integration} />

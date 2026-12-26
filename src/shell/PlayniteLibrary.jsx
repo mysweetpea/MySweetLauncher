@@ -788,8 +788,15 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
     />
   ) : null;
 
-  // inside a collection (not searching) the Library header steps aside for the collection's own back row
-  const inCollection = section === "games" && Boolean(view) && !query.trim();
+  // inside a collection (not searching) the Library header steps aside for the collection's own back
+  // row — but only when that view actually resolves; a stale/deleted view must fall back to the
+  // hub with its header visible instead of leaving the page header-less
+  const collectionView =
+    Boolean(view) && view.kind === "collection"
+      ? Boolean(collectionByKey(hub, view.key)) || String(view.key || "").startsWith("store:")
+      : false;
+  const smartView = Boolean(view) && view.kind === "smart" ? smartViews.some(entry => entry.id === view.id) : false;
+  const inCollection = section === "games" && !query.trim() && (collectionView || smartView);
 
   const zoomValue = clampZoom(zoom, COVER_ZOOM);
   const hubZoomValue = clampZoom(hubZoom, HUB_ZOOM);

@@ -624,6 +624,14 @@ export default function LibraryHub({
       ? collectionByKey(hub, view.key) || stores.find(item => item.key === view.key) || null
       : null;
 
+  // A view whose smart collection or store disappeared (deleted elsewhere, renamed, data reload)
+  // must return to the hub instead of rendering the home body with the Library header hidden.
+  useEffect(() => {
+    if (!view || ql) return;
+    const valid = view.kind === "smart" ? Boolean(activeSmart) : Boolean(collection);
+    if (!valid) onView(null);
+  }, [view, ql, activeSmart, collection, onView]);
+
   const handleSave = async input => {
     const saved = await onSaveSmart(input);
     setModal(null);
