@@ -55,7 +55,7 @@ test("playtimeOverview aggregates totals, ranking and sessions", t => {
   assert.equal(library.listGames(db, { q: "Alpha" })[0].source, "");
   // rows carry the game icon flag + cache-bust stamp so the UI can show the game's artwork
   assert.equal(out.games.find(g => g.name === "Alpha").icon, false);
-  library.setMedia(db, a.id, "icon", "icon.jpg", { write: () => {} });
+  library.setMedia(db, a.id, "icon", "icon.jpg");
   const withIcon = library.playtimeOverview(db);
   const alpha = withIcon.games.find(g => g.name === "Alpha");
   assert.equal(alpha.icon, true);

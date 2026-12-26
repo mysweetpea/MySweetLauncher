@@ -9326,11 +9326,13 @@ html[data-reduce-motion="true"] .ia-bar { display: none; }
 .game-icon img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .game-icon-fallback { font-size: 12px; font-weight: 760; color: color-mix(in srgb, var(--accent) 88%, var(--text)); line-height: 1; }
 .game-icon-xs { width: 26px; height: 26px; border-radius: 7px; }
-.game-icon-sm { width: 32px; height: 32px; border-radius: 8px; }
 .game-icon-md { width: 40px; height: 40px; border-radius: 10px; }
 .game-icon-md .game-icon-fallback { font-size: 15px; }
 /* rows grow one icon column (markup order: rank/date → icon → name → …) */
 .pt-row { grid-template-columns: 22px 26px minmax(0, 1.4fr) minmax(0, 2fr) 78px 96px 24px; }
+@media (max-width: 860px) {
+  .pt-row { grid-template-columns: 20px 26px minmax(0, 1.4fr) minmax(0, 1fr) 70px 24px; }
+}
 .pt-session { grid-template-columns: 110px 26px minmax(0, 1fr) 80px; }
 .yr-top-item { grid-template-columns: 26px minmax(0, 1fr) minmax(0, 1.2fr) auto; }
 .ach-game-row { gap: 12px; }
