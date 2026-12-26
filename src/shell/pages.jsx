@@ -868,6 +868,7 @@ function CopyPath({ value, id, label }) {
     }
   };
   const title = state === "failed" ? "Couldn't copy — select the path and copy it manually" : `Copy ${label.toLowerCase()}`;
+  const StateIcon = { failed: AlertTriangle, copied: Check }[state] || Copy;
   return (
     <button
       type="button"
@@ -877,13 +878,7 @@ function CopyPath({ value, id, label }) {
       title={title}
       onClick={copy}
     >
-      {state === "failed" ? (
-        <AlertTriangle size={14} aria-hidden="true" />
-      ) : state === "copied" ? (
-        <Check size={14} aria-hidden="true" />
-      ) : (
-        <Copy size={14} aria-hidden="true" />
-      )}
+      <StateIcon size={14} aria-hidden="true" />
     </button>
   );
 }
