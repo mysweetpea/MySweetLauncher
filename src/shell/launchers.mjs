@@ -150,10 +150,7 @@ function raceWait(pending, ms, signal) {
 /** Resolve with ABORTED as soon as the signal fires; the underlying IPC keeps running (tracked so
  * a new refresh cannot overlap it) and its late completion still notifies subscribers. */
 function withAbort(promise, signal) {
-  const source = Promise.resolve(promise);
-  pendingWork.add(source);
-  const clear = () => pendingWork.delete(source);
-  source.then(clear, clear);
+  const source = trackBackgroundWork(promise);
   if (!signal) return source;
   if (signal.aborted) return Promise.resolve(ABORTED);
   return new Promise((resolve, reject) => {

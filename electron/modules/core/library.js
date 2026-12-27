@@ -2225,7 +2225,7 @@ async function measureInstallSizes(db, options = {}) {
       let killTimer = null;
       const child = execFile("du", ["-sk", "--", ...chunk], { maxBuffer: 16 * 1024 * 1024, timeout: remaining }, (error, stdout) => {
         if (killTimer) clearInterval(killTimer);
-        if (error && error.signal !== "SIGTERM") console.warn("measureInstallSizes: du failed:", error.message);
+        if (error && !isCancelled()) console.warn("measureInstallSizes: du failed:", error.message);
         for (const line of String(stdout || "").split("\n")) {
           const tab = line.indexOf("\t");
           if (tab < 1) continue;

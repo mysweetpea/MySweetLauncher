@@ -310,7 +310,21 @@ test("refreshLibrary folds the connected store accounts' owned library (deleted 
 });
 
 
-test("refreshLibrary reports busy while tracked startup work is still running", async t => {
+test("refreshLibrary reports busy while tracked startup work is still running", async () => {
+  globalThis.window = {
+    electron: {
+      getSettings: async () => ({ mspGameLaunchers: { steam: false, epic: false, gog: false } }),
+      msp: {
+        library: {
+          list: async () => [],
+          verifyInstall: async () => ({ entriesFlagged: 0 }),
+          measureSizes: async () => 0,
+        },
+        storeAccountsImport: { run: async () => ({ imported: 0, linked: 0, errors: [] }) },
+      },
+    },
+    dispatchEvent: () => {},
+  };
   let release;
   const gate = new Promise(resolve => {
     release = resolve;

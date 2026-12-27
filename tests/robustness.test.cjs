@@ -252,7 +252,9 @@ test("folder scan worker returns a result and at least one progress message off 
 
 test("sweepStaleStaging removes dead-process prefix staging dirs at startup and keeps live ones", async t => {
   const dir = tmp(t);
-  const dead = path.join(dir, ".game-one.msp-copying-999999-1700000000000");
+  // pid well above the kernel PID_MAX_LIMIT so it can never be alive
+  const deadPid = 2 ** 23;
+  const dead = path.join(dir, `.game-one.msp-copying-${deadPid}-1700000000000`);
   const live = path.join(dir, `.game-two.msp-copying-${process.pid}-1700000000000`);
   const normal = path.join(dir, "game-three");
   fs.mkdirSync(dead, { recursive: true });

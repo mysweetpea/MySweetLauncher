@@ -197,6 +197,10 @@ export default function Layout() {
         // network) so a deleted entry that the account still owns comes back — Playnite re-imports
         // on library update the same way. Once a day this also re-fetches the account itself.
         trackBackgroundWork(importStoreOwned(""))
+          .then(result => {
+            const errors = result && Array.isArray(result.errors) ? result.errors : [];
+            if (errors.length && !disposed) setLibraryNotice(`Store library restore failed — ${errors.join("; ")}`);
+          })
           .catch(error => {
             if (!disposed) setLibraryNotice(`Store library restore failed — ${(error && error.message) || String(error)}`);
           })

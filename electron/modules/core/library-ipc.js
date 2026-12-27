@@ -749,6 +749,9 @@ function registerHandlers() {
   ipcMain.handle("msp:library:smartDelete", (_event, id) => library.deleteSmartCollection(db(), id));
   let activeSizeMeasure = null;
   ipcMain.handle("msp:library:measureSizes", (_event, options) => {
+    // A second request supersedes the first: cancel it so two du scans never overlap and the
+    // cancel token always targets the newest (usually the explicit Refresh) measurement.
+    if (activeSizeMeasure) activeSizeMeasure.cancelled = true;
     const token = { cancelled: false };
     activeSizeMeasure = token;
     const opts = options && typeof options === "object" ? { ...options, isCancelled: () => token.cancelled } : { isCancelled: () => token.cancelled };

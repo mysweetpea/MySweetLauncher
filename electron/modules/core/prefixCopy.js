@@ -91,10 +91,10 @@ async function sweepStaleStaging(dir) {
     return;
   }
   for (const name of names) {
-    const marker = name.indexOf(".msp-copying-");
-    if (!name.startsWith(".") || marker === -1) continue;
-    const pid = Number(name.slice(marker + ".msp-copying-".length).split("-")[0]);
-    if (pid === process.pid || (pid && pidAlive(pid))) continue;
+    const match = /^\..+\.msp-copying-(\d+)-\d+$/.exec(name);
+    if (!match) continue;
+    const pid = Number(match[1]);
+    if (pid === process.pid || pidAlive(pid)) continue;
     await fsp.rm(path.join(dir, name), { recursive: true, force: true }).catch(() => {});
   }
 }
