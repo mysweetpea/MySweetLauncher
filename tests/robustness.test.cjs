@@ -28,7 +28,7 @@ test("db: busy_timeout, pre-migration snapshot and daily snapshot rotation", t =
   db = mspDb.openDatabase(file);
   assert.equal(mspDb.listBackups(file).items.filter(item => item.kind === "snapshot").length, 1);
   // simulate an older schema: the next open snapshots it before migrating
-  db.exec("PRAGMA user_version = 23");
+  db.exec(`PRAGMA user_version = ${mspDb.SCHEMA_VERSION - 1}`);
   db.prepare("INSERT INTO kv (key, value) VALUES (?, ?)").run("keep", "me");
   db.close();
   db = mspDb.openDatabase(file);

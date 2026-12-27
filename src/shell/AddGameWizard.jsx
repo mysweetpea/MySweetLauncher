@@ -834,6 +834,8 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
     setPickPhase("idle");
     pickGen.current += 1;
     setScanPhase("idle");
+    setScanCancelling(false);
+    setScanImportNotice("");
   };
 
   const persistRoots = next => {

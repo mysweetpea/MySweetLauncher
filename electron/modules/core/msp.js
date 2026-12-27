@@ -31,7 +31,8 @@ function openDatabase() {
   dbPath = path.join(dir, DB_FILENAME);
   db = mspDb.openDatabase(dbPath, { autoBackup: false });
   // Daily snapshot copies the whole database (VACUUM INTO) — run it after startup so the window
-  // is not kept waiting on disk I/O.
+  // is not kept waiting on disk I/O. ponytail: VACUUM INTO is synchronous on the main thread, so a
+  // very large library still sees a brief stall right after launch; move to a worker if it shows.
   const opened = db;
   setImmediate(() => {
     if (db !== opened) return;
@@ -136,12 +137,10 @@ function registerHandlers() {
       } catch {
         // ignore staged cleanup failure
       }
-      if (!db) {
-        try {
-          db = mspDb.openDatabase(dbPath, { autoBackup: false });
-        } catch (reopenError) {
-          console.error("[msp] database reopen after failed restore failed:", reopenError.message);
-        }
+      try {
+        db = mspDb.openDatabase(dbPath, { autoBackup: false });
+      } catch (reopenError) {
+        console.error("[msp] database reopen after failed restore failed:", reopenError.message);
       }
       throw new Error(`Could not restore the backup: ${error.message}`);
     }

@@ -437,7 +437,7 @@ function tick({ force = false } = {}) {
             }
           }
         }
-        const files = (stateFiles =
+        stateFiles =
           entry.retro || entry.emulatorMismatch
             ? []
             : ach.stateFiles({
@@ -447,8 +447,8 @@ function tick({ force = false } = {}) {
                 gameDir: entry.appDir,
                 uplayDirs: entry.uplayDirs,
                 emulator: entry.emulator,
-              }));
-        for (const file of files) {
+              });
+        for (const file of stateFiles) {
           let stat;
           try {
             stat = fs.statSync(file.path);

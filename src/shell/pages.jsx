@@ -948,7 +948,7 @@ function BackupsCard() {
   }, []);
   const restore = async name => {
     const ok = window.confirm(
-      "Restore the launcher database from this backup?\n\nThe launcher restarts after restoring. A safety snapshot of the current database is saved first."
+      `Restore the launcher database from ${name}?\n\nThis replaces your current library with that snapshot. The launcher restarts after restoring, and a safety snapshot of the current database is saved first.`
     );
     if (!ok) return;
     setBusy(name);
@@ -991,6 +991,7 @@ function BackupsCard() {
                 type="button"
                 className="btn btn-sm"
                 data-testid={`backup-restore-${item.name}`}
+                aria-label={`Restore ${BACKUP_KIND_LABELS[item.kind] || "Snapshot"} ${new Date(item.mtime).toLocaleString()}`}
                 disabled={Boolean(busy)}
                 onClick={() => restore(item.name)}
               >

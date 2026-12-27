@@ -154,7 +154,14 @@ function generateAuthHeaders() {
 function withDeadline(signal, ms = REQUEST_TIMEOUT_MS) {
   const deadline = AbortSignal.timeout(ms);
   if (!signal) return deadline;
-  return typeof AbortSignal.any === "function" ? AbortSignal.any([signal, deadline]) : signal;
+  if (typeof AbortSignal.any === "function") return AbortSignal.any([signal, deadline]);
+  // Older runtimes: link both signals into one controller so the timeout still holds.
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal.aborted) controller.abort();
+  else signal.addEventListener("abort", abort, { once: true });
+  deadline.addEventListener("abort", abort, { once: true });
+  return controller.signal;
 }
 
 /**

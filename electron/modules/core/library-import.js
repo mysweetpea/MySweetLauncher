@@ -1855,7 +1855,7 @@ async function importEntries({ db, entries, library, scannedSources, prefixesDir
               newId = crypto.randomUUID();
               reportCopy(entry.name);
               await copyGamePrefix({ source, prefixesDir, gameId: newId, isCancelled });
-              createdPrefixDir = prefixesDir ? path.join(prefixesDir, newId) : null;
+              createdPrefixDir = path.join(prefixesDir, newId);
               launchConfig = {
                 ...launchConfig,
                 prefix: "",
