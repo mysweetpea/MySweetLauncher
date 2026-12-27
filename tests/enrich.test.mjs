@@ -2119,3 +2119,14 @@ test("buildEnrichment defaults an IGN-only match with genres to Singleplayer ins
     `IGN-only genre metadata still produces a Playable row (${JSON.stringify(built.patch.categories)})`
   );
 });
+
+test("buildEnrichment does not guess Singleplayer for a Steam howto with genres but no play-style mode", async () => {
+  const { buildEnrichment } = await import("../src/shell/enrich.mjs");
+  const game = { name: "Online Thing", categories: [{ name: "Store: 📦Folder Scan📦" }], genres: [], tags: [], links: [] };
+  const built = buildEnrichment(
+    game,
+    { howto: { matched: true, name: "Online Thing", appid: "123", mode: "", sub: "", genres: ["Action"], tags: ["Action"], tagVotes: { Action: 10 } } },
+    null
+  );
+  assert.ok(!(built.patch.categories || []).some(name => /^playable:/i.test(name)), "no guessed mode/category without play-style evidence");
+});

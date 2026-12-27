@@ -796,7 +796,7 @@ export function buildEnrichment(game, { ign = null, howto = null, epic = null, d
   // IGN-only entries (e.g. a folder-scan console/PC title) carry genres but no play-style
   // categories; default to singleplayer instead of dropping the Playable row entirely. Steam/Epic
   // backed entries without a mode signal stay unset rather than guessing singleplayer.
-  const ignOnlyEvidence = Boolean(ign) && !steam && (genres.length > 0 || rawTags.length > 0);
+  const ignOnlyEvidence = Boolean(ign) && !steam && !epic && (genres.length > 0 || rawTags.length > 0);
   const mode = steam?.mode || hint.mode || (ignOnlyEvidence ? "singleplayer" : "");
   const sub = steam?.sub || hint.sub || "";
   const tagVotes = steam && steam.tagVotes && typeof steam.tagVotes === "object" ? steam.tagVotes : null;
