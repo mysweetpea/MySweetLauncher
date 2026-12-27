@@ -308,7 +308,7 @@ function unlockPayloadFromRow(row, { gameId, apiName, gameName }) {
     apiName,
     name: row.name || apiName,
     description: row.description || "",
-    icon: row.icon_unlocked || "",
+    icon: row.icon_unlocked || row.icon_locked || "",
     tone: rarity.tone,
     rarityRated: rarity.rated,
     rarityPct: rarity.measured ? rarity.pct : null,
@@ -325,7 +325,7 @@ function wasUnlocked(db, gameId, apiName) {
 function announceManualUnlock(db, gameId, apiName) {
   const row = db
     .prepare(
-      `SELECT a.name, a.description, a.icon_unlocked, a.rarity, a.rarity_label, a.unlocked_at, g.name AS game_name
+      `SELECT a.name, a.description, a.icon_unlocked, a.icon_locked, a.rarity, a.rarity_label, a.unlocked_at, g.name AS game_name
        FROM achievements a JOIN games g ON g.id = a.game_id
        WHERE a.game_id = ? AND a.api_name = ?`
     )
@@ -386,7 +386,7 @@ function showDesktopUnlock(payload) {
 
 function emitFreshUnlocks(db, entry, fresh, bucket) {
   let count = 0;
-  const defStmt = db.prepare("SELECT name, description, icon_unlocked, rarity, rarity_label FROM achievements WHERE game_id = ? AND api_name = ?");
+  const defStmt = db.prepare("SELECT name, description, icon_unlocked, icon_locked, rarity, rarity_label FROM achievements WHERE game_id = ? AND api_name = ?");
   for (const unlock of fresh) {
     count += 1;
     const nowS = Math.floor(Date.now() / 1000);
