@@ -133,6 +133,28 @@ export function acceleratorFromEvent(event, isMac = false) {
   return parts.join("+");
 }
 
+/** Do two accelerator strings resolve to the same chord on this platform? */
+export function sameAccelerator(a, b, isMac = false) {
+  const pa = parseAccelerator(a);
+  const pb = parseAccelerator(b);
+  if (!pa || !pb) return false;
+  const mods = p => ({
+    ctrl: p.ctrl || (p.primary && !isMac),
+    meta: p.meta || (p.primary && isMac),
+    alt: p.alt,
+    shift: p.shift,
+  });
+  const ma = mods(pa);
+  const mb = mods(pb);
+  return (
+    ma.ctrl === mb.ctrl &&
+    ma.meta === mb.meta &&
+    ma.alt === mb.alt &&
+    ma.shift === mb.shift &&
+    pa.key === pb.key
+  );
+}
+
 /** "CommandOrControl+Alt+O" → "Ctrl+Alt+O" (Windows/Linux) or "⌘ Option O" (macOS). */
 export function formatAccelerator(accelerator, isMac = false) {
   const parsed = parseAccelerator(accelerator || DEFAULT_OVERLAY_HOTKEY);

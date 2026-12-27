@@ -7,6 +7,7 @@ import {
   formatAccelerator,
   matchAccelerator,
   parseAccelerator,
+  sameAccelerator,
 } from "../src/shell/hotkeys.mjs";
 
 const key = (overrides = {}) => ({
@@ -78,6 +79,16 @@ test("the playtime pause default is its own valid accelerator", () => {
   assert.equal(formatAccelerator(DEFAULT_PLAYTIME_HOTKEY, false), "Ctrl+Alt+P");
   assert.equal(matchAccelerator(DEFAULT_PLAYTIME_HOTKEY, key({ ctrlKey: true, altKey: true, key: "p", code: "KeyP" }), false), true);
   assert.equal(matchAccelerator(DEFAULT_PLAYTIME_HOTKEY, key({ ctrlKey: true, altKey: true }), false), false, "the overlay chord does not pause playtime");
+});
+
+test("sameAccelerator compares the chord the platform actually binds", () => {
+  assert.equal(sameAccelerator("Ctrl+Alt+P", "CommandOrControl+Alt+P", false), true, "Ctrl is the primary modifier on Linux/Windows");
+  assert.equal(sameAccelerator("Ctrl+Alt+P", "CommandOrControl+Alt+P", true), false, "Ctrl is not Cmd on macOS");
+  assert.equal(sameAccelerator("Cmd+Alt+P", "CommandOrControl+Alt+P", true), true);
+  assert.equal(sameAccelerator("Command+Alt+P", "CommandOrControl+Alt+P", true), true);
+  assert.equal(sameAccelerator("CommandOrControl+Alt+P", "CommandOrControl+Alt+O", false), false);
+  assert.equal(sameAccelerator("CommandOrControl+Alt+P", "CommandOrControl+Shift+P", false), false);
+  assert.equal(sameAccelerator("Banana", "Banana", false), false, "unusable strings never match");
 });
 
 test("formatAccelerator prints platform labels", () => {

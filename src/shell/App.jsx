@@ -14,7 +14,7 @@ import { AchievementsPage } from "./Achievements.jsx";
 import { LibraryDetailPage, LibraryPage } from "./library.jsx";
 import PlayniteLibraryPage from "./PlayniteLibrary.jsx";
 import PlaytimePage from "./Playtime.jsx";
-import { DEFAULT_OVERLAY_HOTKEY, DEFAULT_PLAYTIME_HOTKEY, formatAccelerator, matchAccelerator } from "./hotkeys.mjs";
+import { DEFAULT_OVERLAY_HOTKEY, DEFAULT_PLAYTIME_HOTKEY, matchAccelerator, sameAccelerator } from "./hotkeys.mjs";
 
 /** Index route → the section picked in Settings → General → Open on launch. */
 function StartRedirect() {
@@ -64,7 +64,7 @@ export default function App() {
       // the overlay keeps the chord when both settings are the same chord (main refuses the duplicate)
       if (
         overlayHotkeyEnabled !== false &&
-        formatAccelerator(current, isMac) === formatAccelerator(overlayHotkey || DEFAULT_OVERLAY_HOTKEY, isMac)
+        sameAccelerator(current, overlayHotkey || DEFAULT_OVERLAY_HOTKEY, isMac)
       ) {
         return;
       }
