@@ -680,6 +680,11 @@ test("user-adjudicated edge cases: social hubs, MOBA/tabletop/UNO, LEGO, puzzle-
       "Classic", "Platformer", "Controller", "Singleplayer", "Multiplayer", "Open World", "Split Screen"],
   }), "actionadventure", "LEGO-style family co-op comedy adventure is Action-Adventure");
   assert.equal(b({
+    genres: ["Action", "Adventure", "Casual"],
+    tags: ["3D Platformer", "Adventure", "Remake", "Multiplayer", "Action", "Family Friendly", "Cartoon",
+      "Casual", "Funny", "Underwater", "Singleplayer", "Co-op", "Colorful", "Comedy", "Open World"],
+  }), "platformers", "SpongeBob-like family co-op platformer without Local Co-Op stays Platformers");
+  assert.equal(b({
     genres: ["Action", "Adventure", "Indie"],
     tags: ["2.5D", "Puzzle Platformer", "Atmospheric", "Dark", "Horror", "Indie", "Story Rich",
       "Singleplayer", "Cinematic", "Adventure", "Multiple Endings", "Puzzle", "2D Platformer", "Platformer"],

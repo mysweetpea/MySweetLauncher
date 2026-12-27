@@ -391,7 +391,7 @@ Applied the user's verdicts to the broad-bucket algorithm:
   card battlers).
 - **Where Winds Meet:** open-world top-3 + a Souls-like tag outside the top 3 drops the Souls-like
   tag; it now lands Open World.
-- **LEGO family:** family-friendly + co-op/local co-op + adventure + comedy/funny grants
+- **LEGO family:** family-friendly + Local Co-Op + adventure + comedy/funny grants
   Action-Adventure +14 — older linear LEGO entries all become Action-Adventure (newer open-world
   City Undercover can still stay Open World when its open-world evidence is overwhelming).
 - **Puzzle-Platformer tags:** added the space-separated `puzzle platformer` spelling (Steam uses both

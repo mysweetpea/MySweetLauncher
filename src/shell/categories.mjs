@@ -701,7 +701,7 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   const arcadeRoyale = tagList.includes("battle royale") && !tagList.includes("shooter") &&
     ["arcade", "parkour", "party game", "minigames"].some(token => tagList.includes(token));
   const familyCoopAdventure = tagList.includes("family friendly") && tagList.includes("adventure") &&
-    (tagList.includes("local co-op") || tagList.includes("co-op")) &&
+    tagList.includes("local co-op") &&
     (tagList.includes("comedy") || tagList.includes("funny"));
   const walkingSim = tagList.includes("walking simulator") || tagList.includes("walking sim");
   const openWorldTop3 = tagIndex("open world") >= 0 && tagIndex("open world") < 3;
