@@ -315,6 +315,12 @@ function createWindow() {
           "JSON.stringify({ w: window.innerWidth, d: window.devicePixelRatio || 1 })"
         )
       );
+      if (mainWindow.isDestroyed()) return;
+      // A fullscreen/maximize transition can begin while the viewport probe is in flight.
+      if (mainWindow.isFullScreen() || mainWindow.isMaximized()) {
+        setUiZoom(lastWindowedUiScale == null ? 1 : lastWindowedUiScale, 0);
+        return;
+      }
       const physWidth = Math.round(Number(m.w) * Number(m.d));
       const factor =
         physWidth >= UI_SCALE_MIN_PHYS ? Math.min(UI_SCALE_MAX, physWidth / UI_DESIGN_WIDTH) : 1;
