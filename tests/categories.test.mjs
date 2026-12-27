@@ -546,6 +546,9 @@ test("hardening: thin metadata guard, puzzle-platformer combo, closeCall signal"
   const genreTie = smartGenreBucket({
     genres: ["Party"],
     tags: ["Strategy", "Tactical", "Simulation"],
+    // Multiplayer pads the vote total (1000) so each 70-vote tag stays at strength ~1.19 and the
+    // Strategy pile only edges Party 8.33 vs 8; without padding the shares cap at 2.4 and it is no
+    // longer a close call.
     tagVotes: { Strategy: 70, Tactical: 70, Simulation: 70, Multiplayer: 790 },
   });
   assert.equal(genreTie.closeCall, true);
