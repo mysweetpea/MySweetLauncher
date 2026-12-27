@@ -541,4 +541,14 @@ test("hardening: thin metadata guard, puzzle-platformer combo, closeCall signal"
   assert.equal(tie.closeCall, true);
   assert.equal(tie.id, "platformers");
   assert.ok(tie.scores.actionadventure > tie.score, "tie-break winner has lower raw score but stronger top tag");
+  // A genre-derived top signal counts too: Party genre (8) beats a lower-raw Strategy pile because
+  // its single genre evidence is stronger; the strategy pile only wins by summing weak tags.
+  const genreTie = smartGenreBucket({
+    genres: ["Party"],
+    tags: ["Strategy", "Tactical", "Simulation"],
+    tagVotes: { Strategy: 70, Tactical: 70, Simulation: 70, Multiplayer: 790 },
+  });
+  assert.equal(genreTie.closeCall, true);
+  assert.equal(genreTie.id, "party");
+  assert.ok(genreTie.scores.strategy > genreTie.score, "strategy had the higher raw score before tie-break");
 });
