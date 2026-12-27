@@ -145,6 +145,12 @@ contextBridge.exposeInMainWorld("electron", {
       scanFolders: roots => ipcRenderer.invoke("msp:import:scanFolders", { roots }),
       importFolder: selections => ipcRenderer.invoke("msp:import:importFolder", { selections }),
       cancelFolder: () => ipcRenderer.invoke("msp:import:cancelFolder"),
+      cancelScan: () => ipcRenderer.invoke("msp:import:cancelScan"),
+      onScanProgress: handler => {
+        const listener = (_event, info) => handler(info);
+        ipcRenderer.on("msp:import:scanProgress", listener);
+        return () => ipcRenderer.removeListener("msp:import:scanProgress", listener);
+      },
       diskFree: dir => ipcRenderer.invoke("msp:import:diskFree", dir),
       suggestRoots: () => ipcRenderer.invoke("msp:import:suggestRoots"),
       locateGame: payload => ipcRenderer.invoke("msp:import:locateGame", payload),

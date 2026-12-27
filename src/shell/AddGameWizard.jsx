@@ -295,6 +295,9 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
   const [scanCopy, setScanCopy] = useState(null);
   const [scanCancelling, setScanCancelling] = useState(false);
   const [scanImportNotice, setScanImportNotice] = useState("");
+  const [scanImportWarnings, setScanImportWarnings] = useState([]);
+  const [scanProgress, setScanProgress] = useState(null);
+  const [scanHomesError, setScanHomesError] = useState(false);
   const cancelImportRef = useRef(false);
   const scanNoticeRef = useRef(null);
   const noticeReturnRef = useRef(null);
@@ -449,6 +452,9 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
     setScanError("");
     setScanCancelling(false);
     setScanImportNotice("");
+    setScanImportWarnings([]);
+    setScanProgress(null);
+    setScanHomesError(false);
     rootsTouchedRef.current = false;
     setScanFree({});
     let savedRaw = null;
@@ -839,6 +845,9 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
     setScanPhase("idle");
     setScanCancelling(false);
     setScanImportNotice("");
+    setScanImportWarnings([]);
+    setScanProgress(null);
+    setScanHomesError(false);
   };
 
   const persistRoots = next => {
@@ -1014,6 +1023,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
           for (const item of chunk) {
             if (current.inflight[item.installPath] === token) delete current.inflight[item.installPath];
           }
+          setScanHomesError(true);
         });
     };
     const chain = chunks.reduce(
@@ -1022,6 +1032,15 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
     );
     scanHomesRef.current.pending = Promise.all([scanHomesRef.current.pending, chain].filter(Boolean));
     return chain;
+  };
+
+  const cancelFolderScan = () => {
+    setScanCancelling(true);
+    try {
+      Promise.resolve(window.electron?.msp?.importLibraries?.cancelScan?.()).catch(() => {});
+    } catch {
+      // scan finishes on its own if the bridge is unavailable
+    }
   };
 
   const runScan = async () => {
@@ -1034,17 +1053,51 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
     setScanAddAnyway(new Set());
     setScanExe({});
     setScanOverrides({});
+    setScanImportNotice("");
+    setScanImportWarnings([]);
+    setScanProgress(null);
+    setScanHomesError(false);
+    setScanCancelling(false);
     resetScanHomes();
     setScanPick(null);
     setScanFilter("");
     const task = beginActivity("folder-scan", "Scanning folders for games…", {
       detail: scanRoots.length === 1 ? scanRoots[0] : `${scanRoots.length} folders`,
     });
+    const offProgress = window.electron?.msp?.importLibraries?.onScanProgress?.(info => {
+      if (gen !== scanGen.current || !info) return;
+      setScanProgress(info);
+    });
     try {
       const data = await window.electron.msp.importLibraries.scanFolders(scanRoots);
       if (gen !== scanGen.current) return;
+      if (data && data.cancelled) {
+        setScanPhase("idle");
+        setScanImportNotice("Scan cancelled.");
+        return;
+      }
+      // Canonical duplicates (symlinked / nested roots) are dropped by the backend — mirror that
+      // in the folder list so the UI never shows a root that does nothing, and say why.
+      const deduped = Array.isArray(data && data.dedupedRoots) ? data.dedupedRoots : [];
+      const dedupeWarnings = deduped.map(item => `${item.path}: already covered by ${item.coveredBy}`);
+      if (deduped.length) {
+        const dropped = new Set(deduped.map(item => trimRoot(item.path)));
+        const kept = scanRoots.filter(root => !dropped.has(trimRoot(root)));
+        rootsTouchedRef.current = true;
+        setScanRoots(kept);
+        try {
+          localStorage.setItem("msp:scanFolders:v1", JSON.stringify(kept));
+        } catch {
+          // persistence is a convenience
+        }
+      }
       const groups = (data && data.groups) || { sure: [], likely: [], possible: [] };
-      setScanData({ ...data, groups, counts: (data && data.counts) || {} });
+      setScanData({
+        ...data,
+        groups,
+        counts: (data && data.counts) || {},
+        warnings: [...((data && data.warnings) || []), ...dedupeWarnings],
+      });
       setScanExe(
         Object.fromEntries(
           [...groups.sure, ...groups.likely, ...groups.possible].map(item => [
@@ -1067,6 +1120,9 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
       setScanError(cleanError(e));
       setScanPhase("idle");
     } finally {
+      if (typeof offProgress === "function") offProgress();
+      setScanProgress(null);
+      setScanCancelling(false);
       task.end();
     }
   };
@@ -1382,6 +1438,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
     setScanError("");
     setScanCancelling(false);
     setScanImportNotice("");
+    setScanImportWarnings([]);
     cancelImportRef.current = false;
     // a lookup started while the row was ticked may still be in flight — let it land first
     await scanHomesRef.current.pending?.catch(() => {});
@@ -1481,6 +1538,24 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
           onImported?.(out);
           window.dispatchEvent(new Event(LIBRARY_CHANGED_EVENT));
         }
+        return;
+      }
+      const warnings = Array.isArray(out && out.warnings) ? out.warnings : [];
+      const failedCount = Number(out && out.failedCount) || 0;
+      if (warnings.length || failedCount) {
+        // Keep the dialog open so copy failures / skipped rows / failed entries are readable.
+        setScanPhase("ready");
+        setScanError("");
+        setScanSelected(new Set());
+        setScanImportWarnings(warnings.slice(0, 8));
+        setScanImportNotice(
+          `Added ${Number(out.imported) || 0} game${Number(out.imported) === 1 ? "" : "s"}` +
+            (Number(out.linked) ? ` · linked ${Number(out.linked)}` : "") +
+            (failedCount ? ` · ${failedCount} failed` : "") +
+            (warnings.length || failedCount ? " — see the notes below." : ".")
+        );
+        onImported?.(out);
+        window.dispatchEvent(new Event(LIBRARY_CHANGED_EVENT));
         return;
       }
       setScanPhase("done");
@@ -1788,11 +1863,25 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
 
                   {scanError && <div className="form-error" data-testid="fscan-error">{scanError}</div>}
                   {scanPhase === "scanning" && (
-                    <div className="fscan-skeleton" data-testid="fscan-scanning" aria-hidden="true">
-                      <span className="fscan-skel-row" />
-                      <span className="fscan-skel-row" />
-                      <span className="fscan-skel-row" />
-                    </div>
+                    <>
+                      <div className="fscan-skeleton" data-testid="fscan-scanning" aria-hidden="true">
+                        <span className="fscan-skel-row" />
+                        <span className="fscan-skel-row" />
+                        <span className="fscan-skel-row" />
+                      </div>
+                      {scanProgress && (
+                        <p className="fscan-note fscan-progress" data-testid="fscan-progress-text" role="status">
+                          Scanning… {Number(scanProgress.visited) || 0} folders checked
+                        </p>
+                      )}
+                    </>
+                  )}
+                  {scanImportWarnings.length > 0 && (
+                    <ul className="fscan-note fscan-import-warnings" data-testid="fscan-import-warnings">
+                      {scanImportWarnings.map((warning, index) => (
+                        <li key={`${index}:${warning}`}>{warning}</li>
+                      ))}
+                    </ul>
                   )}
 
                   {scanData && (
@@ -2084,6 +2173,11 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
                       )}
                       {scanData.warnings && scanData.warnings.length > 0 && (
                         <p className="fscan-note" data-testid="fscan-warnings">{scanData.warnings.join("; ")}</p>
+                      )}
+                      {scanHomesError && (
+                        <p className="fscan-note" data-testid="fscan-homes-error">
+                          Couldn’t check other launchers for saved game data — tick a game to try again.
+                        </p>
                       )}
                     </section>
                   )}
@@ -2738,6 +2832,16 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
               onClick={cancelScanImport}
             >
               {scanCancelling ? "Cancelling…" : "Cancel import"}
+            </button>
+          ) : scanPhase === "scanning" ? (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              data-testid="fscan-cancel-scan"
+              disabled={scanCancelling}
+              onClick={cancelFolderScan}
+            >
+              {scanCancelling ? "Cancelling…" : "Cancel scan"}
             </button>
           ) : step > 0 ? (
             <button type="button" className="btn" data-testid="wz-back" onClick={() => setStep(step - 1)}>

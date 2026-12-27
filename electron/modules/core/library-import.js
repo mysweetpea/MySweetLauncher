@@ -976,7 +976,7 @@ function inspectFolder(dir) {
  * Walk one root up to `maxDepth` folders deep and return the game folders found
  * (a folder whose own level — or a generic bin/ sub-folder — holds a game executable).
  */
-function collectRootCandidates(root, maxDepth = 4, budget = { visited: 0, capped: false }) {
+function collectRootCandidates(root, maxDepth = 4, budget = { visited: 0, capped: false }, onVisit = null) {
   const out = [];
   let children = [];
   try {
@@ -990,6 +990,7 @@ function collectRootCandidates(root, maxDepth = 4, budget = { visited: 0, capped
       budget.capped = true;
       break;
     }
+    if (onVisit) onVisit(budget.visited);
     const childPath = path.join(root, child);
     // A folder with its own game executable (directly or in a generic bin/ folder) is ONE game —
     // helper sub-folders like t2r-steam/ or t2r-maps/ never split it into extra entries.
@@ -1010,6 +1011,7 @@ function collectRootCandidates(root, maxDepth = 4, budget = { visited: 0, capped
           budget.capped = true;
           break;
         }
+        if (onVisit) onVisit(budget.visited);
         const subPath = path.join(childPath, subName);
         const exes = collectExecutables(subPath, subName);
         if (exes.length) nested.push({ dir: subPath, name: subName, direct: exes });
@@ -1043,10 +1045,11 @@ const folderKey = value => String(value || "").trim().toLowerCase().replace(/\s+
  * executable in the folder so the user can pick the right one, and skips anything already in
  * the library (folder scans add no duplicates).
  */
-function scanFolderCandidates({ db, roots = [], homedir = os.homedir(), env = process.env }) {
+function scanFolderCandidates({ db, roots = [], homedir = os.homedir(), env = process.env, onProgress = null }) {
   const normalizedRoots = [];
   const canonicalRoots = [];
   const skippedRoots = [];
+  const dedupedRoots = [];
   const warnings = [];
   const inside = (child, parent) => child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep);
   for (const raw of roots) {
@@ -1060,9 +1063,14 @@ function scanFolderCandidates({ db, roots = [], homedir = os.homedir(), env = pr
     }
     // canonical paths so symlinked / nested roots never scan the same folder twice
     const canonical = canonicalPath(dir);
-    if (canonicalRoots.some(existing => inside(canonical, existing))) continue;
+    const coveredIdx = canonicalRoots.findIndex(existing => inside(canonical, existing));
+    if (coveredIdx !== -1) {
+      dedupedRoots.push({ path: dir, coveredBy: normalizedRoots[coveredIdx] });
+      continue;
+    }
     for (let i = canonicalRoots.length - 1; i >= 0; i -= 1) {
       if (inside(canonicalRoots[i], canonical)) {
+        dedupedRoots.push({ path: normalizedRoots[i], coveredBy: dir });
         canonicalRoots.splice(i, 1);
         normalizedRoots.splice(i, 1);
       }
@@ -1100,8 +1108,11 @@ function scanFolderCandidates({ db, roots = [], homedir = os.homedir(), env = pr
   const budget = { visited: 0, capped: false };
   let alreadyInLibrary = 0;
   let officialSkipped = 0;
-  for (const root of normalizedRoots) {
-    for (const folder of collectRootCandidates(root, 4, budget)) {
+  for (let rootIndex = 0; rootIndex < normalizedRoots.length; rootIndex += 1) {
+    const root = normalizedRoots[rootIndex];
+    const reportVisit = visited =>
+      onProgress?.({ root, rootIndex, roots: normalizedRoots.length, visited, folders: seenPaths.size });
+    for (const folder of collectRootCandidates(root, 4, budget, reportVisit)) {
       const canonicalFolder = canonicalPath(folder.dir);
       if (seenPaths.has(canonicalFolder)) continue;
       seenPaths.add(canonicalFolder);
@@ -1143,6 +1154,7 @@ function scanFolderCandidates({ db, roots = [], homedir = os.homedir(), env = pr
         windows: /\.exe$/i.test(executables[0]?.path || ""),
         installed: true,
       };
+      onProgress?.({ root, rootIndex, roots: normalizedRoots.length, visited: budget.visited, folders: seenPaths.size });
       const row = {
         root,
         rootName: path.basename(root),
@@ -1174,6 +1186,7 @@ function scanFolderCandidates({ db, roots = [], homedir = os.homedir(), env = pr
   return {
     roots: normalizedRoots,
     skippedRoots,
+    dedupedRoots,
     warnings,
     groups,
     counts: {

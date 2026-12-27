@@ -183,3 +183,68 @@ test("importEntries stops cleanly when cancelled between entries", async t => {
   assert.equal(summary.failedCount, 0);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM games").get().n, 1);
 });
+
+test("scanFolderCandidates reports progress and canonical-dedupes symlinked/nested roots", t => {
+  const dir = tmp(t);
+  const root = path.join(dir, "Games");
+  const game = path.join(root, "Game One");
+  fs.mkdirSync(game, { recursive: true });
+  fs.writeFileSync(path.join(game, "GameOne.exe"), "MZ".repeat(600));
+  const link = path.join(dir, "GamesLink");
+  fs.symlinkSync(root, link);
+  const nested = path.join(root, "Game One");
+  const db = mspDb.openDatabase(path.join(dir, "app.db"));
+  t.after(() => db.close());
+  let progress = 0;
+  const result = importer.scanFolderCandidates({
+    db,
+    roots: [root, link, nested],
+    homedir: dir,
+    env: {},
+    onProgress: () => {
+      progress += 1;
+    },
+  });
+  assert.equal(result.roots.length, 1, "only the canonical root is scanned");
+  assert.equal(result.dedupedRoots.length, 2);
+  assert.ok(result.dedupedRoots.some(item => item.path === link && item.coveredBy === root));
+  assert.ok(result.dedupedRoots.some(item => item.path === nested && item.coveredBy === root));
+  assert.ok(progress > 0, "progress callback fires during the walk");
+  const all = [...result.groups.sure, ...result.groups.likely, ...result.groups.possible];
+  assert.equal(all.length, 1);
+  assert.equal(all[0].name, "Game One");
+});
+
+test("folder scan worker returns a result and at least one progress message off the main thread", async t => {
+  const dir = tmp(t);
+  const root = path.join(dir, "Games");
+  const game = path.join(root, "Worker Game");
+  fs.mkdirSync(game, { recursive: true });
+  fs.writeFileSync(path.join(game, "WorkerGame.exe"), "MZ".repeat(600));
+  const dbFile = path.join(dir, "app.db");
+  const db = mspDb.openDatabase(dbFile);
+  db.close();
+  const { Worker } = require("node:worker_threads");
+  const messages = await new Promise((resolve, reject) => {
+    const worker = new Worker(path.join(__dirname, "../electron/modules/core/folder-scan-worker.js"), {
+      workerData: { dbPath: dbFile, roots: [root], homedir: dir, env: {} },
+    });
+    const seen = [];
+    worker.on("message", msg => {
+      seen.push(msg);
+      if (msg.type === "done") {
+        worker.terminate().catch(() => {});
+        resolve(seen);
+      } else if (msg.type === "error") {
+        worker.terminate().catch(() => {});
+        reject(new Error(msg.message));
+      }
+    });
+    worker.on("error", reject);
+  });
+  const progress = messages.filter(msg => msg.type === "progress");
+  assert.ok(progress.length >= 1, "worker posts progress before finishing");
+  const done = messages.find(msg => msg.type === "done");
+  const all = [...done.result.groups.sure, ...done.result.groups.likely, ...done.result.groups.possible];
+  assert.ok(all.some(row => row.name === "Worker Game"));
+});

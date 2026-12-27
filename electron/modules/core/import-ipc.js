@@ -4,7 +4,9 @@
  */
 
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
+const { Worker } = require("node:worker_threads");
 const { ipcMain } = require("electron");
 const msp = require("./msp");
 const library = require("./library");
@@ -24,6 +26,68 @@ function scan(payload) {
 }
 
 let folderImportToken = null;
+let activeFolderScan = null;
+
+const CANCELLED_SCAN_RESULT = {
+  cancelled: true,
+  roots: [],
+  skippedRoots: [],
+  dedupedRoots: [],
+  warnings: [],
+  groups: { sure: [], likely: [], possible: [] },
+  counts: { found: 0, alreadyInLibrary: 0, officialSkipped: 0, sure: 0, likely: 0, possible: 0 },
+};
+
+function cancelActiveFolderScan() {
+  const active = activeFolderScan;
+  if (!active) return false;
+  active.cancelled = true;
+  activeFolderScan = null;
+  active.worker.terminate().catch(() => {});
+  return true;
+}
+
+function scanFoldersInWorker(roots, onProgress) {
+  // A new scan supersedes any still-running one (the renderer ignores stale results anyway).
+  cancelActiveFolderScan();
+  const dbPath = path.join(msp.xdgDataDir(), msp.DB_FILENAME);
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(path.join(__dirname, "folder-scan-worker.js"), {
+      workerData: { dbPath, roots, homedir: os.homedir(), env: { ...process.env } },
+    });
+    const state = { worker, cancelled: false };
+    let settled = false;
+    const settle = fn => {
+      if (settled) return;
+      settled = true;
+      if (activeFolderScan === state) activeFolderScan = null;
+      fn();
+    };
+    activeFolderScan = state;
+    worker.on("message", message => {
+      if (!message || typeof message !== "object") return;
+      if (message.type === "progress") {
+        if (onProgress) onProgress(message.info);
+      } else if (message.type === "done") {
+        settle(() => resolve(message.result));
+      } else if (message.type === "error") {
+        settle(() => reject(new Error(message.message || "Folder scan failed")));
+      }
+    });
+    worker.on("error", error => {
+      settle(() => {
+        if (state.cancelled) resolve({ ...CANCELLED_SCAN_RESULT });
+        else reject(error);
+      });
+    });
+    worker.on("exit", code => {
+      settle(() => {
+        if (state.cancelled) resolve({ ...CANCELLED_SCAN_RESULT });
+        else reject(new Error(`Folder scan worker exited unexpectedly (${code})`));
+      });
+    });
+  });
+}
 
 function registerHandlers() {
   ipcMain.handle("msp:import:scan", (_event, payload) => {
@@ -40,14 +104,23 @@ function registerHandlers() {
       warnings: [...result.warnings, ...preview.warnings],
     };
   });
-  ipcMain.handle("msp:import:scanFolders", (_event, payload) => {
+  ipcMain.handle("msp:import:scanFolders", async (event, payload) => {
     const roots =
       payload && Array.isArray(payload.roots)
         ? payload.roots.map(item => (typeof item === "string" ? item.trim() : "")).filter(Boolean)
         : [];
     if (!roots.length) throw new Error("Add at least one folder to scan");
-    return importer.scanFolderCandidates({ db: msp.getDb(), roots });
+    const sender = event.sender;
+    const onProgress = info => {
+      try {
+        if (!sender.isDestroyed()) sender.send("msp:import:scanProgress", info);
+      } catch {
+        // window closed mid-scan
+      }
+    };
+    return scanFoldersInWorker(roots.slice(0, 30), onProgress);
   });
+  ipcMain.handle("msp:import:cancelScan", () => ({ ok: cancelActiveFolderScan() }));
   ipcMain.handle("msp:import:importFolder", async (event, payload) => {
     const selections = payload && Array.isArray(payload.selections) ? payload.selections : [];
     if (!selections.length) throw new Error("Select at least one game to add");
