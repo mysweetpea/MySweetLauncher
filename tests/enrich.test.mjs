@@ -506,6 +506,57 @@ test("missing Steam tags stay pending on a backoff and clear once tags arrive", 
   }
 });
 
+test("Steam tags filtered down to mode words keep the missing-tags retry pending", async () => {
+  const now = 2_000_000_000_000;
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: key => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, String(value)),
+  };
+  try {
+    const game = {
+      id: "g-mode-tags",
+      name: "Mode Tag Game",
+      source: "Folder scan",
+      imported: { source: "folder", externalId: "/games/mode" },
+      links: [{ label: "Steam", url: "https://store.steampowered.com/app/500/" }],
+      description: "",
+      genres: [{ name: "Action" }, { name: "Adventure" }],
+      tags: [],
+      version: "",
+      categories: [],
+      media: { cover: "c", background: "b", icon: "i" },
+    };
+    const updates = [];
+    const api = {
+      list: async () => [game],
+      get: async () => game,
+      update: async (id, patch) => updates.push(patch),
+    };
+    const services = {
+      searchGames: async () => [],
+      getGame: async () => ({ data: { name: game.name } }),
+      searchIgn: async () => [],
+      getIgnGame: async () => ({ data: {} }),
+      getHowToPlay: async () => ({
+        matched: true,
+        appid: 500,
+        genres: ["Action", "Adventure"],
+        tags: ["Singleplayer", "Action", "Adventure"],
+        version: "Build 1",
+      }),
+      searchArtwork: async () => ({ results: [] }),
+    };
+    await runMetadataEnrichment({ api, services, now, onChange: null });
+    const mark = JSON.parse(store.get(ENRICH_MARKS_KEY))["g-mode-tags"];
+    assert.ok(!updates[0].tags || updates[0].tags.length === 0, "filtered tags not persisted");
+    assert.ok(mark.metaRetryAt > now, "still retries when no stored tags were added");
+    assert.equal(mark.metaTagsMissing, true);
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
 test("fetchArtworkForKind uses Steam IStoreBrowse assets first for new app ids", async () => {
   const downloads = [];
   const attempts = [];

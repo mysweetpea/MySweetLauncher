@@ -1859,8 +1859,8 @@ export async function runMetadataEnrichment({
             else if (built && built.matched) delete nextMark.none;
           }
           if (metaNeeded && appid) {
-            const steamTagsReady =
-              Boolean(howto && howto.matched && Array.isArray(howto.tags) && howto.tags.length > 0);
+            const nextTags = Array.isArray(built?.patch?.tags) ? built.patch.tags : game.tags;
+            const steamTagsReady = Array.isArray(nextTags) && nextTags.length > 0;
             if (!steamTagsReady) {
               const tries = Number((mark && mark.metaTries) || 0) + 1;
               nextMark.metaTries = tries;

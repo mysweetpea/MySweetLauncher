@@ -580,7 +580,7 @@ Applied the pasted feedback:
   `Adventure` get `Action-Adventure` until real tags arrive and re-score; lone `Action` still
   stays uncategorised.
 - Tests: `tests/enrich.test.mjs` retry/clear cycle + `tests/categories.test.mjs` fallback guard;
-  1094 unit (1093 pass / 1 skip).
+  1095 unit (1094 pass / 1 skip).
 
 ## Related
 
