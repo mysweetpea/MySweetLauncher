@@ -681,7 +681,7 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   // by matchSignature() for smart collections and explicit user overrides.
   const scores = {};
   const topEvidence = {};
-  const TOP_EVIDENCE_IGNORE = new Set(["action", "adventure", "rpg"]);
+  const TOP_EVIDENCE_IGNORE = new Set(["action", "adventure"]);
   for (const bucket of GENRES) {
     scores[bucket.id] = 0;
     topEvidence[bucket.id] = 0;
@@ -1055,13 +1055,13 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
 
   // Minimalist arcade one-button games (Orbt XL, Timberman, Shower With Your Dad) have no
   // dedicated bucket; when nothing scores meaningfully, give them a low Action-Adventure fallback.
-  const ARCADE_FALLBACK_FLOOR = 10;
+  const ARCADE_FALLBACK_SCORE = 12.5;
   const puzzleTop5 = tagIndex("puzzle") >= 0 && tagIndex("puzzle") < 5;
   if (tagList.includes("arcade") && !puzzleTop5) {
     const currentTop = Math.max(...Object.values(scores));
-    if (currentTop < ARCADE_FALLBACK_FLOOR) {
-      scores.actionadventure = Math.max(scores.actionadventure, ARCADE_FALLBACK_FLOOR + 0.5);
-      topEvidence.actionadventure = Math.max(topEvidence.actionadventure, ARCADE_FALLBACK_FLOOR + 0.5);
+    if (currentTop < ARCADE_FALLBACK_SCORE) {
+      // Score-only fallback: Action-Adventure top-tag evidence stays 0 on purpose.
+      scores.actionadventure = Math.max(scores.actionadventure, ARCADE_FALLBACK_SCORE);
     }
   }
 
