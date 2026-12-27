@@ -318,10 +318,10 @@ const BUCKET_TAGS = {
     building: 2.5, "tower defense": 3, "real time strategy": 8, rts: 8, "auto battler": 4, "colony sim": 6,
     "turn-based tactics": 6, tactical: 2.5, "sports management": 10, cooking: 10,
   },
-  openworld: { "open world": 8, sandbox: 3 },
+  openworld: { "open world": 8, sandbox: 3, mmorpg: 6 },
   platformers: { "precision platformer": 10, platformer: 10, "2d platformer": 10, "3d platformer": 10, "puzzle-platformer": 5 },
   deckbuilders: { deckbuilding: 10, "card battler": 5, "card game": 4, "deck builder": 12, deckbuilder: 12 },
-  puzzle: { puzzle: 7, "puzzle-platformer": 6, "escape room": 12, mystery: 5, logic: 3, "match 3": 6, trivia: 5, brain: 3, "word game": 6, "hidden object": 6, physics: 2 },
+  puzzle: { puzzle: 6, "puzzle-platformer": 6, "escape room": 12, mystery: 5, logic: 3, "match 3": 6, trivia: 5, brain: 3, "word game": 6, "hidden object": 6, physics: 2 },
   horror: { horror: 8, "survival horror": 8, "psychological horror": 8, zombies: 3, jumpscare: 5, lovecraftian: 4 },
   survival: {
     survival: 10, crafting: 5, "open world survival craft": 10, "base building": 4,
@@ -421,11 +421,24 @@ const rankFactor = (index, count) => Math.max(0.35, 1.25 - (0.9 * index) / Math.
 
 // Tag-position gates (0-based indexes into the top-N tag list) for noisy / combo signals.
 const TAG_CAP = 15;
+// Specific tags that stay meaningful even when Steam's ordering pushes them past the cap.
+const TAIL_KEEP_TAGS = new Set([
+  "minigames", "mini games", "social deduction", "party game", "escape room",
+  "tower defense", "metroidvania", "roguelike deckbuilder",
+]);
 const SOULS_TAIL_FROM = 7; // inclusive: from the 8th tag on, Souls-like is tail (trusted as top-7)
 const PUZZLE_TAIL_FROM = 8; // inclusive: from the 9th tag on, plain Puzzle is tail (scores as top-8)
 const PUZZLE_TOP = 3; // top-3 plain Puzzle gets a primary-signal bonus
 const PUZZLE_COMBO_MAX_IDX = 6; // plain Puzzle in top 6 + platformer evidence → combo
-const PUZZLE_COMBO_BONUS = 12;
+const PUZZLE_COMBO_BONUS = 6;
+const SURVIVAL_TAIL_FROM = 9; // inclusive: from the 10th tag on, plain Survival is tail
+const SPORTS_TAIL_FROM = 8; // inclusive: from the 9th tag on, plain Sports is tail
+// Joke "psychological horror" tags need one real atmosphere/theme anchor to count.
+const HORROR_SUPPORT = new Set([
+  "atmospheric", "dark", "gore", "zombies", "lovecraftian", "jumpscare", "thriller", "suspense", "cinematic",
+  "post-apocalyptic", "escape room", "investigation",
+]);
+const CLOSE_TIEBREAK_MARGIN = 0.1; // only swap very close calls; wider closeCall flag stays 0.15
 const PUZZLE_TOP_BONUS = 8;
 
 function biasBoost(bias, bucketId, token) {
@@ -666,8 +679,11 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   // Steam user tags: curated weights × popularity strength, regex fallback at low weight for unknown tags
   const genreList = (genres || []).map(normToken).filter(Boolean);
   // Only the top 15 user tags carry signal; Steam's tail is noisy (joke tags like a #20
-  // "Souls-like" on a cooking game must not define a card).
-  const tagList = (tags || []).map(normToken).filter(Boolean).slice(0, TAG_CAP);
+  // "Souls-like" on a cooking game must not define a card). A few unambiguous tags are kept
+  // even when Steam sorts them lower (e.g. Among Us 3D has Minigames at #20).
+  const allTags = (tags || []).map(normToken).filter(Boolean);
+  const tagList = [...allTags.slice(0, TAG_CAP), ...allTags.slice(TAG_CAP).filter(token => TAIL_KEEP_TAGS.has(token))];
+  const horrorSupported = tagList.some(token => HORROR_SUPPORT.has(token));
   tagList.forEach((token, index) => {
     const factor = tagStrength(token, index, tagList.length, votes);
     for (const bucket of GENRES) {
@@ -676,7 +692,10 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
       let contribution = 0;
       const noisyTail =
         (bucket.id === "soulslike" && /^souls-?like$/.test(token) && index >= SOULS_TAIL_FROM) ||
-        (bucket.id === "puzzle" && token === "puzzle" && index >= PUZZLE_TAIL_FROM);
+        (bucket.id === "puzzle" && token === "puzzle" && index >= PUZZLE_TAIL_FROM) ||
+        (bucket.id === "survival" && token === "survival" && index >= SURVIVAL_TAIL_FROM) ||
+        (bucket.id === "sports" && token === "sports" && index >= SPORTS_TAIL_FROM) ||
+        (bucket.id === "horror" && !horrorSupported);
       if (!noisyTail) {
         if (curated !== undefined) {
           contribution = curated * factor;
@@ -701,8 +720,11 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     topEvidence.roguelikedeckbuilder = Math.max(topEvidence.roguelikedeckbuilder || 0, 20);
   }
   // A top-3 plain Puzzle tag is a strong primary signal (Portal with RTX / Bridge Constructor).
+  // Horror-tagged games (Little Nightmares, INSIDE) keep their puzzle mechanics as secondary.
+  const horrorIdx = tagList.indexOf("horror");
+  const hasCoreHorror = horrorIdx >= 0 && horrorIdx < 6;
   const plainPuzzleIdx = tagList.findIndex(token => token === "puzzle");
-  if (plainPuzzleIdx >= 0 && plainPuzzleIdx < PUZZLE_TOP) {
+  if (!hasCoreHorror && plainPuzzleIdx >= 0 && plainPuzzleIdx < PUZZLE_TOP) {
     scores.puzzle += PUZZLE_TOP_BONUS;
     topEvidence.puzzle = Math.max(topEvidence.puzzle, PUZZLE_TOP_BONUS);
   }
@@ -710,7 +732,7 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   // evidence exists (Portal 2 / It Takes Two); Puzzle-Platformer alone on a platformer (Chained
   // Together) must not flip it.
   const hasPlatformStrong = tagList.slice(0, 10).some(token => /platform/.test(token));
-  if (plainPuzzleIdx >= 0 && plainPuzzleIdx < PUZZLE_COMBO_MAX_IDX && hasPlatformStrong) {
+  if (!hasCoreHorror && plainPuzzleIdx >= 0 && plainPuzzleIdx < PUZZLE_COMBO_MAX_IDX && hasPlatformStrong) {
     scores.puzzle += PUZZLE_COMBO_BONUS;
     topEvidence.puzzle = Math.max(topEvidence.puzzle, PUZZLE_COMBO_BONUS);
   }
@@ -735,7 +757,7 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   if (runnerUp) {
     const rawMargin = 1 - runnerUp.raw / best.raw;
     closeCall = rawMargin <= 0.15;
-    if (closeCall && (topEvidence[runnerUp.id] || 0) > (topEvidence[best.id] || 0)) {
+    if (rawMargin <= CLOSE_TIEBREAK_MARGIN && (topEvidence[runnerUp.id] || 0) > (topEvidence[best.id] || 0)) {
       const swapped = best;
       best = runnerUp;
       runnerUp = swapped;

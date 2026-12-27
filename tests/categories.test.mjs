@@ -588,3 +588,38 @@ test("hardening round 2: tail-tag noise, puzzle-platformer guard, top-3 puzzle s
   });
   assert.notEqual(stray.id, "puzzle");
 });
+
+test("hardening round 3: horror support gate, escape-room puzzle, tail-kept party tag", async () => {
+  const { smartGenreBucket } = await import("../src/shell/categories.mjs");
+  // Getting Over It-like joke horror tags have no atmosphere anchor → Platformer.
+  const jokeHorror = smartGenreBucket({
+    genres: ["Action"],
+    tags: ["Psychological Horror", "Difficult", "Singleplayer", "Physics", "Philosophical", "Horror",
+      "Funny", "Platformer", "Indie", "Dark Humor", "Casual", "Survival Horror", "Replay Value",
+      "Adventure", "Comedy"],
+  });
+  assert.equal(jokeHorror.id, "platformers");
+  // Escape-room game with Horror tags still lands Puzzle.
+  const escapeRoom = smartGenreBucket({
+    genres: ["Adventure", "Casual", "Free To Play"],
+    tags: ["Multiplayer", "Free to Play", "Horror", "Puzzle", "Investigation", "Adventure", "Logic",
+      "Escape Room", "First-Person", "Psychological Horror", "Detective", "Casual", "Atmospheric",
+      "Exploration", "Crime"],
+  });
+  assert.equal(escapeRoom.id, "puzzle");
+  // Red Matter-like: a buried Horror tag does not suppress the top-3 Puzzle signal.
+  const redMatter = smartGenreBucket({
+    genres: ["Adventure", "Indie"],
+    tags: ["VR", "Puzzle", "Adventure", "Sci-fi", "Exploration", "Mystery", "Atmospheric", "Story Rich",
+      "Cold War", "Great Soundtrack", "Horror", "Singleplayer", "Indie", "Casual", "Walking Simulator"],
+  });
+  assert.equal(redMatter.id, "puzzle");
+  // Among Us 3D-like: a tail Minigames tag past the top-15 cap keeps the game in Party.
+  const amongUs = smartGenreBucket({
+    genres: ["Casual"],
+    tags: ["3D", "Casual", "Strategy", "First-Person", "Cartoon", "Funny", "Cartoony", "Colorful",
+      "Horror", "Psychological", "Space", "Sci-fi", "Multiplayer", "Survival", "PvP", "Conversation",
+      "Co-op", "Online Co-Op", "VR", "Minigames"],
+  });
+  assert.equal(amongUs.id, "party");
+});

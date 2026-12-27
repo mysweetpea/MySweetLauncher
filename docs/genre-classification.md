@@ -325,6 +325,37 @@ Forgotten Lands` had no user tags; `LIV` had 3 tags) exposed tail-tag noise and 
   Puzzle, PICO PARK Platformers, Where Winds Meet Souls-like, UNO Deckbuilders.
 - Tests: `tests/categories.test.mjs` round-2 guard block; 1081 tests / 1080 pass / 1 skipped.
 
+## Hardening round 3 (2026-12-27, third 100-game simulation)
+
+Third real-metadata batch (all 100 resolved with Steam storesearch fallback / mature-cookie store
+tag parser for age-gated Call of Duty + Resident Evil Requiem + Little Nightmares Enhanced):
+
+- **Horror support gate:** `HORROR_SUPPORT` (atmospheric, dark, gore, zombies, lovecraftian,
+  jumpscare, thriller, suspense, cinematic, post-apocalyptic, escape room, investigation) must be
+  present for any Horror-bucket tag to count. Kills joke `Psychological Horror` #1 tags on Getting
+  Over It / Gorilla Tag / Crab Game / Eraser while keeping ROUTINE, Little Nightmares Enhanced,
+  RE Requiem, Escape the Backrooms, MIMESIS and Morphine in Horror.
+- **Puzzle vs horror:** puzzle weight 7→6; top-3 Puzzle +8 and Puzzle-Platformer +12→+6 bonuses are
+  suppressed only when core `horror` is in the top 6 (Red Matter's buried #11 Horror still gets
+  Puzzle; Little Nightmares Enhanced keeps Horror). Close-call tie-break only swaps within 10%
+  (closeCall flag remains 15%) so Escape Room - The Sick Colleague stays Puzzle raw.
+- **Tail gates:** plain `Survival` only top-9 (SURVIVAL_TAIL_FROM=9; Among Us 3D / Wanted Raccoon /
+  The Ship tail tags stop defining Survival); plain `Sports` only top-8 (Rec Room → Sandbox);
+  `TAIL_KEEP_TAGS` keeps unambiguous `minigames` / `social deduction` / `party game` / `escape room`
+  / tower defense / metroidvania / roguelike deckbuilder even when Steam sorts them past #15
+  (Among Us 3D → Party).
+- **Bucket tuning:** `openworld: mmorpg: 6` (Black Desert → Open World); Sports tag 9→7, sports game
+  11→9; `cinematic` joins horror support (Morphine → Horror).
+- **Third simulation output:** Shooter 17, Horror 16, Strategy & Management 10, Puzzle 9,
+  Platformers 8, Story Rich 8, Open World 7, Survival 4, Hack & Slash 4, Stealth 3, Party 3,
+  Adventure 2, Tower Defense 2, Fighting 2, Action-Adventure 1, Metroidvania 1, Sandbox 1, Sports 1,
+  Uncategorised 1 (`Penn & Teller VR`, 2 tags). 14 close calls flagged. ~9/10 overall
+  (~90–93% defensible): remaining debatable Gorilla Tag Platformers, Crab Game Shooter, Devolverland
+  Expo Shooter, SMITE Strategy & Management, Tabletop Simulator Strategy & Management, LEGO games
+  Open World, Unravel Two Puzzle, Tomb Raider I Platformers, The Ship Stealth, Kindergarten 2 Puzzle,
+  INSIDE Story Rich.
+- Tests: `tests/categories.test.mjs` round-3 guard block; 1082 tests / 1081 pass / 1 skipped.
+
 ## Related
 
 - `docs/launch-runners.md` — How to run step: `validateRunTarget` gating, `locateInstalledGame` defaults.
