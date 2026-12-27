@@ -880,6 +880,12 @@ function createGame(db, input = {}) {
       links: out.links ?? [],
     });
     if (out.launchConfig) writeLaunchConfig(db, id, out.launchConfig);
+    if (out.tagVotes) {
+      db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(
+        tagVotesKey(id),
+        JSON.stringify(out.tagVotes)
+      );
+    }
     if (state) syncStateCategories(db, id, state);
     db.exec("COMMIT");
   } catch (error) {

@@ -193,7 +193,9 @@ test("tagVotes round-trip through getGame and are cleaned up on delete", t => {
     try { db.close(); } catch {}
     fs.rmSync(dir, { recursive: true, force: true });
   });
-  const game = library.createGame(db, { name: "Resident Evil 4 Remake" });
+  const game = library.createGame(db, { name: "Resident Evil 4 Remake", tagVotes: { Horror: 10 } });
+  assert.deepEqual(library.getGame(db, game.id).tagVotes, { Horror: 10 });
+  library.updateGame(db, game.id, { tagVotes: null });
   assert.equal(library.getGame(db, game.id).tagVotes, null);
   library.updateGame(db, game.id, { tagVotes: { Horror: 760, Dark: 358.4, "Bogus": 0, "": 5 } });
   assert.deepEqual(library.getGame(db, game.id).tagVotes, { Horror: 760, Dark: 358 });

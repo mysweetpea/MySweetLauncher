@@ -256,6 +256,11 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
   const [metaNote, setMetaNote] = useState("");
   const [metaPicking, setMetaPicking] = useState(false);
   const [metaReview, setMetaReview] = useState(null);
+  const [gameTagVotes, setGameTagVotes] = useState(() =>
+    initial?.tagVotes && typeof initial.tagVotes === "object" && !Array.isArray(initial.tagVotes)
+      ? initial.tagVotes
+      : null
+  );
   const [unlinkOpen, setUnlinkOpen] = useState(false);
   const [unlinkMark, setUnlinkMark] = useState({});
   const [dlcOptions, setDlcOptions] = useState([]);
@@ -385,15 +390,16 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
   const genreNames = splitList(form.genres);
   const tagNames = splitList(form.tags);
   // Saved Steam tag vote counts (persisted with enrichment) keep the auto bucket identical to the
-  // wizard/enrichment result; include every raw vote tag that the genre/chip filter hid.
-  const gameTagVotes =
-    initial?.tagVotes && typeof initial.tagVotes === "object" && !Array.isArray(initial.tagVotes)
-      ? initial.tagVotes
-      : null;
+  // wizard/enrichment result; re-include only raw vote tags hidden by the genre/mode filter, never
+  // tags the owner unticked as chips.
   const scoreTagsFor = tags => {
     if (!gameTagVotes) return tags;
     const have = new Set(tags.map(tag => String(tag).toLowerCase()));
-    const extra = Object.keys(gameTagVotes).filter(tag => !have.has(tag.toLowerCase()));
+    const genreLower = new Set(genreNames.map(genre => String(genre).toLowerCase()));
+    const extra = Object.keys(gameTagVotes).filter(tag => {
+      const lower = tag.toLowerCase();
+      return !have.has(lower) && (genreLower.has(lower) || MODE_WORDS.has(lower));
+    });
     return [...tags, ...extra];
   };
   const scoringTags = scoreTagsFor(tagNames);
@@ -662,6 +668,9 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
       unlockFieldsRef.current = [...new Set([...(unlockFieldsRef.current || []), ...applied])];
     }
     if (review.howto && Array.isArray(review.howto.dlc) && review.howto.dlc.length) setDlcOptions(uniqueByCase(review.howto.dlc));
+    if (review.howto && review.howto.tagVotes && typeof review.howto.tagVotes === "object" && !Array.isArray(review.howto.tagVotes)) {
+      setGameTagVotes(review.howto.tagVotes);
+    }
     setError("");
     const task = beginActivity(`metadata-apply-${initial?.id || "new"}`, "Updating metadata…", {
       detail: review.title,
@@ -939,6 +948,7 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
       sub,
       genres: splitList(form.genres),
       tags: splitList(form.tags),
+      ...(gameTagVotes ? { tagVotes: gameTagVotes } : {}),
       bucketId: modeId === "multiplayer" ? "" : (playable && playable.bucket) || "",
       genreLabel: modeId === "multiplayer" ? "" : customPrimaryLabel || "",
     });

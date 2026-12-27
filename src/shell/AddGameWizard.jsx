@@ -1692,6 +1692,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
       // the genre picker is hidden for multiplayer: do not persist picks the user cannot see
       genres: mode === "multiplayer" ? [] : [...genreNames],
       tags: [...tagNames],
+      ...(tagVotes && typeof tagVotes === "object" && !Array.isArray(tagVotes) ? { tagVotes } : {}),
       links: [
         ...(meta && meta.url ? [{ kind: "other", label: "IGN", url: meta.url }] : []),
         ...(meta && /^\d+$/.test(String(meta.steamAppId || "")) && String(meta.steamAppId) !== PLACEHOLDER_STEAM_APPID
