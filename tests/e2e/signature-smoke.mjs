@@ -78,9 +78,10 @@ async function main() {
 
     for (const label of ["Cartoony", "Ragdoll", "Physics"]) {
       await addChip(label);
+      const chip = `[data-testid="gf-genre-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}"]`;
       await page.waitForFunction(
-        () => Boolean(document.querySelector('[data-testid="gf-cat-preview-genre"]')),
-        null,
+        selector => document.querySelector(selector)?.getAttribute("aria-pressed") === "true",
+        chip,
         { timeout: 5000 }
       );
     }

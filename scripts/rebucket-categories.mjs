@@ -168,7 +168,7 @@ for (const row of db.prepare("SELECT id, name FROM categories ORDER BY id").all(
       !dryRun && targets.size === 1
         ? db.prepare("SELECT id FROM categories WHERE name = ? COLLATE NOCASE").get([...targets][0])
         : null;
-    if (targets.size === 1 && !existing) {
+    if (targets.size === 1 && !existing && planned.length === games.length) {
       // rename in place so the category row keeps its id + guid (saved filter presets reference it)
       const target = [...targets][0];
       if (!dryRun) db.prepare("UPDATE categories SET name = ? WHERE id = ?").run(target, row.id);
@@ -189,7 +189,7 @@ for (const row of db.prepare("SELECT id, name FROM categories ORDER BY id").all(
       if (genreText) skipped.push(`${game.name}: no Signature/bucket scores (kept ${genreText})`);
       continue;
     }
-    const target = cat.smartPlayableCategory({ mode, sub, genres, tags, tagVotes });
+    const target = cat.smartPlayableCategory({ mode, sub, bucketId: bucket.id });
     if (!target || target.toLowerCase() === row.name.toLowerCase()) continue;
     // without --all only upgrade confident Signatures (leave audited broad buckets alone)
     if (genreIsKnown && !all && !bucket.signature) continue;

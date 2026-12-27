@@ -550,13 +550,14 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
       : null;
   const signatureLabel = autoBucket && autoBucket.signature ? autoBucket.label : "";
   const effectiveGenreLabel =
-    customOverride ||
-    (overriddenGenre ? overriddenGenre.label : "") ||
-    (mode === "multiplayer"
-      ? multiplayerSignature
-        ? multiplayerSignature.label
-        : ""
-      : signatureLabel || customGenreLabel || customTagFallback || (autoBucket ? autoBucket.label : ""));
+    mode === "multiplayer"
+      ? (multiplayerSignature && multiplayerSignature.label) || ""
+      : customOverride ||
+        (overriddenGenre ? overriddenGenre.label : "") ||
+        signatureLabel ||
+        customGenreLabel ||
+        customTagFallback ||
+        (autoBucket ? autoBucket.label : "");
   const categories = useMemo(
     () =>
       buildSmartCategories({

@@ -469,14 +469,6 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
   const customGenreNames = genreNames.filter(label => !isBuiltinGenre(label));
   const customPrimaryLabel = typedCustomActive || storedCustomActive || customGenreNames[0] || "";
   const autoBucket = smartGenreBucket({ genres: genreNames, tags: scoringTags, tagVotes: gameTagVotes });
-  // Manual entries with only custom tags still get a readable Library card genre: custom genres
-  // win, then the scored bucket, then the first custom tag that isn't a stock suggestion.
-  const customTagFallback =
-    tagNames.find(
-      label =>
-        !isBuiltinGenre(label) &&
-        !TAG_SUGGESTIONS.some(tag => tag.toLowerCase() === label.toLowerCase())
-    ) || "";
   const customLabelFor = (genres, tags, storedCustom = playableCustomLabel) => {
     const scored = scoringTagsFor(tags, genres, gameTagVotes);
     // Curated Signature first: a combination like Cartoony/Ragdoll/Physics/Explosives must become
@@ -1028,12 +1020,7 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
       sub = modeDef.subs[0].id;
     }
     const keepBucket = modeId === "multiplayer" ? "" : (playable && playable.bucket) || "";
-    const keepCustom =
-      modeId === "multiplayer"
-        ? ""
-        : keepBucket
-          ? ""
-          : customPrimaryLabel || playableCustomLabel || "";
+    const keepCustom = modeId === "multiplayer" || keepBucket ? "" : customPrimaryLabel || playableCustomLabel || "";
     const next = smartPlayableCategory({
       mode: modeId,
       sub,
@@ -1071,7 +1058,7 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
       tags: scoringTags,
       tagVotes: gameTagVotes,
       bucketId: custom || !value ? "" : value,
-      genreLabel: custom || (value ? "" : autoSignature ? "" : auto),
+      genreLabel: custom || (value || autoSignature ? "" : auto),
     });
     updateCategories(list => withPlayableCategory(list, next));
   };

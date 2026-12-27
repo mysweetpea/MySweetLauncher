@@ -571,7 +571,7 @@ export function matchSignature({ genres = [], tags = [], tagVotes = null, bias =
     for (const facet of sig.boosts || []) boost += Math.min(facetScore(sources, facet), 10) * 0.35;
     let biasScore = 0;
     if (bias) for (const source of sources) biasScore += biasBoost(bias, sig.id, source.raw);
-    candidates.push({ sig, total: total + boost, biasScore, order });
+    candidates.push({ sig, total: total + boost, biasScore, order, facets });
   });
   if (!candidates.length) return null;
   candidates.sort((a, b) => {
@@ -586,7 +586,7 @@ export function matchSignature({ genres = [], tags = [], tagVotes = null, bias =
     label: best.sig.label,
     icon: best.sig.icon,
     score,
-    scores: {},
+    scores: best.facets || {},
     runnerUp: "",
     margin: 1,
     signature: true,
@@ -765,7 +765,7 @@ export function smartPlayableCategory({ mode, sub, genres, tags, tagVotes = null
     // a real Library card (Extraction Shooter, Hero Shooter, ...); no Signature → no genre part.
     const explicit = custom && isSignatureLabel(custom) ? { label: custom, icon: genreIcon(custom) } : null;
     if (explicit) return `${base} ${explicit.icon}${explicit.label}${explicit.icon}`;
-    const sig = (bucketId && byId(SIGNATURES, bucketId)) || matchSignature({ genres, tags, tagVotes, bias });
+    const sig = bucketId ? byId(SIGNATURES, bucketId) : matchSignature({ genres, tags, tagVotes, bias });
     return sig ? `${base} ${sig.icon}${sig.label}${sig.icon}` : base;
   }
   if (custom) return `${base} ${genreIcon(custom)}${custom}${genreIcon(custom)}`;
