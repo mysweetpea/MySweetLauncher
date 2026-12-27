@@ -267,3 +267,22 @@ per-game totals/unlocked/last-unlocked + playtime.
 - **Rarity tiers**: `rarityLabelForPct` (UltraRare ≤5%, Rare ≤15%, Uncommon ≤30%, Common >30%) derived in `parseSteamSchemaHtml`, `upsertDefinitions`, `saveAchievement`; migration **v21** backfills existing Steam rows. Hub breakdown + detail chips show tier + %, and the edit modal auto-derives the tier while typing %.
 - **Per-game filters/sorts** in `src/shell/achievementFilters.mjs`: label-only rarities resolve to their tier tone; sorting is global (category groups only in custom order); hidden locked rows sort under "Hidden achievement"; Name uses visible names.
 - Tests: `tests/achievementFilters.test.mjs`, `tests/consoleAchievements.test.cjs`, migration/CSV assertions in `tests/achievementCompletion.test.cjs` — 758 unit pass + smoke; Electron probes verified live-copy hub tiers, global name/rarest sort, Rare/Common filters, and RPCS3 fixture end-to-end (parse → hidden row → overlay "Secret Trail").
+
+
+### Import race: lowercase ghost definitions + false auto-Complete (2026-12-27)
+
+- Fresh Folder Scan imports start the watcher before the official Steam definitions land. TENOKE/CODEX
+  state files use lowercase api names (`doc_im_from_the_future`, `ach_1`) while Steam uses uppercase
+  (`DOC_IM_FROM_THE_FUTURE`, `ACH_1`); `recordUnlocks` had no schema yet so it inserted unlock-only
+  ghost rows. Minutes later `upsertDefinitions` inserted the canonical rows, leaving duplicates:
+  **Kingdom Rush 6 showed 34/94** (60 official + 34 lowercase ghosts, all 34 ghosts unlocked; real
+  progress 34/60), Dishonored 2 showed one ghost `ach_1` beside `ACH_1`.
+- The temporary unlock-only table also looked complete: completion computed 34/34 (or 1/1) and
+  `autoComplete` set status **Completed** for 8 freshly imported games before their real schemas
+  arrived. Fixes: `upsertDefinitions` now merges case-insensitive existing rows (carries
+  unlocked_at/unlock_source onto the canonical row, deletes ghosts); `autoComplete` requires at
+  least one official (`origin != ''`) definition; migration **v25** clears race-era Completed
+  statuses (no manual status lock, schema contradicts, unlock rows created before definitions) and
+  merges existing case duplicates. Verified on a live DB copy: KR6 → 60 total / 34 unlocked,
+  Dishonored 2 → 50 / 1, 8 false Completed statuses cleared. Tests: new lowercase-merge test in
+  `tests/achievements.test.cjs`.

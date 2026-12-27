@@ -295,6 +295,40 @@ test("achievements: TENOKE lowercase api names map onto the canonical schema row
   }
 });
 
+test("achievements: lowercase unlock-only rows merge into later official Steam definitions", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-merge-"));
+  try {
+    const db = openDatabase(path.join(root, "test.db"));
+    const now = new Date().toISOString();
+    db.prepare("INSERT INTO games (id, name, sort_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run("g3", "Kingdom Rush 6", "kingdom rush 6", now, now);
+    // Watcher runs before the official schema: two TENOKE unlocks become ghost rows.
+    const fresh = ach.recordUnlocks(db, "g3", [
+      { apiName: "doc_im_from_the_future", earned: true, unlockTime: 1792450884 },
+      { apiName: "checkmate", earned: true, unlockTime: 1792451245 },
+    ], "tenoke");
+    assert.equal(fresh.length, 2);
+    assert.equal(ach.getGameAchievements(db, "g3").length, 2);
+    // Official schema arrives with canonical uppercase names plus a locked third achievement.
+    ach.upsertDefinitions(db, "g3", [
+      { apiName: "DOC_IM_FROM_THE_FUTURE", name: "DOC, I'M FROM THE FUTURE", description: "Tutorial", hidden: 0, sortOrder: 0 },
+      { apiName: "CHECKMATE", name: "CHECKMATE!", description: "Chess", hidden: 0, sortOrder: 1 },
+      { apiName: "MY_CABBAGES", name: "MY CABBAGES!", description: "Cart", hidden: 0, sortOrder: 2 },
+    ], "steam");
+    const rows = ach.getGameAchievements(db, "g3");
+    assert.equal(rows.length, 3, "ghosts merged into canonical definitions (no duplicates)");
+    const doc = rows.find(r => r.apiName === "DOC_IM_FROM_THE_FUTURE");
+    assert.equal(doc.name, "DOC, I'M FROM THE FUTURE");
+    assert.ok(doc.unlockedAt, "unlock carried onto the official row");
+    assert.equal(doc.unlockSource, "tenoke");
+    assert.equal(doc.origin, "steam");
+    assert.equal(rows.find(r => r.apiName === "MY_CABBAGES").unlockedAt, null);
+    assert.deepEqual(ach.achievementCounts(db, "g3"), { total: 3, unlocked: 2, pointsEarned: 0, pointsTotal: 0 });
+    db.close();
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("achievements: DB repo records definitions, unlocks (fresh only) and hub summary", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-db-"));
   try {

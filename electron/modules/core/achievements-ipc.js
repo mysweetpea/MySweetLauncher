@@ -477,7 +477,13 @@ function tick({ force = false } = {}) {
             } catch {
               statusLocked = false;
             }
-            if (settings.autoComplete && !statusLocked) {
+            // Never auto-complete from a partial schema: on a fresh import the watcher can record
+            // emulator unlock rows seconds before the official Steam definitions land, and an
+            // unlock-only table (1/1, 34/34) would falsely mark the game Completed.
+            const hasOfficialSchema = Boolean(
+              db.prepare("SELECT 1 FROM achievements WHERE game_id = ? AND origin != '' LIMIT 1").get(entry.gameId)
+            );
+            if (settings.autoComplete && !statusLocked && hasOfficialSchema) {
               const completedStatus = db.prepare("SELECT id FROM completion_statuses WHERE lower(name) = 'completed' LIMIT 1").get();
               if (completedStatus) {
                 db.prepare(
