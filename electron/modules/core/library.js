@@ -1609,7 +1609,7 @@ function explorer(db) {
        ORDER BY lower(g.name) COLLATE NOCASE`
     )
     .all()
-    .map(row => explorerGame(row, steamMaps));
+    .map(row => explorerGame(row, steamMaps, storedMaps));
   if (loose.length) {
     categories.push({
       id: "uncategorised",

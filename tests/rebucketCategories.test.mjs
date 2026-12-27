@@ -162,3 +162,50 @@ test("rebucket-categories fills a genre-less Playable category and --all re-deri
   execFileSync(process.execPath, [script, dbPath, "--all"], { encoding: "utf8" });
   assert.deepEqual(categoriesOf(db, wrong.id).map(row => row.name), ["Playable: 👤Singleplayer 🎵Music🎵"]);
 });
+
+
+test("rebucket-categories default pass retires Signature-only cards, keeps promoted GENRES cards and manual pins", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-rebucket-broad-"));
+  const dbPath = path.join(dir, "test.db");
+  const db = openDatabase(dbPath);
+  t.after(cleanup(db, dir));
+  const borderlands = library.createGame(db, {
+    name: "Borderlands 4",
+    genres: ["Action", "Shooter"],
+    tags: ["Looter Shooter", "FPS", "Open World"],
+    categories: ["Playable: 👤Singleplayer 🎯Looter Shooter🎯"],
+  });
+  const pinned = library.createGame(db, {
+    name: "Pinned Looter",
+    genres: ["Action", "Shooter"],
+    tags: ["Looter Shooter", "FPS"],
+    categories: ["Playable: 👤Singleplayer 🎯Looter Shooter🎯"],
+  });
+  db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(`bucketmanual:${pinned.id}`, "1");
+  const tower = library.createGame(db, {
+    name: "Kingdom Rush 5",
+    genres: ["Strategy"],
+    tags: ["Tower Defense", "Tower Defence"],
+    categories: ["Playable: 👤Singleplayer 🏰Tower Defense🏰"],
+  });
+  const metro = library.createGame(db, {
+    name: "Supraland",
+    genres: ["Adventure"],
+    tags: ["Metroidvania"],
+    categories: ["Playable: 👤Singleplayer 🍄Metroidvania🍄"],
+  });
+  const deck = library.createGame(db, {
+    name: "Slay the Spire",
+    genres: ["Strategy"],
+    tags: ["Roguelike", "Deckbuilder", "Roguelike Deckbuilder"],
+    categories: ["Playable: 👤Singleplayer 🃏Roguelike Deckbuilder🃏"],
+  });
+
+  const out = execFileSync(process.execPath, [script, dbPath], { encoding: "utf8" });
+  assert.match(out, /Borderlands 4: Playable: 👤Singleplayer 🎯Looter Shooter🎯\s+->\s+Playable: 👤Singleplayer 🎯Shooter🎯/);
+  assert.deepEqual(categoriesOf(db, borderlands.id).map(row => row.name), ["Playable: 👤Singleplayer 🎯Shooter🎯"]);
+  assert.deepEqual(categoriesOf(db, pinned.id).map(row => row.name), ["Playable: 👤Singleplayer 🎯Looter Shooter🎯"]);
+  assert.deepEqual(categoriesOf(db, tower.id).map(row => row.name), ["Playable: 👤Singleplayer 🏰Tower Defense🏰"]);
+  assert.deepEqual(categoriesOf(db, metro.id).map(row => row.name), ["Playable: 👤Singleplayer 🍄Metroidvania🍄"]);
+  assert.deepEqual(categoriesOf(db, deck.id).map(row => row.name), ["Playable: 👤Singleplayer 🃏Roguelike Deckbuilder🃏"]);
+});

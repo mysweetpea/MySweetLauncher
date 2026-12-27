@@ -7,7 +7,6 @@ import {
   TAG_SUGGESTIONS,
   genreIcon,
   isBuiltinGenre,
-  isKnownGenreLabel,
   isStoreCategory,
   parsePlayableCategory,
   smartGenreBucket,
@@ -946,7 +945,13 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
           genres: finalGenres,
           tags: scoreNext,
           tagVotes: gameTagVotes,
-          bucketId: customNext ? "" : (bucketNext ? bucketNext.id : parsed.bucket || ""),
+          // keep the existing broad card when a tag edit scores nothing new (only GENRES ids —
+          // legacy Signature ids must not survive as auto cards)
+          bucketId: customNext
+            ? ""
+            : bucketNext
+              ? bucketNext.id
+              : (parsed.bucket && GENRES.some(g => g.id === parsed.bucket) ? parsed.bucket : ""),
           genreLabel: customNext,
         });
         nextCats = withPlayableCategory(cats, nextPlayable);

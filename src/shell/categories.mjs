@@ -561,10 +561,9 @@ const facetScore = (sources, facet) => {
 /**
  * Match curated Signature subgenres from the facets present in genres + tags.
  * Priority picks the most specific concept when several match (e.g. Extraction beats Tactical);
- * scores/boosts and learned bias order close calls. Returns null when nothing confidently matches
- * so callers fall back to the broad GENRES bucket.
+ * scores/boosts order close calls. Returns null when nothing confidently matches.
  */
-export function matchSignature({ genres = [], tags = [], tagVotes = null, bias = null } = {}) {
+export function matchSignature({ genres = [], tags = [], tagVotes = null } = {}) {
   const sources = signatureSources(genres, tags, tagVotes);
   if (!sources.length) return null;
   const MIN_FACET = 4;
@@ -584,16 +583,10 @@ export function matchSignature({ genres = [], tags = [], tagVotes = null, bias =
     }
     let boost = 0;
     for (const facet of sig.boosts || []) boost += Math.min(facetScore(sources, facet), 10) * 0.35;
-    let biasScore = 0;
-    if (bias) for (const source of sources) biasScore += biasBoost(bias, sig.id, source.raw);
-    candidates.push({ sig, total: total + boost, biasScore, order, facets });
+    candidates.push({ sig, total: total + boost, order, facets });
   });
   if (!candidates.length) return null;
-  candidates.sort((a, b) => {
-    const priority = (b.sig.priority + Math.min(30, b.biasScore)) - (a.sig.priority + Math.min(30, a.biasScore));
-    if (priority) return priority;
-    return b.total - a.total || a.order - b.order;
-  });
+  candidates.sort((a, b) => b.sig.priority - a.sig.priority || b.total - a.total || a.order - b.order);
   const best = candidates[0];
   const score = Math.round(best.total * 100) / 100;
   return {
