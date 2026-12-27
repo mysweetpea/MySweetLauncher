@@ -162,8 +162,8 @@ test("smartGenreBucket picks the best single genre bucket from metadata", async 
   // platformer tags beat Action genre
   const celeste = smartGenreBucket({ genres: ["Action", "Adventure"], tags: ["Precision Platformer", "Platformer", "Pixel Graphics"] });
   assert.equal(celeste.id, "platformers");
-  // deckbuilder tags
-  assert.equal(smartGenreBucket({ genres: ["Strategy"], tags: ["Deckbuilding", "Roguelike Deckbuilder", "Card Game"] }).id, "deckbuilders");
+  // deckbuilder + roguelike tags resolve to the curated Roguelike Deckbuilder Signature
+  assert.equal(smartGenreBucket({ genres: ["Strategy"], tags: ["Deckbuilding", "Roguelike Deckbuilder", "Card Game"] }).id, "roguelike-deckbuilder");
   // story-rich adventure
   assert.equal(smartGenreBucket({ genres: ["Adventure"], tags: ["Story Rich", "Narrative", "Choices Matter", "Emotional"] }).id, "story");
   // nothing matches → null → mode-only category
@@ -468,4 +468,50 @@ test("audit-driven bucket tuning: Souls-like, horror, stealth, Sandbox, fishing"
     tagVotes: { Exploration: 787, Fishing: 686, Lovecraftian: 599, "Open World": 569, Adventure: 558, "Inventory Management": 512, Mystery: 510, Atmospheric: 457, "Psychological Horror": 447, Singleplayer: 436 },
   });
   assert.equal(dredge.id, "horror", "fishing tags must not steal a horror fishing game from Horror");
+});
+
+
+test("Signature catalog: facet-based subgenres, 1-2 word names, broad fallback", async () => {
+  const { SIGNATURES, matchSignature, smartGenreBucket, smartPlayableCategory, autoPrimaryGenre, isSignatureLabel } = await import("../src/shell/categories.mjs");
+  assert.ok(SIGNATURES.length >= 8);
+  for (const sig of SIGNATURES) {
+    const words = sig.label.trim().split(/\s+/).length;
+    assert.ok(words >= 1 && words <= 2, `${sig.label} must be 1-2 words`);
+  }
+  // BombSquad: four descriptors become a real subgenre, not a token list
+  const bomb = smartGenreBucket({ genres: ["Cartoony", "Ragdoll", "Physics", "Explosives"], tags: [] });
+  assert.equal(bomb.id, "physics-brawler");
+  assert.equal(bomb.label, "Physics Brawler");
+  // adding Party flips the dynamic pick to Party Brawler
+  const partyBomb = smartGenreBucket({ genres: ["Cartoony", "Ragdoll", "Physics", "Explosives", "Party"], tags: [] });
+  assert.equal(partyBomb.id, "party-brawler");
+  assert.equal(partyBomb.label, "Party Brawler");
+  // Extraction shooters converge across different tag sets (Tarkov / Arc Raiders / MARATHON style)
+  assert.equal(smartGenreBucket({ genres: [], tags: ["Extraction", "Shooter", "PvP"] }).id, "extraction-shooter");
+  assert.equal(smartGenreBucket({ genres: ["Action"], tags: ["Extraction Shooter", "FPS", "Hardcore", "Military"] }).id, "extraction-shooter");
+  assert.equal(smartGenreBucket({ genres: ["Shooter"], tags: ["PvPvE", "Third-Person Shooter", "Extraction", "Sci-fi", "Co-op"] }).id, "extraction-shooter");
+  assert.equal(smartGenreBucket({ genres: [], tags: ["Extraction", "Tactical", "Shooter"] }).id, "extraction-shooter");
+  // Roguelike Deckbuilder
+  assert.equal(smartGenreBucket({ genres: ["Strategy"], tags: ["Roguelike", "Deckbuilder", "Strategy"] }).id, "roguelike-deckbuilder");
+  assert.equal(smartGenreBucket({ genres: [], tags: ["Roguelite Deckbuilder", "Card Game"] }).id, "roguelike-deckbuilder");
+  // no confident Signature -> existing broad bucket fallback
+  const fallback = smartGenreBucket({ genres: [], tags: ["Racing", "Driving"] });
+  assert.equal(fallback.id, "racing");
+  assert.ok(!fallback.signature);
+  assert.equal(autoPrimaryGenre({ genres: ["Music"], tags: [] }).label, "Music");
+  assert.equal(isSignatureLabel("Extraction Shooter"), true);
+  // multiplayer games keep Casual/Competitive but gain a Signature card when matched
+  assert.equal(
+    smartPlayableCategory({ mode: "multiplayer", sub: "competitive", genres: [], tags: ["Extraction Shooter", "FPS", "PvP"] }),
+    "Playable: 👥Multiplayer 🐦Competitive🐦 🎯Extraction Shooter🎯"
+  );
+  assert.equal(
+    smartPlayableCategory({ mode: "multiplayer", sub: "casual", genres: ["Action"], tags: ["Story Rich"], bucketId: "story" }),
+    "Playable: 👥Multiplayer 🐉Casual🐉"
+  );
+  // singleplayer signature persists through parse + playable building
+  assert.match(
+    smartPlayableCategory({ mode: "singleplayer", genres: ["Ragdoll", "Physics", "Explosives"], tags: [] }),
+    /Physics Brawler/
+  );
 });

@@ -5,7 +5,7 @@
  */
 import { useRef, useState } from "react";
 import { Check, Plus, Search as SearchIcon, X } from "lucide-react";
-import { GENRES, MODES } from "./categories.mjs";
+import { GENRES, MODES, SIGNATURES } from "./categories.mjs";
 import { isBuiltinStore, isFolderScanLabel, readStoreIcon, removeCustomStore, saveStoreWithMigration, storeGameCount } from "./customStores.mjs";
 import { LIBRARY_CHANGED_EVENT } from "./launchers.mjs";
 import Select from "./Select.jsx";
@@ -294,6 +294,11 @@ export function BucketField({ value, autoLabel, customLabels = [], onChange, pre
         {GENRES.map(genre => (
           <option key={genre.id} value={genre.id}>
             {genre.label}
+          </option>
+        ))}
+        {SIGNATURES.filter(sig => !GENRES.some(genre => genre.label.toLowerCase() === sig.label.toLowerCase())).map(sig => (
+          <option key={sig.id} value={sig.id}>
+            {sig.label}
           </option>
         ))}
         {customs.map(name => (

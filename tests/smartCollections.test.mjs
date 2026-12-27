@@ -753,3 +753,22 @@ test("collection hub: tile caption meta helpers", () => {
   assert.equal(validCompletionYear(2101), false);
   assert.equal(validCompletionYear("20x2"), false);
 });
+
+test("multiplayer Signature categories become cards in the Multiplayer row; legacy broad genres are ignored", async () => {
+  const { deriveHub, collectionByKey } = await import("../src/shell/smartCollections.mjs");
+  const a = game("a", "Tarkov-ish");
+  const b = game("b", "Arena-ish");
+  const data = {
+    total: 2,
+    games: { a, b },
+    categories: [
+      { id: 1, prefix: "Playable", parts: [{ icon: "👥", text: "Multiplayer" }, { icon: "🐦", text: "Competitive" }, { icon: "🎯", text: "Extraction Shooter" }], games: [a], count: 1 },
+      { id: 2, prefix: "Playable", parts: [{ icon: "👥", text: "Multiplayer" }, { icon: "🐦", text: "Competitive" }, { icon: "🎯", text: "Tactical Shooter" }], games: [a], count: 1 },
+      { id: 3, prefix: "Playable", parts: [{ icon: "👥", text: "Multiplayer" }, { icon: "🐉", text: "Casual" }, { icon: "⚔️", text: "Combat" }], games: [b], count: 1 },
+    ],
+  };
+  const hub = deriveHub(data);
+  assert.deepEqual(hub.rows.multiplayer.map(c => c.title), ["Extraction Shooter", "Tactical Shooter", "Casual Multiplayer", "Competitive Multiplayer"]);
+  assert.deepEqual(collectionByKey(hub, "genre:multiplayer:Extraction Shooter").games.map(g => g.name), ["Tarkov-ish"]);
+  assert.equal(hub.games.find(g => g.id === "b").genres.includes("Combat"), false, "legacy broad genre on multiplayer is ignored");
+});

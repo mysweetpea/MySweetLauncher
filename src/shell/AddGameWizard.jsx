@@ -18,10 +18,12 @@ import {
   TAG_SUGGESTIONS,
   buildSmartCategories,
   genreIcon,
+  matchSignature,
   readBucketLearning,
   readBucketOverride,
   recordBucketChoice,
   saveBucketOverride,
+  SIGNATURES,
   smartGenreBucket,
   suggestFromMetadata,
 } from "./categories.mjs";
@@ -529,8 +531,8 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
     () => smartGenreBucket({ genres: [...genreNames], tags: scoringTags, tagVotes, bias: readBucketLearning() }),
     [genreNames, scoringTags, tagVotes, learnRevision] // eslint-disable-line react-hooks/exhaustive-deps
   );
-  // Primary genre shown on Playable: explicit override > user-typed genre > auto bucket
-  const overriddenGenre = bucketOverride ? GENRES.find(g => g.id === bucketOverride) : null;
+  // Primary genre shown on Playable: explicit override > curated Signature > user-typed genre > auto bucket
+  const overriddenGenre = bucketOverride ? GENRES.find(g => g.id === bucketOverride) || SIGNATURES.find(s => s.id === bucketOverride) || null : null;
   const customOverride = bucketOverride && bucketOverride.startsWith("custom:") ? bucketOverride.slice(7) : "";
   // Manual entries with only custom tags still get a Library card genre: first custom tag not in
   // the stock suggestions when nothing scores or a custom genre was typed.
@@ -542,10 +544,19 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
             !TAG_SUGGESTIONS.some(stock => stock.toLowerCase() === label.toLowerCase())
         ) || ""
       : "";
-  const effectiveGenreLabel =
+  const multiplayerSignature =
     mode === "multiplayer"
-      ? ""
-      : customOverride || (overriddenGenre ? overriddenGenre.label : "") || customGenreLabel || customTagFallback || (autoBucket ? autoBucket.label : "");
+      ? matchSignature({ genres: [...genreNames], tags: scoringTags, tagVotes, bias: readBucketLearning() })
+      : null;
+  const signatureLabel = autoBucket && autoBucket.signature ? autoBucket.label : "";
+  const effectiveGenreLabel =
+    customOverride ||
+    (overriddenGenre ? overriddenGenre.label : "") ||
+    (mode === "multiplayer"
+      ? multiplayerSignature
+        ? multiplayerSignature.label
+        : ""
+      : signatureLabel || customGenreLabel || customTagFallback || (autoBucket ? autoBucket.label : ""));
   const categories = useMemo(
     () =>
       buildSmartCategories({
@@ -591,14 +602,16 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
   const storeLabel = stores.map(storeDisplayName).filter(Boolean).join(", ");
   const duplicateName = name.trim() ? knownNames.has(name.trim().toLowerCase()) : false;
   // multiplayer is casual or competitive only: no genre bucket, so no bucket picker
-  const effectiveBucket =
-    mode === "multiplayer" || !effectiveGenreLabel
-      ? null
-      : {
-          id: GENRES.find(g => g.label.toLowerCase() === effectiveGenreLabel.toLowerCase())?.id || `custom:${effectiveGenreLabel}`,
-          label: effectiveGenreLabel,
-          icon: genreIcon(effectiveGenreLabel),
-        };
+  const effectiveBucket = !effectiveGenreLabel
+    ? null
+    : {
+        id:
+          GENRES.find(g => g.label.toLowerCase() === effectiveGenreLabel.toLowerCase())?.id ||
+          SIGNATURES.find(s => s.label.toLowerCase() === effectiveGenreLabel.toLowerCase())?.id ||
+          `custom:${effectiveGenreLabel}`,
+        label: effectiveGenreLabel,
+        icon: genreIcon(effectiveGenreLabel),
+      };
   const dlcValue = source === "metadata" ? [...dlcSelected].join(", ") : dlc;
   const artState = {
     icon: [artIcon, setArtIcon],
@@ -1728,8 +1741,9 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
       developer,
       publisher,
       description: source === "custom" ? description : meta ? meta.description || meta.summary || "" : description,
-      // the genre picker is hidden for multiplayer: do not persist picks the user cannot see
-      genres: mode === "multiplayer" ? [] : [...genreNames],
+      // metadata genres stay stored for multiplayer too: the Signature matcher and smart-collection
+      // genre rules need them even though the manual genre picker is hidden there
+      genres: [...genreNames],
       tags: [...tagNames],
       ...(tagVotes && typeof tagVotes === "object" && !Array.isArray(tagVotes) ? { tagVotes } : {}),
       bucketManual: Boolean(bucketOverride),

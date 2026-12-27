@@ -14,7 +14,7 @@
  * we applied. Manual artwork picks clear that kind from the mark. Emulator/ROM entries are skipped.
  */
 
-import { isBuiltinGenre, parsePlayableCategory, suggestFromMetadata, smartPlayableCategory, storeCategory, MODES } from "./categories.mjs";
+import { isKnownGenreLabel, parsePlayableCategory, suggestFromMetadata, smartPlayableCategory, storeCategory, MODES } from "./categories.mjs";
 import { getEpicGame, getHowToPlay, getGame, getIgnGame, searchGames, searchIgn, searchWebArtwork } from "./discoverApi.mjs";
 import { integrationStart, integrationUpdate, integrationEnd } from "./integration.mjs";
 import { PLACEHOLDER_STEAM_APPID, normalizeSteamAppid } from "./steamMatch.mjs";
@@ -916,7 +916,7 @@ export function buildEnrichment(game, { ign = null, howto = null, epic = null, d
       } else if (
         steam &&
         parsedPlayable &&
-        (isBuiltinGenre(parsedPlayable.bucketLabel) || !parsedPlayable.bucketLabel) &&
+        (isKnownGenreLabel(parsedPlayable.bucketLabel) || !parsedPlayable.bucketLabel) &&
         playable !== existingPlayable
       ) {
         nextCats[playableIndex] = playable;

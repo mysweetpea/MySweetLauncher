@@ -10,7 +10,7 @@
  * each rule's own AND/OR connector (legacy rules without one fall back to the collection match mode).
  */
 
-import { MODES } from "./categories.mjs";
+import { MODES, isSignatureLabel } from "./categories.mjs";
 
 /** Title of the catch-all bucket games without a genre land in; also a valid "In genre" pick. */
 export const UNCATEGORISED = "Uncategorised";
@@ -359,7 +359,7 @@ export function deriveHub(data) {
   const categories = (data && data.categories) || [];
   const gamesById = new Map();
   const genres = new Map();
-  const scopedGenres = { singleplayer: new Map(), local: new Map() };
+  const scopedGenres = { singleplayer: new Map(), local: new Map(), multiplayer: new Map() };
   const stores = new Map();
   const modeBuckets = new Map();
   const facets = new Map();
@@ -402,8 +402,9 @@ export function deriveHub(data) {
         }
         if (!genre) genre = { title: text, icon: part.icon || "" };
       }
-      // Multiplayer is casual or competitive only — a genre bucket belongs to singleplayer / local games
-      if (modeDef && modeDef.id === "multiplayer") genre = null;
+      // Multiplayer keeps only real Signatures as cards (legacy broad genres are ignored); broad
+      // fallback stays Singleplayer/Local only.
+      if (modeDef && modeDef.id === "multiplayer" && genre && !isSignatureLabel(genre.title)) genre = null;
       // Play style rows: Singleplayer, Casual Multiplayer, Competitive Multiplayer, Local Co-op
       if (modeDef) {
         const id = modeDef.id === "multiplayer" ? (subDef ? `${modeDef.id}:${subDef.id}` : modeDef.id) : modeDef.id;
@@ -414,8 +415,8 @@ export function deriveHub(data) {
       if (!genre) continue;
       addGames(genres, `genre:${genre.title}`, genre.title, genre.icon, cat.games || []);
       for (const game of cat.games || []) facetOf(game.id).genres.add(genre.title);
-      // the Singleplayer / Local rows show genre cards scoped to their own play style
-      const scope = modeDef && (modeDef.id === "singleplayer" || modeDef.id === "local") ? modeDef.id : null;
+      // each play-style row shows its own Signature/genre cards scoped to that row
+      const scope = modeDef && ["singleplayer", "local", "multiplayer"].includes(modeDef.id) ? modeDef.id : null;
       if (scope) addGames(scopedGenres[scope], `genre:${scope}:${genre.title}`, genre.title, genre.icon, cat.games || []);
     } else if (prefix === "store") {
       const title = parts.map(part => String(part.text || "").trim()).filter(Boolean).join(" ");
@@ -499,7 +500,7 @@ export function deriveHub(data) {
     })
     .sort(byCount);
 
-  // Hub home rows: Multiplayer (Casual / Competitive cards), Singleplayer and Local (genre cards).
+  // Hub home rows: Multiplayer (Signature cards + Casual / Competitive), Singleplayer and Local (genre cards).
   const genreRow = scope =>
     [...scopedGenres[scope].values()]
       .map(bucket => collectionOf(bucket, true))
@@ -526,7 +527,10 @@ export function deriveHub(data) {
     };
   };
   const rows = {
-    multiplayer: modes.filter(item => item.key === "mode:multiplayer" || item.key.startsWith("mode:multiplayer:")),
+    multiplayer: [
+      ...genreRow("multiplayer"),
+      ...modes.filter(item => item.key === "mode:multiplayer" || item.key.startsWith("mode:multiplayer:")),
+    ],
     singleplayer: [...genreRow("singleplayer"), rowUncategorised("singleplayer")].filter(Boolean),
     local: [...genreRow("local"), rowUncategorised("local")].filter(Boolean),
   };

@@ -69,6 +69,17 @@ const GENRE_ALIASES = {
   "role-playing (rpg)": "actionadventure",
   indie: "adventure",
   simulation: "strategy",
+  "extraction shooter": "shooter",
+  "tactical shooter": "shooter",
+  "hero shooter": "shooter",
+  "looter shooter": "shooter",
+  "battle royale": "shooter",
+  "roguelike deckbuilder": "deckbuilders",
+  "souls-like": "soulslike",
+  metroidvania: "platformers",
+  "tower defense": "strategy",
+  "physics brawler": "fighting",
+  "party brawler": "party",
 };
 
 /** Lucide glyph for a curated genre bucket id or a genre label (Steam / IGN). */

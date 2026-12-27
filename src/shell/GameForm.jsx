@@ -7,7 +7,9 @@ import {
   TAG_SUGGESTIONS,
   genreIcon,
   isBuiltinGenre,
+  isKnownGenreLabel,
   isStoreCategory,
+  matchSignature,
   parsePlayableCategory,
   smartGenreBucket,
   smartPlayableCategory,
@@ -476,6 +478,11 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
         !TAG_SUGGESTIONS.some(tag => tag.toLowerCase() === label.toLowerCase())
     ) || "";
   const customLabelFor = (genres, tags, storedCustom = playableCustomLabel) => {
+    const scored = scoringTagsFor(tags, genres, gameTagVotes);
+    // Curated Signature first: a combination like Cartoony/Ragdoll/Physics/Explosives must become
+    // a meaningful subgenre (Physics Brawler), not just the first custom token.
+    const signature = matchSignature({ genres, tags: scored, tagVotes: gameTagVotes });
+    if (signature) return signature.label;
     const genreLower = new Set(genres.map(name => name.toLowerCase()));
     const tagLower = new Set(tags.map(name => name.toLowerCase()));
     const present = label => genreLower.has(label.toLowerCase()) || tagLower.has(label.toLowerCase());
@@ -484,7 +491,7 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
     const selectedGenre = genres.find(label => !isBuiltinGenre(label)) || "";
     const custom = typed || stored || selectedGenre;
     if (custom) return custom;
-    const bucket = smartGenreBucket({ genres, tags: scoreTagsFor(tags), tagVotes: gameTagVotes });
+    const bucket = smartGenreBucket({ genres, tags: scored, tagVotes: gameTagVotes });
     if (bucket) return bucket.label;
     return (
       tags.find(
@@ -950,8 +957,8 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
       let nextCats = cats;
       if (parsed && !bucketManual) {
         const nextAuto = customLabelFor(finalGenres, finalTags, "");
-        const customNext = nextAuto && !isBuiltinGenre(nextAuto) ? nextAuto : "";
-        const scoreNext = scoreTagsFor(finalTags);
+        const customNext = nextAuto && !isKnownGenreLabel(nextAuto) ? nextAuto : "";
+        const scoreNext = scoringTagsFor(finalTags, finalGenres, gameTagVotes);
         const bucketNext = customNext ? null : smartGenreBucket({ genres: finalGenres, tags: scoreNext, tagVotes: gameTagVotes });
         const nextPlayable = smartPlayableCategory({
           mode: parsed.mode,
@@ -1020,14 +1027,21 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
     } else if (modeDef?.subs?.length) {
       sub = modeDef.subs[0].id;
     }
+    const keepBucket = modeId === "multiplayer" ? "" : (playable && playable.bucket) || "";
+    const keepCustom =
+      modeId === "multiplayer"
+        ? ""
+        : keepBucket
+          ? ""
+          : customPrimaryLabel || playableCustomLabel || "";
     const next = smartPlayableCategory({
       mode: modeId,
       sub,
       genres: splitList(form.genres),
       tags: scoringTags,
       ...(gameTagVotes ? { tagVotes: gameTagVotes } : {}),
-      bucketId: modeId === "multiplayer" ? "" : (playable && playable.bucket) || "",
-      genreLabel: modeId === "multiplayer" ? "" : customPrimaryLabel || (autoBucket ? "" : customTagFallback) || "",
+      bucketId: keepBucket,
+      genreLabel: keepCustom,
     });
     updateCategories(list => withPlayableCategory(list, next));
   };
@@ -1040,7 +1054,7 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
       tags: scoreTagsFor(splitList(form.tags)),
       tagVotes: gameTagVotes,
       bucketId: playable.bucket || undefined,
-      genreLabel: customPrimaryLabel || (autoBucket ? "" : customTagFallback) || "",
+      genreLabel: playable.bucket ? "" : customPrimaryLabel || playableCustomLabel || "",
     });
     updateCategories(list => withPlayableCategory(list, next));
   };
@@ -1049,6 +1063,7 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
     setBucketManual(Boolean(value));
     const custom = value.startsWith("custom:") ? value.slice(7) : "";
     const auto = customLabelFor(genreNames, tagNames, "");
+    const autoSignature = Boolean(auto) && isKnownGenreLabel(auto);
     const next = smartPlayableCategory({
       mode: playable.mode,
       sub: playable.sub,
@@ -1056,7 +1071,7 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
       tags: scoringTags,
       tagVotes: gameTagVotes,
       bucketId: custom || !value ? "" : value,
-      genreLabel: custom || (value ? "" : auto),
+      genreLabel: custom || (value ? "" : autoSignature ? "" : auto),
     });
     updateCategories(list => withPlayableCategory(list, next));
   };

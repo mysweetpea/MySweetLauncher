@@ -89,7 +89,8 @@ export function storeCategory(storeId, customName = "") {
 /** Icon for a genre label: the curated vocabulary's icon when known, a neutral gamepad otherwise. */
 export function genreIcon(label) {
   const key = String(label || "").trim().toLowerCase();
-  const def = GENRES.find(g => g.id === key || g.label.toLowerCase() === key);
+  const def = GENRES.find(g => g.id === key || g.label.toLowerCase() === key) ||
+    SIGNATURES.find(sig => sig.id === key || sig.label.toLowerCase() === key);
   return def ? def.icon : "🎮";
 }
 
@@ -97,6 +98,17 @@ export function genreIcon(label) {
 export function isBuiltinGenre(label) {
   const key = String(label || "").trim().toLowerCase();
   return Boolean(key) && GENRES.some(g => g.id === key || g.label.toLowerCase() === key);
+}
+
+/** Is this label (or id) a curated Signature (e.g. "Extraction Shooter")? */
+export function isSignatureLabel(label) {
+  const key = String(label || "").trim().toLowerCase();
+  return Boolean(key) && SIGNATURES.some(sig => sig.id === key || sig.label.toLowerCase() === key);
+}
+
+/** Built-in broad bucket OR curated Signature — a label the algorithm owns and may re-derive. */
+export function isKnownGenreLabel(label) {
+  return isBuiltinGenre(label) || isSignatureLabel(label);
 }
 
 /**
@@ -404,12 +416,204 @@ function tagStrength(token, index, count, votes) {
   return Math.min(2.4, Math.max(0.35, (mine / votes.total) * 17));
 }
 
+/* ---- Signatures: curated 1-2 word subgenres derived from facet combinations ------------- */
+// Each facet groups synonyms/related tags; a Signature requires its core facets to be evidenced
+// and optional boosts only raise confidence (they never add words to the card name). The current
+// broad GENRES buckets stay as fallback when no Signature matches.
+const FACET_TERMS = {
+  extraction: ["extraction", "extraction shooter", "loot extraction", "pvpve", "tarkov", "tarkov like", "escape from tarkov", "extraction based"],
+  shooter: ["shooter", "fps", "first person shooter", "third person shooter", "tps", "top down shooter", "twin stick shooter", "arena shooter", "gunplay", "shoot em up", "extraction shooter", "hero shooter", "looter shooter", "tactical shooter"],
+  tactical: ["tactical", "tactics", "tactical shooter", "tactical fps", "turn based tactical", "tactical rpg"],
+  hero: ["hero", "heroes", "hero shooter", "superhero", "superheroes", "hero based"],
+  loot: ["loot", "looter", "looter shooter", "loot based", "loot driven", "looting"],
+  roguelike: ["roguelike", "roguelite", "rogue lite", "rogue like", "action roguelike", "action rogue-like", "roguelike deckbuilder", "rogue-like deckbuilder", "roguelite deckbuilder", "permadeath", "dungeon crawler"],
+  deckbuilder: ["deckbuilder", "deck builder", "deckbuilding", "deck building", "deck build", "card battler", "card game", "card based", "roguelike deckbuilder", "roguelike deck building", "roguelite deckbuilder"],
+  physics: ["physics", "ragdoll", "ragdoll physics", "destruction", "gravity"],
+  brawler: ["brawler", "brawling", "beat em up", "beat em ups", "melee", "explosives", "explosive", "explosion", "explosions", "fighting", "2d fighter", "3d fighter", "arena fighter"],
+  party: ["party", "party game", "party games", "minigame", "minigames", "mini games", "social deduction"],
+  horror: ["horror", "survival horror", "psychological horror", "zombies", "zombie", "creepy", "jumpscare"],
+  survival: ["survival", "crafting", "open world survival craft", "base building", "hunger", "survival sim"],
+  story: ["story rich", "narrative", "choices matter", "emotional", "story", "drama"],
+  action: ["action", "hack and slash", "hack n slash", "action adventure"],
+  rpg: ["rpg", "role playing", "role playing game", "jrpg", "crpg", "action rpg"],
+  soulslike: ["souls like", "soulslike", "souls", "soulsborne"],
+  metroidvania: ["metroidvania", "metroidvania like"],
+  battleroyale: ["battle royale", "battle royale game"],
+  towerdefense: ["tower defense", "tower defence"],
+};
+
+/** Curated Signature cards. Labels are 1-2 words, canonical, and never raw input concatenations. */
+export const SIGNATURES = [
+  { id: "extraction-shooter", label: "Extraction Shooter", icon: "🎯", priority: 100, requires: ["extraction", "shooter"], boosts: ["tactical", "loot", "survival"], avoid: ["deckbuilder", "turn based", "card game", "visual novel"] },
+  { id: "battle-royale", label: "Battle Royale", icon: "🎯", priority: 97, requires: ["battleroyale"], avoid: ["deckbuilder", "visual novel"] },
+  { id: "roguelike-deckbuilder", label: "Roguelike Deckbuilder", icon: "🃏", priority: 96, requires: ["roguelike", "deckbuilder"], avoid: ["visual novel"] },
+  { id: "soulslike", label: "Souls-like", icon: "💀", priority: 95, requires: ["soulslike"] },
+  { id: "hero-shooter", label: "Hero Shooter", icon: "🦸", priority: 94, requires: ["hero", "shooter"], boosts: ["tactical"], avoid: ["extraction", "deckbuilder"] },
+  { id: "looter-shooter", label: "Looter Shooter", icon: "🎯", priority: 92, requires: ["loot", "shooter"], boosts: ["rpg"], avoid: ["extraction", "deckbuilder"] },
+  { id: "metroidvania", label: "Metroidvania", icon: "🍄", priority: 91, requires: ["metroidvania"] },
+  { id: "tactical-shooter", label: "Tactical Shooter", icon: "🎯", priority: 84, requires: ["tactical", "shooter"], avoid: ["extraction", "deckbuilder"] },
+  { id: "party-brawler", label: "Party Brawler", icon: "🎉", priority: 76, requires: ["party", "brawler"], mins: { brawler: 2 } },
+  { id: "physics-brawler", label: "Physics Brawler", icon: "🥊", priority: 74, requires: ["physics", "brawler"] },
+  { id: "tower-defense", label: "Tower Defense", icon: "🏰", priority: 60, requires: ["towerdefense"] },
+];
+
+const stemWord = word => {
+  let w = word;
+  if (w.length <= 3) return w;
+  if (w.endsWith("ies")) return `${w.slice(0, -3)}y`;
+  if (w.endsWith("ss") || w.endsWith("ics") || w.endsWith("us")) return w;
+  if (w.endsWith("ing") && w.length > 5) w = w.slice(0, -3);
+  else if (w.endsWith("ed") && w.length > 4) w = w.slice(0, -2);
+  else if (w.endsWith("es") && w.length > 4) w = w.slice(0, -2);
+  else if (w.endsWith("s")) w = w.slice(0, -1);
+  return w;
+};
+
+const tokenizeLabel = value => {
+  const text = String(value || "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/['\u2019]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  return text ? text.split(/\s+/).map(stemWord) : [];
+};
+
+const FACETS = Object.fromEntries(
+  Object.entries(FACET_TERMS).map(([name, terms]) => [name, terms.map(tokenizeLabel).filter(tokens => tokens.length)])
+);
+
+const phraseInTokens = (tokens, phrase) => {
+  if (!phrase.length || phrase.length > tokens.length) return false;
+  for (let i = 0; i <= tokens.length - phrase.length; i += 1) {
+    let ok = true;
+    for (let j = 0; j < phrase.length; j += 1) {
+      if (tokens[i + j] !== phrase[j]) { ok = false; break; }
+    }
+    if (ok) return true;
+  }
+  return false;
+};
+
+function signatureSources(genres, tags, tagVotes) {
+  let votes = null;
+  if (tagVotes && typeof tagVotes === "object") {
+    const byToken = new Map();
+    let total = 0;
+    for (const [name, value] of Object.entries(tagVotes)) {
+      const count = Number(value) || 0;
+      if (count <= 0) continue;
+      const key = tokenizeLabel(name).join(" ");
+      if (!key) continue;
+      byToken.set(key, count);
+      total += count;
+    }
+    if (total > 0) votes = { total, get: key => byToken.get(key) || 0 };
+  }
+  const sources = [];
+  for (const raw of genres || []) {
+    const tokens = tokenizeLabel(raw);
+    if (tokens.length) sources.push({ raw: String(raw), tokens, weight: 5 });
+  }
+  const tagList = (tags || []).map(normToken).filter(Boolean);
+  tagList.forEach((raw, index) => {
+    const tokens = tokenizeLabel(raw);
+    if (!tokens.length) return;
+    const key = tokens.join(" ");
+    const longList = tagList.length > 5;
+    const rank = rankFactor(index, tagList.length);
+    const voteStrength = votes && votes.get(key) ? Math.min(2, Math.max(0.8, (votes.get(key) / votes.total) * 17)) : 1;
+    const strength = longList ? Math.min(voteStrength, Math.max(0.35, rank)) : (votes && votes.get(key) ? voteStrength : 1);
+    const floor = longList ? 0.5 : 0.9;
+    sources.push({ raw, tokens, weight: 5 * Math.max(floor, strength) });
+  });
+  return sources;
+}
+
+const facetScore = (sources, facet) => {
+  const terms = FACETS[facet] || [];
+  let score = 0;
+  for (const source of sources) {
+    if (terms.some(term => term.length === source.tokens.length && term.every((word, index) => word === source.tokens[index]))) {
+      score += source.weight;
+    }
+  }
+  return score;
+};
+
+/**
+ * Match curated Signature subgenres from the facets present in genres + tags.
+ * Priority picks the most specific concept when several match (e.g. Extraction beats Tactical);
+ * scores/boosts and learned bias order close calls. Returns null when nothing confidently matches
+ * so callers fall back to the broad GENRES bucket.
+ */
+export function matchSignature({ genres = [], tags = [], tagVotes = null, bias = null } = {}) {
+  const sources = signatureSources(genres, tags, tagVotes);
+  if (!sources.length) return null;
+  const MIN_FACET = 4;
+  const candidates = [];
+  SIGNATURES.forEach((sig, order) => {
+    if ((sig.avoid || []).some(term => {
+      const phrase = tokenizeLabel(term);
+      return phrase.length && sources.some(source => phraseInTokens(source.tokens, phrase));
+    })) return;
+    let total = 0;
+    const facets = {};
+    for (const facet of sig.requires || []) {
+      const score = facetScore(sources, facet);
+      facets[facet] = Math.round(score * 100) / 100;
+      if (score < ((sig.mins && sig.mins[facet]) || MIN_FACET)) return;
+      total += score;
+    }
+    let boost = 0;
+    for (const facet of sig.boosts || []) boost += Math.min(facetScore(sources, facet), 10) * 0.35;
+    let biasScore = 0;
+    if (bias) for (const source of sources) biasScore += biasBoost(bias, sig.id, source.raw);
+    candidates.push({ sig, total: total + boost, biasScore, order });
+  });
+  if (!candidates.length) return null;
+  candidates.sort((a, b) => {
+    const priority = (b.sig.priority + Math.min(30, b.biasScore)) - (a.sig.priority + Math.min(30, a.biasScore));
+    if (priority) return priority;
+    return b.total - a.total || a.order - b.order;
+  });
+  const best = candidates[0];
+  const score = Math.round(best.total * 100) / 100;
+  return {
+    id: best.sig.id,
+    label: best.sig.label,
+    icon: best.sig.icon,
+    score,
+    scores: {},
+    runnerUp: "",
+    margin: 1,
+    signature: true,
+  };
+}
+
 /**
  * Pick the single best genre bucket for a game from its metadata.
  * returns { id, label, icon, score, scores, runnerUp, margin } or null when nothing matches.
  * `margin` (0..1) is how far the runner-up is from the pick — small margins are genuine close calls.
  */
+function hasLearnedBroadOverride(bias, genres, tags, signatureId) {
+  if (!bias) return false;
+  const tokens = new Set([...(genres || []), ...(tags || [])].map(normToken).filter(Boolean));
+  return Object.entries(bias).some(([key, value]) => {
+    const split = key.indexOf("|");
+    if (split < 1 || !(Number(value) > 0)) return false;
+    const bucket = key.slice(0, split);
+    const token = key.slice(split + 1);
+    return bucket !== signatureId && GENRES.some(g => g.id === bucket) && tokens.has(token);
+  });
+}
+
 export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias = null } = {}) {
+  const probe = matchSignature({ genres, tags, tagVotes, bias });
+  const signature = probe && !hasLearnedBroadOverride(bias, genres, tags, probe.id) ? probe : null;
+  if (signature) return signature;
   const scores = {};
   for (const bucket of GENRES) scores[bucket.id] = 0;
 
@@ -555,12 +759,18 @@ export function smartPlayableCategory({ mode, sub, genres, tags, tagVotes = null
   const subDef = sub && m.subs ? m.subs.find(s => s.id === sub) : null;
   let base = `Playable: ${m.icon}${m.label}`;
   if (subDef) base += ` ${subDef.icon}${subDef.label}${subDef.icon}`;
-  // Multiplayer games are classified by how they play (Casual / Competitive), never by genre.
-  if (m.id === "multiplayer") return base;
   const custom = String(genreLabel || "").trim();
-  const bucket = custom
-    ? { id: `custom:${custom}`, label: custom, icon: genreIcon(custom) }
-    : (bucketId && byId(GENRES, bucketId)) || smartGenreBucket({ genres, tags, tagVotes, bias });
+  if (m.id === "multiplayer") {
+    // Multiplayer keeps its Casual/Competitive play style, but a matched Signature still gives it
+    // a real Library card (Extraction Shooter, Hero Shooter, ...); no Signature → no genre part.
+    const explicit = custom && isSignatureLabel(custom) ? { label: custom, icon: genreIcon(custom) } : null;
+    if (explicit) return `${base} ${explicit.icon}${explicit.label}${explicit.icon}`;
+    const sig = (bucketId && byId(SIGNATURES, bucketId)) || matchSignature({ genres, tags, tagVotes, bias });
+    return sig ? `${base} ${sig.icon}${sig.label}${sig.icon}` : base;
+  }
+  if (custom) return `${base} ${genreIcon(custom)}${custom}${genreIcon(custom)}`;
+  const bucket = (bucketId && (byId(GENRES, bucketId) || byId(SIGNATURES, bucketId))) ||
+    smartGenreBucket({ genres, tags, tagVotes, bias });
   if (!bucket) return base;
   return `${base} ${bucket.icon}${bucket.label}${bucket.icon}`;
 }
@@ -577,25 +787,28 @@ export function parsePlayableCategory(name) {
   const sub = mode.subs ? mode.subs.find(entry => lower.includes(entry.label.toLowerCase())) : null;
   let bucket = null;
   let bucketLabel = "";
-  if (mode.id !== "multiplayer") {
-    const body = lower.slice(text.indexOf(":") + 1);
-    // strip the mode / sub-mode words from the genre part so a custom genre survives intact
-    let rest = text.slice(text.indexOf(":") + 1);
-    const stripToken = token => {
-      if (!token) return;
-      const safe = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      rest = rest.replace(new RegExp(safe, "gi"), " ");
-    };
-    stripToken(mode.label);
-    if (sub) stripToken(sub.label);
-    bucketLabel = rest.replace(/[^\p{L}\p{N} &'-]+/gu, " ").replace(/\s+/g, " ").trim();
-    if (bucketLabel) {
-      bucket = GENRES.find(entry => entry.label.toLowerCase() === bucketLabel.toLowerCase()) || null;
-      if (bucket) bucketLabel = bucket.label;
-      else bucket = GENRES.find(entry => body.includes(entry.label.toLowerCase())) || null;
-    } else {
-      bucket = GENRES.find(entry => body.includes(entry.label.toLowerCase())) || null;
+  const body = lower.slice(text.indexOf(":") + 1);
+  // strip the mode / sub-mode words from the genre part so a custom genre survives intact
+  let rest = text.slice(text.indexOf(":") + 1);
+  const stripToken = token => {
+    if (!token) return;
+    const safe = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    rest = rest.replace(new RegExp(safe, "gi"), " ");
+  };
+  stripToken(mode.label);
+  if (sub) stripToken(sub.label);
+  bucketLabel = rest.replace(/[^\p{L}\p{N} &'-]+/gu, " ").replace(/\s+/g, " ").trim();
+  if (bucketLabel) {
+    bucket = GENRES.find(entry => entry.label.toLowerCase() === bucketLabel.toLowerCase()) ||
+      SIGNATURES.find(entry => entry.label.toLowerCase() === bucketLabel.toLowerCase()) || null;
+    if (bucket) bucketLabel = bucket.label;
+    else {
+      bucket = GENRES.find(entry => body.includes(entry.label.toLowerCase())) ||
+        SIGNATURES.find(entry => body.includes(entry.label.toLowerCase())) || null;
     }
+  } else {
+    bucket = GENRES.find(entry => body.includes(entry.label.toLowerCase())) ||
+      SIGNATURES.find(entry => body.includes(entry.label.toLowerCase())) || null;
   }
   return { mode: mode.id, sub: sub ? sub.id : "", bucket: bucket ? bucket.id : "", bucketLabel };
 }

@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
- * Re-bucket Playable: categories with the current taxonomy from src/shell/categories.mjs. Reads each
- * game's stored genres + tags, picks the best bucket (smartGenreBucket) and rewrites the category —
- * the mode / sub-mode parts and every other category stay untouched. A multiplayer category never
- * keeps a genre. The database is copied to <db>.bak-rebucket-<stamp> first.
+ * Re-bucket Playable: categories with the current Signature/bucket algorithm from
+ * src/shell/categories.mjs. Reads each game's stored genres + tags (+ persisted tagVotes) and
+ * rewrites its Playable category — mode/sub parts and every other category stay untouched.
+ * Multiplayer keeps only real Signatures (Extraction Shooter, ...) as a genre part; broad
+ * fallback is Singleplayer/Local only.
  *
- *   node scripts/rebucket-categories.mjs [db]              retired genres + genre-less categories
- *   node scripts/rebucket-categories.mjs [db] --all        also re-derive every current bucket
+ *   node scripts/rebucket-categories.mjs [db]              retired/genre-less categories + new multiplayer Signatures
+ *   node scripts/rebucket-categories.mjs [db] --all        also re-derive every current bucket/Signature
  *   node scripts/rebucket-categories.mjs [db] --dry-run    print what would move, write nothing
  */
 import { randomUUID } from "node:crypto";
@@ -35,7 +36,6 @@ if (dryRun) {
 } else {
   const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 13);
   const backup = `${dbPath}.bak-rebucket-${stamp}`;
-  // WAL databases keep recent commits in <db>-wal: copy those side files too so the backup is complete
   copyFileSync(dbPath, backup);
   for (const suffix of ["-wal", "-shm"]) {
     if (existsSync(`${dbPath}${suffix}`)) copyFileSync(`${dbPath}${suffix}`, `${backup}${suffix}`);
@@ -46,7 +46,7 @@ if (dryRun) {
 const db = new DatabaseSync(dbPath, { readOnly: dryRun });
 if (!dryRun) db.exec("PRAGMA foreign_keys = ON");
 
-const bucketLabels = new Set(cat.GENRES.map(bucket => bucket.label.toLowerCase()));
+const knownLabels = new Set([...cat.GENRES, ...cat.SIGNATURES].map(entry => entry.label.toLowerCase()));
 const modeTokens = new Set();
 for (const mode of cat.MODES) {
   modeTokens.add(mode.label.toLowerCase());
@@ -60,7 +60,6 @@ function ensureCategory(name) {
   return Number(db.prepare("INSERT INTO categories (guid, name) VALUES (?, ?)").run(randomUUID(), name).lastInsertRowid);
 }
 
-/** mode/sub ids from the parsed Playable parts (mode part = first non-sub mode label). */
 function modeFromParts(parts) {
   let mode = null;
   let sub = null;
@@ -91,7 +90,17 @@ function gameMeta(gameId) {
     .prepare("SELECT t.name AS name FROM game_tags gt JOIN tags t ON t.id = gt.tag_id WHERE gt.game_id = ?")
     .all(gameId)
     .map(item => item.name);
-  return { genres, tags };
+  const row = db.prepare("SELECT value FROM kv WHERE key = ?").get(`tagvotes:${gameId}`);
+  let tagVotes = null;
+  if (row && row.value) {
+    try {
+      const parsed = JSON.parse(row.value);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) tagVotes = parsed;
+    } catch {
+      tagVotes = null;
+    }
+  }
+  return { genres, tags, tagVotes };
 }
 
 const gamesOf = categoryId =>
@@ -101,7 +110,17 @@ const gamesOf = categoryId =>
     )
     .all(categoryId);
 
+let moved = 0;
+let removed = 0;
+const skipped = [];
+const touched = new Set();
+
 function moveGame(game, fromRow, targetName) {
+  if (dryRun) {
+    moved += 1;
+    console.log(`${game.name}: ${fromRow.name}  ->  ${targetName}`);
+    return;
+  }
   const targetId = ensureCategory(targetName);
   if (targetId === Number(fromRow.id)) return;
   db.prepare("INSERT OR IGNORE INTO game_categories (game_id, category_id) VALUES (?, ?)").run(game.id, targetId);
@@ -111,10 +130,11 @@ function moveGame(game, fromRow, targetName) {
   console.log(`${game.name}: ${fromRow.name}  ->  ${targetName}`);
 }
 
-let moved = 0;
-let removed = 0;
-const skipped = [];
-const touched = new Set();
+const genrePart = categoryName => {
+  const label = library.parseCategoryLabel(categoryName);
+  const idx = label.parts.findIndex(part => !modeTokens.has(String(part.text || "").trim().toLowerCase()));
+  return idx >= 0 ? String(label.parts[idx].text || "").trim() : "";
+};
 
 for (const row of db.prepare("SELECT id, name FROM categories ORDER BY id").all()) {
   const label = library.parseCategoryLabel(row.name);
@@ -125,72 +145,58 @@ for (const row of db.prepare("SELECT id, name FROM categories ORDER BY id").all(
     continue;
   }
   const multiplayer = mode === "multiplayer";
-  const genreIdx = label.parts.findIndex(part => !modeTokens.has(String(part.text || "").trim().toLowerCase()));
-  const genreText = genreIdx >= 0 ? String(label.parts[genreIdx].text || "").trim() : "";
-  const isCurrent = Boolean(genreText) && bucketLabels.has(genreText.toLowerCase());
+  const genreText = genrePart(row.name);
+  const genreIsKnown = Boolean(genreText) && knownLabels.has(genreText.toLowerCase());
+  const genreIsSignature = Boolean(genreText) && cat.isSignatureLabel(genreText);
   const games = gamesOf(row.id);
 
   if (multiplayer) {
-    if (!genreText) continue; // already genre-free
-    // a multiplayer category never keeps a genre — rebuild it even when the genre is a current bucket
-    if (!games.length) {
-      if (!dryRun) db.prepare("DELETE FROM categories WHERE id = ?").run(row.id);
-      removed += 1;
-      continue;
+    const planned = [];
+    for (const game of games) {
+      const { genres, tags, tagVotes } = gameMeta(game.id);
+      const target = cat.smartPlayableCategory({ mode, sub, genres, tags, tagVotes });
+      if (!target || target.toLowerCase() === row.name.toLowerCase()) continue;
+      const targetGenre = genrePart(target);
+      const targetIsSignature = Boolean(targetGenre) && cat.isSignatureLabel(targetGenre);
+      // without --all only strip legacy broad genres and add/refresh Signatures
+      if (!all && !targetIsSignature && genreIsSignature) continue;
+      planned.push({ game, target });
     }
-    // the genre-free target: rename the row in place when it does not exist yet (keeps id + guid,
-    // which saved filter presets reference), otherwise merge the games into the existing row
-    const target = cat.playableCategories({ mode, sub })[0];
-    if (!target) {
-      skipped.push(`${row.name}: cannot rebuild`);
-      continue;
-    }
-    const existing = dryRun ? null : db.prepare("SELECT id FROM categories WHERE name = ? COLLATE NOCASE").get(target);
-    if (!existing) {
-      if (dryRun) {
-        for (const game of games) {
-          moved += 1;
-          console.log(`${game.name}: ${row.name}  ->  ${target}`);
-        }
-      } else {
-        db.prepare("UPDATE categories SET name = ? WHERE id = ?").run(target, row.id);
-        for (const game of games) {
-          moved += 1;
-          console.log(`${game.name}: ${row.name}  ->  ${target}`);
-        }
+    if (!planned.length) continue;
+    const targets = new Set(planned.map(item => item.target));
+    const existing =
+      !dryRun && targets.size === 1
+        ? db.prepare("SELECT id FROM categories WHERE name = ? COLLATE NOCASE").get([...targets][0])
+        : null;
+    if (targets.size === 1 && !existing) {
+      // rename in place so the category row keeps its id + guid (saved filter presets reference it)
+      const target = [...targets][0];
+      if (!dryRun) db.prepare("UPDATE categories SET name = ? WHERE id = ?").run(target, row.id);
+      for (const item of planned) {
+        moved += 1;
+        console.log(`${item.game.name}: ${row.name}  ->  ${target}`);
       }
       continue;
     }
-    for (const game of games) moveGame(game, row, target);
+    for (const item of planned) moveGame(item.game, row, item.target);
     continue;
   }
 
-  // already on a current bucket → only --all re-derives it
-  if (isCurrent && !all) continue;
-
   for (const game of games) {
-    const { genres, tags } = gameMeta(game.id);
-    const bucket = cat.smartGenreBucket({ genres, tags });
+    const { genres, tags, tagVotes } = gameMeta(game.id);
+    const bucket = cat.smartGenreBucket({ genres, tags, tagVotes });
     if (!bucket) {
-      if (genreText) skipped.push(`${game.name}: no bucket scores (kept ${genreText})`);
+      if (genreText) skipped.push(`${game.name}: no Signature/bucket scores (kept ${genreText})`);
       continue;
     }
-    if (bucket.label.toLowerCase() === genreText.toLowerCase()) continue;
-    const newName = cat.playableCategories({ mode, sub, genres: [bucket.id] })[0];
-    if (!newName) {
-      skipped.push(`${game.name}: cannot rebuild "${row.name}"`);
-      continue;
-    }
-    if (dryRun) {
-      moved += 1;
-      console.log(`${game.name}: ${row.name}  ->  ${newName}`);
-      continue;
-    }
-    moveGame(game, row, newName);
+    const target = cat.smartPlayableCategory({ mode, sub, genres, tags, tagVotes });
+    if (!target || target.toLowerCase() === row.name.toLowerCase()) continue;
+    // without --all only upgrade confident Signatures (leave audited broad buckets alone)
+    if (genreIsKnown && !all && !bucket.signature) continue;
+    moveGame(game, row, target);
   }
 }
 
-// drop legacy categories that no longer hold any game
 if (!dryRun) {
   for (const id of touched) {
     const count = db.prepare("SELECT COUNT(*) AS n FROM game_categories WHERE category_id = ?").get(id).n;
