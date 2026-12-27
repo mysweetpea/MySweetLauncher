@@ -77,6 +77,13 @@ function splitList(value) {
     .filter(Boolean);
 }
 
+function initialBucketManual(game) {
+  return (
+    game?.bucketManual === true ||
+    (game?.bucketManual === null && Boolean(game?.manual?.fields?.categories))
+  );
+}
+
 function formFromGame(game) {
   const now = new Date();
   const initialGenres = (game?.genres || []).map(g => g.name);
@@ -271,7 +278,7 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
   // Custom genres typed in this edit session: they become the Playable genre part (same as the wizard).
   const [typedGenres, setTypedGenres] = useState([]);
   const typedGenresRef = useRef([]);
-  const [bucketManual, setBucketManual] = useState(() => Boolean(initial?.bucketManual));
+  const [bucketManual, setBucketManual] = useState(() => initialBucketManual(initial));
   const [iconFailed, setIconFailed] = useState(false);
   const metaBusyRef = useRef(false);
   const unlockFieldsRef = useRef([]);
@@ -309,6 +316,7 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
       setCustomStores(listCustomStores());
       setTypedGenres([]);
       typedGenresRef.current = [];
+      setBucketManual(initialBucketManual(initial));
       unlockFieldsRef.current = [];
       setIconFailed(false);
       // stale copy/decision flags must not leak into the next open or another game
@@ -1001,7 +1009,7 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
       tags: splitList(form.tags),
       ...(gameTagVotes ? { tagVotes: gameTagVotes } : {}),
       bucketId: modeId === "multiplayer" ? "" : (playable && playable.bucket) || "",
-      genreLabel: modeId === "multiplayer" ? "" : customPrimaryLabel || customTagFallback || "",
+      genreLabel: modeId === "multiplayer" ? "" : customPrimaryLabel || (autoBucket ? "" : customTagFallback) || "",
     });
     updateCategories(list => withPlayableCategory(list, next));
   };
@@ -1014,7 +1022,7 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
       tags: scoreTagsFor(splitList(form.tags)),
       tagVotes: gameTagVotes,
       bucketId: playable.bucket || undefined,
-      genreLabel: customPrimaryLabel || customTagFallback || "",
+      genreLabel: customPrimaryLabel || (autoBucket ? "" : customTagFallback) || "",
     });
     updateCategories(list => withPlayableCategory(list, next));
   };

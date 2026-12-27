@@ -762,7 +762,8 @@ function getGame(db, id) {
       }
     : null;
 
-  const bucketManual = Boolean(db.prepare("SELECT value FROM kv WHERE key = ?").get(bucketManualKey(id)));
+  const bucketManualRow = db.prepare("SELECT value FROM kv WHERE key = ?").get(bucketManualKey(id));
+  const bucketManual = bucketManualRow ? bucketManualRow.value === "1" : null;
   let tagVotes = null;
   const tagVotesRow = db.prepare("SELECT value FROM kv WHERE key = ?").get(tagVotesKey(id));
   if (tagVotesRow) {
@@ -907,8 +908,11 @@ function createGame(db, input = {}) {
         JSON.stringify(out.tagVotes)
       );
     }
-    if (out.bucketManual) {
-      db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(bucketManualKey(id), "1");
+    if (out.bucketManual !== undefined) {
+      db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(
+        bucketManualKey(id),
+        out.bucketManual ? "1" : "0"
+      );
     }
     dropGenreDuplicateTags(db, id);
     if (state) syncStateCategories(db, id, state);
@@ -1103,14 +1107,10 @@ function updateGame(db, id, patch = {}, options = {}) {
       }
     }
     if (out.bucketManual !== undefined) {
-      if (out.bucketManual) {
-        db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(
-          bucketManualKey(id),
-          "1"
-        );
-      } else {
-        db.prepare("DELETE FROM kv WHERE key = ?").run(bucketManualKey(id));
-      }
+      db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(
+        bucketManualKey(id),
+        out.bucketManual ? "1" : "0"
+      );
     }
     dropGenreDuplicateTags(db, id);
     // a regular edit to the total is not a manual override: let imports sync it again
