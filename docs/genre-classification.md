@@ -108,6 +108,43 @@ Simulation on the 79-game backup (labels from its own stored genres + tags):
 | Platformers | 3 | | Puzzle | 2 |
 | Survival, Adventure, Open World | 1 each | | no signal | 1 (Bad North) |
 
+## Audit upgrades (2026-12-27): new buckets, evidence sources, appid guard
+
+The installed library was audited against Steam's store metadata, SteamSpy crowd tags and SteamDB
+(app pages for Deadlock, THE FINALS, Happy Wheels, Tiny Glade, Fraymakers, The Farmer Was Replaced,
+Phantom Blade Zero, ROUTINE, Resident Evil 4, Gang Beasts, Palworld, Your Only Move Is HUSTLE,
+Dishonored 2, RDR2, How to Fish, Angler, DREDGE). Four gaps came out of it:
+
+1. **Taxonomy gaps** — Music 🎵, Sports ⚽, Party 🎉, Roguelike 🎲 (shipped with the Edit-game
+   discoverability pass) and **Sandbox 🧱** (`Sandbox 8`, `Building 7`, `Design & Illustration 9`,
+   `Level Editor 5`; genre `Sandbox 8`; regex `/sandbox/i`, `/design & illustration/i`). Deliberately
+   no `Relaxing`/`Cozy` weight — those tags are on half of Steam and pulled 19 unrelated games into
+   the bucket in the library-wide simulation.
+2. **Weights re-tuned from the audit** — `Souls-like` tag 12 → 15 (Phantom Blade Zero's Souls-like
+   #7 tag now beats Hack & Slash), `Psychological Horror` and `Survival Horror` 6/7 → 8/8 (ROUTINE
+   moves off Story Rich), `Stealth` 8 → 10 / `Spy` 3 → 4 / `Thief` 3 → 4 (Dishonored 2 keeps a
+   comfortable Stealth margin over buried Story Rich), `Fishing 5` / `Hunting 4` tag + genre weights
+   inside Sports (Angler → Sports; DREDGE stays Horror — verified in `tests/categories.test.mjs`).
+3. **Data sources** — `providers.steam_tag_votes` fell back to nothing when SteamSpy had no data
+   (19 of 79 installed games). It now parses `InitAppTagModal(...)` from the Steam store page for
+   the same popular-tag list + counts SteamDB shows (`_steam_store_tag_votes`), which covered 11 of
+   those 19. `GENRE_HINTS` gained music/sports/party/roguelike/sandbox entries for wizard
+   pre-ticking.
+4. **Wrong Steam appid** — `resolveGameMetadata` / background enrichment trusted IGN's embedded
+   `steamAppId` (an HLTB mapping) and linked wrong Steam apps: Tiny Glade → Age of Mythology, The
+   Farmer Was Replaced → BOOK OF HOURS, Fraymakers → Revita — pulling wrong genres, tags and
+   artwork. `verifiedHowToPlay()` now rejects an appid whose returned Steam name doesn't match the
+   library title and retries by name; `buildEnrichment` no longer links `ign.steamAppId` at all.
+   Existing rows were repaired (links, genres, tags, artwork) in the audit migration.
+
+Audit result on the 79 installed entries (backup `mysweetlauncher.db.bak-audit-2026-12-27T1539`):
+13 genre re-buckets + osu! → Music, 2 wrong-appid games re-categorised, 1 missing `Playable:`
+(GoW III Remastered) added, Deadlock / THE FINALS / Fortnite moved to Competitive. Notable moves:
+Fraymakers → Fighting, Gang Beasts → Party, Tiny Glade + Happy Wheels → Sandbox, RE4 + ROUTINE →
+Horror, Palworld → Survival, 007 First Light → Story Rich, PRAGMATA + How to Fish → Shooter.
+Known edge: How to Fish's Steam crowd tags put Shooter/FPS above Fishing, so it lands in Shooter
+with Sports as runner-up — genre labels alone would not decide it.
+
 ## Library hub: three play-style rows
 
 Multiplayer is a play style, not a genre: a multiplayer game is **Casual** or **Competitive** and

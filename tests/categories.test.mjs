@@ -344,7 +344,7 @@ test("learning helpers: override round-trip, deduped counters, bad titles stay s
     assert.equal(cats.readBucketLearning()["story|action"], 6, "counter capped at the scoring clamp");
 
     // a strong learned bias can flip a close call (Souls-like vs Hack & Slash)
-    const close = { genres: ["Action"], tags: ["Souls-like", "Hack and Slash", "Action"] };
+    const close = { genres: ["Action"], tags: ["Souls-like", "Hack and Slash", "Character Action", "Action"] };
     const before = cats.smartGenreBucket(close);
     assert.equal(before.id, "soulslike");
     const after = cats.smartGenreBucket({ ...close, bias: { "hackslash|hack and slash": 6 } });
@@ -402,4 +402,70 @@ test("new built-in buckets: Music, Sports, Party, Roguelike", async () => {
   assert.equal(smartPlayableCategory({ mode: "singleplayer", genres: ["Music"], tags: [] }), "Playable: 👤Singleplayer 🎵Music🎵");
   assert.equal(autoPrimaryGenre({ genres: ["Music"], tags: [] }).label, "Music");
   assert.equal(autoPrimaryGenre({ genres: [], tags: [], customLabel: "Visual Novel" }).label, "Visual Novel");
+});
+
+test("audit-driven bucket tuning: Souls-like, horror, stealth, Sandbox, fishing", async () => {
+  const { smartGenreBucket } = await import("../src/shell/categories.mjs");
+  // Phantom Blade Zero-like: with SteamSpy votes the Souls-like tag keeps the game out of Hack & Slash
+  assert.equal(
+    smartGenreBucket({
+      genres: ["Action", "RPG"],
+      tags: ["Action RPG", "Wuxia", "Martial Arts", "Action", "Hack and Slash", "Singleplayer", "Souls-like", "Combat"],
+      tagVotes: { "Action RPG": 629, Wuxia: 602, "Martial Arts": 559, Action: 520, "Hack and Slash": 384, Singleplayer: 349, "Souls-like": 322, Combat: 302 },
+    }).id,
+    "soulslike"
+  );
+  // ROUTINE-like: buried Story Rich loses to the horror tags
+  assert.equal(
+    smartGenreBucket({
+      genres: ["Adventure", "Indie", "Action"],
+      tags: ["Singleplayer", "Sci-fi", "Psychological Horror", "Atmospheric", "Cinematic", "Dark", "Adventure", "Horror", "Story Rich"],
+    }).id,
+    "horror"
+  );
+  // Dishonored 2-like: Stealth keeps a comfortable margin over buried Story Rich
+  const stealth = smartGenreBucket({
+    genres: ["Adventure", "Action"],
+    tags: ["Stealth", "First-Person", "Action", "Assassins", "Singleplayer", "Steampunk", "Story Rich", "Atmospheric"],
+    tagVotes: {
+      Stealth: 1432, "First-Person": 1055, Action: 975, Assassins: 948, Singleplayer: 886, Steampunk: 866,
+      "Story Rich": 770, Atmospheric: 752, "Female Protagonist": 642, Magic: 636, Parkour: 611, Supernatural: 558,
+      "Open World": 482, "Immersive Sim": 463, Adventure: 452, Exploration: 399, Gore: 371, "Great Soundtrack": 358,
+      Heist: 300, "Dystopian ": 296,
+    },
+  });
+  assert.equal(stealth.id, "stealth");
+  assert.ok(stealth.margin > 0.1, `stealth margin should be comfortable (${stealth.margin})`);
+  // Tiny Glade-like: cozy building sandbox lands in Sandbox, not Strategy & Management
+  assert.equal(
+    smartGenreBucket({
+      genres: ["Casual", "Indie", "Simulation"],
+      tags: ["Building", "Relaxing", "Design & Illustration", "Sandbox", "Cozy", "Casual", "Cute", "Medieval", "Indie", "Procedural Generation"],
+    }).id,
+    "sandbox"
+  );
+  // Happy Wheels-like store tags: Sandbox + Level Editor beat the broad Racing genre
+  assert.equal(
+    smartGenreBucket({
+      genres: ["Action", "Casual", "Indie", "Racing"],
+      tags: ["Gore", "Physics", "Sandbox", "Level Editor", "Dark Humor", "Indie", "Violent", "2D", "Action", "Funny"],
+      tagVotes: { Gore: 149, Physics: 127, Sandbox: 124, "Level Editor": 118, "Dark Humor": 111, Indie: 110, Action: 80 },
+    }).id,
+    "sandbox"
+  );
+  // Angler-like: fishing is Sports; a horror fishing game (DREDGE) stays Horror
+  assert.equal(
+    smartGenreBucket({
+      genres: ["Adventure", "Simulation", "Casual", "Sports", "Hunting", "Fishing"],
+      tags: ["Fishing", "Multiplayer", "Simulation", "Nature", "Open World"],
+      tagVotes: { Fishing: 327, Multiplayer: 308, Simulation: 307, Nature: 305, "Open World": 304 },
+    }).id,
+    "sports"
+  );
+  const dredge = smartGenreBucket({
+    genres: ["Adventure", "Horror", "Hunting", "Fishing"],
+    tags: ["Exploration", "Fishing", "Lovecraftian", "Open World", "Adventure", "Inventory Management", "Mystery", "Atmospheric", "Psychological Horror", "Singleplayer"],
+    tagVotes: { Exploration: 787, Fishing: 686, Lovecraftian: 599, "Open World": 569, Adventure: 558, "Inventory Management": 512, Mystery: 510, Atmospheric: 457, "Psychological Horror": 447, Singleplayer: 436 },
+  });
+  assert.equal(dredge.id, "horror", "fishing tags must not steal a horror fishing game from Horror");
 });

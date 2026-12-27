@@ -1,5 +1,6 @@
 import {
   Bird,
+  Blocks,
   Car,
   Clapperboard,
   Dices,
@@ -55,6 +56,7 @@ const BUCKET_ICONS = {
   sports: Trophy,
   party: PartyPopper,
   roguelike: Dices,
+  sandbox: Blocks,
 };
 
 const MODE_ICONS = { singleplayer: User, multiplayer: Users, local: Handshake };

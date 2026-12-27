@@ -70,6 +70,7 @@ export const GENRES = [
   { id: "sports", label: "Sports", icon: "⚽" },
   { id: "party", label: "Party", icon: "🎉" },
   { id: "roguelike", label: "Roguelike", icon: "🎲" },
+  { id: "sandbox", label: "Sandbox", icon: "🧱" },
 ];
 
 const byId = (list, id) => list.find(item => item.id === id) || null;
@@ -191,6 +192,11 @@ const GENRE_HINTS = [
   [/stealth/i, "stealth"],
   [/story|visual novel|narrative/i, "story"],
   [/pokemon|pokémon/i, "pokemon"],
+  [/music|rhythm/i, "music"],
+  [/sports|fishing|hunting|skateboarding|snowboarding/i, "sports"],
+  [/party|mini.?games?/i, "party"],
+  [/roguelike|roguelite|rogue-lite/i, "roguelike"],
+  [/sandbox|building|design & illustration/i, "sandbox"],
 ];
 
 /**
@@ -282,7 +288,7 @@ const BUCKET_TAGS = {
     fighting: 11, "2d fighter": 11, "platform fighter": 11, "versus fighting": 10, "arena fighter": 10,
     brawler: 7, "beat 'em up": 6, "martial arts": 4, "spectacle fighter": 7, action: 1,
   },
-  soulslike: { "souls-like": 12, soulslike: 12, "action rpg": 4 },
+  soulslike: { "souls-like": 15, soulslike: 15, "action rpg": 4 },
   hackslash: {
     "hack and slash": 10, "hack & slash": 10, "character action": 10, musou: 9, "action roguelike": 5,
     "action rpg": 2, combat: 3, action: 1.5,
@@ -298,9 +304,9 @@ const BUCKET_TAGS = {
   platformers: { metroidvania: 12, "precision platformer": 10, platformer: 6, "2d platformer": 6, "3d platformer": 4, "puzzle-platformer": 4 },
   deckbuilders: { "roguelike deckbuilder": 12, deckbuilding: 10, "card battler": 5, "card game": 4, "deck builder": 12 },
   puzzle: { puzzle: 10, "puzzle-platformer": 6, logic: 3, "match 3": 6, trivia: 5, brain: 3, "word game": 6, "hidden object": 6, physics: 2 },
-  horror: { horror: 8, "survival horror": 7, "psychological horror": 6, zombies: 3, jumpscare: 5, lovecraftian: 4 },
+  horror: { horror: 8, "survival horror": 8, "psychological horror": 8, zombies: 3, jumpscare: 5, lovecraftian: 4 },
   survival: { survival: 4, crafting: 4, "open world survival craft": 6, "base building": 3, hunger: 3, "survival sim": 4 },
-  stealth: { stealth: 8, spy: 3, thief: 3 },
+  stealth: { stealth: 10, spy: 4, thief: 4 },
   adventure: { "point-and-click": 8, "point & click": 8, adventure: 1, "walking simulator": 4, exploration: 1.5 },
   racing: { racing: 9, driving: 6, motorsport: 8, automobile: 6, rally: 8, formula: 6, "racing sim": 8 },
   pokemon: { "creature collection": 8, "monster taming": 8, "creature collector": 8, pokemon: 12 },
@@ -308,8 +314,10 @@ const BUCKET_TAGS = {
   sports: {
     sports: 7, "sports game": 9, football: 4, soccer: 4, basketball: 4, baseball: 4, hockey: 4, golf: 4,
     tennis: 4, boxing: 4, wrestling: 4, skateboarding: 4, snowboarding: 4, "american football": 5,
+    fishing: 4, hunting: 3,
   },
   party: { "party game": 10, party: 7, minigames: 9, "mini games": 9, "social deduction": 7, saboteur: 4 },
+  sandbox: { sandbox: 8, building: 7, "design & illustration": 9, "level editor": 5 },
   roguelike: {
     roguelike: 5, roguelite: 5, "rogue-lite": 5, "rogue-like": 5, "action roguelike": 3,
     "roguelike deckbuilder": 2, permadeath: 4, "dungeon crawler": 3,
@@ -334,9 +342,10 @@ const BUCKET_GENRES = {
   music: { music: 8, rhythm: 8 },
   sports: {
     sports: 7, football: 5, soccer: 5, basketball: 5, baseball: 5, hockey: 5, golf: 5, tennis: 5,
-    boxing: 5, wrestling: 5, skateboarding: 4, snowboarding: 4,
+    boxing: 5, wrestling: 5, skateboarding: 4, snowboarding: 4, fishing: 5, hunting: 4,
   },
   party: { party: 8, minigames: 9, "mini games": 9, "social deduction": 6, saboteur: 4 },
+  sandbox: { sandbox: 8 },
   roguelike: { roguelike: 6, roguelite: 6, "rogue-lite": 6, "rogue-like": 6, "action roguelike": 3, "roguelike deckbuilder": 2 },
 };
 
@@ -367,6 +376,7 @@ const BUCKET_RULES = {
   ],
   party: [/^party$/i, /party\s*game/i, /mini[- ]?games?/i, /social deduction/i, /saboteur/i],
   roguelike: [/roguelike/i, /roguelite/i, /rogue[- ]?lite/i, /rogue[- ]?like/i, /permadeath/i],
+  sandbox: [/sandbox/i, /design & illustration/i],
 };
 
 const normToken = value => String(value || "").trim().toLowerCase().replace(/\s+/g, " ");

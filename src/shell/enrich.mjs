@@ -818,9 +818,11 @@ export function buildEnrichment(game, { ign = null, howto = null, epic = null, d
 
   const links = (game.links || []).map(l => ({ kind: l.kind, url: l.url, label: l.label }));
   const hasIgn = links.some(l => /ign\.com/i.test(l.url || ""));
+  // Only a link the game already carries or a Steam match whose name was verified (howto.name
+  // check) may add a Steam link — IGN's embedded steamAppId comes from HLTB mappings and has
+  // pointed at other games (Tiny Glade → Age of Mythology, Fraymakers → Revita).
   const knownAppid =
     appidForGame(game) ||
-    String(ign?.steamAppId || "").replace(/\D/g, "") ||
     (steam && /^\d+$/.test(String(steam.appid || "")) ? String(steam.appid) : "");
   const hasSteam = links.some(l => /(?:steamcommunity\.com|store\.steampowered\.com)\/apps?\/(\d+)/i.test(l.url || ""));
   const epicUrl = epic && isEpicStoreUrl(epic.url) ? String(epic.url).trim() : "";
@@ -875,6 +877,35 @@ const DEFAULT_SERVICES = { searchIgn, getIgnGame, getHowToPlay, searchGames, get
  * IGN detail + Steam how-to-play for one title (same lookup the enrichment pipeline runs).
  * Falls back to an appid-only how-to-play lookup when the name search misses.
  */
+/**
+ * getHowToPlay with a title check: an appid that resolves to a different Steam game (IGN's
+ * embedded HLTB steam id is not always the same game — it pointed Tiny Glade at Age of Mythology)
+ * is rejected and the lookup retried by exact name. `rejected` tells the caller the supplied
+ * appid is unsafe to link.
+ */
+export async function verifiedHowToPlay(services, libraryTitle, queryName, appid = "") {
+  let howto = null;
+  let rejected = false;
+  const matches = item =>
+    Boolean(item && item.matched && (!item.name || titleMatchScore(libraryTitle, item.name) > 0));
+  try {
+    howto = await services.getHowToPlay(queryName || libraryTitle, appid);
+  } catch (error) {
+    howto = null;
+  }
+  if (howto && howto.matched && howto.name && titleMatchScore(libraryTitle, howto.name) === 0) {
+    rejected = true;
+    howto = null;
+    try {
+      howto = await services.getHowToPlay(searchTitle(libraryTitle) || libraryTitle);
+    } catch (error) {
+      howto = null;
+    }
+    if (!matches(howto)) howto = null;
+  }
+  return { howto, rejected };
+}
+
 export async function resolveGameMetadata({ title, appid = "", services = DEFAULT_SERVICES }) {
   let ign = null;
   try {
@@ -887,18 +918,15 @@ export async function resolveGameMetadata({ title, appid = "", services = DEFAUL
   } catch (error) {
     ign = null;
   }
-  let howto = null;
-  try {
-    howto = await services.getHowToPlay((ign && ign.name) || title, appid);
-  } catch (error) {
-    howto = null;
-  }
-  if ((!howto || !howto.matched) && appid) {
+  const lookupName = (ign && ign.name) || title;
+  let { howto, rejected } = await verifiedHowToPlay(services, title, lookupName, appid);
+  if ((!howto || !howto.matched) && appid && !rejected) {
     try {
       howto = await services.getHowToPlay("", appid);
     } catch (error) {
       // keep the unmatched result
     }
+    if (howto && howto.matched && howto.name && titleMatchScore(title, howto.name) === 0) howto = null;
   }
   return { ign, howto };
 }
@@ -1411,21 +1439,24 @@ export async function runMetadataEnrichment({
               if (/unreachable|did not answer/i.test(String(error?.message || ""))) throw error;
             }
             if (!appid) appid = normalizeSteamAppid(ign?.steamAppId);
-            try {
-              howto = await services.getHowToPlay(ign?.name || title || game.name, appid);
-            } catch {
-              howto = null;
-            }
-            if ((!howto || !howto.matched) && appid && title) {
+            const lookupName = ign?.name || title || game.name;
+            const verified = await verifiedHowToPlay(services, game.name, lookupName, appid);
+            howto = verified.howto;
+            if (verified.rejected) appid = ""; // the supplied appid pointed at a different Steam game
+            if ((!howto || !howto.matched) && appid && title && !verified.rejected) {
               try {
                 howto = await services.getHowToPlay("", appid);
               } catch {
                 // keep null
               }
+              if (howto && howto.matched && howto.name && titleMatchScore(game.name, howto.name) === 0) {
+                howto = null;
+              }
             }
             // the how-to-play service matches names exactly; its appid is a safe auto-link too
-            if (!appid && howto && howto.matched && /^\d+$/.test(String(howto.appid || ""))) {
-              appid = normalizeSteamAppid(howto.appid);
+            if (howto && howto.matched && /^\d+$/.test(String(howto.appid || ""))) {
+              const howtoAppid = normalizeSteamAppid(howto.appid);
+              if (howtoAppid && (!appid || verified.rejected)) appid = howtoAppid;
             }
           }
           // Steam "About this game" HTML: the text the detail page shows, stored as the description.

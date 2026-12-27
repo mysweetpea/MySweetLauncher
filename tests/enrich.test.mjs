@@ -1927,3 +1927,26 @@ test("runMetadataEnrichment walks past the first batch and drains the whole libr
     else globalThis.localStorage = previous;
   }
 });
+
+test("verifiedHowToPlay rejects an appid that resolves to a different Steam game and retries by name", async () => {
+  const { verifiedHowToPlay, buildEnrichment } = await import("../src/shell/enrich.mjs");
+  const calls = [];
+  const services = {
+    getHowToPlay: async (name, appid) => {
+      calls.push([name, appid]);
+      if (appid === "1934680") return { matched: true, appid: 1934680, name: "Age of Mythology: Retold" };
+      return { matched: true, appid: 2198150, name: "Tiny Glade", genres: ["Casual"], tags: ["Building"] };
+    },
+  };
+  const res = await verifiedHowToPlay(services, "Tiny Glade", "Tiny Glade", "1934680");
+  assert.equal(res.rejected, true, "wrong appid is flagged");
+  assert.equal(res.howto.name, "Tiny Glade");
+  assert.equal(res.howto.appid, 2198150, "retry by name resolves the real appid");
+  assert.deepEqual(calls.map(call => call[1]), ["1934680", undefined], "second lookup has no appid");
+  const built = buildEnrichment(
+    { name: "Tiny Glade", links: [], categories: [], genres: [], tags: [] },
+    { ign: { name: "Tiny Glade", steamAppId: "1934680" }, howto: null },
+    null
+  );
+  assert.ok(!(built.patch.links || []).some(l => l.url.includes("1934680")), "IGN's wrong appid is never linked");
+});
