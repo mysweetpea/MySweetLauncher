@@ -510,3 +510,22 @@ test("Signature catalog is precision-only; automatic cards are broad GENRES buck
     "Playable: 👥Multiplayer 🐉Casual🐉"
   );
 });
+
+test("hardening: thin metadata guard, puzzle-platformer combo, closeCall signal", async () => {
+  const { smartGenreBucket } = await import("../src/shell/categories.mjs");
+  // Thin metadata: one generic genre must not confidently bucket (Battlefield-6-like)
+  assert.equal(smartGenreBucket({ genres: ["Action"], tags: [] }), null);
+  assert.equal(smartGenreBucket({ genres: ["Adventure"], tags: [] }), null);
+  assert.equal(smartGenreBucket({ genres: ["Music"], tags: [] }).id, "music");
+  // Puzzle-platformer leans Puzzle when Puzzle is a top tag + platformer evidence (Portal 2-like)
+  assert.equal(
+    smartGenreBucket({
+      genres: ["Action", "Adventure"],
+      tags: ["Puzzle", "Puzzle-Platformer"],
+    }).id,
+    "puzzle"
+  );
+  const result = smartGenreBucket({ genres: [], tags: ["Racing", "Driving"] });
+  assert.equal(result.closeCall, false);
+  assert.ok(result.margin > 0.15);
+});

@@ -265,6 +265,35 @@ not one-game Looter Shooter / Tactical Shooter cards.
   `tests/e2e/signature-smoke.mjs` (manual custom-genre override), `tests/e2e/manual-tags-smoke.mjs`
   (tags stay stored, broad card preserved, custom genre override + saved pin).
 
+## Hardening pass (2026-12-27, after 100-game simulation)
+
+The 100-game real-metadata simulation surfaced four failure patterns and they are now addressed in
+`src/shell/categories.mjs`:
+
+- **Thin metadata guard:** `smartGenreBucket()` returns `null` when the best bucket scores below
+  `MIN_BUCKET_SCORE = 3.5`. A game with only `Genre: Action` and no user tags (Battlefield 6 data
+  gap) lands in Uncategorised instead of a fabricated Action-Adventure card. Strong single genres
+  (Music 8, Shooter 9, Racing 9, Sports 7, Puzzle 7, …) still classify normally.
+- **Weight rebalance:** generic `Story Rich` / `Strategy` / `Adventure` tags were trimmed while
+  specific signals were protected: `Platformer` / `2D/3D Platformer` 10, `Puzzle` 7 (+ Puzzle +
+  platformer combo bonus 12 when Puzzle is top-6 or `puzzle-platformer` is present), `Tower Defense`
+  20 (Strategy's tower-defense weight 3), `Party Game` 18, `Escape Room` 12, `Sports` 9/11,
+  `Management` 10, `Open World` 8. `Metroidvania` was removed from the Platformers tag map now that
+  it is a promoted bucket. Shooter tail tags (`third-person shooter` 5, `shoot 'em up` 3,
+  `bullet hell` 1.5) no longer overpower top platformer/sports/open-world evidence.
+- **Close-call handling:** results expose `closeCall` (top two within 15%); a deterministic tie-break
+  prefers the bucket with the stronger single-tag contribution over one winning by piling generic
+  tags; `margin` is symmetric (0..1) relative to the higher raw score. Wizard close-call copy keeps
+  using `runnerUp` + `margin`.
+- **Simulation outcome (same 100 games, not a golden test):** Cuphead/Only Up!/SpongeBob →
+  Platformers; GTA V → Open World; Knockout City → Sports; Dungeon Defenders II → Tower Defense;
+  Super Auto Pets → Roguelike Deckbuilder; Fall Guys → Party; Portal 2 / It Takes Two / Escape
+  Simulator 2 → Puzzle; Star Wars Jedi → Souls-like; Battlefield 6 → Uncategorised. 15 close calls
+  remain flagged for audit; LEGO Harry Potter (Open World vs Puzzle) and LEGO Star Wars Complete
+  Saga (Story Rich) are the notable remaining debatable broad calls.
+- Tests: `tests/categories.test.mjs` hardening block (thin guard, puzzle-platformer, closeCall) and
+  `tests/enrich.test.mjs` updated for the thin IGN-only behavior; 1080 tests / 1079 pass / 1 skipped.
+
 ## Related
 
 - `docs/launch-runners.md` — How to run step: `validateRunTarget` gating, `locateInstalledGame` defaults.

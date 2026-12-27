@@ -293,14 +293,14 @@ export function suggestFromMetadata(meta) {
  */
 const BUCKET_TAGS = {
   story: {
-    "story rich": 16, narrative: 12, "visual novel": 12, "interactive movie": 10, "choices matter": 6,
-    "multiple endings": 4, emotional: 5, cinematic: 6, "lore-rich": 2, drama: 8, "text-based": 10, "dating sim": 5,
+    "story rich": 13, narrative: 9, "visual novel": 12, "interactive movie": 8, "choices matter": 4,
+    "multiple endings": 2.5, emotional: 4, cinematic: 4.5, "lore-rich": 2, drama: 6, "text-based": 10, "dating sim": 4,
   },
   shooter: {
-    fps: 10, shooter: 9, "first-person shooter": 10, "third-person shooter": 9, "looter shooter": 10,
-    "hero shooter": 9, "arena shooter": 9, "horde shooter": 8, "boomer shooter": 10, "battle royale": 6,
-    "shoot 'em up": 8, "twin stick shooter": 8, "top-down shooter": 8, "bullet hell": 4, military: 3, war: 1.5,
-    "first-person": 2.5, action: 1,
+    fps: 10, shooter: 7, "first-person shooter": 10, "third-person shooter": 5, "looter shooter": 6,
+    "hero shooter": 7, "arena shooter": 7, "horde shooter": 6, "boomer shooter": 8, "battle royale": 4,
+    "shoot 'em up": 3, "twin stick shooter": 5, "top-down shooter": 5, "bullet hell": 1.5, military: 2, war: 1,
+    "first-person": 1.5, action: 0.8,
   },
   fighting: {
     fighting: 11, "2d fighter": 11, "platform fighter": 11, "versus fighting": 10, "arena fighter": 10,
@@ -313,15 +313,15 @@ const BUCKET_TAGS = {
   },
   actionadventure: { "action-adventure": 9, "action adventure": 9, action: 1.5 },
   strategy: {
-    strategy: 4, "turn-based strategy": 8, "grand strategy": 9, "4x": 8, "city builder": 6, management: 6,
-    "resource management": 6, automation: 8, "base-building": 4, simulation: 3, "farming sim": 5, "life sim": 4,
-    building: 3, "tower defense": 6, "real time strategy": 8, rts: 8, "auto battler": 4, "colony sim": 6,
-    "turn-based tactics": 6, tactical: 4, "sports management": 6,
+    strategy: 2.5, "turn-based strategy": 8, "grand strategy": 9, "4x": 8, "city builder": 6, management: 10,
+    "resource management": 8, automation: 8, "base-building": 3, simulation: 2, "farming sim": 5, "life sim": 3,
+    building: 2.5, "tower defense": 3, "real time strategy": 8, rts: 8, "auto battler": 4, "colony sim": 6,
+    "turn-based tactics": 6, tactical: 2.5, "sports management": 10,
   },
-  openworld: { "open world": 7, sandbox: 3 },
-  platformers: { metroidvania: 12, "precision platformer": 10, platformer: 6, "2d platformer": 6, "3d platformer": 4, "puzzle-platformer": 4 },
+  openworld: { "open world": 8, sandbox: 3 },
+  platformers: { "precision platformer": 10, platformer: 10, "2d platformer": 10, "3d platformer": 10, "puzzle-platformer": 5 },
   deckbuilders: { deckbuilding: 10, "card battler": 5, "card game": 4, "deck builder": 12, deckbuilder: 12 },
-  puzzle: { puzzle: 10, "puzzle-platformer": 6, logic: 3, "match 3": 6, trivia: 5, brain: 3, "word game": 6, "hidden object": 6, physics: 2 },
+  puzzle: { puzzle: 7, "puzzle-platformer": 6, "escape room": 12, mystery: 5, logic: 3, "match 3": 6, trivia: 5, brain: 3, "word game": 6, "hidden object": 6, physics: 2 },
   horror: { horror: 8, "survival horror": 8, "psychological horror": 8, zombies: 3, jumpscare: 5, lovecraftian: 4 },
   survival: { survival: 4, crafting: 4, "open world survival craft": 6, "base building": 3, hunger: 3, "survival sim": 4 },
   stealth: { stealth: 10, spy: 4, thief: 4 },
@@ -330,17 +330,17 @@ const BUCKET_TAGS = {
   pokemon: { "creature collection": 8, "monster taming": 8, "creature collector": 8, pokemon: 12 },
   music: { music: 7, rhythm: 8, "rhythm game": 12, "music game": 12, musical: 5, karaoke: 8 },
   sports: {
-    sports: 7, "sports game": 9, football: 4, soccer: 4, basketball: 4, baseball: 4, hockey: 4, golf: 4,
+    sports: 9, "sports game": 11, esports: 4, football: 4, soccer: 4, basketball: 4, baseball: 4, hockey: 4, golf: 4,
     tennis: 4, boxing: 4, wrestling: 4, skateboarding: 4, snowboarding: 4, "american football": 5,
     fishing: 4, hunting: 3,
   },
-  party: { "party game": 10, party: 7, minigames: 9, "mini games": 9, "social deduction": 7, saboteur: 4 },
+  party: { "party game": 18, party: 12, minigames: 12, "mini games": 12, "social deduction": 8, saboteur: 5 },
   sandbox: { sandbox: 8, building: 7, "design & illustration": 9, "level editor": 5 },
   roguelike: {
     roguelike: 5, roguelite: 5, "rogue-lite": 5, "rogue-like": 5, "action roguelike": 3,
     "roguelike deckbuilder": 2, permadeath: 4, "dungeon crawler": 3,
   },
-  towerdefense: { "tower defense": 14, "tower defence": 14, "wave defense": 8 },
+  towerdefense: { "tower defense": 20, "tower defence": 20, "wave defense": 10 },
   roguelikedeckbuilder: {
     "roguelike deckbuilder": 20, "roguelite deckbuilder": 20, "rogue-like deckbuilder": 20,
     "roguelike deck-building": 20, "roguelike deck building": 20,
@@ -353,7 +353,7 @@ const BUCKET_GENRES = {
   soulslike: { soulslike: 12, "souls-like": 12 },
   hackslash: { "hack and slash": 10 },
   actionadventure: { action: 1.2, adventure: 1.2, rpg: 0.4, "action-adventure": 3 },
-  strategy: { strategy: 6, simulation: 4, "board game": 3 },
+  strategy: { strategy: 4, simulation: 3, "board game": 3 },
   platformers: { platformer: 6, platform: 6 },
   puzzle: { puzzle: 7 },
   horror: { horror: 7 },
@@ -610,7 +610,11 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   // Automatic Library cards stay broad (GENRES only). Curated Signatures are derived separately
   // by matchSignature() for smart collections and explicit user overrides.
   const scores = {};
-  for (const bucket of GENRES) scores[bucket.id] = 0;
+  const topEvidence = {};
+  for (const bucket of GENRES) {
+    scores[bucket.id] = 0;
+    topEvidence[bucket.id] = 0;
+  }
 
   // SteamSpy vote counts (name -> votes) → normalised share lookup when present
   let votes = null;
@@ -650,12 +654,17 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     for (const bucket of GENRES) {
       const tagMap = BUCKET_TAGS[bucket.id] || {};
       const curated = Object.hasOwn(tagMap, token) ? tagMap[token] : undefined;
+      let contribution = 0;
       if (curated !== undefined) {
-        scores[bucket.id] += curated * factor;
+        contribution = curated * factor;
       } else if (!KNOWN_TAGS.has(token) && (BUCKET_RULES[bucket.id] || []).some(rule => rule.test(token))) {
-        scores[bucket.id] += 1.0 * factor;
+        contribution = 1.0 * factor;
       }
-      scores[bucket.id] += biasBoost(bias, bucket.id, token) * factor;
+      contribution += biasBoost(bias, bucket.id, token) * factor;
+      if (contribution > 0) {
+        scores[bucket.id] += contribution;
+        if (contribution > topEvidence[bucket.id]) topEvidence[bucket.id] = contribution;
+      }
     }
   });
   // Roguelike Deckbuilder requires BOTH roguelike and deckbuilding evidence (genre or tag).
@@ -663,9 +672,19 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   const hasRogue = comboList.some(token => /^(roguelike|roguelite|rogue-lite|rogue-like)$/.test(token) || /rogueli[kt]e? deck.?build/.test(token));
   const hasDeck = comboList.some(token => /deck.?build/.test(token) || token === "card battler");
   if (hasRogue && hasDeck) scores.roguelikedeckbuilder = (scores.roguelikedeckbuilder || 0) + 20;
+  // Puzzle-platformers lean Puzzle: exact puzzle-platformer tag, or Puzzle in the top tags plus
+  // strong platformer evidence (so action games with a buried Puzzle tag don't flip).
+  const hasPuzzlePlatformerTag = comboList.includes("puzzle-platformer");
+  const puzzleIndex = tagList.findIndex(token => token === "puzzle" || token === "puzzle-platformer" || token === "logic");
+  const hasPlatformStrong = tagList.slice(0, 10).some(token => /platform/.test(token));
+  if (hasPuzzlePlatformerTag || (puzzleIndex >= 0 && puzzleIndex < 6 && hasPlatformStrong)) {
+    scores.puzzle += 12;
+    topEvidence.puzzle = Math.max(topEvidence.puzzle, 12);
+  }
 
   let best = null;
   let runnerUp = null;
+  const MIN_BUCKET_SCORE = 3.5;
   for (const bucket of GENRES) {
     const score = scores[bucket.id];
     if (score <= 0) continue;
@@ -676,9 +695,23 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
       runnerUp = { ...bucket, raw: score };
     }
   }
-  if (!best) return null;
+  if (!best || best.raw < MIN_BUCKET_SCORE) return null;
+  // Close calls: when the top two are within 15%, prefer the one with the stronger single-tag
+  // signal (a specific tag) over one that only wins by piling generic tags.
+  let closeCall = false;
+  if (runnerUp) {
+    const rawMargin = 1 - runnerUp.raw / best.raw;
+    closeCall = rawMargin <= 0.15;
+    if (closeCall && (topEvidence[runnerUp.id] || 0) > (topEvidence[best.id] || 0)) {
+      const swapped = best;
+      best = runnerUp;
+      runnerUp = swapped;
+    }
+  }
   const rounded = Object.fromEntries(Object.entries(scores).map(([id, value]) => [id, Math.round(value * 100) / 100]));
-  const margin = runnerUp ? Math.round((1 - runnerUp.raw / best.raw) * 100) / 100 : 1;
+  const margin = runnerUp
+    ? Math.round((Math.abs(best.raw - runnerUp.raw) / Math.max(best.raw, runnerUp.raw)) * 100) / 100
+    : 1;
   return {
     id: best.id,
     label: best.label,
@@ -687,6 +720,7 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     scores: rounded,
     runnerUp: runnerUp ? runnerUp.label : "",
     margin,
+    closeCall,
   };
 }
 

@@ -2110,13 +2110,17 @@ test("buildEnrichment scores raw Steam tags even when a genre chip hides the sam
   assert.ok(!(built.patch.tags || []).some(tag => tag === "Horror"), "stored tags still drop genre duplicates");
 });
 
-test("buildEnrichment defaults an IGN-only match with genres to Singleplayer instead of dropping Playable", async () => {
+test("buildEnrichment defaults an IGN-only match with thin genres to a genre-free Singleplayer row", async () => {
   const { buildEnrichment } = await import("../src/shell/enrich.mjs");
   const game = { name: "God of War III Remastered", categories: [{ name: "Store: 📦Folder Scan📦" }], genres: [], tags: [], links: [] };
   const built = buildEnrichment(game, { ign: { name: "God of War III Remastered", genres: ["Action"], features: [] } }, null);
   assert.ok(
-    (built.patch.categories || []).includes("Playable: 👤Singleplayer 🧭Action-Adventure🧭"),
-    `IGN-only genre metadata still produces a Playable row (${JSON.stringify(built.patch.categories)})`
+    (built.patch.categories || []).includes("Playable: 👤Singleplayer"),
+    `IGN-only thin genre metadata still produces a Singleplayer row without guessing a bucket (${JSON.stringify(built.patch.categories)})`
+  );
+  assert.ok(
+    !(built.patch.categories || []).some(name => /Action-Adventure/.test(name)),
+    "thin metadata must not manufacture an Action-Adventure card"
   );
 });
 
