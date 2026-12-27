@@ -42,6 +42,10 @@ test("goldberg: preparePolicy reports blockers and the repair/finish modes", () 
   assert.equal(noPayload.canPrepare, false);
   assert.deepEqual(noPayload.blockers.map(item => item.code), ["payload"]);
 
+  const foreign = goldberg.preparePolicy({ payloadReady: true, appid: "1234", foreignBackup: true });
+  assert.equal(foreign.canPrepare, false);
+  assert.deepEqual(foreign.blockers.map(item => item.code), ["foreign-backup"]);
+
   // repairing a loader's wrong appid only rewrites the ini → no payload required
   const repair = goldberg.preparePolicy({
     payloadReady: false,
@@ -67,7 +71,7 @@ test("goldberg: preparePolicy reports blockers and the repair/finish modes", () 
     payloadReady: true,
     appid: "1234",
     emulatorId: "tenoke",
-    usingLoader: true,
+    usingLoader: false,
     tenokePending: true,
   });
   assert.equal(tenoke.mode, "finish-tenoke");
@@ -114,13 +118,15 @@ test("goldberg: a failed prepare leaves no backup folder or copied payload behin
   const dir = tmp(t);
   const payload = makePayload(dir);
   const gameDir = makeGame(dir);
-  // ColdClientLoader.ini is a directory → writing the ini fails mid-prepare
+  // Pre-existing emulator DLL gets overwritten by the payload copies, then the ini write fails
+  // (ColdClientLoader.ini is a directory) → rollback must put the original DLL back.
+  fs.writeFileSync(path.join(gameDir, "steamclient64.dll"), "old-emulator");
   fs.mkdirSync(path.join(gameDir, "ColdClientLoader.ini"));
   assert.throws(() => goldberg.prepare({ payload, gameDir, exeName: "Game.exe", appid: "1", gameId: "g" }));
   assert.equal(goldberg.hasBackup(gameDir), false);
   assert.equal(fs.existsSync(goldberg.backupRoot(gameDir)), false);
-  assert.equal(fs.existsSync(path.join(gameDir, goldberg.LOADER)), false, "payload files were rolled back");
-  assert.equal(fs.existsSync(path.join(gameDir, "steamclient64.dll")), false);
+  assert.equal(fs.existsSync(path.join(gameDir, goldberg.LOADER)), false, "copied loader was rolled back");
+  assert.equal(fs.readFileSync(path.join(gameDir, "steamclient64.dll"), "utf8"), "old-emulator", "original DLL restored");
 });
 
 test("goldberg: setLoaderAppId rewrites ColdClientLoader.ini and steam_appid.txt", t => {

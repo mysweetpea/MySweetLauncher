@@ -138,12 +138,20 @@ function preparePolicy({
   usingLoader = false,
   tenokePending = false,
   appidMismatch = false,
+  foreignBackup = false,
 } = {}) {
   const blockers = [];
   let mode = "install";
   if (usingLoader && appidMismatch) mode = "repair";
-  else if (usingLoader && tenokePending) mode = "finish-tenoke";
+  else if (tenokePending) mode = "finish-tenoke";
   else if (usingLoader) mode = "already";
+  if (foreignBackup) {
+    blockers.push({
+      code: "foreign-backup",
+      message:
+        "This game folder already has a Goldberg backup from another library entry — restore or clear it there first.",
+    });
+  }
   const ubisoft = emulatorId === "uplay_r2" || emulatorId === "uplay_r1";
   if (ubisoft) {
     blockers.push({
@@ -154,7 +162,7 @@ function preparePolicy({
           : "This game uses a Ubisoft Connect R1 emulator (Mini_Uplay), not Steam achievements — a Goldberg Steam switch would track nothing.",
     });
   }
-  if (!payloadReady && mode !== "repair") {
+  if (!payloadReady && mode !== "repair" && mode !== "already") {
     blockers.push({
       code: "payload",
       message: "The Goldberg payload is missing from this build (expected in binaries/goldberg).",
@@ -255,7 +263,13 @@ function prepare({ payload, gameDir, exeName, args = "", appid = "", previous = 
   if (!fs.existsSync(path.join(gameDir, name))) throw new Error(`Executable not found: ${name}`);
   const files = [LOADER, ...PAYLOAD_FILES].filter(file => fs.existsSync(path.join(payload, file)));
   const swaps = tenokeDllSwaps(gameDir);
-  const hadManifest = hasBackup(gameDir);
+  const existing = readBackupManifest(gameDir);
+  if (existing && existing.gameId && gameId && existing.gameId !== gameId) {
+    throw new Error(
+      "This game folder already has a Goldberg backup from another library entry — restore or clear it there first."
+    );
+  }
+  const hadManifest = Boolean(existing);
   try {
     // snapshot whatever we are about to overwrite so the switch is reversible
     recordBackup(gameDir, [...files, "ColdClientLoader.ini", ...swaps.map(pair => pair[0])], { previous, gameId });

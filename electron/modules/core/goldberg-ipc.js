@@ -54,6 +54,14 @@ function target(game) {
   return { ok: true, cfg, exeDir: path.dirname(cfg.executable), exeName: path.basename(cfg.executable) };
 }
 
+function gameRunning(dir) {
+  try {
+    return require("./launch").folderProcessRunning(dir);
+  } catch {
+    return false;
+  }
+}
+
 function status(_event, gameId) {
   const db = msp.getDb();
   const game = library.getGame(db, gameId);
@@ -110,6 +118,7 @@ function status(_event, gameId) {
     usingLoader,
     tenokePending,
     appidMismatch,
+    foreignBackup: Boolean(manifest && !backup),
   });
   let definitions = 0;
   try {
@@ -162,13 +171,7 @@ function prepare(_event, gameId) {
         : "This game uses a Ubisoft Connect R1 emulator (Mini_Uplay), not Steam achievements — a Goldberg Steam switch would track nothing."
     );
   }
-  let launch = null;
-  try {
-    launch = require("./launch");
-  } catch {
-    launch = null;
-  }
-  if (launch && launch.folderProcessRunning(t.exeDir)) {
+  if (gameRunning(t.exeDir)) {
     throw new Error("Close the game first — its files are in use while it is running.");
   }
   const expectedAppid = steamAppidFor(db, game, t.exeDir);
@@ -316,6 +319,9 @@ function restore(_event, gameId) {
   const cfg = game.launchConfig || {};
   const exeDir = cfg.executable ? path.dirname(cfg.executable) : "";
   if (!exeDir) return { ok: false, message: "No launch executable set for this game." };
+  if (gameRunning(exeDir)) {
+    throw new Error("Close the game first — its files are in use while it is running.");
+  }
   const usingLoader = path.basename(cfg.executable || "") === goldberg.LOADER;
   const manifest = goldberg.readBackupManifest(exeDir);
   // Validate BEFORE touching files: a rejected restore must not remove the loader or restore DLLs.
