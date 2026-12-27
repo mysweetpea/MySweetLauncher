@@ -75,3 +75,21 @@ test("schema gate: a failed refresh keeps a ready schema usable and carries retr
   assert.equal(result.defer, false);
   assert.equal(result.reason, "ready");
 });
+
+test("schema gate: no appid bypasses, ready without rows downgrades, legacy attempt seeds fallback", () => {
+  const k = kv();
+  let result = schema.gate(k, { gameId: "g1", appid: "", hasOfficialSchema: false });
+  assert.equal(result.defer, false);
+  assert.equal(result.reason, "no-appid");
+  schema.recordSuccess(k, "g1", { appid: "123" });
+  result = schema.gate(k, { gameId: "g1", appid: "123", hasOfficialSchema: false });
+  assert.equal(result.defer, true);
+  assert.equal(result.reason, "ready-without-schema");
+  const now = 1000000;
+  result = schema.gate(k, { gameId: "g2", appid: "123", hasOfficialSchema: false, attemptAt: new Date(now).toISOString(), now: now + 1000 });
+  assert.equal(result.defer, true);
+  assert.equal(result.state.state, "failed");
+  result = schema.gate(k, { gameId: "g2", appid: "123", hasOfficialSchema: false, now: now + schema.SCHEMA_FALLBACK_MS + 2000 });
+  assert.equal(result.defer, false);
+  assert.equal(result.reason, "fallback-timeout");
+});

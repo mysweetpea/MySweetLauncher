@@ -74,7 +74,7 @@ function recordFailure(kv, gameId, { appid = "", error = "", now = Date.now() } 
     reason: String(error || "").slice(0, 240),
   };
   // A failed refresh of an already-loaded schema must not hide the definitions we still have.
-  if (sameAppid && (prev.state === "ready" || prev.state === "empty")) {
+  if (sameAppid && (prev.state === "ready" || prev.state === "empty" || prev.state === "fallback")) {
     return writeSchemaState(kv, gameId, { ...prev, ...base });
   }
   const since = sameAppid && Number(prev.since) ? Number(prev.since) : now;

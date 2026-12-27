@@ -129,17 +129,18 @@ function awaitingOfficialSchema(db, entry) {
   try {
     const meta = db.prepare("SELECT excluded FROM achievement_game_meta WHERE game_id = ?").get(entry.gameId);
     if (meta && meta.excluded) return false;
-    const liveAppid = expectedSteamAppid(db, entry.gameId) || entry.appid;
     const decision = schemaState.gate(schemaKv, {
       gameId: entry.gameId,
-      appid: liveAppid,
+      appid: entry.expectedAppid || entry.appid,
       hasOfficialSchema: hasSteamSchema(db, entry.gameId),
       envDisabled: autoRefreshEnvDisabled(),
       metaAt: kvGet(`achievement_meta:${entry.gameId}`) || "",
       attemptAt: kvGet(`achievement_attempt:${entry.gameId}`) || "",
     });
     const previous = schemaDeferLogged.get(entry.gameId) || "";
-    const next = decision.defer ? decision.reason : decision.reason === "fallback-timeout" ? "fallback" : "";
+    let next = "";
+    if (decision.defer) next = decision.reason;
+    else if (decision.reason === "fallback-timeout") next = "fallback";
     if (next && next !== previous) {
       console.log(`[achievements] schema gate ${entry.gameId} (${entry.name || "?"}): ${next}`);
     }
@@ -374,6 +375,7 @@ function buildPlan() {
       name: row.name,
       appDir,
       appid,
+      expectedAppid,
       detectedAppid,
       // A launch pointing at another game's exe (or a leftover crack) can advertise a different appid;
       // never read that emulator's achievements into this game. The product-id-matched Uplay emulators
@@ -996,7 +998,11 @@ async function refreshStale() {
       const fetchedAt = detail.metaAt ? Date.parse(detail.metaAt) : 0;
       if (fetchedAt && Date.now() - fetchedAt < AUTO_REFRESH_TTL_MS) continue;
       const state = schemaState.readSchemaState(schemaKv, row.id);
-      if (state && Number(state.nextAt) > Date.now()) continue;
+      const scheduledNextAt = state ? Number(state.nextAt) || 0 : 0;
+      if (scheduledNextAt > Date.now()) {
+        nextRetryAt = nextRetryAt ? Math.min(nextRetryAt, scheduledNextAt) : scheduledNextAt;
+        continue;
+      }
       result.due += 1;
       try {
         await refresh(row.id);
