@@ -79,6 +79,22 @@ function registerHandlers() {
       showOnboarding,
     };
   });
+  const reopenDatabaseOrExit = (logLabel, tail) => {
+    try {
+      db = mspDb.openDatabase(dbPath, { autoBackup: false });
+      return true;
+    } catch (reopenError) {
+      console.error(`[msp] ${logLabel}:`, reopenError.message);
+      try {
+        const { dialog } = require("electron");
+        dialog.showErrorBox("Restore failed", `The database could not be reopened. ${tail}`);
+      } catch {
+        // dialog unavailable — exit below regardless
+      }
+      app.exit(1);
+      return false;
+    }
+  };
   ipcMain.handle("msp:backups:list", () => {
     if (!dbPath) return { dir: "", items: [] };
     return mspDb.listBackups(dbPath);
@@ -142,22 +158,7 @@ function registerHandlers() {
       } catch {
         // ignore staged cleanup failure
       }
-      try {
-        db = mspDb.openDatabase(dbPath, { autoBackup: false });
-      } catch (reopenError) {
-        console.error("[msp] database reopen after failed restore failed:", reopenError.message);
-        try {
-          const { dialog } = require("electron");
-          dialog.showErrorBox(
-            "Restore failed",
-            "The database could not be reopened after a failed restore. Restart MySweetLauncher — your data files are intact."
-          );
-        } catch {
-          // dialog unavailable — exit below regardless
-        }
-        app.exit(1);
-        throw new Error(`Could not restore the backup and the database could not be reopened: ${error.message}`);
-      }
+      reopenDatabaseOrExit("database reopen after failed restore failed", "Restart MySweetLauncher — your data files are intact.");
       throw new Error(`Could not restore the backup: ${error.message}`);
     }
     for (const [, aside] of movedSidecars) {
@@ -168,21 +169,8 @@ function registerHandlers() {
       }
     }
     // Reopen the restored file immediately so IPC stays valid during the short pre-restart window.
-    try {
-      db = mspDb.openDatabase(dbPath, { autoBackup: false });
-    } catch (reopenError) {
-      console.error("[msp] database reopen after restore failed:", reopenError.message);
-      try {
-        const { dialog } = require("electron");
-        dialog.showErrorBox(
-          "Restore failed",
-          "The database was replaced but could not be reopened. Restart MySweetLauncher — the restored backup is in place."
-        );
-      } catch {
-        // dialog unavailable — exit below regardless
-      }
-      app.exit(1);
-      throw new Error(`The backup was restored but the database could not be reopened: ${reopenError.message}`);
+    if (!reopenDatabaseOrExit("database reopen after restore failed", "Restart MySweetLauncher — the restored backup is in place.")) {
+      throw new Error("The backup was restored but the database could not be reopened.");
     }
     setTimeout(() => {
       app.relaunch();

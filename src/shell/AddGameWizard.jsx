@@ -1365,6 +1365,15 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
     }
   };
 
+  const abortPendingImport = () => {
+    setScanPhase("ready");
+    setScanError("");
+    setScanImportNotice("Import cancelled — nothing was added.");
+    setScanSelected(new Set());
+    setScanCancelling(false);
+    scanImportRef.current = false;
+  };
+
   const importScanned = async (confirmed = false) => {
     if (scanImportRef.current) return;
     scanImportRef.current = true;
@@ -1379,6 +1388,10 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
     // the wizard was closed or rescanned while we waited — do not import into a dismissed dialog
     if (gen !== scanGen.current) {
       scanImportRef.current = false;
+      return;
+    }
+    if (cancelImportRef.current) {
+      abortPendingImport();
       return;
     }
     const selectedRows = scanRows.filter(item => scanSelected.has(item.installPath) && scanSelectable(item));
@@ -1396,6 +1409,10 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
         await scanHomesRef.current.pending?.catch(() => {});
         if (gen !== scanGen.current) {
           scanImportRef.current = false;
+          return;
+        }
+        if (cancelImportRef.current) {
+          abortPendingImport();
           return;
         }
       }
@@ -1451,10 +1468,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
       // Cancel clicked before the IPC import registered its token (during the save-lookup wait):
       // stop locally — nothing has been imported yet.
       if (cancelImportRef.current) {
-        setScanPhase("ready");
-        setScanError("");
-        setScanImportNotice("Import cancelled — nothing was added.");
-        setScanSelected(new Set());
+        abortPendingImport();
         return;
       }
       const out = await window.electron.msp.importLibraries.importFolder(selections);
