@@ -57,8 +57,10 @@ export const GENRES = [
   { id: "soulslike", label: "Souls-like", icon: "💀" },
   { id: "hackslash", label: "Hack & Slash", icon: "⚔️" },
   { id: "actionadventure", label: "Action-Adventure", icon: "🧭" },
+  { id: "rpg", label: "RPG", icon: "🧙" },
   { id: "story", label: "Story Rich", icon: "🎬" },
-  { id: "strategy", label: "Strategy & Management", icon: "♟️" },
+  { id: "strategy", label: "Strategy", icon: "♟️" },
+  { id: "simulation", label: "Simulation", icon: "🧪" },
   { id: "openworld", label: "Open World", icon: "🌍" },
   { id: "platformers", label: "Platformers", icon: "🍄" },
   { id: "deckbuilders", label: "Deckbuilders", icon: "🃏" },
@@ -77,6 +79,9 @@ export const GENRES = [
   { id: "towerdefense", label: "Tower Defense", icon: "🏰" },
   { id: "roguelikedeckbuilder", label: "Roguelike Deckbuilder", icon: "🃏" },
   { id: "metroidvania", label: "Metroidvania", icon: "🍄" },
+  { id: "moba", label: "MOBA", icon: "🏟️" },
+  { id: "adult", label: "Adult", icon: "🔞" },
+  { id: "software", label: "Software & Tools", icon: "🛠️" },
 ];
 
 const byId = (list, id) => list.find(item => item.id === id) || null;
@@ -293,14 +298,15 @@ export function suggestFromMetadata(meta) {
  */
 const BUCKET_TAGS = {
   story: {
-    "story rich": 13, narrative: 9, "visual novel": 12, "interactive movie": 8, "choices matter": 4,
-    "multiple endings": 2.5, emotional: 4, cinematic: 4.5, "lore-rich": 2, drama: 6, "text-based": 10, "dating sim": 4,
+    "story rich": 7, narrative: 7, "visual novel": 8, "interactive movie": 12, "interactive fiction": 12,
+    "choices matter": 5, "multiple endings": 3, "choose your own adventure": 8, emotional: 2.5, cinematic: 2.5,
+    "lore-rich": 2, drama: 5, "text-based": 8, "dating sim": 3, fmv: 6, episodic: 4, "walking simulator": 4,
   },
   shooter: {
     fps: 10, shooter: 7, "first-person shooter": 10, "third-person shooter": 5, "looter shooter": 6,
     "hero shooter": 7, "arena shooter": 7, "horde shooter": 6, "boomer shooter": 8, "battle royale": 4,
-    "shoot 'em up": 3, "twin stick shooter": 5, "top-down shooter": 5, "bullet hell": 1.5, military: 2, war: 1,
-    "first-person": 1.5, action: 0.8,
+    "extraction shooter": 14, extraction: 5, "shoot 'em up": 3, "twin stick shooter": 5, "top-down shooter": 5,
+    "bullet hell": 1.5, military: 2, war: 1, "first-person": 1.5, action: 0.8,
   },
   fighting: {
     fighting: 11, "2d fighter": 11, "platform fighter": 11, "versus fighting": 10, "arena fighter": 10,
@@ -311,20 +317,33 @@ const BUCKET_TAGS = {
     "hack and slash": 10, "hack & slash": 10, "character action": 10, musou: 9, "action roguelike": 5,
     "action rpg": 2, combat: 3, action: 1.5,
   },
-  actionadventure: {
-    "action-adventure": 9, "action adventure": 9, action: 1.5,
-    moba: 12, "multiplayer online battle arena": 12,
+  actionadventure: { "action-adventure": 9, "action adventure": 9, action: 1.5 },
+  rpg: {
+    rpg: 6, "action rpg": 10, "strategy rpg": 9, jrpg: 10, crpg: 10, "role-playing": 8,
+    "party-based rpg": 9, "turn-based rpg": 9, "dungeon crawler": 3,
   },
   strategy: {
-    strategy: 2.5, "turn-based strategy": 8, "grand strategy": 9, "4x": 8, "city builder": 6, management: 10,
-    "resource management": 8, automation: 8, "base-building": 3, simulation: 2, "farming sim": 5, "life sim": 3,
-    building: 2.5, "tower defense": 3, "real time strategy": 8, rts: 8, "auto battler": 4, "colony sim": 6,
-    "turn-based tactics": 6, tactical: 2.5, "sports management": 10, cooking: 10,
+    strategy: 2.5, "turn-based strategy": 8, "grand strategy": 9, "4x": 8, "real time strategy": 8, rts: 8,
+    "auto battler": 6, "turn-based tactics": 6, tactical: 2.5, "board game": 4, "tower defense": 3,
   },
+  simulation: {
+    simulation: 12, "life sim": 12, "farming sim": 12, cooking: 12, management: 8,
+    "resource management": 8, "city builder": 8, "colony sim": 8, automation: 6, "base-building": 4,
+    building: 6, "medical sim": 12, "sports management": 8, idle: 12, clicker: 12, incremental: 12,
+    physics: 2, "immersive sim": 3,
+  },
+  adult: {
+    hentai: 10, nsfw: 22, "sexual content": 6, adult: 16, eroge: 18, nudity: 3, mature: 1,
+  },
+  software: {
+    utilities: 20, software: 20, wallpaper: 20, "game development": 15, "video production": 15,
+    "animation & modeling": 15, "photo editing": 15, "web publishing": 10, mod: 20,
+  },
+  moba: { moba: 25, "multiplayer online battle arena": 25 },
   openworld: { "open world": 8, sandbox: 3, mmorpg: 6 },
   platformers: {
     "precision platformer": 10, platformer: 10, "2d platformer": 10, "3d platformer": 10,
-    "puzzle-platformer": 5, "puzzle platformer": 4,
+    "puzzle-platformer": 6, "puzzle platformer": 5,
   },
   deckbuilders: { deckbuilding: 10, "card battler": 5, "deck builder": 12, deckbuilder: 12 },
   puzzle: { puzzle: 6, "puzzle-platformer": 6, "puzzle platformer": 6, "escape room": 12, mystery: 5, logic: 3, "match 3": 6, trivia: 5, brain: 3, "word game": 6, "hidden object": 6, physics: 2 },
@@ -349,7 +368,7 @@ const BUCKET_TAGS = {
   },
   sandbox: { sandbox: 8, building: 7, "design & illustration": 9, "level editor": 5 },
   roguelike: {
-    roguelike: 5, roguelite: 5, "rogue-lite": 5, "rogue-like": 5, "action roguelike": 3,
+    roguelike: 8, roguelite: 8, "rogue-lite": 8, "rogue-like": 8, "action roguelike": 7,
     "roguelike deckbuilder": 2, permadeath: 4, "dungeon crawler": 3,
   },
   towerdefense: { "tower defense": 20, "tower defence": 20, "wave defense": 10 },
@@ -364,8 +383,17 @@ const BUCKET_GENRES = {
   fighting: { fighting: 10 },
   soulslike: { soulslike: 12, "souls-like": 12 },
   hackslash: { "hack and slash": 10 },
-  actionadventure: { action: 1.2, adventure: 1.2, rpg: 0.4, "action-adventure": 3 },
-  strategy: { strategy: 4, simulation: 3, "board game": 3 },
+  actionadventure: { action: 1.2, adventure: 1.2, "action-adventure": 3 },
+  rpg: { rpg: 8, "role-playing": 8 },
+  strategy: { strategy: 5, "board game": 4 },
+  simulation: { simulation: 8 },
+  adult: {},
+  software: {
+    utilities: 20, software: 15, "animation & modeling": 15, "video production": 15, "web publishing": 12,
+    "photo editing": 12,
+  },
+  moba: {},
+  openworld: {},
   platformers: { platformer: 6, platform: 6 },
   puzzle: { puzzle: 7 },
   horror: { horror: 7 },
@@ -394,9 +422,14 @@ const BUCKET_RULES = {
   fighting: [/fight/i, /brawl/i, /beat.?em/i, /martial arts/i],
   soulslike: [/souls/i],
   hackslash: [HACK_SLASH_RE],
-  actionadventure: [/action.?adventure/i, /action/i, /\brpg\b/i, /role.?playing/i],
-  story: [/story rich/i, /narrative/i, /choices matter/i, /emotional/i, /visual novel/i, /cinematic/i, /\bstory\b/i, /drama/i],
-  strategy: [/strateg/i, /tactical/i, /turn.?based/i, /\b4x\b/i, /management/i, /simulat/i, /city builder/i, /base.?building/i],
+  actionadventure: [/action.?adventure/i, /action/i],
+  rpg: [/\brpg\b/i, /role.?playing/i],
+  story: [/story rich/i, /narrative/i, /choices matter/i, /visual novel/i, /interactive fiction/i, /walking sim/i, /drama/i],
+  strategy: [/strateg/i, /tactical/i, /turn.?based/i, /\b4x\b/i, /auto.?battler/i, /board game/i],
+  simulation: [/simulat/i, /management/i, /city builder/i, /colony sim/i, /life sim/i, /farming sim/i, /cooking/i, /\bidle\b/i, /clicker/i, /incremental/i],
+  adult: [/hentai/i, /\bnsfw\b/i, /sexual content/i, /\beroge\b/i],
+  software: [/utilit/i, /software/i, /wallpaper/i, /game development/i, /video production/i, /animation & modeling/i, /photo editing/i, /web publishing/i, /\bmod\b/i],
+  moba: [/\bmoba\b/i, /multiplayer online battle arena/i],
   openworld: [/open.?world/i, /sandbox/i],
   platformers: [/platform/i, /metroidvania/i],
   deckbuilders: [/deck.?build/i, /card game/i, /card.?battl/i],
@@ -420,7 +453,6 @@ const BUCKET_RULES = {
   roguelikedeckbuilder: [/rogue.?li(?:ke|te).{0,12}deck.?build/i],
   metroidvania: [/metroidvania/i],
 };
-
 const normToken = value => String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
 const KNOWN_TAGS = new Set(Object.values(BUCKET_TAGS).flatMap(map => Object.keys(map)));
 const KNOWN_GENRES = new Set(Object.values(BUCKET_GENRES).flatMap(map => Object.keys(map)));
@@ -440,7 +472,7 @@ const TAIL_KEEP_TAGS = new Set([
 const SOULS_TAIL_FROM = 7; // inclusive: from the 8th tag on, Souls-like is tail (trusted as top-7)
 const PUZZLE_TAIL_FROM = 8; // inclusive: from the 9th tag on, plain Puzzle is tail (scores as top-8)
 const PUZZLE_TOP = 3; // top-3 plain Puzzle gets a primary-signal bonus
-const PUZZLE_COMBO_MAX_IDX = 6; // plain Puzzle in top 6 + platformer evidence → combo
+const PUZZLE_COMBO_MAX_IDX = 5; // plain Puzzle in top 5 + platformer evidence → combo
 const PUZZLE_COMBO_BONUS = 6;
 const SURVIVAL_TAIL_FROM = 9; // inclusive: from the 10th tag on, plain Survival is tail
 const SPORTS_TAIL_FROM = 8; // inclusive: from the 9th tag on, plain Sports is tail
@@ -749,13 +781,18 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   const comboList = [...genreList, ...tagList];
   const hasRogue = comboList.some(token => /^(roguelike|roguelite|rogue-lite|rogue-like)$/.test(token) || /rogueli[kt]e? deck.?build/.test(token));
   const hasDeck = comboList.some(token => /deck.?build/.test(token) || token === "card battler");
-  if (hasRogue && hasDeck) boostBucket("roguelikedeckbuilder", 20);
+  const autoBattler = tagList.includes("auto battler");
+  const explicitRD = comboList.some(token => /rogue.?li(?:ke|te).{0,12}deck.?build/i.test(token));
+  if (hasRogue && hasDeck && !(autoBattler && !explicitRD)) boostBucket("roguelikedeckbuilder", 20);
   // A top-3 plain Puzzle tag is a strong primary signal (Portal with RTX / Bridge Constructor).
   // Horror-tagged games (Little Nightmares, INSIDE) keep their puzzle mechanics as secondary.
   const horrorIdx = tagList.indexOf("horror");
   const hasCoreHorror = horrorIdx >= 0 && horrorIdx < 6;
   const plainPuzzleIdx = tagList.findIndex(token => token === "puzzle");
-  if (!hasCoreHorror && plainPuzzleIdx >= 0 && plainPuzzleIdx < PUZZLE_TOP) boostBucket("puzzle", PUZZLE_TOP_BONUS);
+  if (!hasCoreHorror && plainPuzzleIdx >= 0 && plainPuzzleIdx < PUZZLE_TOP) {
+    boostBucket("puzzle", PUZZLE_TOP_BONUS);
+    topEvidence.puzzle = Math.max(topEvidence.puzzle, 30);
+  }
   // Puzzle-platformers lean Puzzle only when plain Puzzle is a top-6 tag AND strong platformer
   // evidence exists (Portal 2 / It Takes Two); Puzzle-Platformer alone on a platformer (Chained
   // Together) must not flip it.
@@ -775,6 +812,114 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   if (arcadeRoyale) boostBucket("party", 15);
   // Family co-op comedy adventures (LEGO-style) fold into Action-Adventure instead of Open World.
   if (familyCoopAdventure) boostBucket("actionadventure", 14);
+  // First-person melee games (Vermintide 1) are Hack & Slash, not Shooters.
+  if (tagList.includes("hack and slash") && (tagList.includes("first-person") || tagList.includes("fps")) && !tagList.includes("shooter")) {
+    boostBucket("hackslash", 8);
+  }
+  // Roguelike is the core loop for roguelites; keep it above Hack & Slash / RPG noise.
+  const topRoguelike = tagList.some(token => /^(action )?rogueli[kt]e$|^rogue-(lite|like)$/.test(token) || token === "roguelike") &&
+    tagList.findIndex(token => /^(action )?rogueli[kt]e$|^rogue-(lite|like)$/.test(token) || token === "roguelike") < 5;
+  if (topRoguelike) boostBucket("roguelike", 5);
+  // Social deduction wins over its horror/comedy paint (Unfortunate Spacemen, Among Us).
+  if (tagList.includes("social deduction")) boostBucket("party", 20);
+  // Co-op kitchen games are Party, not Strategy/Simulation.
+  if (tagList.includes("cooking") && ["multiplayer", "co-op", "local co-op", "online co-op", "4 player local"].some(token => tagList.includes(token))) {
+    boostBucket("party", 35);
+  }
+  // Comedy simulation multiplayer (Who's Your Daddy, Comedy Night) is Party, not Strategy.
+  const simIdx = tagList.indexOf("simulation");
+  if ((tagList.includes("comedy") || tagList.includes("funny")) &&
+    ["multiplayer", "co-op", "local co-op", "online co-op", "pvp", "4 player local", "local multiplayer"].some(token => tagList.includes(token)) &&
+    (genreList.includes("simulation") || (simIdx >= 0 && simIdx < 5) || tagList.includes("life sim") || tagList.includes("immersive sim")) &&
+    !tagList.some(token => /platform/.test(token)) && !tagList.includes("fps") && !tagList.includes("shooter") && !socialHub) {
+    boostBucket("party", 30);
+  }
+  // Physics/comedy puzzle games (Bad Rats Show) are Puzzle, not Strategy.
+  if (tagList.includes("puzzle") && (tagList.includes("physics") || tagList.includes("memes")) &&
+    (tagList.includes("comedy") || tagList.includes("funny") || tagList.includes("memes"))) {
+    boostBucket("puzzle", 18);
+  }
+  // Physics sandbox comedy (Goat Simulator) is Sandbox, not Open World.
+  if (tagList.includes("sandbox") && (tagList.includes("simulation") || genreList.includes("simulation")) &&
+    (tagList.includes("physics") || tagList.includes("destruction")) && (tagList.includes("funny") || tagList.includes("comedy")) &&
+    !tagList.includes("puzzle") && scores.adult < 15) {
+    boostBucket("sandbox", 35);
+  }
+  // Open-world games keep their world bucket over a secondary shooter/action label.
+  if (tagIndex("open world") >= 0 && tagIndex("open world") < 5) boostBucket("openworld", 6);
+  // Fishing/hunting sports stay Sports over the Simulation bucket unless horror is present (DREDGE).
+  if (tagList.includes("fishing") && !horrorSupported) boostBucket("sports", 25);
+  // Action-adventure third-person games (G-Force, Control, Tomb Raider, Uncharted) belong with Action-Adventure.
+  if (tagList.includes("action") && tagList.includes("adventure") && tagList.includes("third-person shooter") &&
+    !(tagIndex("open world") >= 0 && tagIndex("open world") < 5) &&
+    !tagList.includes("sports") && !genreList.includes("sports")) {
+    boostBucket("actionadventure", 12);
+  }
+  // Puzzle-platformers with a top-3 Puzzle-Platformer tag lean Platformers (LIMBO/INSIDE stay together).
+  const ppIdx = Math.min(
+    tagIndex("puzzle-platformer") >= 0 ? tagIndex("puzzle-platformer") : 99,
+    tagIndex("puzzle platformer") >= 0 ? tagIndex("puzzle platformer") : 99,
+  );
+  if (!hasCoreHorror && ppIdx < 3) boostBucket("platformers", 10);
+  // It Takes Two-style 3D puzzle-platformers (mid-list Puzzle) lean Platformers, not Puzzle.
+  if (!hasCoreHorror && plainPuzzleIdx >= PUZZLE_TOP && tagList.includes("3d platformer") && (ppIdx < 99)) {
+    boostBucket("platformers", 10);
+  }
+  // Story Rich is an attribute: a secondary Story Rich tag loses to a strong third-person shooter.
+  const storyIdx = tagIndex("story rich");
+  if (storyIdx > 0 && (tagList.includes("third-person shooter") || tagList.includes("fps") || tagList.includes("shooter"))) {
+    scores.story *= 0.5;
+  }
+  // Keep the user's prestige-narrative exceptions (TLOU; God of War / Ragnarok) in Story Rich.
+  if (storyIdx === 0 && (tagList.includes("cinematic") || tagList.includes("emotional"))) boostBucket("story", 14);
+  if (storyIdx >= 0 && storyIdx < 7 && tagList.includes("mythology") && tagList.includes("story rich") &&
+    (tagList.includes("action rpg") || tagList.includes("hack and slash") || genreList.includes("rpg"))) {
+    boostBucket("story", 14);
+  }
+  // Souls-like is an action-RPG variant; keep its dedicated card over the RPG bucket.
+  if (tagList.includes("souls-like") || tagList.includes("soulslike")) scores.rpg *= 0.5;
+  // Generic RPG tag on FPS/shooter titles (The Ship) is noisy; real action-RPG tags stay trusted.
+  if (tagList.includes("rpg") && (tagList.includes("fps") || tagList.includes("shooter")) &&
+    !tagList.some(token => ["action rpg", "jrpg", "crpg", "strategy rpg", "role-playing"].includes(token))) {
+    scores.rpg *= 0.5;
+  }
+  // Mirror's Edge-style first-person parkour platformers stay Platformers across the series.
+  if (tagList.includes("parkour") && tagList.includes("3d platformer") &&
+    (tagList.includes("platformer") || tagList.includes("2d platformer"))) {
+    boostBucket("platformers", 4);
+  }
+  // Explicit NSFW combos: mainstream games can carry Sexual Content/Nudity tags without being Adult.
+  const adultSignal = tagList.includes("hentai") || tagList.includes("nsfw") || tagList.includes("eroge") || tagList.includes("adult");
+  const adultCombo = (tagList.includes("sexual content") && tagList.includes("nudity") &&
+    (adultSignal || tagList.includes("anime") || tagList.includes("visual novel") || tagList.includes("dating sim") ||
+      tagList.includes("simulation") || genreList.includes("simulation"))) ||
+    ((tagList.includes("hentai") || tagList.includes("nsfw") || tagList.includes("eroge")) &&
+      (tagList.includes("nudity") || tagList.includes("visual novel") || tagList.includes("dating sim")));
+  if (adultCombo) boostBucket("adult", 20);
+  // Dungeon Defenders-style tower defense action RPGs keep Tower Defense.
+  if (tagList.includes("tower defense") || tagList.includes("tower defence")) boostBucket("towerdefense", 8);
+  // Duck Game-style local arena party platformers are Party.
+  if (tagList.includes("4 player local") && tagList.includes("fast-paced") && tagList.includes("shooter") &&
+    (tagList.includes("funny") || tagList.includes("comedy"))) {
+    boostBucket("party", 20);
+  }
+  // Arcade racers stay Driving & Racing over generic Simulation.
+  if ((tagList.includes("racing") || tagList.includes("driving") || tagList.includes("automobile sim")) &&
+    !(tagIndex("open world") >= 0 && tagIndex("open world") < 5)) {
+    boostBucket("racing", 5);
+  }
+  // Open-world stealth games consistently keep Open World (Arkham / Assassin's Creed).
+  if (tagList.includes("open world") && tagList.includes("stealth")) boostBucket("openworld", 10);
+  // The Ship-style first-person multiplayer stealth stays Stealth across Single Player/Tutorial.
+  if (tagList.includes("stealth") && tagList.includes("first-person") && tagList.includes("fps") && tagList.includes("multiplayer")) {
+    boostBucket("stealth", 10);
+  }
+  // Strong shooter evidence keeps Shooters (Warframe, Borderlands) out of RPG and Simulation.
+  const strongShooter = tagList.some(token => /^(fps|shooter|looter shooter|third-person shooter|hero shooter|extraction shooter|first-person shooter)$/.test(token));
+  if (strongShooter) {
+    scores.rpg *= 0.35;
+    scores.simulation *= 0.5;
+  }
 
   let best = null;
   let runnerUp = null;

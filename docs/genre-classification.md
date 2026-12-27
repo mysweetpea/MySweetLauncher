@@ -403,6 +403,47 @@ Applied the user's verdicts to the broad-bucket algorithm:
   Social Deduction tag).
 - Tests: `tests/categories.test.mjs` user-adjudicated edge-case block; 1083 tests / 1082 pass / 1 skipped.
 
+
+## Feedback pass (2026-12-27, five structural blind spots)
+
+The algorithm is a **weighted sum per bucket**: curated genre weights + top-15 Steam tag weights ×
+tagStrength (vote-share clamped 0.35–2.4, or rank curve without votes) + learned bias + explicit
+combo/boost rules; highest score wins, and only very close calls (≤0.10 margin) prefer the stronger
+single-tag evidence. There is no fixed priority list.
+
+Applied the pasted feedback:
+
+- **Story Rich demoted:** lower base weights; Story Rich is an attribute, not a primary genre. RPG,
+  Open World, Action-Adventure and Shooter now beat it for gameplay games. True narrative / FMV /
+  walking-sim / visual-novel titles keep Story Rich. Existing user exceptions (God of War, Ragnarok,
+  TLOU) stay Story Rich through a narrow prestige-narrative boost.
+- **New buckets:** `rpg` (RPG), `simulation` (Simulation — split out of Strategy), `adult` (Adult),
+  `software` (Software & Tools), `moba` (MOBA). `strategy` is relabeled **Strategy** (no longer
+  Strategy & Management). Adult requires explicit NSFW signals or Sexual Content + Nudity +
+  anime/VN/dating-sim/simulation context; a stray Sexual Content tag on mainstream games does not
+  make them Adult.
+- **Strategy overload fixed:** cozy sims, farming/life sims, management/idle/clicker, cooking,
+  medical and physics sims land in Simulation; comedy co-op sims and co-op kitchen games go Party;
+  physics/comedy puzzle games go Puzzle; grand strategy / 4X / RTS / tactics / board games stay
+  Strategy.
+- **Individual rules:** Roguelike weights raised and top-5 roguelike evidence beats Hack & Slash /
+  Shooter (Hades, Dead Cells, Halls of Torment, Risk of Rain 2, Cult of the Lamb); extraction
+  shooters get a strong Shooter tag (ARC Raiders); first-person melee Hack & Slash beats FPS
+  (Vermintide 1); Duck Game-style local arena platformers are Party; Goat Simulator-style physics
+  sandbox comedy is Sandbox; Saints Row-style open-world games keep Open World over TPS; It Takes
+  Two-style 3D puzzle-platformers lean Platformers; G-Force / Control / Tomb Raider / Uncharted-style
+  action + adventure + TPS is Action-Adventure; auto-battlers stay Strategy (Super Auto Pets is not
+  Roguelike Deckbuilder); Unfortunate Spacemen social deduction is Party; Battlefield 6 store-tag
+  fallback fills its missing tags.
+- **Franchise consistency:** Arkham/Assassin's Creed open-world stealth -> Open World; Mirror's Edge
+  original + Catalyst -> Platformers; LIMBO + INSIDE -> Platformers; FFVII Remake + Rebirth -> RPG;
+  South Park Stick of Truth + Fractured But Whole -> RPG; Kindergarten 1 + 2 -> Puzzle; The Ship
+  base + Single Player -> Stealth; Dead Cells/Hades-style roguelites -> Roguelike.
+- **Metadata gap:** Battlefield 6 store-page `InitAppTagModal` tag fallback was fetched and stored;
+  untagged adult titles with no tags remain metadata gaps (no title-based guessing).
+- Tests: `tests/category-feedback.test.mjs` locks all feedback regressions; `tests/categories.test.mjs`
+  updated for the new buckets; 1086 tests / 1085 pass / 1 skipped.
+
 ## Related
 
 - `docs/launch-runners.md` — How to run step: `validateRunTarget` gating, `locateInstalledGame` defaults.

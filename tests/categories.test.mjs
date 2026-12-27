@@ -130,14 +130,14 @@ test("smartGenreBucket picks the best single genre bucket from metadata", async 
     }).id,
     "story"
   );
-  // Hades-like: Story Rich is buried at #10, the roguelike/combat tags decide
+  // Hades-like: Story Rich is buried at #10, the roguelike tags decide
   assert.equal(
     smartGenreBucket({
       genres: ["Action", "Indie", "RPG"],
       tags: ["Action Roguelike", "Rogue-lite", "Hack and Slash", "Indie", "Mythology", "Action", "Rogue-like",
         "Singleplayer", "Great Soundtrack", "Story Rich", "Dungeon Crawler", "RPG", "Replay Value", "Isometric", "Difficult", "Hand-drawn"],
     }).id,
-    "hackslash"
+    "roguelike"
   );
   // Souls-like keeps its genre even with a mid-ranked Story Rich tag
   assert.equal(
@@ -388,18 +388,18 @@ test("new built-in buckets: Music, Sports, Party, Roguelike", async () => {
   assert.equal(smartGenreBucket({ genres: ["Party"], tags: [] }).id, "party");
   assert.equal(smartGenreBucket({ genres: ["Sports"], tags: ["Football", "Soccer"] }).id, "sports");
   assert.equal(smartGenreBucket({ genres: ["Action", "Roguelike"], tags: ["Roguelike", "Roguelite"] }).id, "roguelike");
-  // management games with a sports label stay in Strategy & Management
+  // management/sports sims split into Simulation
   assert.equal(
     smartGenreBucket({ genres: ["Strategy", "Simulation", "Sports"], tags: ["Management", "Sports", "Football", "Simulation"] }).id,
-    "strategy"
+    "simulation"
   );
-  // Hades-like: buried Story Rich and mid roguelike tags still lose to Hack and Slash
+  // Hades-like roguelite goes to Roguelike, not Hack & Slash
   assert.equal(
     smartGenreBucket({
       genres: ["Action", "Indie", "RPG"],
       tags: ["Action Roguelike", "Rogue-lite", "Hack and Slash", "Indie", "Mythology", "Action", "Rogue-like", "Singleplayer", "Great Soundtrack", "Story Rich"],
     }).id,
-    "hackslash"
+    "roguelike"
   );
   assert.equal(isBuiltinGenre("Music"), true);
   assert.equal(isBuiltinGenre("Visual Novel"), false);
@@ -545,11 +545,11 @@ test("hardening: thin metadata guard, puzzle-platformer combo, closeCall signal"
   // its single genre evidence is stronger; the strategy pile only wins by summing weak tags.
   const genreTie = smartGenreBucket({
     genres: ["Party"],
-    tags: ["Strategy", "Tactical", "Simulation"],
-    // Multiplayer pads the vote total (1000) so each 70-vote tag stays at strength ~1.19 and the
+    tags: ["Strategy", "Tactical"],
+    // Multiplayer pads the vote total (1000) so each 98-vote tag stays at strength ~1.67 and the
     // Strategy pile only edges Party 8.33 vs 8; without padding the shares cap at 2.4 and it is no
     // longer a close call.
-    tagVotes: { Strategy: 70, Tactical: 70, Simulation: 70, Multiplayer: 790 },
+    tagVotes: { Strategy: 98, Tactical: 98, Multiplayer: 804 },
   });
   assert.equal(genreTie.closeCall, true);
   assert.equal(genreTie.id, "party");
@@ -565,8 +565,8 @@ test("hardening round 2: tail-tag noise, puzzle-platformer guard, top-3 puzzle s
       "Casual", "First-Person", "3D", "VR", "Singleplayer", "Physics", "Sandbox", "Indie", "Stylized",
       "Psychological Horror", "PvE", "PvP", "Souls-like"],
   });
-  assert.equal(cook.id, "strategy");
-  // Puzzle-Platformer without a top-6 plain Puzzle tag does not flip a platformer.
+  assert.equal(cook.id, "party");
+  // Puzzle-Platformer without a top-5 plain Puzzle tag does not flip a platformer.
   const chained = smartGenreBucket({
     genres: ["Adventure", "Casual", "Indie", "Simulation"],
     tags: ["Co-op", "Adventure", "Platformer", "Casual", "Multiplayer", "Online Co-Op",
@@ -668,7 +668,7 @@ test("user-adjudicated edge cases: social hubs, MOBA/tabletop/UNO, LEGO, puzzle-
     genres: ["Action", "Adventure", "Casual", "Indie", "Massively Multiplayer", "RPG", "Simulation", "Strategy", "Free To Play"],
     tags: ["Free to Play", "MOBA", "Multiplayer", "Action", "Third Person", "Mythology", "Strategy",
       "MMORPG", "Team-Based", "Nostalgia", "Competitive", "Anime", "PvP", "Co-op"],
-  }), "actionadventure", "SMITE-like third-person MOBA is Action-Adventure, not Strategy");
+  }), "moba", "SMITE-like third-person MOBA gets its own MOBA bucket");
   assert.equal(b({
     genres: ["Action", "Adventure", "Free To Play", "Indie"],
     tags: ["Free to Play", "Action", "FPS", "Adventure", "Indie", "Singleplayer", "Multiplayer",
@@ -694,7 +694,7 @@ test("user-adjudicated edge cases: social hubs, MOBA/tabletop/UNO, LEGO, puzzle-
   }), "platformers", "INSIDE-like dialogue-free Puzzle Platformer is Platformers, not Story Rich");
 });
 
-test("regressions: Portal 2 puzzle tie-break, Jedi Survivor souls-like, Super Auto Pets RD combo", async () => {
+test("regressions: Portal 2 puzzle tie-break, Jedi Survivor souls-like, Super Auto Pets auto-battler", async () => {
   const { smartGenreBucket } = await import("../src/shell/categories.mjs");
   const id = props => smartGenreBucket(props).id;
   assert.equal(id({
@@ -713,5 +713,5 @@ test("regressions: Portal 2 puzzle tie-break, Jedi Survivor souls-like, Super Au
     tags: ["Auto Battler", "Free to Play", "Strategy", "Multiplayer", "Cute", "PvP",
       "Asynchronous Multiplayer", "2D", "Casual", "Card Battler", "Colorful", "Family Friendly",
       "Card Game", "Minimalist", "Combat", "Rogue-like", "Dogs", "Turn-Based", "Horses", "Deckbuilding"],
-  }), "roguelikedeckbuilder", "Super Auto Pets-style tail Rogue-like/Deckbuilding still triggers RD combo");
+  }), "strategy", "Super Auto Pets-style auto-battler stays Strategy, not Roguelike Deckbuilder");
 });

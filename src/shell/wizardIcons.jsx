@@ -2,8 +2,10 @@ import {
   Bird,
   Blocks,
   Car,
+  Castle,
   Clapperboard,
   Dices,
+  FlaskConical,
   Compass,
   Crosshair,
   Crown,
@@ -12,6 +14,7 @@ import {
   Ghost,
   Globe,
   Handshake,
+  Heart,
   Layers,
   Map as MapIcon,
   Music,
@@ -30,6 +33,8 @@ import {
   User,
   Users,
   VenetianMask,
+  Wand2,
+  Wrench,
 } from "lucide-react";
 import { GENRES } from "./categories.mjs";
 import { STORE_LOGO_PATHS } from "./storeLogos.mjs";
@@ -40,8 +45,10 @@ const BUCKET_ICONS = {
   soulslike: Skull,
   hackslash: Sword,
   actionadventure: Compass,
+  rpg: Wand2,
   story: Clapperboard,
   strategy: Crown,
+  simulation: FlaskConical,
   openworld: Globe,
   platformers: Sprout,
   deckbuilders: Layers,
@@ -60,6 +67,9 @@ const BUCKET_ICONS = {
   towerdefense: Crown,
   roguelikedeckbuilder: Layers,
   metroidvania: Sprout,
+  moba: Castle,
+  adult: Heart,
+  software: Wrench,
 };
 
 const MODE_ICONS = { singleplayer: User, multiplayer: Users, local: Handshake };
@@ -68,10 +78,10 @@ const SUB_ICONS = { casual: Flame, competitive: Bird, coop: Sofa };
 // Steam genre names that don't map onto a curated bucket label get a sensible glyph
 const GENRE_ALIASES = {
   action: "actionadventure",
-  rpg: "actionadventure",
-  "role-playing (rpg)": "actionadventure",
+  rpg: "rpg",
+  "role-playing (rpg)": "rpg",
   indie: "adventure",
-  simulation: "strategy",
+  simulation: "simulation",
   "extraction shooter": "shooter",
   "tactical shooter": "shooter",
   "hero shooter": "shooter",
@@ -83,6 +93,11 @@ const GENRE_ALIASES = {
   "tower defense": "strategy",
   "physics brawler": "fighting",
   "party brawler": "party",
+  utilities: "software",
+  "animation & modeling": "software",
+  "video production": "software",
+  "web publishing": "software",
+  moba: "moba",
 };
 
 /** Lucide glyph for a curated genre bucket id or a genre label (Steam / IGN). */
