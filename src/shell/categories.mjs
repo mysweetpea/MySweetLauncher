@@ -760,15 +760,9 @@ export function smartPlayableCategory({ mode, sub, genres, tags, tagVotes = null
   const subDef = sub && m.subs ? m.subs.find(s => s.id === sub) : null;
   let base = `Playable: ${m.icon}${m.label}`;
   if (subDef) base += ` ${subDef.icon}${subDef.label}${subDef.icon}`;
+  // Multiplayer is a play style only: Casual or Competitive, never a genre/Signature card.
+  if (m.id === "multiplayer") return base;
   const custom = String(genreLabel || "").trim();
-  if (m.id === "multiplayer") {
-    // Multiplayer keeps its Casual/Competitive play style, but a matched Signature still gives it
-    // a real Library card (Extraction Shooter, Hero Shooter, ...); no Signature → no genre part.
-    const explicit = custom && isSignatureLabel(custom) ? { label: custom, icon: genreIcon(custom) } : null;
-    if (explicit) return `${base} ${explicit.icon}${explicit.label}${explicit.icon}`;
-    const sig = bucketId ? byId(SIGNATURES, bucketId) : matchSignature({ genres, tags, tagVotes, bias });
-    return sig ? `${base} ${sig.icon}${sig.label}${sig.icon}` : base;
-  }
   if (custom) return `${base} ${genreIcon(custom)}${custom}${genreIcon(custom)}`;
   const bucket = (bucketId && (byId(GENRES, bucketId) || byId(SIGNATURES, bucketId))) ||
     smartGenreBucket({ genres, tags, tagVotes, bias });
@@ -788,28 +782,30 @@ export function parsePlayableCategory(name) {
   const sub = mode.subs ? mode.subs.find(entry => lower.includes(entry.label.toLowerCase())) : null;
   let bucket = null;
   let bucketLabel = "";
-  const body = lower.slice(text.indexOf(":") + 1);
-  // strip the mode / sub-mode words from the genre part so a custom genre survives intact
-  let rest = text.slice(text.indexOf(":") + 1);
-  const stripToken = token => {
-    if (!token) return;
-    const safe = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    rest = rest.replace(new RegExp(safe, "gi"), " ");
-  };
-  stripToken(mode.label);
-  if (sub) stripToken(sub.label);
-  bucketLabel = rest.replace(/[^\p{L}\p{N} &'-]+/gu, " ").replace(/\s+/g, " ").trim();
-  if (bucketLabel) {
-    bucket = GENRES.find(entry => entry.label.toLowerCase() === bucketLabel.toLowerCase()) ||
-      SIGNATURES.find(entry => entry.label.toLowerCase() === bucketLabel.toLowerCase()) || null;
-    if (bucket) bucketLabel = bucket.label;
-    else {
+  if (mode.id !== "multiplayer") {
+    const body = lower.slice(text.indexOf(":") + 1);
+    // strip the mode / sub-mode words from the genre part so a custom genre survives intact
+    let rest = text.slice(text.indexOf(":") + 1);
+    const stripToken = token => {
+      if (!token) return;
+      const safe = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      rest = rest.replace(new RegExp(safe, "gi"), " ");
+    };
+    stripToken(mode.label);
+    if (sub) stripToken(sub.label);
+    bucketLabel = rest.replace(/[^\p{L}\p{N} &'-]+/gu, " ").replace(/\s+/g, " ").trim();
+    if (bucketLabel) {
+      bucket = GENRES.find(entry => entry.label.toLowerCase() === bucketLabel.toLowerCase()) ||
+        SIGNATURES.find(entry => entry.label.toLowerCase() === bucketLabel.toLowerCase()) || null;
+      if (bucket) bucketLabel = bucket.label;
+      else {
+        bucket = GENRES.find(entry => body.includes(entry.label.toLowerCase())) ||
+          SIGNATURES.find(entry => body.includes(entry.label.toLowerCase())) || null;
+      }
+    } else {
       bucket = GENRES.find(entry => body.includes(entry.label.toLowerCase())) ||
         SIGNATURES.find(entry => body.includes(entry.label.toLowerCase())) || null;
     }
-  } else {
-    bucket = GENRES.find(entry => body.includes(entry.label.toLowerCase())) ||
-      SIGNATURES.find(entry => body.includes(entry.label.toLowerCase())) || null;
   }
   return { mode: mode.id, sub: sub ? sub.id : "", bucket: bucket ? bucket.id : "", bucketLabel };
 }

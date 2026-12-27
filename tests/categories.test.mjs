@@ -500,14 +500,18 @@ test("Signature catalog: facet-based subgenres, 1-2 word names, broad fallback",
   assert.ok(!fallback.signature);
   assert.equal(autoPrimaryGenre({ genres: ["Music"], tags: [] }).label, "Music");
   assert.equal(isSignatureLabel("Extraction Shooter"), true);
-  // multiplayer games keep Casual/Competitive but gain a Signature card when matched
+  // multiplayer is Casual/Competitive only — no genre/Signature card
   assert.equal(
     smartPlayableCategory({ mode: "multiplayer", sub: "competitive", genres: [], tags: ["Extraction Shooter", "FPS", "PvP"] }),
-    "Playable: 👥Multiplayer 🐦Competitive🐦 🎯Extraction Shooter🎯"
+    "Playable: 👥Multiplayer 🐦Competitive🐦"
   );
   assert.equal(
     smartPlayableCategory({ mode: "multiplayer", sub: "casual", genres: ["Action"], tags: ["Story Rich"], bucketId: "story" }),
     "Playable: 👥Multiplayer 🐉Casual🐉"
+  );
+  assert.equal(
+    smartPlayableCategory({ mode: "multiplayer", sub: "competitive", genres: ["Action"], tags: ["Extraction Shooter"], genreLabel: "Extraction Shooter" }),
+    "Playable: 👥Multiplayer 🐦Competitive🐦"
   );
   // singleplayer signature persists through parse + playable building
   assert.match(

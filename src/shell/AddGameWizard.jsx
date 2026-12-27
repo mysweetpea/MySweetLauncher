@@ -18,7 +18,6 @@ import {
   TAG_SUGGESTIONS,
   buildSmartCategories,
   genreIcon,
-  matchSignature,
   readBucketLearning,
   readBucketOverride,
   recordBucketChoice,
@@ -544,14 +543,10 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
             !TAG_SUGGESTIONS.some(stock => stock.toLowerCase() === label.toLowerCase())
         ) || ""
       : "";
-  const multiplayerSignature =
-    mode === "multiplayer"
-      ? matchSignature({ genres: [...genreNames], tags: scoringTags, tagVotes, bias: readBucketLearning() })
-      : null;
   const signatureLabel = autoBucket && autoBucket.signature ? autoBucket.label : "";
   const effectiveGenreLabel =
     mode === "multiplayer"
-      ? (multiplayerSignature && multiplayerSignature.label) || ""
+      ? ""
       : customOverride ||
         (overriddenGenre ? overriddenGenre.label : "") ||
         signatureLabel ||
@@ -1742,9 +1737,8 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
       developer,
       publisher,
       description: source === "custom" ? description : meta ? meta.description || meta.summary || "" : description,
-      // metadata genres stay stored for multiplayer too: the Signature matcher and smart-collection
-      // genre rules need them even though the manual genre picker is hidden there
-      genres: [...genreNames],
+      // the genre picker is hidden for multiplayer: do not persist picks the user cannot see
+      genres: mode === "multiplayer" ? [] : [...genreNames],
       tags: [...tagNames],
       ...(tagVotes && typeof tagVotes === "object" && !Array.isArray(tagVotes) ? { tagVotes } : {}),
       bucketManual: Boolean(bucketOverride),

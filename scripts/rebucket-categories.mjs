@@ -147,7 +147,6 @@ for (const row of db.prepare("SELECT id, name FROM categories ORDER BY id").all(
   const multiplayer = mode === "multiplayer";
   const genreText = genrePart(row.name);
   const genreIsKnown = Boolean(genreText) && knownLabels.has(genreText.toLowerCase());
-  const genreIsSignature = Boolean(genreText) && cat.isSignatureLabel(genreText);
   const games = gamesOf(row.id);
 
   if (multiplayer) {
@@ -156,10 +155,7 @@ for (const row of db.prepare("SELECT id, name FROM categories ORDER BY id").all(
       const { genres, tags, tagVotes } = gameMeta(game.id);
       const target = cat.smartPlayableCategory({ mode, sub, genres, tags, tagVotes });
       if (!target || target.toLowerCase() === row.name.toLowerCase()) continue;
-      const targetGenre = genrePart(target);
-      const targetIsSignature = Boolean(targetGenre) && cat.isSignatureLabel(targetGenre);
-      // without --all only strip legacy broad genres and add/refresh Signatures
-      if (!all && !targetIsSignature && genreIsSignature) continue;
+      // Multiplayer is Casual/Competitive only: always strip any genre/Signature part.
       planned.push({ game, target });
     }
     if (!planned.length) continue;

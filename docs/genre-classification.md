@@ -252,10 +252,11 @@ Each Signature is defined by required facet families (`extraction`, `shooter`, `
 - **Manual entries:** the Signature matcher runs before user-typed custom genre labels (so
   `Cartoony + Ragdoll + Physics + Explosives` → `Physics Brawler`, and adding `Party` → `Party Brawler`),
   then custom genre, then broad bucket. `Primary genre` offers GENRES + SIGNATURES + custom labels.
-- **Multiplayer:** a matched Signature still gives the game a real card in the Multiplayer row
-  (`Playable: 👥Multiplayer 🐦Competitive🐦 🎯Tactical Shooter🎯`); legacy broad genres on multiplayer
-  are ignored by `deriveHub()`, and no Signature → genre-free mode card (fallback broad stays
-  Singleplayer/Local only).
+- **Multiplayer:** play style only — `Playable: 👥Multiplayer 🐉Casual🐉` or
+  `Playable: 👥Multiplayer 🐦Competitive🐦`, never a genre/Signature part. The hub Multiplayer row
+  shows only Casual Multiplayer / Competitive Multiplayer cards; any legacy genre/Signature part is
+  ignored by `deriveHub()` and stripped by `scripts/rebucket-categories.mjs`. Signatures and broad
+  fallback apply to Singleplayer and Local only.
 - `smartGenreBucket()` returns the Signature first (result has `signature: true`, `scores` are facet
   scores) and otherwise the broad bucket. Learned broad overrides (`readBucketLearning`) still skip
   Signature matching when a broad bucket bias matches the same tokens; Signature picks record bias
