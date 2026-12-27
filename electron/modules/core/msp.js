@@ -95,8 +95,7 @@ function registerHandlers() {
         // dialog unavailable — exit below regardless
       }
       // Exit shortly after returning so the IPC rejection reaches the renderer first.
-      const exitTimer = setTimeout(() => app.exit(1), EXIT_GRACE_MS);
-      exitTimer.unref?.();
+      setTimeout(() => app.exit(1), EXIT_GRACE_MS);
       return false;
     }
   };
