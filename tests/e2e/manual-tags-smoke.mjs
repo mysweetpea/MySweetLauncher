@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
+import { chipSlug } from "../../src/shell/categories.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const work = fs.mkdtempSync(path.join(tmpdir(), "msp-e2e-manualtags-"));
@@ -82,7 +83,7 @@ async function main() {
       await page.click(`[data-testid="gf-${kind}-add"]`);
     };
     const chipPressed = async (kind, label) => {
-      const loc = page.locator(`[data-testid="gf-${kind}-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}"]`);
+      const loc = page.locator(`[data-testid="gf-${kind}-${chipSlug(label)}"]`);
       return (await loc.count()) ? loc.first().getAttribute("aria-pressed") : null;
     };
     const pickBucket = async labelText => {
