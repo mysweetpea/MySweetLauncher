@@ -669,8 +669,11 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
     }
     if (review.howto && Array.isArray(review.howto.dlc) && review.howto.dlc.length) setDlcOptions(uniqueByCase(review.howto.dlc));
     const tagsRowInReview = review.rows.some(row => row.key === "tags");
+    const votesAccepted = tagsRowInReview
+      ? chosen.includes("tags")
+      : chosen.includes("categories") || chosen.includes("genres");
     if (
-      (tagsRowInReview ? chosen.includes("tags") : chosen.includes("categories")) &&
+      votesAccepted &&
       review.howto &&
       review.howto.tagVotes &&
       typeof review.howto.tagVotes === "object" &&
