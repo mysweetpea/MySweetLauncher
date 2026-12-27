@@ -668,7 +668,13 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
       unlockFieldsRef.current = [...new Set([...(unlockFieldsRef.current || []), ...applied])];
     }
     if (review.howto && Array.isArray(review.howto.dlc) && review.howto.dlc.length) setDlcOptions(uniqueByCase(review.howto.dlc));
-    if (review.howto && review.howto.tagVotes && typeof review.howto.tagVotes === "object" && !Array.isArray(review.howto.tagVotes)) {
+    if (
+      chosen.includes("tags") &&
+      review.howto &&
+      review.howto.tagVotes &&
+      typeof review.howto.tagVotes === "object" &&
+      !Array.isArray(review.howto.tagVotes)
+    ) {
       setGameTagVotes(review.howto.tagVotes);
     }
     setError("");
