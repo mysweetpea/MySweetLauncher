@@ -23,6 +23,11 @@ import { LIBRETRO_ART_HOST_RE, libretroArtUrls, libretroSystem } from "./libretr
 export const ENRICH_MARKS_KEY = "msp:enrichMarks:v1";
 // Backoff shared inside one pass (a failed art refresh is not hammered again for 30 min).
 export const ENRICH_RETRY_MS = 30 * 60 * 1000;
+// Missing Steam tags retry backoff: 15 min, 30 min, 1 h, ... capped at 7 days. New titles keep
+// gaining Steam tags in the first days after release, and a transient service timeout must not
+// leave a game permanently stuck on genre-only evidence.
+export const META_RETRY_BASE_MS = 15 * 60 * 1000;
+export const META_RETRY_MAX_MS = 7 * 24 * 60 * 60 * 1000;
 // At most this many client-side image searches per enrichment run (each is a hidden window
 // search, ~1-2 s; a big import fills its missing covers over a few passes instead of one long run).
 export const WEB_ART_SEARCH_CAP = 12;
@@ -669,11 +674,22 @@ export function aboutNeeded(game, mark) {
  * never re-checked on a timer — the whole library used to re-integrate every launch otherwise.
  * Manual "Refresh metadata" in Edit game still re-runs a pass on demand.
  */
-export function needsEnrichment(game, mark) {
+export function needsEnrichment(game, mark, now = Date.now()) {
   if (!game || isEmulatedEntry(game)) return false;
   if (mark && mark.name && mark.name !== game.name) return true;
   if (!mark) return true;
   if (isEpicImported(game) && Number(mark.epicV || 0) < EPIC_POLICY_VERSION) return true;
+  // A Steam-linked entry with no user tags yet gets retried on the metaTags backoff schedule
+  // (legacy marks without metaRetryAt are due immediately). Manual tags/genres/categories pin
+  // the entry — don't keep poking it.
+  const tagsEmpty = !Array.isArray(game.tags) || game.tags.length === 0;
+  if (steamAppidHint(game) && tagsEmpty) {
+    const manualMeta = manualFieldsOf(game, mark);
+    if (!manualMeta.tags && !manualMeta.genres && !manualMeta.categories) {
+      const retryAt = Number(mark.metaRetryAt || 0);
+      if (!retryAt || now >= retryAt) return true;
+    }
+  }
   return false;
 }
 
@@ -1841,6 +1857,21 @@ export async function runMetadataEnrichment({
           if (metaNeeded || !mark) {
             if (built && !built.matched) nextMark.none = true;
             else if (built && built.matched) delete nextMark.none;
+          }
+          if (metaNeeded && appid) {
+            const steamTagsReady =
+              Boolean(howto && howto.matched && Array.isArray(howto.tags) && howto.tags.length > 0);
+            if (!steamTagsReady) {
+              const tries = Number((mark && mark.metaTries) || 0) + 1;
+              nextMark.metaTries = tries;
+              nextMark.metaRetryAt =
+                now + Math.min(META_RETRY_MAX_MS, META_RETRY_BASE_MS * 2 ** Math.min(tries - 1, 10));
+              nextMark.metaTagsMissing = true;
+            } else {
+              delete nextMark.metaTries;
+              delete nextMark.metaRetryAt;
+              delete nextMark.metaTagsMissing;
+            }
           }
           if (aboutOk) {
             nextMark.aboutV = ABOUT_POLICY_VERSION;

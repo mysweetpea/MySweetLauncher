@@ -567,6 +567,21 @@ Applied the pasted feedback:
   Vengeance and Nexomon stay Pokemon; Palworld stays Survival.
 - Tests: `tests/category-feedback.test.mjs` sim10 regression block; 1093 unit (1092 pass / 1 skip).
 
+## Tagless Steam entries and metadata retry (2026-12-27)
+
+- **Age-gated store tags:** the discovery service now sends Steam mature-content cookies when
+  fetching store-page tags, so age-gated pages return `InitAppTagModal` instead of an age-check
+  shell (Black Flag Resynced, Mafia: The Old Country, MGS Δ: Snake Eater); cache key bumped to
+  `howto:v4:`.
+- **Missing-tags backoff:** enrichment treats a Steam-linked entry with no tags as incomplete
+  and retries on a 15 min → 7 day backoff (`META_RETRY_BASE_MS`/`META_RETRY_MAX_MS`), clearing
+  the retry fields once tags arrive; manual tags/genres/categories pin the entry.
+- **Provisional genre-pair fallback:** zero-tag entries whose genres contain both `Action` and
+  `Adventure` get `Action-Adventure` until real tags arrive and re-score; lone `Action` still
+  stays uncategorised.
+- Tests: `tests/enrich.test.mjs` retry/clear cycle + `tests/categories.test.mjs` fallback guard;
+  1094 unit (1093 pass / 1 skip).
+
 ## Related
 
 - `docs/launch-runners.md` — How to run step: `validateRunTarget` gating, `locateInstalledGame` defaults.

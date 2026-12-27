@@ -1212,6 +1212,21 @@ export function saveBucketOverride(title, bucket) {
  * `genreLabel` carries a user-typed genre that is not one of the GENRES buckets (manual entry) —
  * it becomes the genre part with the neutral icon, so the hub gets its own genre collection.
  */
+// Provisional bucket for tagless Steam entries: only clean multi-genre pairs, so a lone
+// "Action" genre still stays uncategorised (thin-metadata guard) while "Action + Adventure"
+// gets a sensible broad bucket until Steam tags arrive and enrichment re-scores it.
+const TAGLESS_GENRE_FALLBACKS = [
+  { genres: ["action", "adventure"], bucket: "actionadventure" },
+];
+export function taglessGenreFallback(genres = []) {
+  const have = new Set((Array.isArray(genres) ? genres : []).map(g => String(g || "").trim().toLowerCase()).filter(Boolean));
+  if (!have.size) return null;
+  for (const rule of TAGLESS_GENRE_FALLBACKS) {
+    if (rule.genres.every(g => have.has(g))) return byId(GENRES, rule.bucket) || null;
+  }
+  return null;
+}
+
 export function smartPlayableCategory({ mode, sub, genres, tags, tagVotes = null, bucketId, genreLabel = "", bias = null, adultOnly = false } = {}) {
   const m = byId(MODES, mode);
   if (!m) return null;
@@ -1222,8 +1237,9 @@ export function smartPlayableCategory({ mode, sub, genres, tags, tagVotes = null
   if (m.id === "multiplayer") return base;
   const custom = String(genreLabel || "").trim();
   if (custom) return `${base} ${genreIcon(custom)}${custom}${genreIcon(custom)}`;
-  const bucket = (bucketId && (byId(GENRES, bucketId) || byId(SIGNATURES, bucketId))) ||
+  let bucket = (bucketId && (byId(GENRES, bucketId) || byId(SIGNATURES, bucketId))) ||
     smartGenreBucket({ genres, tags, tagVotes, bias, adultOnly });
+  if (!bucket && !(Array.isArray(tags) && tags.length)) bucket = taglessGenreFallback(genres);
   if (!bucket) return base;
   return `${base} ${bucket.icon}${bucket.label}${bucket.icon}`;
 }

@@ -424,6 +424,88 @@ test("runMetadataEnrichment auto-links an exact Steam match and fills metadata",
   assert.equal(patch.version, "Build 1");
 });
 
+test("missing Steam tags stay pending on a backoff and clear once tags arrive", async () => {
+  const now = 2_000_000_000_000;
+  const game = {
+    id: "g-tags",
+    name: "Tagless New Game",
+    source: "Folder scan",
+    imported: { source: "folder", externalId: "/games/tagless" },
+    links: [{ label: "Steam", url: "https://store.steampowered.com/app/3751950/" }],
+    description: "",
+    genres: [{ name: "Action" }, { name: "Adventure" }],
+    tags: [],
+    version: "",
+    categories: ["Playable: 👤Singleplayer"],
+    media: { cover: "c", background: "b", icon: "i" },
+  };
+  assert.equal(needsEnrichment(game, { name: game.name, at: now - 1000 }, now), true, "legacy zero-tag mark is due");
+  assert.equal(
+    needsEnrichment(game, { name: game.name, at: now - 1000, metaRetryAt: now + 1000 }, now),
+    false,
+    "backoff blocks an early retry"
+  );
+  assert.equal(
+    needsEnrichment(game, { name: game.name, at: now - 1000, metaRetryAt: now - 1 }, now),
+    true,
+    "due retry runs again"
+  );
+  assert.equal(
+    needsEnrichment(game, { name: game.name, at: now - 1000, metaRetryAt: now - 1, manual: { fields: { tags: true } } }, now),
+    false,
+    "manual tags pin the entry"
+  );
+
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: key => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, String(value)),
+  };
+  try {
+    const updates = [];
+    const api = {
+      list: async () => [game],
+      get: async () => game,
+      update: async (id, patch) => updates.push(patch),
+    };
+    const services = {
+      searchGames: async () => [],
+      getGame: async () => ({ data: { name: game.name } }),
+      searchIgn: async () => [],
+      getIgnGame: async () => ({ data: {} }),
+      getHowToPlay: async () => ({ matched: true, appid: 3751950, genres: ["Action", "Adventure"], tags: [], version: "" }),
+      searchArtwork: async () => ({ results: [] }),
+    };
+    await runMetadataEnrichment({ api, services, now, onChange: null });
+    const mark = JSON.parse(store.get(ENRICH_MARKS_KEY))["g-tags"];
+    assert.ok(mark.metaRetryAt > now, "empty tags schedule a retry");
+    assert.equal(mark.metaTagsMissing, true);
+    assert.deepEqual(updates[0].categories, [
+      "Playable: 👤Singleplayer 🧭Action-Adventure🧭",
+      "Store: 📦Folder Scan📦",
+    ]);
+
+    const due = JSON.parse(store.get(ENRICH_MARKS_KEY));
+    due["g-tags"].metaRetryAt = now - 1;
+    store.set(ENRICH_MARKS_KEY, JSON.stringify(due));
+    updates.length = 0;
+    services.getHowToPlay = async () => ({
+      matched: true,
+      appid: 3751950,
+      genres: ["Action", "Adventure"],
+      tags: ["Action-Adventure", "Open World", "Pirates", "Assassins", "Stealth"],
+      version: "Build 1",
+    });
+    await runMetadataEnrichment({ api, services, now, onChange: null });
+    const done = JSON.parse(store.get(ENRICH_MARKS_KEY))["g-tags"];
+    assert.equal(done.metaRetryAt, undefined, "successful tags clear the retry");
+    assert.equal(done.metaTagsMissing, undefined);
+    assert.equal(done.metaTries, undefined);
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
 test("fetchArtworkForKind uses Steam IStoreBrowse assets first for new app ids", async () => {
   const downloads = [];
   const attempts = [];

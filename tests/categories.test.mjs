@@ -172,6 +172,12 @@ test("smartGenreBucket picks the best single genre bucket from metadata", async 
   // nothing matches → null → mode-only category
   assert.equal(smartGenreBucket({ genres: [], tags: [] }), null);
   assert.equal(smartPlayableCategory({ mode: "singleplayer", genres: [], tags: [] }), "Playable: 👤Singleplayer");
+  // Tagless Action+Adventure gets a provisional broad bucket; lone Action keeps the thin-metadata guard.
+  assert.equal(
+    smartPlayableCategory({ mode: "singleplayer", genres: ["Action", "Adventure"], tags: [] }),
+    "Playable: 👤Singleplayer 🧭Action-Adventure🧭"
+  );
+  assert.equal(smartPlayableCategory({ mode: "singleplayer", genres: ["Action"], tags: [] }), "Playable: 👤Singleplayer");
   // multiplayer: casual or competitive only — genres and an override bucket are ignored
   assert.equal(
     smartPlayableCategory({ mode: "multiplayer", sub: "casual", genres: ["Action"], tags: ["Story Rich"], bucketId: "story" }),
