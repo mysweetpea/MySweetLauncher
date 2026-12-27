@@ -2002,6 +2002,21 @@ test("buildEnrichment re-derives an automatic Playable bucket from fresh vote-we
   assert.equal(manual.patch.categories, undefined, "manual categories stay untouched");
   const noSteam = buildEnrichment(game, { ign: { name: "Resident Evil 4 Remake", genres: ["Action"] } }, null);
   assert.equal(noSteam.patch.categories, undefined, "without fresh Steam evidence the stored bucket is kept");
+  const custom = buildEnrichment(
+    { ...game, categories: [{ name: "Store: 📦Other📦" }, { name: "Playable: 👤Singleplayer 🎮Survival Horror🎮" }] },
+    { howto },
+    null
+  );
+  assert.equal(custom.patch.categories, undefined, "a typed custom bucket (even one sharing a word) stays untouched");
+  const bucketless = buildEnrichment(
+    { ...game, categories: [{ name: "Store: 📦Other📦" }, { name: "Playable: 👤Singleplayer" }] },
+    { howto },
+    null
+  );
+  assert.ok(
+    (bucketless.patch.categories || []).some(name => name === "Playable: 👤Singleplayer 👻Horror👻"),
+    "a bucket-less Playable row gains the derived bucket once fresh evidence arrives"
+  );
 });
 
 test("auditSteamLinks repairs a wrong Steam link with the name-verified appid and drops wrong auto art", async () => {

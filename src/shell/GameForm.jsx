@@ -45,7 +45,7 @@ import { getEpicGame, getHowToPlay, getIgnGame } from "./discoverApi.mjs";
  * when the how-to-play retry resolved a different, name-verified Steam appid use that instead. */
 function verifyReplacementAppid(howto, knownAppid) {
   const replacement = howto && howto.matched ? normalizeSteamAppid(howto.appid) : "";
-  return replacement && replacement !== knownAppid ? replacement : "";
+  return replacement && replacement !== knownAppid ? replacement : knownAppid;
 }
 import {
   applyMetadataPick,

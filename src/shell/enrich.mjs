@@ -14,7 +14,7 @@
  * we applied. Manual artwork picks clear that kind from the mark. Emulator/ROM entries are skipped.
  */
 
-import { parsePlayableCategory, suggestFromMetadata, smartPlayableCategory, storeCategory, MODES } from "./categories.mjs";
+import { isBuiltinGenre, parsePlayableCategory, suggestFromMetadata, smartPlayableCategory, storeCategory, MODES } from "./categories.mjs";
 import { getEpicGame, getHowToPlay, getGame, getIgnGame, searchGames, searchIgn, searchWebArtwork } from "./discoverApi.mjs";
 import { integrationStart, integrationUpdate, integrationEnd } from "./integration.mjs";
 import { PLACEHOLDER_STEAM_APPID, normalizeSteamAppid } from "./steamMatch.mjs";
@@ -897,7 +897,12 @@ export function buildEnrichment(game, { ign = null, howto = null, epic = null, d
       if (playableIndex < 0) {
         nextCats.push(playable);
         catsChanged = true;
-      } else if (steam && parsedPlayable && parsedPlayable.bucket && playable !== existingPlayable) {
+      } else if (
+        steam &&
+        parsedPlayable &&
+        (isBuiltinGenre(parsedPlayable.bucketLabel) || !parsedPlayable.bucketLabel) &&
+        playable !== existingPlayable
+      ) {
         nextCats[playableIndex] = playable;
         catsChanged = true;
       }
@@ -977,7 +982,6 @@ export async function auditSteamLinks({ api, services = DEFAULT_SERVICES, now = 
     if (bad.length) flaggedGames.push({ game, bad });
   }
   const repaired = [];
-  const marks = readEnrichMarks();
   for (const { game, bad } of flaggedGames) {
     if (game.manual && game.manual.fields && game.manual.fields.links) continue;
     if (typeof services.getHowToPlay !== "function") continue;
@@ -1007,13 +1011,16 @@ export async function auditSteamLinks({ api, services = DEFAULT_SERVICES, now = 
           }
         }
       }
+      // Re-read before writing: enrichment runs beside this audit and also writes the marks key,
+      // so a snapshot taken before the awaits could overwrite its updates for other games.
+      const marks = readEnrichMarks();
       delete marks[game.id];
+      writeEnrichMarks(marks);
       repaired.push(game.name);
     } catch {
       // leave this game for the next audit
     }
   }
-  if (repaired.length) writeEnrichMarks(marks);
   try {
     if (typeof localStorage !== "undefined" && localStorage) {
       localStorage.setItem(STEAM_LINK_AUDIT_KEY, String(now));
