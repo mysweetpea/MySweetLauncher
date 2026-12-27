@@ -1449,7 +1449,7 @@ export async function runMetadataEnrichment({
             // Only IGN's HLTB-mapped appid is dropped here; a link the entry already carries (or a
             // verified exact-name Steam match) stays even when a renamed title fails verification.
             if (verified.rejected && appidFromIgn) appid = "";
-            if ((!howto || !howto.matched) && appid && title) {
+            if ((!howto || !howto.matched) && appid && title && !verified.rejected) {
               try {
                 howto = await services.getHowToPlay("", appid);
               } catch {
