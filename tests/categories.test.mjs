@@ -555,3 +555,36 @@ test("hardening: thin metadata guard, puzzle-platformer combo, closeCall signal"
   assert.equal(genreTie.id, "party");
   assert.ok(genreTie.scores.strategy > genreTie.score, "strategy had the higher raw score before tie-break");
 });
+
+test("hardening round 2: tail-tag noise, puzzle-platformer guard, top-3 puzzle signal", async () => {
+  const { smartGenreBucket } = await import("../src/shell/categories.mjs");
+  // A #20 joke Souls-like tag on a cooking game must not define the card (top-15 tags only).
+  const cook = smartGenreBucket({
+    genres: ["Casual", "Simulation", "Free To Play"],
+    tags: ["Multiplayer", "Free to Play", "Co-op", "Cooking", "Simulation", "Funny", "Online Co-Op",
+      "Casual", "First-Person", "3D", "VR", "Singleplayer", "Physics", "Sandbox", "Indie", "Stylized",
+      "Psychological Horror", "PvE", "PvP", "Souls-like"],
+  });
+  assert.equal(cook.id, "strategy");
+  // Puzzle-Platformer without a top-6 plain Puzzle tag does not flip a platformer.
+  const chained = smartGenreBucket({
+    genres: ["Adventure", "Casual", "Indie", "Simulation"],
+    tags: ["Co-op", "Adventure", "Platformer", "Casual", "Multiplayer", "Online Co-Op",
+      "Puzzle-Platformer", "Funny", "3D Platformer", "Simulation"],
+  });
+  assert.equal(chained.id, "platformers");
+  // A top-3 plain Puzzle tag is a strong primary signal even without platformer evidence.
+  const portalRtx = smartGenreBucket({
+    genres: ["Action"],
+    tags: ["Action", "Puzzle", "First-Person", "Singleplayer", "Beautiful", "Sci-fi", "Story Rich",
+      "Realistic", "Mod", "Free to Play"],
+  });
+  assert.equal(portalRtx.id, "puzzle");
+  // A mid/tail Puzzle tag alone (Stray-like) must not beat the Adventure/genre signal.
+  const stray = smartGenreBucket({
+    genres: ["Adventure", "Indie"],
+    tags: ["Cats", "Adventure", "Atmospheric", "Singleplayer", "Cyberpunk", "Exploration", "Cute",
+      "Robots", "Puzzle", "Beautiful", "Third Person", "Horror", "Indie", "Sci-fi", "Dystopian"],
+  });
+  assert.notEqual(stray.id, "puzzle");
+});

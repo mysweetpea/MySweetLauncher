@@ -316,16 +316,19 @@ const BUCKET_TAGS = {
     strategy: 2.5, "turn-based strategy": 8, "grand strategy": 9, "4x": 8, "city builder": 6, management: 10,
     "resource management": 8, automation: 8, "base-building": 3, simulation: 2, "farming sim": 5, "life sim": 3,
     building: 2.5, "tower defense": 3, "real time strategy": 8, rts: 8, "auto battler": 4, "colony sim": 6,
-    "turn-based tactics": 6, tactical: 2.5, "sports management": 10,
+    "turn-based tactics": 6, tactical: 2.5, "sports management": 10, cooking: 10,
   },
   openworld: { "open world": 8, sandbox: 3 },
   platformers: { "precision platformer": 10, platformer: 10, "2d platformer": 10, "3d platformer": 10, "puzzle-platformer": 5 },
   deckbuilders: { deckbuilding: 10, "card battler": 5, "card game": 4, "deck builder": 12, deckbuilder: 12 },
   puzzle: { puzzle: 7, "puzzle-platformer": 6, "escape room": 12, mystery: 5, logic: 3, "match 3": 6, trivia: 5, brain: 3, "word game": 6, "hidden object": 6, physics: 2 },
   horror: { horror: 8, "survival horror": 8, "psychological horror": 8, zombies: 3, jumpscare: 5, lovecraftian: 4 },
-  survival: { survival: 4, crafting: 4, "open world survival craft": 6, "base building": 3, hunger: 3, "survival sim": 4 },
+  survival: {
+    survival: 10, crafting: 5, "open world survival craft": 10, "base building": 4,
+    hunger: 4, "survival sim": 6, zombies: 4, "post-apocalyptic": 4,
+  },
   stealth: { stealth: 10, spy: 4, thief: 4 },
-  adventure: { "point-and-click": 8, "point & click": 8, adventure: 1, "walking simulator": 4, exploration: 1.5 },
+  adventure: { "point-and-click": 8, "point & click": 8, adventure: 2.5, "walking simulator": 4, exploration: 2 },
   racing: { racing: 9, driving: 6, motorsport: 8, automobile: 6, rally: 8, formula: 6, "racing sim": 8 },
   pokemon: { "creature collection": 8, "monster taming": 8, "creature collector": 8, pokemon: 12 },
   music: { music: 7, rhythm: 8, "rhythm game": 12, "music game": 12, musical: 5, karaoke: 8 },
@@ -365,7 +368,7 @@ const BUCKET_GENRES = {
   pokemon: { pokemon: 12 },
   music: { music: 8, rhythm: 8 },
   sports: {
-    sports: 7, football: 5, soccer: 5, basketball: 5, baseball: 5, hockey: 5, golf: 5, tennis: 5,
+    sports: 5, football: 5, soccer: 5, basketball: 5, baseball: 5, hockey: 5, golf: 5, tennis: 5,
     boxing: 5, wrestling: 5, skateboarding: 4, snowboarding: 4, fishing: 5, hunting: 4,
   },
   party: { party: 8, minigames: 9, "mini games": 9, "social deduction": 6, saboteur: 4 },
@@ -653,19 +656,26 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
 
   // Steam user tags: curated weights × popularity strength, regex fallback at low weight for unknown tags
   const genreList = (genres || []).map(normToken).filter(Boolean);
-  const tagList = (tags || []).map(normToken).filter(Boolean);
+  // Only the top 15 user tags carry signal; Steam's tail is noisy (joke tags like a #20
+  // "Souls-like" on a cooking game must not define a card).
+  const tagList = (tags || []).map(normToken).filter(Boolean).slice(0, 15);
   tagList.forEach((token, index) => {
     const factor = tagStrength(token, index, tagList.length, votes);
     for (const bucket of GENRES) {
       const tagMap = BUCKET_TAGS[bucket.id] || {};
       const curated = Object.hasOwn(tagMap, token) ? tagMap[token] : undefined;
       let contribution = 0;
-      if (curated !== undefined) {
-        contribution = curated * factor;
-      } else if (!KNOWN_TAGS.has(token) && (BUCKET_RULES[bucket.id] || []).some(rule => rule.test(token))) {
-        contribution = 1.0 * factor;
+      const noisyTail =
+        (bucket.id === "soulslike" && /^souls-?like$/.test(token) && index >= 7) ||
+        (bucket.id === "puzzle" && token === "puzzle" && index >= 8);
+      if (!noisyTail) {
+        if (curated !== undefined) {
+          contribution = curated * factor;
+        } else if (!KNOWN_TAGS.has(token) && (BUCKET_RULES[bucket.id] || []).some(rule => rule.test(token))) {
+          contribution = 1.0 * factor;
+        }
+        contribution += biasBoost(bias, bucket.id, token) * factor;
       }
-      contribution += biasBoost(bias, bucket.id, token) * factor;
       if (contribution > 0) {
         scores[bucket.id] += contribution;
         if (contribution > topEvidence[bucket.id]) topEvidence[bucket.id] = contribution;
@@ -680,12 +690,17 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     scores.roguelikedeckbuilder = (scores.roguelikedeckbuilder || 0) + 20;
     topEvidence.roguelikedeckbuilder = Math.max(topEvidence.roguelikedeckbuilder || 0, 20);
   }
-  // Puzzle-platformers lean Puzzle: exact puzzle-platformer tag, or Puzzle in the top tags plus
-  // strong platformer evidence (so action games with a buried Puzzle tag don't flip).
-  const hasPuzzlePlatformerTag = comboList.includes("puzzle-platformer");
-  const puzzleIndex = tagList.findIndex(token => token === "puzzle" || token === "puzzle-platformer" || token === "logic");
+  // A top-3 plain Puzzle tag is a strong primary signal (Portal with RTX / Bridge Constructor).
+  const plainPuzzleIdx = tagList.findIndex(token => token === "puzzle");
+  if (plainPuzzleIdx >= 0 && plainPuzzleIdx < 3) {
+    scores.puzzle += 8;
+    topEvidence.puzzle = Math.max(topEvidence.puzzle, 8);
+  }
+  // Puzzle-platformers lean Puzzle only when plain Puzzle is a top-6 tag AND strong platformer
+  // evidence exists (Portal 2 / It Takes Two); Puzzle-Platformer alone on a platformer (Chained
+  // Together) must not flip it.
   const hasPlatformStrong = tagList.slice(0, 10).some(token => /platform/.test(token));
-  if (hasPuzzlePlatformerTag || (puzzleIndex >= 0 && puzzleIndex < 6 && hasPlatformStrong)) {
+  if (plainPuzzleIdx >= 0 && plainPuzzleIdx < 6 && hasPlatformStrong) {
     scores.puzzle += 12;
     topEvidence.puzzle = Math.max(topEvidence.puzzle, 12);
   }

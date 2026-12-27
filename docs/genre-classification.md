@@ -294,6 +294,37 @@ The 100-game real-metadata simulation surfaced four failure patterns and they ar
 - Tests: `tests/categories.test.mjs` hardening block (thin guard, puzzle-platformer, closeCall) and
   `tests/enrich.test.mjs` updated for the thin IGN-only behavior; 1080 tests / 1079 pass / 1 skipped.
 
+## Hardening round 2 (2026-12-27, second 100-game simulation)
+
+Second real-metadata batch (99 resolved, `Walking Simulator 2020` had no Steam result; `Together in
+Forgotten Lands` had no user tags; `LIV` had 3 tags) exposed tail-tag noise and a few weak buckets:
+
+- **Top-15 tag cap:** only the first 15 user tags feed `smartGenreBucket()`. Steam's tail contains
+  joke/irrelevant tags — One-armed cook had `Souls-like` at #20 and previously became Souls-like.
+- **Noisy-tail gates:** `Souls-like` only counts when it is a top-8 tag (`index < 7`) so Dead Cells
+  (#8) and buried joke tags stop flipping action/roguelike games; plain `Puzzle` only scores when
+  top-9 (`index < 8`) so Stray's #9 Puzzle tag stops stealing it from Adventure.
+- **Puzzle signals:** a plain `Puzzle` tag in the top 3 gets a +8 primary bonus (Portal with RTX,
+  Bridge Constructor Portal); the Puzzle-Platformer +12 combo now requires plain Puzzle in the top 6
+  AND platformer evidence in the top 10 — `Puzzle-Platformer` alone on a platformer (Chained
+  Together) no longer flips it.
+- **Bucket boosts:** Survival 10 (+ open world survival craft 10, crafting 5, base building 4,
+  zombies 4, post-apocalyptic 4) fixes DayZ / 7 Days to Die / Sons Of The Forest; `cooking: 10` in
+  Strategy & Management fixes One-armed cook / Overcooked! 2 / PlateUp!; Adventure tag 2.5 +
+  exploration 2 fixes Stray; BUCKET_GENRES sports 7→5 stops stray `Sports` genres (VRChat) beating
+  genuine categories while fishing/sports games still win.
+- **Second simulation output:** Shooter 16, Horror 10, Puzzle 10, Platformers 9, Open World 6,
+  Survival 5, Strategy 5, Story 5, Party 5, Fighting 4, Racing 3, Hack & Slash 3, Souls-like 3,
+  Sports 2, Stealth 2, Adventure 2, Sandbox 2, Metroidvania 1, RD 1, Deckbuilders 1, Action-Adventure
+  1, Roguelike 1, Uncategorised 2. 10 close calls flagged (Dead Cells Metroidvania vs Hack & Slash
+  0.10; RV There Yet? Racing vs Adventure 0.07; RuneScape Open World vs Story Rich 0.13; Wizard of
+  Legend Hack & Slash vs Roguelike 0.11; Mirror's Edge Action-Adventure vs Platformers 0.07;
+  Geometry Dash Platformers vs Music 0.11; Fallout 4 Open World vs Shooter 0.09; Tomb Raider Story
+  Rich vs Action-Adventure 0.09; LEGO Star Wars III Adventure vs Action-Adventure 0.14; GTA V
+  Enhanced Open World vs Racing 0.03). Remaining debatable: VRChat Open World, Human Fall Flat
+  Puzzle, PICO PARK Platformers, Where Winds Meet Souls-like, UNO Deckbuilders.
+- Tests: `tests/categories.test.mjs` round-2 guard block; 1081 tests / 1080 pass / 1 skipped.
+
 ## Related
 
 - `docs/launch-runners.md` — How to run step: `validateRunTarget` gating, `locateInstalledGame` defaults.
