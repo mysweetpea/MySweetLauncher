@@ -517,10 +517,11 @@ export function deriveHub(data) {
     local: [...genreRow("local"), rowUncategorised("local")].filter(Boolean),
   };
 
-  // Completed row: one card per year-quarter the games were finished in (installed-only, like
-  // every collection), newest quarter first.
+  // Completed row: one card per year-quarter the games were finished in, newest quarter first.
+  // Status rows are the one exception to the installed-only rule: a game can be completed or
+  // abandoned long after its install was deleted, so every library entry with that status stays.
   const completedBuckets = new Map();
-  for (const game of installedGames) {
+  for (const game of games) {
     const period = statusPeriod(game);
     if (!period) continue;
     if (!completedBuckets.has(period)) {
@@ -536,16 +537,15 @@ export function deriveHub(data) {
   const completedPeriods = [...completedBuckets.keys()].sort((a, b) => periodRank(b) - periodRank(a));
   const nowPeriod = currentPeriod();
   const thisPeriod = periodLabel(nowPeriod.year, nowPeriod.quarter);
-  const completed = completedPeriods.map(period => collectionOf(completedBuckets.get(period), true));
+  const completed = completedPeriods.map(period => collectionOf(completedBuckets.get(period)));
 
-  // Abandoned row: one card for the installed games the user dropped (no periods — you either
-  // abandoned it or you didn't).
-  const abandonedGames = installedGames.filter(game => isStatus(game, "Abandoned")).sort(byPlaytime);
+  // Abandoned row: one card for every library game the user dropped (no periods — you either
+  // abandoned it or you didn't), installed or not.
+  const abandonedGames = games.filter(game => isStatus(game, "Abandoned")).sort(byPlaytime);
   const abandoned = abandonedGames.length
     ? [
         collectionOf(
-          { key: "abandoned", title: "Abandoned", icon: "🚫", games: new Map(abandonedGames.map(game => [game.id, game])) },
-          true
+          { key: "abandoned", title: "Abandoned", icon: "🚫", games: new Map(abandonedGames.map(game => [game.id, game])) }
         ),
       ]
     : [];

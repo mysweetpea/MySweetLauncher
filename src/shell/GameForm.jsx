@@ -32,6 +32,7 @@ import {
 } from "./enrich.mjs";
 import RunFields from "./RunFields.jsx";
 import Select from "./Select.jsx";
+import { YearPicker } from "./YearPicker.jsx";
 import SeriesPicker from "./SeriesPicker.jsx";
 import MetadataMatchDialog from "./MetadataMatch.jsx";
 import UnlinkMetadataDialog from "./MetadataUnlink.jsx";
@@ -1164,11 +1165,16 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
                   <div className="gf-contents" data-testid="gf-state-row">
                     <label className="field">
                       <span>Completed in</span>
-                      <Select data-testid="gf-completed-year" {...bind("completedYear")}>
-                        {yearOptions(form.completedYear).map(year => (
-                          <option key={year} value={String(year)}>{year}</option>
-                        ))}
-                      </Select>
+                      <YearPicker
+                        testId="gf-completed-year"
+                        ariaLabel="Completion year"
+                        value={form.completedYear}
+                        options={yearOptions(form.completedYear)}
+                        onChange={year => {
+                          setForm(prev => ({ ...prev, completedYear: String(year) }));
+                          if (error) setError("");
+                        }}
+                      />
                     </label>
                     <label className="field">
                       <span>Quarter</span>

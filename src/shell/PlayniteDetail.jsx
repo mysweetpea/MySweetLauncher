@@ -34,6 +34,7 @@ import { requirementVerdict } from "../lib/requirementVerdict.js";
 import { useLaunchState } from "./useLaunchState.js";
 import { formatPlaytime, playtimeLabel } from "./playtimeFormat.mjs";
 import { QUARTER_LABELS, completionYearOptions, currentPeriod, statusChoices as statusNamesFor, statusPeriod, statusSlug } from "./statuses.mjs";
+import { YearPicker } from "./YearPicker.jsx";
 import Select from "./Select.jsx";
 import { LIBRARY_CHANGED_EVENT } from "./launchers.mjs";
 import { usePluginActions } from "./Plugins.jsx";
@@ -2273,17 +2274,14 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
                       <div className="gd-statuswhenrow" data-testid="pnd-status-period">
                         <span className="gd-statuswhenlbl">Completed in</span>
                         <div className="gd-statuswhenfields">
-                          <Select
+                          <YearPicker
                             className="gd-statuswhen-year"
-                            data-testid="pnd-status-year"
-                            aria-label="Completion year"
-                            value={String(statusDraft.year)}
-                            onChange={event => applyStatus("Completed", { year: Number(event.target.value), quarter: statusDraft.quarter })}
-                          >
-                            {completionYearOptions(statusDraft.year).map(year => (
-                              <option key={year} value={String(year)}>{year}</option>
-                            ))}
-                          </Select>
+                            testId="pnd-status-year"
+                            ariaLabel="Completion year"
+                            value={statusDraft.year}
+                            options={completionYearOptions(statusDraft.year)}
+                            onChange={year => applyStatus("Completed", { year, quarter: statusDraft.quarter })}
+                          />
                           <Select
                             className="gd-statuswhen-quarter"
                             data-testid="pnd-status-quarter"

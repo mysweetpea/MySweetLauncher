@@ -9426,3 +9426,29 @@ html[data-reduce-motion="true"] .fscan-check input:checked::before { animation: 
 
 /* Route boundary used by the top-nav revisit remount (display:contents keeps page layout intact). */
 .route-frame { display: contents; }
+
+/* ---- Custom completion year (Completed status) ------------------------------------------------- */
+.completion-year-input {
+  width: 84px; min-height: 34px; padding: 0 10px; border-radius: 9px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  color: var(--text); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums;
+}
+.completion-year-input::placeholder { color: color-mix(in srgb, var(--text) 42%, transparent); }
+.completion-year-input:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: 1px;
+  border-color: color-mix(in srgb, var(--accent) 48%, transparent);
+}
+/* spin buttons add noise in an inline year field */
+.completion-year-input::-webkit-inner-spin-button,
+.completion-year-input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.pnl-ctx-custom { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 8px 8px; }
+.pnl-ctx-custom .msp-select-btn { min-width: 92px; }
+.pnl-ctx-custom .pnl-ctx-quarter-select .msp-select-btn { min-width: 68px; }
+.pnl-ctx-set {
+  padding: 6px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 650;
+  color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  transition: background .15s ease, border-color .15s ease;
+}
+.pnl-ctx-set:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: color-mix(in srgb, var(--accent) 52%, transparent); }

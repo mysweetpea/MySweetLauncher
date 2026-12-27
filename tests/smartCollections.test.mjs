@@ -31,7 +31,7 @@ import {
   smartRulesComplete,
 } from "../src/shell/smartCollections.mjs";
 
-import { completionPeriod, periodLabel, statusPeriod } from "../src/shell/statuses.mjs";
+import { completionPeriod, periodLabel, statusPeriod, validCompletionYear } from "../src/shell/statuses.mjs";
 
 const require = createRequire(import.meta.url);
 const { openDatabase, runMigrations } = require("../electron/modules/core/msp-db.js");
@@ -686,6 +686,7 @@ test("status + completed rules and the Completed hub row", () => {
     game("e", "Echo", { status: "Completed" }),
     game("f", "Foxtrot", { status: " abandoned ", playtimeSeconds: 50 }),
     game("g", "Golf", { status: "Abandoned", installed: false }),
+    game("h", "Hotel", { status: "Completed", completedYear: 2012, completedQuarter: 3 }),
   ];
   assert.ok(SMART_RULES.some(rule => rule.id === "status"));
   assert.ok(SMART_RULES.some(rule => rule.id === "completed"));
@@ -711,12 +712,28 @@ test("status + completed rules and the Completed hub row", () => {
     categories: [{ id: 1, prefix: "Playable", parts: [{ icon: "", text: "Singleplayer" }], games }],
   };
   const hub = deriveHub(data);
-  assert.deepEqual(hub.rows.completed.map(item => item.title), ["2026 · Q4", "2025 · Q1"]);
-  assert.deepEqual(hub.rows.completed[0].games.map(item => item.name), ["Alpha"], "installed only");
+  assert.deepEqual(
+    hub.rows.completed.map(item => item.title),
+    ["2026 · Q4", "2025 · Q1", "2012 · Q3"],
+    "any year/quarter works, newest first"
+  );
+  assert.deepEqual(
+    hub.rows.completed[0].games.map(item => item.name),
+    ["Alpha", "Delta"],
+    "status rows keep completed games whose install is gone (Delta installed: false)"
+  );
+  assert.equal(hub.rows.completed[2].games[0].name, "Hotel", "a custom year bucket appears like any other");
   assert.equal(collectionByKey(hub, "completed:2026:4").title, "2026 · Q4");
-  // the Abandoned row exists only when an installed game carries the status
+  assert.equal(collectionByKey(hub, "completed:2012:3").title, "2012 · Q3");
+  // the Abandoned row exists when any library game carries the status, installed or not
   assert.deepEqual(hub.rows.abandoned.map(item => item.title), ["Abandoned"]);
-  assert.deepEqual(hub.rows.abandoned[0].games.map(item => item.name), ["Foxtrot", "Charlie"], "installed only, most playtime first");
+  assert.deepEqual(
+    hub.rows.abandoned[0].games.map(item => item.name),
+    ["Foxtrot", "Charlie", "Golf"],
+    "not-installed abandoned games stay; most playtime first"
+  );
+  // every other collection remains installed-only (Delta / Golf stay out of All games)
+  assert.equal(hub.all.games.some(item => item.name === "Delta" || item.name === "Golf"), false);
   assert.equal(collectionByKey(hub, "abandoned").title, "Abandoned");
   const quietHub = deriveHub({ categories: [{ id: 1, prefix: "Playable", parts: [{ icon: "", text: "Singleplayer" }], games: [game("x", "Xray")] }] });
   assert.deepEqual(quietHub.rows.abandoned, [], "no abandoned games → no Abandoned row");
@@ -741,4 +758,9 @@ test("collection hub: tile caption meta helpers", () => {
   assert.equal(statusPeriod({ status: "Abandoned", completedYear: 2026, completedQuarter: 1 }), "", "non-Completed has no period");
   assert.equal(statusPeriod({ status: "Completed" }), "", "Completed without a quarter has no period");
   assert.equal(statusPeriod(null), "");
+  assert.equal(validCompletionYear(2012), true);
+  assert.equal(validCompletionYear("1999"), true);
+  assert.equal(validCompletionYear(1899), false);
+  assert.equal(validCompletionYear(2101), false);
+  assert.equal(validCompletionYear("20x2"), false);
 });

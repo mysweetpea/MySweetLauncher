@@ -83,3 +83,9 @@ export function completionYearOptions(selected, span = 11, now = new Date()) {
 }
 
 export const QUARTER_LABELS = ["Q1", "Q2", "Q3", "Q4"];
+
+/** Any 4-digit completion year a user types themselves (pickers offer recent years + Custom year…). */
+export function validCompletionYear(value) {
+  const year = Number(value);
+  return Number.isInteger(year) && year >= 1900 && year <= 2100;
+}

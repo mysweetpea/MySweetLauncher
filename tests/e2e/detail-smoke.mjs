@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
+import { pickSelect } from "./select.mjs";
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const workDir = fs.mkdtempSync(path.join(tmpdir(), "msp-e2e-detail-"));
@@ -303,6 +304,15 @@ async function main() {
   const expectedPeriod = `${now.getFullYear()} Q${Math.floor(now.getMonth() / 3) + 1}`;
   assert.ok((await text('[data-testid="pnd-status-when"]')).includes(expectedPeriod), "Completed defaults to this quarter");
   assert.equal(await page.locator('[data-testid="pnd-status-period"]').count(), 1, "year/quarter row appears for Completed");
+  // custom year: "Custom year…" reveals a 4-digit input for any year
+  await pickSelect(page, "pnd-status-year", "Custom year…");
+  await page.fill('[data-testid="pnd-status-year-input"]', "2012");
+  await page.waitForFunction(
+    () => /2012 Q[1-4]/.test(document.querySelector('[data-testid="pnd-status-when"]')?.innerText || ""),
+    null,
+    { timeout: 6000 }
+  );
+  assert.match(await text('[data-testid="pnd-status-when"]'), /2012 Q[1-4]/, "custom completion year saves");
   await page.click('[data-testid="pnd-status-opt-on-hold"]');
   await page.waitForFunction(() => document.querySelector('[data-testid="pnd-status-label"]')?.innerText.trim() === "On Hold");
   assert.equal(await page.locator('[data-testid="pnd-status-when"]').count(), 0, "On Hold clears the quarter");

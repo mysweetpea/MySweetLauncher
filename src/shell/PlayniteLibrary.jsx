@@ -19,6 +19,7 @@ import { EmulationPage } from "./Emulation.jsx";
 import RecompImport from "./RecompImport.jsx";
 import { filterLayers } from "./layers.mjs";
 import Select from "./Select.jsx";
+import { YearPicker } from "./YearPicker.jsx";
 import LibraryHub from "./LibraryHub.jsx";
 import { COVER_ZOOM, HUB_ZOOM, RECOMP_ZOOM, clampZoom } from "./libraryZoom.mjs";
 import { COLLECTION_ORDER_EVENT, orderGames, readCollectionOrder, smartOrderScope } from "./hubOrder.mjs";
@@ -97,6 +98,7 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
   const [statuses, setStatuses] = useState(null);
   const [bulkStatus, setBulkStatus] = useState("");
   const [bulkPeriod, setBulkPeriod] = useState(currentPeriod);
+  const [ctxPeriod, setCtxPeriod] = useState(currentPeriod);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkConfirm, setBulkConfirm] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(null);
@@ -508,6 +510,7 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
       setAnchorId(game.id);
       ids = [game.id];
     }
+    setCtxPeriod(currentPeriod());
     setMenu({
       x: Math.min(event.clientX, window.innerWidth - 240),
       y: Math.min(event.clientY, window.innerHeight - 260),
@@ -1127,17 +1130,14 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
           </Select>
           {bulkStatus === "Completed" && (
             <>
-              <Select
+              <YearPicker
                 className="pnl-bulk-year"
-                data-testid="pnl-bulk-year"
-                aria-label="Completion year"
-                value={String(bulkPeriod.year)}
-                onChange={event => setBulkPeriod(prev => ({ ...prev, year: Number(event.target.value) }))}
-              >
-                {completionYearOptions(bulkPeriod.year).map(year => (
-                  <option key={year} value={String(year)}>{year}</option>
-                ))}
-              </Select>
+                testId="pnl-bulk-year"
+                ariaLabel="Completion year"
+                value={bulkPeriod.year}
+                options={completionYearOptions(bulkPeriod.year)}
+                onChange={year => setBulkPeriod(prev => ({ ...prev, year }))}
+              />
               <Select
                 className="pnl-bulk-quarter"
                 data-testid="pnl-bulk-quarter"
@@ -1252,6 +1252,38 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
                   {item.label}
                 </button>
               ))}
+              <div className="pnl-ctx-custom" data-testid="pnl-ctx-completed-custom">
+                <YearPicker
+                  className="pnl-ctx-year"
+                  testId="pnl-ctx-completed-year"
+                  ariaLabel="Completion year"
+                  value={ctxPeriod.year}
+                  options={completionYearOptions(ctxPeriod.year)}
+                  onChange={year => setCtxPeriod(prev => ({ ...prev, year }))}
+                />
+                <Select
+                  className="pnl-ctx-quarter-select"
+                  data-testid="pnl-ctx-completed-quarter"
+                  aria-label="Completion quarter"
+                  value={`Q${ctxPeriod.quarter}`}
+                  onChange={event =>
+                    setCtxPeriod(prev => ({ ...prev, quarter: Number(String(event.target.value).replace(/^Q/, "")) }))
+                  }
+                >
+                  {QUARTER_LABELS.map(quarter => (
+                    <option key={quarter} value={quarter}>{quarter}</option>
+                  ))}
+                </Select>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="pnl-ctx-set"
+                  data-testid="pnl-ctx-completed-set"
+                  onClick={() => applyStatus("Completed", ctxPeriod)}
+                >
+                  Set
+                </button>
+              </div>
             </div>
           )}
           <span className="pnl-ctx-sep" aria-hidden="true" />
