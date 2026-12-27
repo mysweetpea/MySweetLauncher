@@ -1056,11 +1056,13 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   // Minimalist arcade one-button games (Orbt XL, Timberman, Shower With Your Dad) have no
   // dedicated bucket; when nothing scores meaningfully, give them a low Action-Adventure fallback.
   const ARCADE_FALLBACK_SCORE = 12.5;
+  const ARCADE_FALLBACK_GATE = 10;
   const puzzleTop5 = tagIndex("puzzle") >= 0 && tagIndex("puzzle") < 5;
   if (tagList.includes("arcade") && !puzzleTop5) {
     const currentTop = Math.max(...Object.values(scores));
-    if (currentTop < ARCADE_FALLBACK_SCORE) {
+    if (currentTop < ARCADE_FALLBACK_GATE) {
       // Score-only fallback: Action-Adventure top-tag evidence stays 0 on purpose.
+      // Gate keeps real arcade shooters (Bit Blaster XL, Shooter 11.81) untouched.
       scores.actionadventure = Math.max(scores.actionadventure, ARCADE_FALLBACK_SCORE);
     }
   }

@@ -526,7 +526,7 @@ Applied the pasted feedback:
 
 ## Feedback round 5 — sim8 (2026-12-27)
 
-- **Arcade fallback:** low-scoring pure `Arcade` games (<10 top score) fall back to Action-Adventure
+- **Arcade fallback:** low-scoring pure `Arcade` games (top score <10) fall back to Action-Adventure (score 12.5, gate keeps arcade shooters like Bit Blaster XL untouched)
   when no Puzzle tag is top-5 — Orbt XL becomes categorised; Timberman and Shower With Your Dad
   leave noisy Simulation/Puzzle; RetroMaze keeps Puzzle.
 - **Tie-break evidence:** generic `rpg` excluded from topEvidence alongside Action/Adventure; added
