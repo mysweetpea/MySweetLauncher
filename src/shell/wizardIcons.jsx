@@ -57,6 +57,9 @@ const BUCKET_ICONS = {
   party: PartyPopper,
   roguelike: Dices,
   sandbox: Blocks,
+  towerdefense: Crown,
+  roguelikedeckbuilder: Layers,
+  metroidvania: Sprout,
 };
 
 const MODE_ICONS = { singleplayer: User, multiplayer: Users, local: Handshake };

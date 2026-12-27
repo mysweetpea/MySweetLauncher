@@ -74,6 +74,9 @@ export const GENRES = [
   { id: "party", label: "Party", icon: "🎉" },
   { id: "roguelike", label: "Roguelike", icon: "🎲" },
   { id: "sandbox", label: "Sandbox", icon: "🧱" },
+  { id: "towerdefense", label: "Tower Defense", icon: "🏰" },
+  { id: "roguelikedeckbuilder", label: "Roguelike Deckbuilder", icon: "🃏" },
+  { id: "metroidvania", label: "Metroidvania", icon: "🍄" },
 ];
 
 const byId = (list, id) => list.find(item => item.id === id) || null;
@@ -317,7 +320,7 @@ const BUCKET_TAGS = {
   },
   openworld: { "open world": 7, sandbox: 3 },
   platformers: { metroidvania: 12, "precision platformer": 10, platformer: 6, "2d platformer": 6, "3d platformer": 4, "puzzle-platformer": 4 },
-  deckbuilders: { "roguelike deckbuilder": 12, deckbuilding: 10, "card battler": 5, "card game": 4, "deck builder": 12 },
+  deckbuilders: { deckbuilding: 10, "card battler": 5, "card game": 4, "deck builder": 12, deckbuilder: 12 },
   puzzle: { puzzle: 10, "puzzle-platformer": 6, logic: 3, "match 3": 6, trivia: 5, brain: 3, "word game": 6, "hidden object": 6, physics: 2 },
   horror: { horror: 8, "survival horror": 8, "psychological horror": 8, zombies: 3, jumpscare: 5, lovecraftian: 4 },
   survival: { survival: 4, crafting: 4, "open world survival craft": 6, "base building": 3, hunger: 3, "survival sim": 4 },
@@ -337,6 +340,12 @@ const BUCKET_TAGS = {
     roguelike: 5, roguelite: 5, "rogue-lite": 5, "rogue-like": 5, "action roguelike": 3,
     "roguelike deckbuilder": 2, permadeath: 4, "dungeon crawler": 3,
   },
+  towerdefense: { "tower defense": 14, "tower defence": 14, "wave defense": 8 },
+  roguelikedeckbuilder: {
+    "roguelike deckbuilder": 20, "roguelite deckbuilder": 20, "rogue-like deckbuilder": 20,
+    "roguelike deck-building": 20, "roguelike deck building": 20,
+  },
+  metroidvania: { metroidvania: 14, "metroidvania-like": 14, "metroidvania like": 14 },
 };
 const BUCKET_GENRES = {
   shooter: { shooter: 9 },
@@ -362,6 +371,9 @@ const BUCKET_GENRES = {
   party: { party: 8, minigames: 9, "mini games": 9, "social deduction": 6, saboteur: 4 },
   sandbox: { sandbox: 8 },
   roguelike: { roguelike: 6, roguelite: 6, "rogue-lite": 6, "rogue-like": 6, "action roguelike": 3, "roguelike deckbuilder": 2 },
+  towerdefense: { "tower defense": 8, "tower defence": 8 },
+  roguelikedeckbuilder: { "roguelike deckbuilder": 10, "roguelite deckbuilder": 10 },
+  metroidvania: { metroidvania: 8 },
 };
 
 /** Fallback regexes for tags/genres that are not in the curated tables (new Steam tags keep working). */
@@ -392,6 +404,9 @@ const BUCKET_RULES = {
   party: [/^party$/i, /party\s*game/i, /mini[- ]?games?/i, /social deduction/i, /saboteur/i],
   roguelike: [/roguelike/i, /roguelite/i, /rogue[- ]?lite/i, /rogue[- ]?like/i, /permadeath/i],
   sandbox: [/sandbox/i, /design & illustration/i],
+  towerdefense: [/tower.?defen[cs]e/i],
+  roguelikedeckbuilder: [/rogue.?li(?:ke|te).{0,12}deck.?build/i],
+  metroidvania: [/metroidvania/i],
 };
 
 const normToken = value => String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -420,9 +435,8 @@ function tagStrength(token, index, count, votes) {
 }
 
 /* ---- Signatures: curated 1-2 word subgenres derived from facet combinations ------------- */
-// Each facet groups synonyms/related tags; a Signature requires its core facets to be evidenced
-// and optional boosts only raise confidence (they never add words to the card name). The current
-// broad GENRES buckets stay as fallback when no Signature matches.
+// Precision layer only: used by smart-collection "Signature is" rules and explicit user overrides;
+// automatic Library cards are the broad GENRES buckets above.
 const FACET_TERMS = {
   extraction: ["extraction", "extraction shooter", "loot extraction", "pvpve", "tarkov", "tarkov like", "escape from tarkov", "extraction based"],
   shooter: ["shooter", "fps", "first person shooter", "third person shooter", "tps", "top down shooter", "twin stick shooter", "arena shooter", "gunplay", "shoot em up", "extraction shooter", "hero shooter", "looter shooter", "tactical shooter"],
@@ -599,22 +613,9 @@ export function matchSignature({ genres = [], tags = [], tagVotes = null, bias =
  * returns { id, label, icon, score, scores, runnerUp, margin } or null when nothing matches.
  * `margin` (0..1) is how far the runner-up is from the pick — small margins are genuine close calls.
  */
-function hasLearnedBroadOverride(bias, genres, tags, signatureId) {
-  if (!bias) return false;
-  const tokens = new Set([...(genres || []), ...(tags || [])].map(normToken).filter(Boolean));
-  return Object.entries(bias).some(([key, value]) => {
-    const split = key.indexOf("|");
-    if (split < 1 || !(Number(value) > 0)) return false;
-    const bucket = key.slice(0, split);
-    const token = key.slice(split + 1);
-    return bucket !== signatureId && GENRES.some(g => g.id === bucket) && tokens.has(token);
-  });
-}
-
 export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias = null } = {}) {
-  const probe = matchSignature({ genres, tags, tagVotes, bias });
-  const signature = probe && !hasLearnedBroadOverride(bias, genres, tags, probe.id) ? probe : null;
-  if (signature) return signature;
+  // Automatic Library cards stay broad (GENRES only). Curated Signatures are derived separately
+  // by matchSignature() for smart collections and explicit user overrides.
   const scores = {};
   for (const bucket of GENRES) scores[bucket.id] = 0;
 
@@ -663,6 +664,10 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
       scores[bucket.id] += biasBoost(bias, bucket.id, token) * factor;
     }
   });
+  // Roguelike Deckbuilder requires BOTH roguelike and deckbuilding evidence.
+  const hasRogue = tagList.some(token => /^(roguelike|roguelite|rogue-lite|rogue-like)$/.test(token) || /rogueli[kt]e? deck.?build/.test(token));
+  const hasDeck = tagList.some(token => /deck.?build/.test(token) || token === "card battler");
+  if (hasRogue && hasDeck) scores.roguelikedeckbuilder = (scores.roguelikedeckbuilder || 0) + 20;
 
   let best = null;
   let runnerUp = null;

@@ -77,17 +77,7 @@ async function main() {
       await page.click('[data-testid="gf-genre-add"]');
     };
 
-    for (const label of ["Cartoony", "Ragdoll", "Physics"]) {
-      await addChip(label);
-      const chip = `[data-testid="gf-genre-${chipSlug(label)}"]`;
-      await page.waitForFunction(
-        selector => document.querySelector(selector)?.getAttribute("aria-pressed") === "true",
-        chip,
-        { timeout: 5000 }
-      );
-    }
-    assert.notEqual(await previewGenre(), "Physics Brawler", "no signature before the brawler evidence");
-    await addChip("Explosives");
+    await addChip("Physics Brawler");
     await page.waitForFunction(
       () => /Physics Brawler/.test(document.querySelector('[data-testid="gf-cat-preview-genre"]')?.textContent || ""),
       null,
@@ -95,35 +85,18 @@ async function main() {
     );
     assert.equal(await previewGenre(), "Physics Brawler");
 
-    // Adding Party (a built-in genre chip) flips the dynamic Signature to Party Brawler.
-    await page.locator('[data-testid="gf-genre-party"]').click();
-    await page.waitForFunction(
-      () => /Party Brawler/.test(document.querySelector('[data-testid="gf-cat-preview-genre"]')?.textContent || ""),
-      null,
-      { timeout: 5000 }
-    );
-    assert.equal(await previewGenre(), "Party Brawler");
-
-    // Remove Party again → back to Physics Brawler.
-    await page.locator('[data-testid="gf-genre-party"]').click();
-    await page.waitForFunction(
-      () => /Physics Brawler/.test(document.querySelector('[data-testid="gf-cat-preview-genre"]')?.textContent || ""),
-      null,
-      { timeout: 5000 }
-    );
-
     await page.locator('[data-testid="gf-save"]').click();
     await page.waitForFunction(() => !document.querySelector('[data-testid="game-form"]'), null, { timeout: 8000 });
     const saved = await page.evaluate(id => window.electron.msp.library.get(id), game.id);
-    assert.equal(saved.bucketManual, false, "signature is automatic, not a manual pin");
+    assert.equal(saved.bucketManual, false, "a typed custom genre is not a pinned bucket");
     assert.ok(
       (saved.categories || []).some(cat => /Playable: 👤Singleplayer.*Physics Brawler/.test(cat.name)),
-      `saved signature category: ${JSON.stringify(saved.categories)}`
+      `saved custom-genre card: ${JSON.stringify(saved.categories)}`
     );
-    assert.deepEqual((saved.genres || []).map(g => g.name).sort(), ["Cartoony", "Explosives", "Physics", "Ragdoll"]);
+    assert.deepEqual((saved.genres || []).map(g => g.name).sort(), ["Physics Brawler"]);
 
     assert.deepEqual(errors, [], `console/page errors:\n${errors.join("\n")}`);
-    console.log("signature smoke: PASS — four descriptors → Physics Brawler, Party flips to Party Brawler, saved auto");
+    console.log("signature smoke: PASS — custom genre Physics Brawler becomes the Library card override");
   } finally {
     await app.close().catch(() => {});
     fs.rmSync(work, { recursive: true, force: true });

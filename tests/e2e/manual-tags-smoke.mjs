@@ -94,19 +94,23 @@ async function main() {
     };
 
     await openEdit();
-    // 1. Custom tags alone drive the Library card instead of sticking to the old built-in bucket.
+    // 1. Custom tags are stored for smart collections; the automatic Library card stays broad.
     await addChip("tag", "Ragdoll Physics");
+    await sleep(250);
+    assert.equal(await chipPressed("tag", "Ragdoll Physics"), "true");
+    assert.equal(await previewGenre(), "Action-Adventure");
+    await addChip("tag", "Explosives / Combat");
+    await sleep(250);
+    assert.equal(await previewGenre(), "Action-Adventure", "tags do not replace the broad card");
+
+    // 2. Same label in both sections is impossible: adding it as a Genre moves it out of Tags,
+    // and a user-authored custom Genre becomes the Library card override.
+    await addChip("genre", "Explosives / Combat");
     await page.waitForFunction(
-      () => /Ragdoll Physics/.test(document.querySelector('[data-testid="gf-cat-preview-genre"]')?.textContent || ""),
+      () => /Explosives\s+Combat/.test(document.querySelector('[data-testid="gf-cat-preview-genre"]')?.textContent || ""),
       null,
       { timeout: 5000 }
     );
-    assert.match(await previewGenre(), /Ragdoll Physics/);
-    await addChip("tag", "Explosives / Combat");
-    assert.match(await previewGenre(), /Ragdoll Physics/, "first custom tag stays primary");
-
-    // 2. Same label in both sections is impossible: adding it as a Genre moves it out of Tags.
-    await addChip("genre", "Explosives / Combat");
     await sleep(250);
     assert.equal(await chipPressed("genre", "Explosives / Combat"), "true");
     assert.notEqual(await chipPressed("tag", "Explosives / Combat"), "true", "tag duplicate removed");
@@ -114,6 +118,7 @@ async function main() {
     await sleep(250);
     assert.equal(await chipPressed("genre", "Cartoony"), "true");
     assert.notEqual(await chipPressed("tag", "Cartoony"), "true");
+    assert.match(await previewGenre(), /Explosives\s+Combat/, "first typed custom genre stays the override");
 
     // 3. Every custom genre/tag is offered as a Primary genre choice and can be saved.
     await page.locator('[data-testid="gf-tab-basics"]').click();
@@ -137,7 +142,7 @@ async function main() {
     assert.match(await previewGenre(), /Ragdoll Physics/, "saved manual pin survives a new tag edit");
 
     assert.deepEqual(errors, [], `console/page errors:\n${errors.join("\n")}`);
-    console.log("manual tags smoke: PASS — custom tags drive the card, no genre/tag duplicates, custom options + saved pin");
+    console.log("manual tags smoke: PASS — custom tags stay for smart collections, custom genre overrides the card, no duplicates, saved pin");
   } finally {
     await app.close().catch(() => {});
     fs.rmSync(work, { recursive: true, force: true });

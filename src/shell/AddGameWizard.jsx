@@ -533,25 +533,12 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
   // Primary genre shown on Playable: explicit override > curated Signature > user-typed genre > auto bucket
   const overriddenGenre = bucketOverride ? GENRES.find(g => g.id === bucketOverride) || SIGNATURES.find(s => s.id === bucketOverride) || null : null;
   const customOverride = bucketOverride && bucketOverride.startsWith("custom:") ? bucketOverride.slice(7) : "";
-  // Manual entries with only custom tags still get a Library card genre: first custom tag not in
-  // the stock suggestions when nothing scores or a custom genre was typed.
-  const customTagFallback =
-    manualChips && !customGenreLabel && !autoBucket && mode !== "multiplayer"
-      ? [...tagNames].find(
-          label =>
-            addedTags.some(tag => tag.toLowerCase() === label.toLowerCase()) &&
-            !TAG_SUGGESTIONS.some(stock => stock.toLowerCase() === label.toLowerCase())
-        ) || ""
-      : "";
-  const signatureLabel = autoBucket && autoBucket.signature ? autoBucket.label : "";
   const effectiveGenreLabel =
     mode === "multiplayer"
       ? ""
       : customOverride ||
         (overriddenGenre ? overriddenGenre.label : "") ||
-        signatureLabel ||
         customGenreLabel ||
-        customTagFallback ||
         (autoBucket ? autoBucket.label : "");
   const categories = useMemo(
     () =>
@@ -638,7 +625,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
     }
   }
   // the "Auto" option resolves to the user's own genre when one is typed
-  const autoOptionLabel = customGenreLabel || customTagFallback || autoBucketLabel;
+  const autoOptionLabel = customGenreLabel || autoBucketLabel;
 
   const switchSource = next => {
     if (next === source) return;

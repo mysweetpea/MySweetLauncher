@@ -229,44 +229,41 @@ against 1.0 for a co-op mention, and ties go local first, then singleplayer — 
 Multiplayer" with nothing else stays singleplayer, the same conservative tie as the Steam path. The
 wizard also falls back to this when a Steam page exists but has no play-style categories.
 
-## Signature cards (curated subgenres)
+## Broad Library cards + precision layer
 
-`SIGNATURES` in `src/shell/categories.mjs` is a curated catalog of 1-2 word subgenre cards
-(`Extraction Shooter`, `Battle Royale`, `Roguelike Deckbuilder`, `Souls-like`, `Hero Shooter`,
-`Looter Shooter`, `Metroidvania`, `Tactical Shooter`, `Party Brawler`, `Physics Brawler`,
-`Tower Defense`).
-Each Signature is defined by required facet families (`extraction`, `shooter`, `ragdoll`/`physics`,
-`brawler`, `roguelike`, `deckbuilder`, ...), optional boosts, avoid terms and a priority.
+The automatic Library card is always a **broad GENRES bucket** (`src/shell/categories.mjs`). Broad
+navigation beats thin subgenre slices: Borderlands 4 and Call of Duty MW4 both land in **Shooter**,
+not one-game Looter Shooter / Tactical Shooter cards.
 
-- **Facet matching is exact-label, not substring:** a tag/genre normalises (case, punctuation,
-  diacritics, simple stemming) and matches a facet alias as a whole label. `Party-Based RPG` does
-  not count as `Party`; `Challenging Combat` does not count as `brawler`.
-- **Order-independent evidence:** when persisted `tagVotes` exist, each matching tag's weight is its
-  vote share (`share × 17`, floor 0.35, cap 2.4); without votes a flat weight is used. Stored tags
-  come back alphabetical from `getGame`, so position is never used.
-- Required facet score threshold is 4 (one strong tag or genre passes); a Signature with `mins` can
-  adjust that (`party-brawler` accepts a weaker brawler facet).
-  When several Signatures match, priority picks the concept (`Extraction Shooter` beats
-  `Tactical Shooter`; `Party Brawler` beats `Physics Brawler` when Party evidence is present).
-- **Fallback:** no Signature match → the current broad `GENRES` bucket remains the Library card.
-- **Manual entries:** the Signature matcher runs before user-typed custom genre labels (so
-  `Cartoony + Ragdoll + Physics + Explosives` → `Physics Brawler`, and adding `Party` → `Party Brawler`),
-  then custom genre, then broad bucket. `Primary genre` offers GENRES + SIGNATURES + custom labels.
-- **Multiplayer:** play style only — `Playable: 👥Multiplayer 🐉Casual🐉` or
-  `Playable: 👥Multiplayer 🐦Competitive🐦`, never a genre/Signature part. The hub Multiplayer row
-  shows only Casual Multiplayer / Competitive Multiplayer cards; any legacy genre/Signature part is
-  ignored by `deriveHub()` and stripped by `scripts/rebucket-categories.mjs`. Signatures and broad
-  fallback apply to Singleplayer and Local only.
-- `smartGenreBucket()` returns the Signature first (result has `signature: true`, `scores` are facet
-  scores) and otherwise the broad bucket. Learned broad overrides (`readBucketLearning`) still skip
-  Signature matching when a broad bucket bias matches the same tokens; Signature picks record bias
-  under their Signature id.
-- `scripts/rebucket-categories.mjs` default upgrades existing Playable categories only when a
-  Signature matches (and writes multiplayer Signatures); `--all` re-derives every broad bucket too.
-  Run 2026-12-27 moved 97 games to Signature cards; audited broad fallbacks (RE4 Horror, Palworld
-  Survival, BombSquad Action-Adventure, ...) stayed untouched. Tests: `tests/categories.test.mjs`
-  Signature block + `tests/e2e/signature-smoke.mjs`; live `BombSquad` remains broad until the user
-  enters tags/genres.
+- **Promoted first-class buckets:** Tower Defense, Roguelike Deckbuilder and Metroidvania sit beside
+  Shooter, Puzzle, Driving & Racing, Souls-like, etc. Roguelike Deckbuilder requires both roguelike
+  and deckbuilding evidence (combo bonus); Metroidvania outweighs Platformers when tagged; Tower
+  Defense outweighs Strategy & Management.
+- **Signatures are precision-only:** `SIGNATURES` / `matchSignature()` stay for smart-collection
+  rules and explicit manual overrides. They never create automatic cards. Evidence is
+  order-independent (tagVotes share when present, flat weight otherwise); facets match whole
+  normalised labels, not substrings.
+- **Multiplayer:** play style only — `Playable: 👥Multiplayer 🐉Casual🐉` / `🐦Competitive🐦`; no
+  genre or Signature part, and the hub Multiplayer row shows only Casual/Competitive cards.
+- **Smart collection rules:** `In stored genre`, `Has tag`, and `Signature is` evaluate the stored
+  metadata/user genres + tags (or the derived Signature) so users can build personal collections
+  like Looters, Physics Brawlers, or Cartoony + Explosives. Explorer games carry `storedGenres`,
+  `tags`, and `signature`; the hub exposes option lists (`storedGenreTitles`, `tagTitles`,
+  `signatureTitles`).
+- **Manual override:** a user-typed custom Genre (or an explicitly picked Primary genre, including
+  Signature options) still becomes the Library card. Custom tags alone no longer replace the broad
+  card — they stay stored for smart collections. Genre/tag labels remain mutually exclusive, and
+  editing tags keeps the current broad card when nothing new scores.
+- **Migration:** `scripts/rebucket-categories.mjs` default retires automatic Signature-only cards
+  back to their broad bucket (manual pins and promoted GENRES cards are left alone); `--all` still
+  re-derives every broad bucket. Last run: 19 games re-bucketed (Looter/Tactical/Hero/Extraction/
+  Battle Royale shooters → Shooter, Party/Physics Brawlers → Party/Fighting), 8 retired categories
+  removed; installed hub: Shooter 13, Story Rich 10, Horror 10, Action-Adventure 7, Souls-like 6,
+  Tower Defense 4, Strategy 4, etc. BombSquad stays Action-Adventure until it has a custom genre
+  override (or a smart collection).
+- **Tests:** `tests/categories.test.mjs`, `tests/smartCollections.test.mjs` (new rule matching),
+  `tests/e2e/signature-smoke.mjs` (manual custom-genre override), `tests/e2e/manual-tags-smoke.mjs`
+  (tags stay stored, broad card preserved, custom genre override + saved pin).
 
 ## Related
 

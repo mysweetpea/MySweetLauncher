@@ -1474,7 +1474,25 @@ function explorerSteamMaps(db) {
   return { links, imports, overrides };
 }
 
-const explorerGame = (row, steamMaps) => ({
+function explorerStoredMaps(db) {
+  const storedGenres = new Map();
+  const tags = new Map();
+  for (const row of db
+    .prepare("SELECT gg.game_id AS id, gr.name AS name FROM game_genres gg JOIN genres gr ON gr.id = gg.genre_id")
+    .all()) {
+    if (!storedGenres.has(row.id)) storedGenres.set(row.id, []);
+    storedGenres.get(row.id).push(row.name);
+  }
+  for (const row of db
+    .prepare("SELECT gt.game_id AS id, t.name AS name FROM game_tags gt JOIN tags t ON t.id = gt.tag_id")
+    .all()) {
+    if (!tags.has(row.id)) tags.set(row.id, []);
+    tags.get(row.id).push(row.name);
+  }
+  return { storedGenres, tags };
+}
+
+const explorerGame = (row, steamMaps, storedMaps) => ({
   id: row.id,
   name: row.name,
   source: row.source || "",
@@ -1496,6 +1514,8 @@ const explorerGame = (row, steamMaps) => ({
     : "",
   developerName: row.developer_name || "",
   publisherName: row.publisher_name || "",
+  storedGenres: (storedMaps && storedMaps.storedGenres.get(row.id)) || [],
+  tags: (storedMaps && storedMaps.tags.get(row.id)) || [],
 });
 
 /**
@@ -1506,6 +1526,7 @@ const explorerGame = (row, steamMaps) => ({
 function explorer(db) {
   const cats = db.prepare("SELECT id, guid, name FROM categories ORDER BY id").all();
   const steamMaps = explorerSteamMaps(db);
+  const storedMaps = explorerStoredMaps(db);
   const rows = db
     .prepare(
       `SELECT gc.category_id AS cid, g.id AS id, g.name AS name, g.source AS source,
@@ -1529,7 +1550,7 @@ function explorer(db) {
   for (const row of rows) {
     const key = Number(row.cid);
     if (!byCat.has(key)) byCat.set(key, []);
-    byCat.get(key).push(explorerGame(row, steamMaps));
+    byCat.get(key).push(explorerGame(row, steamMaps, storedMaps));
   }
   const rank = prefix => {
     const i = EXPLORER_GROUP_ORDER.indexOf(String(prefix || "").toLowerCase());
@@ -2083,6 +2104,9 @@ const SMART_RULE_IDS = [
   "company",
   "status",
   "completed",
+  "storedgenre",
+  "tag",
+  "signature",
 ];
 const SMART_RULES_MAX = 20;
 const SMART_NAME_MAX = 80;
@@ -2114,7 +2138,7 @@ function smartCollectionFromRow(row) {
 
 // Mirrors SMART_RULES kinds in src/shell/smartCollections.mjs — keep in sync when adding a rule type.
 const SMART_RULE_NUMERIC = ["played", "playedover", "added", "smaller", "larger"];
-const SMART_RULE_VALUED = ["genre", "store", "mode", "name", "company", "status", "completed"];
+const SMART_RULE_VALUED = ["genre", "store", "mode", "name", "company", "status", "completed", "storedgenre", "tag", "signature"];
 
 function cleanSmartRule(rule) {
   if (!rule || typeof rule !== "object") return null;

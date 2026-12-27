@@ -10,7 +10,7 @@
  * each rule's own AND/OR connector (legacy rules without one fall back to the collection match mode).
  */
 
-import { MODES } from "./categories.mjs";
+import { MODES, SIGNATURES, matchSignature } from "./categories.mjs";
 
 /** Title of the catch-all bucket games without a genre land in; also a valid "In genre" pick. */
 export const UNCATEGORISED = "Uncategorised";
@@ -32,6 +32,9 @@ export const SMART_RULES = [
   { id: "smaller", label: "Smaller than", kind: "num", unit: "GB", def: 20 },
   { id: "larger", label: "Larger than", kind: "num", unit: "GB", def: 50 },
   { id: "genre", label: "In genre", kind: "pick", def: "Combat" },
+  { id: "storedgenre", label: "In stored genre", kind: "pick", def: "" },
+  { id: "tag", label: "Has tag", kind: "pick", def: "" },
+  { id: "signature", label: "Signature is", kind: "pick", def: "Looter Shooter" },
   { id: "store", label: "From store", kind: "pick", def: "Steam" },
   { id: "mode", label: "Play style", kind: "pick", def: "Singleplayer" },
   { id: "status", label: "Status is", kind: "pick", def: "Completed" },
@@ -71,6 +74,13 @@ export function smartRuleOptions(rule, hub) {
   if (rule.t === "genre") {
     const list = hub.genreTitles.slice();
     if (hub.uncategorised.games.length) list.push(UNCATEGORISED);
+    return list;
+  }
+  if (rule.t === "storedgenre") return (hub.storedGenreTitles || []).slice();
+  if (rule.t === "tag") return (hub.tagTitles || []).slice();
+  if (rule.t === "signature") {
+    const list = SIGNATURES.map(sig => sig.label);
+    for (const label of hub.signatureTitles || []) if (label && !list.includes(label)) list.push(label);
     return list;
   }
   if (rule.t === "store") return hub.storeTitles.slice();
@@ -127,6 +137,12 @@ export function smartRuleText(rule) {
       return `Larger than ${smartRuleNumberOr(rule)} GB`;
     case "genre":
       return `In genre ${rule.v}`;
+    case "storedgenre":
+      return `In stored genre ${rule.v}`;
+    case "tag":
+      return `Has tag ${rule.v}`;
+    case "signature":
+      return `Signature is ${rule.v}`;
     case "store":
       return `From store ${rule.v}`;
     case "mode":
@@ -181,6 +197,18 @@ export function matchSmartRule(game, rule, now = Date.now()) {
       return game.sizeBytes != null && game.sizeBytes > 0 && Number.isFinite(n) && game.sizeBytes > n * 1e9;
     case "genre":
       return rule.v === UNCATEGORISED ? !(game.genres || []).length : (game.genres || []).includes(rule.v);
+    case "storedgenre": {
+      const needle = String(rule.v || "").toLowerCase();
+      return (game.storedGenres || []).some(label => String(label).toLowerCase() === needle);
+    }
+    case "tag": {
+      const needle = String(rule.v || "").toLowerCase();
+      return (game.tags || []).some(label => String(label).toLowerCase() === needle);
+    }
+    case "signature": {
+      const needle = String(rule.v || "").toLowerCase();
+      return String(game.signature || "").toLowerCase() === needle;
+    }
     case "store":
       return (game.stores || []).includes(rule.v);
     case "mode":
@@ -427,11 +455,17 @@ export function deriveHub(data) {
 
   const games = [...gamesById.values()].map(game => {
     const facet = facetOf(game.id);
+    const storedGenres = Array.isArray(game.storedGenres) ? game.storedGenres : [];
+    const tags = Array.isArray(game.tags) ? game.tags : [];
+    const signature = matchSignature({ genres: storedGenres, tags });
     return {
       ...game,
       genres: [...facet.genres],
       stores: [...facet.stores],
       modes: [...facet.modes],
+      storedGenres,
+      tags,
+      signature: signature ? signature.label : "",
     };
   });
   // collections expose the enriched games (facets attached) so tiles can show their genres
@@ -578,6 +612,9 @@ export function deriveHub(data) {
     genreTitles: playstyle.map(collection => collection.title),
     modeTitles: modes.map(collection => collection.title),
     storeTitles: storeCollections.map(collection => collection.title),
+    storedGenreTitles: [...new Set(games.flatMap(game => game.storedGenres))].sort((a, b) => a.localeCompare(b)),
+    tagTitles: [...new Set(games.flatMap(game => game.tags))].sort((a, b) => a.localeCompare(b)),
+    signatureTitles: [...new Set(games.map(game => game.signature).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
     totalBytes: all.reduce((sum, game) => sum + (game.sizeBytes || 0), 0),
   };
 }

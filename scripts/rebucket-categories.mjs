@@ -147,6 +147,7 @@ for (const row of db.prepare("SELECT id, name FROM categories ORDER BY id").all(
   const multiplayer = mode === "multiplayer";
   const genreText = genrePart(row.name);
   const genreIsKnown = Boolean(genreText) && knownLabels.has(genreText.toLowerCase());
+  const retiredSignature = Boolean(genreText) && cat.isSignatureLabel(genreText) && !cat.isBuiltinGenre(genreText);
   const games = gamesOf(row.id);
 
   if (multiplayer) {
@@ -179,16 +180,18 @@ for (const row of db.prepare("SELECT id, name FROM categories ORDER BY id").all(
   }
 
   for (const game of games) {
+    const manualPin = db.prepare("SELECT value FROM kv WHERE key = ?").get(`bucketmanual:${game.id}`);
+    if (manualPin && String(manualPin.value || "") === "1") continue;
     const { genres, tags, tagVotes } = gameMeta(game.id);
     const bucket = cat.smartGenreBucket({ genres, tags, tagVotes });
     if (!bucket) {
-      if (genreText) skipped.push(`${game.name}: no Signature/bucket scores (kept ${genreText})`);
+      if (genreText) skipped.push(`${game.name}: no broad bucket scores (kept ${genreText})`);
       continue;
     }
     const target = cat.smartPlayableCategory({ mode, sub, bucketId: bucket.id });
     if (!target || target.toLowerCase() === row.name.toLowerCase()) continue;
-    // without --all only upgrade confident Signatures (leave audited broad buckets alone)
-    if (genreIsKnown && !all && !bucket.signature) continue;
+    // without --all only retire automatic Signature-only cards (audited broad/GENRES cards stay)
+    if (genreIsKnown && !all && !retiredSignature) continue;
     moveGame(game, row, target);
   }
 }

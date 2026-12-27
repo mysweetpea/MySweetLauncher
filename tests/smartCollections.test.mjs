@@ -772,3 +772,32 @@ test("multiplayer rows are Casual/Competitive only — any genre/Signature part 
   assert.equal(hub.games.find(g => g.id === "a").genres.length, 0, "multiplayer never gains a genre facet");
   assert.equal(hub.games.find(g => g.id === "b").genres.length, 0);
 });
+
+test("smart collection rules: stored genre, tag, and derived Signature", async () => {
+  const { deriveHub, matchSmartRule, smartRuleOptions, smartRuleText } = await import("../src/shell/smartCollections.mjs");
+  const bomb = { ...game("b", "BombSquad"), storedGenres: ["Cartoony", "Ragdoll", "Physics", "Explosives"], tags: ["Party"] };
+  const border = { ...game("c", "Borderlands 4"), storedGenres: ["Action", "Shooter"], tags: ["Looter Shooter", "FPS", "Open World"] };
+  const data = {
+    total: 2,
+    games: { b: bomb, c: border },
+    categories: [
+      { id: 1, prefix: "Playable", parts: [{ icon: "👤", text: "Singleplayer" }, { icon: "🎯", text: "Shooter" }], games: [border], count: 1 },
+      { id: 2, prefix: "Playable", parts: [{ icon: "👤", text: "Singleplayer" }, { icon: "🎯", text: "Shooter" }], games: [bomb], count: 1 },
+    ],
+  };
+  const hub = deriveHub(data);
+  assert.equal(hub.games.find(g => g.id === "b").signature, "Party Brawler");
+  assert.equal(hub.games.find(g => g.id === "c").signature, "Looter Shooter");
+  assert.ok(hub.tagTitles.includes("Looter Shooter"));
+  assert.ok(hub.storedGenreTitles.includes("Cartoony"));
+  assert.equal(matchSmartRule(hub.games.find(g => g.id === "b"), { t: "storedgenre", v: "Cartoony" }), true);
+  assert.equal(matchSmartRule(hub.games.find(g => g.id === "b"), { t: "tag", v: "Party" }), true);
+  assert.equal(matchSmartRule(hub.games.find(g => g.id === "c"), { t: "tag", v: "Party" }), false);
+  assert.equal(matchSmartRule(hub.games.find(g => g.id === "c"), { t: "storedgenre", v: "Action" }), true);
+  assert.equal(matchSmartRule(hub.games.find(g => g.id === "b"), { t: "signature", v: "Looter Shooter" }), false);
+  assert.equal(smartRuleText({ t: "tag", v: "Cartoony" }), "Has tag Cartoony");
+  assert.equal(smartRuleText({ t: "storedgenre", v: "Action" }), "In stored genre Action");
+  assert.equal(smartRuleText({ t: "signature", v: "Looter Shooter" }), "Signature is Looter Shooter");
+  assert.ok(smartRuleOptions({ t: "tag" }, hub).includes("Looter Shooter"));
+  assert.ok(smartRuleOptions({ t: "signature" }, hub).includes("Physics Brawler"));
+});
