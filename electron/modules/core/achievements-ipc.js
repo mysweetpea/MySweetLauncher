@@ -8,7 +8,7 @@
  *  - IPC: `msp:achievements:{state,game,refresh,rescan,linkAppid}`.
  */
 
-const { app, ipcMain, BrowserWindow, Notification, desktopCapturer, screen, dialog } = require("electron");
+const { app, ipcMain, BrowserWindow, Notification, desktopCapturer, screen, dialog, nativeImage } = require("electron");
 const { execFile } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -19,17 +19,21 @@ const ach = require("./achievements");
 const consoleAch = require("./consoleAchievements");
 const { activeOwnPrefixRoot, parsePrefixSets } = require("./prefixPaths");
 const overlay = require("./overlay-host");
+const toastIcons = require("./toast-icons");
 const { getMainWindow, isOverlayWindow } = require("./window-identity");
 
 const TICK_MS = 3000;
 const PLAN_TTL_MS = 60000;
 const CATCH_UP_WINDOW_S = 180; // unlocks older than this are backfilled: toast still fires, screenshot is skipped
+const BURST_BACKFILL_THRESHOLD = 4; // more old unlocks than this in one tick → one summary toast
+const TOAST_DEDUPE_MS = 4000;
 
 let plan = [];
 let planAt = 0;
 let timer = null;
 let scanning = false;
 const mtimeCache = new Map();
+const recentToastKeys = new Map(); // dedupe rapid duplicate unlock events
 
 // -------------------------------------------------------------------- kv
 
@@ -46,6 +50,55 @@ function kvSet(key, value) {
 
 function appidOverrideKey(gameId) {
   return `achievement_appid:${gameId}`;
+}
+
+function toastIconOptions() {
+  return {
+    cacheDir: path.join(app.getPath("userData"), "achievement-icon-cache"),
+    dataDir: msp.xdgDataDir(),
+  };
+}
+
+/** Toast payload icon: local/cached data URL when available; kick off a background cache on miss. */
+function resolvePayloadIcon(icon) {
+  if (!icon) return "";
+  const options = toastIconOptions();
+  const resolved = toastIcons.resolveIconSync(icon, options);
+  if (resolved === icon && /^https?:\/\//i.test(icon)) toastIcons.cacheIcon(icon, options).catch(() => {});
+  return resolved;
+}
+
+async function warmGameIcons(db, gameId) {
+  try {
+    const rows = db
+      .prepare("SELECT DISTINCT icon_unlocked, icon_locked FROM achievements WHERE game_id = ? LIMIT 200")
+      .all(gameId);
+    const icons = [];
+    for (const row of rows) {
+      if (row.icon_unlocked) icons.push(row.icon_unlocked);
+      if (row.icon_locked) icons.push(row.icon_locked);
+    }
+    await toastIcons.warmIcons(icons, toastIconOptions());
+  } catch {
+    // icon cache is best-effort; remote URL still works as fallback
+  }
+}
+
+/**
+ * On a fresh import the watcher can see emulator state before the official Steam schema lands.
+ * Defer state-file parsing while auto-refresh is armed and has neither succeeded nor failed yet,
+ * so unlocks + toasts use the real names/icons instead of creating lowercase ghost rows.
+ */
+function awaitingOfficialSchema(db, entry) {
+  if (!entry || entry.retro || !entry.appid || !autoRefreshEnabled()) return false;
+  try {
+    const meta = db.prepare("SELECT excluded FROM achievement_game_meta WHERE game_id = ?").get(entry.gameId);
+    if (meta && meta.excluded) return false;
+    if (kvGet(`achievement_meta:${entry.gameId}`) || kvGet(`achievement_attempt:${entry.gameId}`)) return false;
+    return !db.prepare("SELECT 1 FROM achievements WHERE game_id = ? AND origin != '' LIMIT 1").get(entry.gameId);
+  } catch {
+    return false;
+  }
 }
 
 const SHOTS_KEY = "achievement_screenshots"; // legacy single-setting key
@@ -308,7 +361,7 @@ function unlockPayloadFromRow(row, { gameId, apiName, gameName }) {
     apiName,
     name: row.name || apiName,
     description: row.description || "",
-    icon: row.icon_unlocked || row.icon_locked || "",
+    icon: resolvePayloadIcon(row.icon_unlocked || row.icon_locked || ""),
     tone: rarity.tone,
     rarityRated: rarity.rated,
     rarityPct: rarity.measured ? rarity.pct : null,
@@ -339,6 +392,19 @@ function announceManualUnlock(db, gameId, apiName) {
 }
 
 function emitUnlock(payload) {
+  const now = Date.now();
+  const dedupeKey = [
+    payload.gameId || "",
+    payload.kind || "achievement",
+    payload.apiName || payload.name || "",
+    payload.unlockedAt || "",
+  ].join("|");
+  const previous = recentToastKeys.get(dedupeKey);
+  if (previous && now - previous < TOAST_DEDUPE_MS) return;
+  recentToastKeys.set(dedupeKey, now);
+  if (recentToastKeys.size > 200) {
+    for (const [key, at] of recentToastKeys) if (now - at > 60000) recentToastKeys.delete(key);
+  }
   const settings = notifySettings();
   const main = getMainWindow();
   // Launcher focused → the toast renders inside the launcher DOM (no always-on-top window). Any
@@ -369,7 +435,12 @@ function showDesktopUnlock(payload) {
       // Overlay toast failed to open: fall back to the OS chime, but still honour the mute setting.
       silent: payload.sound === false
     };
-    if (payload.icon && payload.icon.startsWith("/") && fs.existsSync(payload.icon)) options.icon = payload.icon;
+    if (payload.icon && payload.icon.startsWith("data:image/")) {
+      const image = nativeImage.createFromDataURL(payload.icon);
+      if (!image.isEmpty()) options.icon = image;
+    } else if (payload.icon && payload.icon.startsWith("/") && fs.existsSync(payload.icon)) {
+      options.icon = payload.icon;
+    }
     const notification = new Notification(options);
     notification.on("click", () => {
       const win = getMainWindow();
@@ -387,18 +458,46 @@ function showDesktopUnlock(payload) {
 function emitFreshUnlocks(db, entry, fresh, bucket) {
   let count = 0;
   const defStmt = db.prepare("SELECT name, description, icon_unlocked, icon_locked, rarity, rarity_label FROM achievements WHERE game_id = ? AND api_name = ?");
+  const items = [];
   for (const unlock of fresh) {
     count += 1;
     const nowS = Math.floor(Date.now() / 1000);
     const recent = !unlock.unlockTime || Math.abs(nowS - unlock.unlockTime) <= CATCH_UP_WINDOW_S;
     const def = defStmt.get(entry.gameId, unlock.apiName) || {};
-    emitUnlock({
-      ...unlockPayloadFromRow(def, { gameId: entry.gameId, apiName: unlock.apiName, gameName: entry.name }),
-      unlockedAt: unlock.unlockedAt,
-      unlockTime: unlock.unlockTime || nowS,
-    });
     bucket.push({ unlock, recent });
     if (recent) captureUnlockShot(entry, unlock.apiName, { delay: true }).catch(() => {});
+    items.push({ unlock, recent, def });
+  }
+  const backfilled = items.filter(item => !item.recent);
+  // Fresh imports can backfill dozens of old unlocks from a save file. Rather than flooding the
+  // toast stack (and queue-overflowing it), show one summary when the whole batch is backfilled.
+  if (backfilled.length > BURST_BACKFILL_THRESHOLD && backfilled.length === items.length) {
+    const first = items[0];
+    const def = first.def || {};
+    const now = Math.floor(Date.now() / 1000);
+    emitUnlock({
+      gameId: entry.gameId,
+      gameName: entry.name,
+      apiName: "__backfill_burst__",
+      eyebrow: "Achievements unlocked",
+      name: `${items.length} achievements unlocked`,
+      description: "Backfilled from your save",
+      icon: resolvePayloadIcon(def.icon_unlocked || def.icon_locked || ""),
+      tone: "common",
+      rarityRated: false,
+      rarityPct: null,
+      unlockedAt: first.unlock.unlockedAt || new Date().toISOString(),
+      unlockTime: now,
+    });
+    return count;
+  }
+  for (const item of items) {
+    const nowS = Math.floor(Date.now() / 1000);
+    emitUnlock({
+      ...unlockPayloadFromRow(item.def, { gameId: entry.gameId, apiName: item.unlock.apiName, gameName: entry.name }),
+      unlockedAt: item.unlock.unlockedAt,
+      unlockTime: item.unlock.unlockTime || nowS,
+    });
   }
   return count;
 }
@@ -437,8 +536,9 @@ function tick({ force = false } = {}) {
             }
           }
         }
+        const deferUntilSchema = awaitingOfficialSchema(db, entry);
         stateFiles =
-          entry.retro || entry.emulatorMismatch
+          entry.retro || entry.emulatorMismatch || deferUntilSchema
             ? []
             : ach.stateFiles({
                 prefix: entry.prefix,
@@ -794,6 +894,7 @@ async function refresh(gameId, appid) {
   }
   ach.upsertDefinitions(db, gameId, parsed.achievements, "steam");
   kvSet(`achievement_meta:${gameId}`, new Date().toISOString());
+  await warmGameIcons(db, gameId);
   tick({ force: true });
   return gameDetail(gameId);
 }

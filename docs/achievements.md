@@ -287,3 +287,24 @@ per-game totals/unlocked/last-unlocked + playtime.
   so already-migrated DBs get the corrected rule). Verified on a live DB copy: KR6 → 60 total / 34 unlocked,
   Dishonored 2 → 50 / 1, 8 false Completed statuses cleared. Tests: new lowercase-merge test in
   `tests/achievements.test.cjs`.
+
+
+### Toast hardening: schema gate, local icons, dedupe, burst summary, display re-anchor
+
+- Watcher defers state-file parsing while auto-refresh is armed for a game with a Steam appid but
+  neither an official schema nor a finished/failed attempt (`awaitingOfficialSchema`), so fresh
+  imports toast the real name/icon instead of lowercase unlock-only ghost rows. When auto-refresh
+  is disabled or a schema fetch already failed, state files are read immediately (emulator-only
+  games keep working; tests set MSP_DISABLE_AUTO_ACH=1).
+- `toast-icons.js` caches Steam achievement icons under `userData/achievement-icon-cache` and
+  resolves `msp-artwork://ach/` local icons to data URLs; `resolvePayloadIcon` passes a cached
+  data URL when available and kicks off a background cache on miss. `refresh()` warms the icon
+  cache for the fetched definitions before the next tick; the OS-notification fallback uses a
+  `nativeImage` built from the data URL too.
+- `emitUnlock` dedupes identical payloads within 4 s (`gameId|kind|apiName|unlockedAt`). More than
+  4 backfilled unlocks in one tick (`BURST_BACKFILL_THRESHOLD`) collapse into one
+  "N achievements unlocked" summary toast; live unlocks still toast individually.
+- `overlay-host` re-anchors an open toast/menu on `display-added`, `display-removed` and
+  `display-metrics-changed`.
+- Tests: `tests/toastIcons.test.cjs`; unit suite 1099 / 1098 pass / 1 skipped; achievements-smoke
+  PASS.

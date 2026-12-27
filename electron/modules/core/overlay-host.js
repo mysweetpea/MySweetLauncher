@@ -136,6 +136,21 @@ function resizeToast(height) {
   if (h <= 1 && overlayWin.isVisible()) overlayWin.hide();
 }
 
+/** Keep an open toast/menu on-screen after a monitor change or resolution/scale change. */
+function reanchorOverlay() {
+  if (!overlayWin || overlayWin.isDestroyed()) return;
+  try {
+    if (windowMode === "toast") {
+      const { height } = overlayWin.getBounds();
+      if (height > 1) resizeToast(height);
+    } else if (windowMode === "menu") {
+      overlayWin.setBounds(menuBounds());
+    }
+  } catch {
+    // the window may be going away mid-change
+  }
+}
+
 function menuBounds() {
   const { bounds } = activeDisplay();
   const width = Math.max(360, Math.min(MENU_W, bounds.width - 64));
@@ -560,6 +575,13 @@ function initOverlayHost(options = {}) {
   initialized = true;
   overlayShortcut().init();
   registerIpc();
+  try {
+    screen.on("display-added", reanchorOverlay);
+    screen.on("display-removed", reanchorOverlay);
+    screen.on("display-metrics-changed", reanchorOverlay);
+  } catch {
+    // display events are unavailable on some headless sessions
+  }
   app.on("before-quit", shutdown);
 }
 
