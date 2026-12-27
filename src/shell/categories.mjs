@@ -419,6 +419,15 @@ const KNOWN_GENRES = new Set(Object.values(BUCKET_GENRES).flatMap(map => Object.
 /** Rank scale: the #1 Steam tag counts 1.25×, a mid tag ~0.8×, the tail 0.35×. */
 const rankFactor = (index, count) => Math.max(0.35, 1.25 - (0.9 * index) / Math.max(count - 1, 1));
 
+// Tag-position gates (0-based indexes into the top-N tag list) for noisy / combo signals.
+const TAG_CAP = 15;
+const SOULS_TAIL_FROM = 7; // Souls-like is only trustworthy as a top-8 tag
+const PUZZLE_TAIL_FROM = 8; // plain Puzzle only scores as a top-9 tag
+const PUZZLE_TOP = 3; // top-3 plain Puzzle gets a primary-signal bonus
+const PUZZLE_COMBO_MAX_IDX = 6; // plain Puzzle in top 6 + platformer evidence → combo
+const PUZZLE_COMBO_BONUS = 12;
+const PUZZLE_TOP_BONUS = 8;
+
 function biasBoost(bias, bucketId, token) {
   if (!bias) return 0;
   const raw = Number(bias[`${bucketId}|${token}`]) || 0;
@@ -658,7 +667,7 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   const genreList = (genres || []).map(normToken).filter(Boolean);
   // Only the top 15 user tags carry signal; Steam's tail is noisy (joke tags like a #20
   // "Souls-like" on a cooking game must not define a card).
-  const tagList = (tags || []).map(normToken).filter(Boolean).slice(0, 15);
+  const tagList = (tags || []).map(normToken).filter(Boolean).slice(0, TAG_CAP);
   tagList.forEach((token, index) => {
     const factor = tagStrength(token, index, tagList.length, votes);
     for (const bucket of GENRES) {
@@ -666,16 +675,17 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
       const curated = Object.hasOwn(tagMap, token) ? tagMap[token] : undefined;
       let contribution = 0;
       const noisyTail =
-        (bucket.id === "soulslike" && /^souls-?like$/.test(token) && index >= 7) ||
-        (bucket.id === "puzzle" && token === "puzzle" && index >= 8);
+        (bucket.id === "soulslike" && /^souls-?like$/.test(token) && index >= SOULS_TAIL_FROM) ||
+        (bucket.id === "puzzle" && token === "puzzle" && index >= PUZZLE_TAIL_FROM);
       if (!noisyTail) {
         if (curated !== undefined) {
           contribution = curated * factor;
         } else if (!KNOWN_TAGS.has(token) && (BUCKET_RULES[bucket.id] || []).some(rule => rule.test(token))) {
           contribution = 1.0 * factor;
         }
-        contribution += biasBoost(bias, bucket.id, token) * factor;
       }
+      // Learned bias is user feedback, not metadata noise: it still applies in the tail.
+      contribution += biasBoost(bias, bucket.id, token) * factor;
       if (contribution > 0) {
         scores[bucket.id] += contribution;
         if (contribution > topEvidence[bucket.id]) topEvidence[bucket.id] = contribution;
@@ -692,17 +702,17 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   }
   // A top-3 plain Puzzle tag is a strong primary signal (Portal with RTX / Bridge Constructor).
   const plainPuzzleIdx = tagList.findIndex(token => token === "puzzle");
-  if (plainPuzzleIdx >= 0 && plainPuzzleIdx < 3) {
-    scores.puzzle += 8;
-    topEvidence.puzzle = Math.max(topEvidence.puzzle, 8);
+  if (plainPuzzleIdx >= 0 && plainPuzzleIdx < PUZZLE_TOP) {
+    scores.puzzle += PUZZLE_TOP_BONUS;
+    topEvidence.puzzle = Math.max(topEvidence.puzzle, PUZZLE_TOP_BONUS);
   }
   // Puzzle-platformers lean Puzzle only when plain Puzzle is a top-6 tag AND strong platformer
   // evidence exists (Portal 2 / It Takes Two); Puzzle-Platformer alone on a platformer (Chained
   // Together) must not flip it.
   const hasPlatformStrong = tagList.slice(0, 10).some(token => /platform/.test(token));
-  if (plainPuzzleIdx >= 0 && plainPuzzleIdx < 6 && hasPlatformStrong) {
-    scores.puzzle += 12;
-    topEvidence.puzzle = Math.max(topEvidence.puzzle, 12);
+  if (plainPuzzleIdx >= 0 && plainPuzzleIdx < PUZZLE_COMBO_MAX_IDX && hasPlatformStrong) {
+    scores.puzzle += PUZZLE_COMBO_BONUS;
+    topEvidence.puzzle = Math.max(topEvidence.puzzle, PUZZLE_COMBO_BONUS);
   }
 
   let best = null;
