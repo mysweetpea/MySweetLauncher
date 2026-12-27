@@ -683,7 +683,7 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   // even when Steam sorts them lower (e.g. Among Us 3D has Minigames at #20).
   const allTags = (tags || []).map(normToken).filter(Boolean);
   const tagList = [...allTags.slice(0, TAG_CAP), ...allTags.slice(TAG_CAP).filter(token => TAIL_KEEP_TAGS.has(token))];
-  const horrorSupported = tagList.some(token => HORROR_SUPPORT.has(token));
+  const horrorSupported = tagList.some(token => HORROR_SUPPORT.has(token)) || genreList.includes("horror");
   tagList.forEach((token, index) => {
     const factor = tagStrength(token, index, tagList.length, votes);
     for (const bucket of GENRES) {
@@ -695,7 +695,7 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
         (bucket.id === "puzzle" && token === "puzzle" && index >= PUZZLE_TAIL_FROM) ||
         (bucket.id === "survival" && token === "survival" && index >= SURVIVAL_TAIL_FROM) ||
         (bucket.id === "sports" && token === "sports" && index >= SPORTS_TAIL_FROM) ||
-        (bucket.id === "horror" && !horrorSupported);
+        (bucket.id === "horror" && (token === "horror" || token === "psychological horror") && !horrorSupported);
       if (!noisyTail) {
         if (curated !== undefined) {
           contribution = curated * factor;

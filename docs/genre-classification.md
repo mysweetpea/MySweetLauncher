@@ -331,10 +331,12 @@ Third real-metadata batch (all 100 resolved with Steam storesearch fallback / ma
 tag parser for age-gated Call of Duty + Resident Evil Requiem + Little Nightmares Enhanced):
 
 - **Horror support gate:** `HORROR_SUPPORT` (atmospheric, dark, gore, zombies, lovecraftian,
-  jumpscare, thriller, suspense, cinematic, post-apocalyptic, escape room, investigation) must be
-  present for any Horror-bucket tag to count. Kills joke `Psychological Horror` #1 tags on Getting
-  Over It / Gorilla Tag / Crab Game / Eraser while keeping ROUTINE, Little Nightmares Enhanced,
-  RE Requiem, Escape the Backrooms, MIMESIS and Morphine in Horror.
+  jumpscare, thriller, suspense, cinematic, post-apocalyptic, escape room, investigation) — or a
+  Steam `Horror` genre — gates only the ambiguous core `horror` and `psychological horror` tags.
+  `survival horror` always scores, so a genuine horror game with just `Survival Horror`/`Horror`
+  still classifies as Horror. Kills joke `Psychological Horror` #1 tags on Getting Over It /
+  Gorilla Tag / Crab Game / Eraser while keeping ROUTINE, Little Nightmares Enhanced, RE Requiem,
+  Escape the Backrooms, MIMESIS and Morphine in Horror.
 - **Puzzle vs horror:** puzzle weight 7→6; top-3 Puzzle +8 and Puzzle-Platformer +12→+6 bonuses are
   suppressed only when core `horror` is in the top 6 (Red Matter's buried #11 Horror still gets
   Puzzle; Little Nightmares Enhanced keeps Horror). Close-call tie-break only swaps within 10%
