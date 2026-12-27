@@ -142,7 +142,6 @@ function status(_event, gameId) {
     detectedAppid,
     crack,
     backup,
-    foreignBackup,
     backupDir: goldberg.backupRoot(t.exeDir),
     definitions,
     mode: policy.mode,
