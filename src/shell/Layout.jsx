@@ -170,11 +170,15 @@ export default function Layout() {
     // launcher toggles change (onboarding finish, Settings card) so new library entries land immediately.
     let disposed = false;
     let lastLaunchersKey = null;
+    const surfaceProblems = (prefix, problems) => {
+      const list = (Array.isArray(problems) ? problems : []).filter(Boolean);
+      if (list.length && !disposed) setLibraryNotice(`${prefix} — ${list.join("; ")}`);
+    };
     const surfaceLauncherErrors = result => {
       const problems = Object.entries(result || {})
         .filter(([, value]) => value && value.error)
         .map(([id, value]) => `${id}: ${value.error}`);
-      if (problems.length && !disposed) setLibraryNotice(`Launcher import issue — ${problems.join("; ")}`);
+      surfaceProblems("Launcher import issue", problems);
     };
     const applyLaunchers = launchers => {
       const key = JSON.stringify(launchers);
@@ -197,19 +201,13 @@ export default function Layout() {
         // network) so a deleted entry that the account still owns comes back — Playnite re-imports
         // on library update the same way. Once a day this also re-fetches the account itself.
         trackBackgroundWork(importStoreOwned(""))
-          .then(result => {
-            const errors = result && Array.isArray(result.errors) ? result.errors : [];
-            if (errors.length && !disposed) setLibraryNotice(`Store library restore failed — ${errors.join("; ")}`);
-          })
+          .then(result => surfaceProblems("Store library restore failed", result && result.errors))
           .catch(error => {
             if (!disposed) setLibraryNotice(`Store library restore failed — ${(error && error.message) || String(error)}`);
           })
           .finally(() => {
             autoRefreshStoreAccounts(settings)
-              .then(result => {
-                if (disposed || !result || !Array.isArray(result.errors) || !result.errors.length) return;
-                setLibraryNotice(`Daily store refresh failed — ${result.errors.join("; ")}`);
-              })
+              .then(result => surfaceProblems("Daily store refresh failed", result && result.errors))
               .catch(error => {
                 if (!disposed) setLibraryNotice(`Daily store refresh failed — ${(error && error.message) || String(error)}`);
               });

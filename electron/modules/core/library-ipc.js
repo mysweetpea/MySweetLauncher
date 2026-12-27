@@ -749,10 +749,15 @@ function registerHandlers() {
   ipcMain.handle("msp:library:smartDelete", (_event, id) => library.deleteSmartCollection(db(), id));
   let activeSizeMeasure = null;
   ipcMain.handle("msp:library:measureSizes", (_event, options) => {
-    // A second request supersedes the first: cancel it so two du scans never overlap and the
-    // cancel token always targets the newest (usually the explicit Refresh) measurement.
-    if (activeSizeMeasure) activeSizeMeasure.cancelled = true;
-    const token = { cancelled: false };
+    // Only a force measurement may supersede a force measurement (and a background one may never
+    // interrupt a force pass — its du is about to fill every row anyway). Otherwise a second
+    // request cancels the first so two du scans never overlap and Cancel targets the newest run.
+    const force = Boolean(options && options.force);
+    if (activeSizeMeasure) {
+      if (activeSizeMeasure.force && !force) return 0;
+      activeSizeMeasure.cancelled = true;
+    }
+    const token = { cancelled: false, force };
     activeSizeMeasure = token;
     const opts = options && typeof options === "object" ? { ...options, isCancelled: () => token.cancelled } : { isCancelled: () => token.cancelled };
     return Promise.resolve(library.measureInstallSizes(db(), opts)).finally(() => {

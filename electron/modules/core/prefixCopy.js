@@ -94,7 +94,7 @@ async function sweepStaleStaging(dir) {
     const match = /^\..+\.msp-copying-(\d+)-\d+$/.exec(name);
     if (!match) continue;
     const pid = Number(match[1]);
-    if (pid === process.pid || pidAlive(pid)) continue;
+    if (!pid || pid === process.pid || pidAlive(pid)) continue;
     await fsp.rm(path.join(dir, name), { recursive: true, force: true }).catch(() => {});
   }
 }
