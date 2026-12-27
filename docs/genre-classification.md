@@ -229,6 +229,43 @@ against 1.0 for a co-op mention, and ties go local first, then singleplayer — 
 Multiplayer" with nothing else stays singleplayer, the same conservative tie as the Steam path. The
 wizard also falls back to this when a Steam page exists but has no play-style categories.
 
+## Signature cards (curated subgenres)
+
+`SIGNATURES` in `src/shell/categories.mjs` is a curated catalog of 1-2 word subgenre cards
+(`Extraction Shooter`, `Roguelike Deckbuilder`, `Physics Brawler`, `Party Brawler`, `Tactical Shooter`,
+`Hero Shooter`, `Looter Shooter`, `Battle Royale`, `Metroidvania`, `Souls-like`, `Tower Defense`).
+Each Signature is defined by required facet families (`extraction`, `shooter`, `ragdoll`/`physics`,
+`brawler`, `roguelike`, `deckbuilder`, ...), optional boosts, avoid terms and a priority.
+
+- **Facet matching is exact-label, not substring:** a tag/genre normalises (case, punctuation,
+  diacritics, simple stemming) and matches a facet alias as a whole label. `Party-Based RPG` does
+  not count as `Party`; `Challenging Combat` does not count as `brawler`.
+- **Order-independent evidence:** when persisted `tagVotes` exist, each matching tag's weight is its
+  vote share (`share × 17`, floor 0.35, cap 2.4); without votes a flat weight is used. Stored tags
+  come back alphabetical from `getGame`, so position is never used.
+- Required facet score threshold is 4 (one strong tag or genre passes); a Signature with `mins` can
+  require more (`party-brawler` accepts a weaker brawler facet, `action-rpg` needed stronger RPG).
+  When several Signatures match, priority picks the concept (`Extraction Shooter` beats
+  `Tactical Shooter`; `Party Brawler` beats `Physics Brawler` when Party evidence is present).
+- **Fallback:** no Signature match → the current broad `GENRES` bucket remains the Library card.
+- **Manual entries:** the Signature matcher runs before user-typed custom genre labels (so
+  `Cartoony + Ragdoll + Physics + Explosives` → `Physics Brawler`, and adding `Party` → `Party Brawler`),
+  then custom genre, then broad bucket. `Primary genre` offers GENRES + SIGNATURES + custom labels.
+- **Multiplayer:** a matched Signature still gives the game a real card in the Multiplayer row
+  (`Playable: 👥Multiplayer 🐦Competitive🐦 🎯Tactical Shooter🎯`); legacy broad genres on multiplayer
+  are ignored by `deriveHub()`, and no Signature → genre-free mode card (fallback broad stays
+  Singleplayer/Local only).
+- `smartGenreBucket()` returns the Signature first (result has `signature: true`, `scores` are facet
+  scores) and otherwise the broad bucket. Learned broad overrides (`readBucketLearning`) still skip
+  Signature matching when a broad bucket bias matches the same tokens; Signature picks record bias
+  under their Signature id.
+- `scripts/rebucket-categories.mjs` default upgrades existing Playable categories only when a
+  Signature matches (and writes multiplayer Signatures); `--all` re-derives every broad bucket too.
+  Run 2026-12-27 moved 97 games to Signature cards; audited broad fallbacks (RE4 Horror, Palworld
+  Survival, BombSquad Action-Adventure, ...) stayed untouched. Tests: `tests/categories.test.mjs`
+  Signature block + `tests/e2e/signature-smoke.mjs`; live `BombSquad` remains broad until the user
+  enters tags/genres.
+
 ## Related
 
 - `docs/launch-runners.md` — How to run step: `validateRunTarget` gating, `locateInstalledGame` defaults.
