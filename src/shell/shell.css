@@ -9466,3 +9466,4 @@ html[data-reduce-motion="true"] .fscan-check input:checked::before { animation: 
 .backup-name { font-size: 11.5px; color: color-mix(in srgb, var(--text) 58%, transparent); overflow-wrap: anywhere; }
 .backup-meta { font-size: 11.5px; color: color-mix(in srgb, var(--text) 46%, transparent); font-variant-numeric: tabular-nums; }
 .backup-row .btn { flex: 0 0 auto; }
+.backups-dir .mono { overflow-wrap: anywhere; }

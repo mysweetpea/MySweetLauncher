@@ -413,6 +413,7 @@ function tick({ force = false } = {}) {
     let unlockedNow = 0;
     for (const entry of plan) {
       // One bad game must never stop the rest of the scan from recording unlocks.
+      let stateFiles = [];
       try {
         const wasCompleted = ach.achievementCompletion(db, entry.gameId).completed;
         const freshThisGame = [];
@@ -436,7 +437,17 @@ function tick({ force = false } = {}) {
             }
           }
         }
-        const files = entry.retro || entry.emulatorMismatch ? [] : ach.stateFiles({ prefix: entry.prefix, home, appid: entry.appid, gameDir: entry.appDir, uplayDirs: entry.uplayDirs, emulator: entry.emulator });
+        const files = (stateFiles =
+          entry.retro || entry.emulatorMismatch
+            ? []
+            : ach.stateFiles({
+                prefix: entry.prefix,
+                home,
+                appid: entry.appid,
+                gameDir: entry.appDir,
+                uplayDirs: entry.uplayDirs,
+                emulator: entry.emulator,
+              }));
         for (const file of files) {
           let stat;
           try {
@@ -498,21 +509,11 @@ function tick({ force = false } = {}) {
         // Drop this game's cached mtimes/signatures so a transient failure is retried next tick.
         try {
           mtimeCache.delete(`retro:${entry.gameId}`);
-          if (!entry.retro && !entry.emulatorMismatch) {
-            const files = ach.stateFiles({
-              prefix: entry.prefix,
-              home,
-              appid: entry.appid,
-              gameDir: entry.appDir,
-              uplayDirs: entry.uplayDirs,
-              emulator: entry.emulator,
-            });
-            for (const file of files) mtimeCache.delete(file.path);
-          }
+          for (const file of stateFiles) mtimeCache.delete(file.path);
         } catch {
           // best effort — the forced rescan still recovers
         }
-        console.error(`[achievements] tick failed for ${entry.name || entry.gameId}: ${error.message}`);
+        console.error(`[achievements] tick failed for ${entry.name || entry.gameId}: ${error?.message ?? String(error)}`);
       }
     }
     // VG-04: GOG achievements from Heroic's cache (Ubisoft/local stores are Phase 12 store-account providers)

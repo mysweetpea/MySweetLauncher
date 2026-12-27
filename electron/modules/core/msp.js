@@ -91,17 +91,21 @@ function registerHandlers() {
     const backupsDir = mspDb.backupsDirFor(dbPath);
     const source = path.join(backupsDir, safe);
     if (!fs.existsSync(source)) throw new Error("Backup not found");
-    if (!mspDb.verifySnapshot(source)) throw new Error("That backup file is damaged and cannot be restored.");
+    if (!mspDb.verifySnapshot(source)) {
+      throw new Error("That backup file is damaged or from a newer launcher version and cannot be restored.");
+    }
+    // Stage the replacement first: pruning pre-restore snapshots below must never delete the
+    // source chosen for this restore.
+    const staged = `${dbPath}.restore.tmp`;
+    fs.copyFileSync(source, staged);
     try {
       mspDb.snapshotDatabase(db, path.join(backupsDir, `pre-restore-${mspDb.snapshotStamp()}.sqlite`));
       mspDb.pruneBackups(backupsDir);
     } catch (error) {
       console.error("[msp] pre-restore snapshot failed:", error.message);
     }
-    // Stage the replacement and move WAL/SHM sidecars aside; if anything fails, put the sidecars
-    // back and reopen the existing database so the running process is never left db-less.
-    const staged = `${dbPath}.restore.tmp`;
-    fs.copyFileSync(source, staged);
+    // Move WAL/SHM sidecars aside; if anything fails, put the sidecars back and reopen the
+    // existing database so the running process is never left db-less.
     const movedSidecars = [];
     try {
       try {

@@ -912,6 +912,12 @@ function ThisInstallCard({ info }) {
   );
 }
 
+const BACKUP_KIND_LABELS = {
+  snapshot: "Daily snapshot",
+  "pre-migration": "Before database upgrade",
+  "pre-restore": "Before an earlier restore",
+};
+
 function formatBackupSize(bytes) {
   const n = Number(bytes) || 0;
   if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
@@ -954,7 +960,6 @@ function BackupsCard() {
       setBusy("");
     }
   };
-  const labels = { snapshot: "Daily snapshot", "pre-migration": "Before database upgrade", "pre-restore": "Before an earlier restore" };
   return (
     <section className="card" data-testid="backups-card">
       <h2 className="card-title">Database backups</h2>
@@ -962,6 +967,11 @@ function BackupsCard() {
         Automatic snapshots of your library, taken daily and before every database upgrade. Restoring restarts the
         launcher.
       </p>
+      {state.dir && (
+        <p className="hint backups-dir" data-testid="backups-dir">
+          Stored in <span className="mono">{state.dir}</span>
+        </p>
+      )}
       {error && <div className="form-error" data-testid="backups-error">{error}</div>}
       {loaded && !error && !state.items.length && (
         <p className="hint" data-testid="backups-empty">No snapshots yet — one is written the next time the launcher starts.</p>
@@ -971,7 +981,7 @@ function BackupsCard() {
           {state.items.map(item => (
             <li key={item.name} className="backup-row" data-testid={`backup-${item.kind}-${item.name}`}>
               <span className="backup-main">
-                <span className="backup-kind">{labels[item.kind] || "Snapshot"}</span>
+                <span className="backup-kind">{BACKUP_KIND_LABELS[item.kind] || "Snapshot"}</span>
                 <span className="mono backup-name">{item.name}</span>
                 <span className="backup-meta">
                   {new Date(item.mtime).toLocaleString()} · {formatBackupSize(item.size)}

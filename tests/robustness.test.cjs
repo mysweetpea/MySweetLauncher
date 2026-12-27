@@ -53,7 +53,7 @@ test("db: busy_timeout, pre-migration snapshot and daily snapshot rotation", t =
   assert.equal(mspDb.verifySnapshot(path.join(dir, "not-a-db.sqlite")), false);
 });
 
-test("prefix copy: cancellation throws MSP_CANCELLED and leaves no staging/target behind", async t => {
+test("prefix copy: clone cancellation discards the staging dir (MSP_CANCELLED)", async t => {
   const dir = tmp(t);
   const source = path.join(dir, "source");
   fs.mkdirSync(path.join(source, "drive_c", "users"), { recursive: true });
@@ -66,9 +66,10 @@ test("prefix copy: cancellation throws MSP_CANCELLED and leaves no staging/targe
         source,
         prefixesDir,
         gameId: "game-1",
+        // entry check passes, the post-clone check cancels → staging discarded, target untouched
         isCancelled: () => {
           checks += 1;
-          return checks >= 2; // first check passes, recursive merge copy cancels mid-tree
+          return checks >= 2;
         },
       }),
     error => error.code === "MSP_CANCELLED"
@@ -76,6 +77,57 @@ test("prefix copy: cancellation throws MSP_CANCELLED and leaves no staging/targe
   assert.equal(fs.existsSync(path.join(prefixesDir, "game-1")), false, "no half-written target prefix");
   const leftovers = fs.existsSync(prefixesDir) ? fs.readdirSync(prefixesDir).filter(n => n.includes("msp-copying")) : [];
   assert.deepEqual(leftovers, [], "staging dir cleaned up");
+});
+
+test("prefix copy: refresh mergeCopy cancellation aborts mid-tree without copying the file", async t => {
+  const dir = tmp(t);
+  const source = path.join(dir, "source");
+  fs.mkdirSync(path.join(source, "drive_c", "users"), { recursive: true });
+  fs.writeFileSync(path.join(source, "drive_c", "users", "extra.dat"), "new");
+  const prefixesDir = path.join(dir, "prefixes");
+  const target = path.join(prefixesDir, "game-2");
+  fs.mkdirSync(path.join(target, "pfx", "drive_c", "users"), { recursive: true });
+  let checks = 0;
+  await assert.rejects(
+    () =>
+      copyGamePrefix({
+        source,
+        prefixesDir,
+        gameId: "game-2",
+        // entry check, USER_DIRS loop check, then mergeCopy's own check cancels before copying
+        isCancelled: () => {
+          checks += 1;
+          return checks >= 3;
+        },
+      }),
+    error => error.code === "MSP_CANCELLED"
+  );
+  assert.equal(fs.existsSync(path.join(target, "pfx", "drive_c", "users", "extra.dat")), false);
+});
+
+test("db: interrupted restore artifacts are recovered on next open", t => {
+  const dir = tmp(t);
+  const file = path.join(dir, "app.db");
+  let db = mspDb.openDatabase(file);
+  db.prepare("INSERT INTO kv (key, value) VALUES (?, ?)").run("k", "v");
+  db.close();
+  // crash after WAL/SHM were moved aside but before the staged DB replaced the live one
+  fs.writeFileSync(`${file}.restore.tmp`, "staged");
+  fs.writeFileSync(`${file}-wal.restore-bak`, "old-wal");
+  if (fs.existsSync(`${file}-wal`)) fs.rmSync(`${file}-wal`, { force: true });
+  mspDb.recoverInterruptedRestore(file);
+  assert.equal(fs.existsSync(`${file}.restore.tmp`), false);
+  assert.equal(fs.existsSync(`${file}-wal.restore-bak`), false);
+  assert.equal(fs.existsSync(`${file}-wal`), true, "sidecar restored when the swap never completed");
+  db = mspDb.openDatabase(file);
+  assert.equal(db.prepare("SELECT value FROM kv WHERE key = ?").get("k").value, "v");
+  db.close();
+  // a snapshot from a newer schema version is refused
+  const future = path.join(dir, "future.sqlite");
+  const probe = new (require("node:sqlite").DatabaseSync)(future);
+  probe.exec(`PRAGMA user_version = ${mspDb.SCHEMA_VERSION + 5}`);
+  probe.close();
+  assert.equal(mspDb.verifySnapshot(future), false);
 });
 
 test("importEntries isolates one failing entry and keeps importing the rest", async t => {

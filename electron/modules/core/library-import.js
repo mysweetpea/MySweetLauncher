@@ -1812,6 +1812,7 @@ async function importEntries({ db, entries, library, scannedSources, prefixesDir
     if (seen.has(key)) continue;
     seen.add(key);
     let createdId = null;
+    let createdPrefixDir = null;
     try {
       const installed = entry.installed === false ? 0 : 1;
       const plan = entry.addAnyway ? { action: "new" } : planEntry(db, entry);
@@ -1854,6 +1855,7 @@ async function importEntries({ db, entries, library, scannedSources, prefixesDir
               newId = crypto.randomUUID();
               reportCopy(entry.name);
               await copyGamePrefix({ source, prefixesDir, gameId: newId, isCancelled });
+              createdPrefixDir = prefixesDir ? path.join(prefixesDir, newId) : null;
               launchConfig = {
                 ...launchConfig,
                 prefix: "",
@@ -1896,11 +1898,19 @@ async function importEntries({ db, entries, library, scannedSources, prefixesDir
         applyLocalAchievements(game.id, entry);
         importedIds.push(game.id);
         createdId = null;
+        createdPrefixDir = null;
         imported++;
       }
       if (!installed) flaggedInstalledMissing++;
     } catch (error) {
       // One bad entry must not abort the rest of the import: report it and keep going.
+      if (createdPrefixDir) {
+        try {
+          fs.rmSync(createdPrefixDir, { recursive: true, force: true });
+        } catch {
+          // orphan cleanup is best effort
+        }
+      }
       if (createdId) {
         try {
           library.deleteGame(db, createdId);

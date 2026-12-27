@@ -682,7 +682,9 @@ function verifySnapshot(file) {
   try {
     probe = new DatabaseSync(file, { readOnly: true });
     const row = probe.prepare("PRAGMA quick_check").get();
-    return Boolean(row && Object.values(row)[0] === "ok");
+    if (!row || Object.values(row)[0] !== "ok") return false;
+    const version = probe.prepare("PRAGMA user_version").get().user_version;
+    return Number(version) <= SCHEMA_VERSION;
   } catch {
     return false;
   } finally {
@@ -762,7 +764,37 @@ function ensureDailySnapshot(db, dbPath, { now = Date.now() } = {}) {
   return dest;
 }
 
+/**
+ * Clean up files left by a restore that crashed mid-swap: a staged `.restore.tmp` present means
+ * the rename never happened, so renamed-aside WAL/SHM sidecars belong to the live DB and are put
+ * back; if the staged file is gone the swap completed and the sidecar backups are obsolete.
+ */
+function recoverInterruptedRestore(file) {
+  if (!file || file === ":memory:") return;
+  const staged = `${file}.restore.tmp`;
+  const stagedPending = fs.existsSync(staged);
+  for (const suffix of ["-wal", "-shm"]) {
+    const sidecar = `${file}${suffix}`;
+    const aside = `${sidecar}.restore-bak`;
+    if (!fs.existsSync(aside)) continue;
+    try {
+      if (stagedPending && !fs.existsSync(sidecar)) fs.renameSync(aside, sidecar);
+      else fs.rmSync(aside, { force: true });
+    } catch {
+      // leave it for the next start
+    }
+  }
+  if (stagedPending) {
+    try {
+      fs.rmSync(staged, { force: true });
+    } catch {
+      // ignore
+    }
+  }
+}
+
 function openDatabase(file, { autoBackup = true } = {}) {
+  recoverInterruptedRestore(file);
   const db = new DatabaseSync(file);
   // Wait for concurrent writers instead of failing with SQLITE_BUSY.
   db.exec("PRAGMA busy_timeout = 5000");
@@ -811,4 +843,5 @@ module.exports = {
   snapshotKind,
   snapshotStamp,
   verifySnapshot,
+  recoverInterruptedRestore,
 };

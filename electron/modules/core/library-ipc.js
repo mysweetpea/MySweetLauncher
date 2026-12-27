@@ -55,10 +55,10 @@ function assertGameAndKind(db, gameId, kind) {
   if (!db.prepare("SELECT id FROM games WHERE id = ?").get(gameId)) throw new Error("Game not found");
 }
 
-function removeKindFiles(dir, kind) {
+function removeKindFiles(dir, kind, keep = "") {
   if (!fs.existsSync(dir)) return;
   for (const entry of fs.readdirSync(dir)) {
-    if (entry.startsWith(`${kind}.`)) fs.rmSync(path.join(dir, entry), { force: true });
+    if (entry.startsWith(`${kind}.`) && entry !== keep) fs.rmSync(path.join(dir, entry), { force: true });
   }
 }
 
@@ -217,11 +217,7 @@ function saveArtwork(db, gameId, kind, bytes, ext, options = {}) {
     throw error;
   }
   library.setMedia(db, gameId, kind, file, options);
-  if (fs.existsSync(dir)) {
-    for (const entry of fs.readdirSync(dir)) {
-      if (entry.startsWith(`${kind}.`) && entry !== file) fs.rmSync(path.join(dir, entry), { force: true });
-    }
-  }
+  removeKindFiles(dir, kind, file);
   return { kind, file };
 }
 

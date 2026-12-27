@@ -264,6 +264,9 @@ export default function LibraryImport({ open, onClose, onImported }) {
                         {current.result.failed.slice(0, 5).map((item, index) => (
                           <li key={`${item.source}:${item.name}:${index}`}>{item.name}: {item.error}</li>
                         ))}
+                        {current.result.failed.length > 5 && (
+                          <li>…and {current.result.failed.length - 5} more</li>
+                        )}
                       </ul>
                     )}
                     {current.result.warnings.length > 0 && (

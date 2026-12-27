@@ -1353,7 +1353,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
   const cancelScanImport = () => {
     setScanCancelling(true);
     try {
-      window.electron?.msp?.importLibraries?.cancelFolder?.();
+      Promise.resolve(window.electron?.msp?.importLibraries?.cancelFolder?.()).catch(() => {});
     } catch {
       // import finishes on its own if the bridge is unavailable
     }
