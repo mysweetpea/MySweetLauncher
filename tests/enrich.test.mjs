@@ -2129,4 +2129,13 @@ test("buildEnrichment does not guess Singleplayer for a Steam howto with genres 
     null
   );
   assert.ok(!(built.patch.categories || []).some(name => /^playable:/i.test(name)), "no guessed mode/category without play-style evidence");
+  const epicAndIgn = buildEnrichment(
+    game,
+    {
+      ign: { name: "Online Thing", genres: ["Action"], features: [] },
+      epic: { matched: true, tags: ["Action"] },
+    },
+    null
+  );
+  assert.ok(!(epicAndIgn.patch.categories || []).some(name => /^playable:/i.test(name)), "Epic/IGN entries without mode evidence are not guessed either");
 });
