@@ -369,6 +369,7 @@ const BUCKET_TAGS = {
   sandbox: { sandbox: 8, building: 7, "design & illustration": 9, "level editor": 5 },
   roguelike: {
     roguelike: 8, roguelite: 8, "rogue-lite": 8, "rogue-like": 8, "action roguelike": 7,
+    "traditional roguelike": 12, "mystery dungeon": 8,
     "roguelike deckbuilder": 2, permadeath: 4, "dungeon crawler": 3,
   },
   towerdefense: { "tower defense": 20, "tower defence": 20, "wave defense": 10 },
@@ -680,7 +681,7 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   // by matchSignature() for smart collections and explicit user overrides.
   const scores = {};
   const topEvidence = {};
-  const TOP_EVIDENCE_IGNORE = new Set(["action", "adventure"]);
+  const TOP_EVIDENCE_IGNORE = new Set(["action", "adventure", "rpg"]);
   for (const bucket of GENRES) {
     scores[bucket.id] = 0;
     topEvidence[bucket.id] = 0;
@@ -872,16 +873,19 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     boostBucket("puzzle", 18);
   }
   // Explicit NSFW combos: mainstream games can carry Sexual Content/Nudity tags without being Adult.
-  const adultSignal = tagList.includes("hentai") || tagList.includes("nsfw") || tagList.includes("eroge") || tagList.includes("adult");
+  const explicitAdultTokens = ["hentai", "nsfw", "eroge", "adult"];
+  const explicitAdultTop = explicitAdultTokens.some(token => tagIndex(token) >= 0 && tagIndex(token) < 8);
+  const adultSignal = explicitAdultTokens.some(token => tagList.includes(token));
   const sexualTop = tagIndex("sexual content") >= 0 && tagIndex("sexual content") < 8;
   const nudityTop = tagIndex("nudity") >= 0 && tagIndex("nudity") < 8;
   const adultContext = adultSignal || (tagIndex("anime") >= 0 && tagIndex("anime") < 5) ||
     (tagIndex("visual novel") >= 0 && tagIndex("visual novel") < 5) ||
     (tagIndex("dating sim") >= 0 && tagIndex("dating sim") < 5) ||
     tagList.includes("simulation") || genreList.includes("simulation");
+  const explicitAdultSignal = explicitAdultTop ||
+    (adultSignal && tagIndex("dating sim") >= 0 && tagIndex("dating sim") < 5);
   const adultCombo = (sexualTop && nudityTop && adultContext) ||
-    ((tagList.includes("hentai") || tagList.includes("nsfw") || tagList.includes("eroge")) &&
-      (tagList.includes("nudity") || tagList.includes("visual novel") || tagList.includes("dating sim")));
+    (explicitAdultSignal && (tagList.includes("nudity") || tagList.includes("visual novel") || tagList.includes("dating sim")));
   if (adultCombo) boostBucket("adult", 20);
   // ponytail: damps metadata + learned Adult bias together; separate bias accumulation if Adult learning ever needs full weight.
   else scores.adult *= 0.35;
@@ -1039,10 +1043,26 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     scores.simulation *= 0.5;
   }
   if (adultOnly) boostBucket("adult", 50);
+  // Deep-ranked Open World tag on a small linear game (Stray) is exploration noise, not a world bucket.
+  if (tagIndex("open world") >= 5 && !(tagIndex("action") >= 0 && tagIndex("action") < 5) && !tagList.includes("sandbox")) {
+    scores.openworld *= 0.4;
+  }
   // Final guard: genre-stuffed apps (7+ store genres) with a stray Racing tag but no real driving tags never win Racing.
   if (genreCount >= 7 && tagList.includes("racing") &&
     !["driving", "automobile sim", "racing sim", "motorsport", "combat racing"].some(token => tagIndex(token) >= 0 && tagIndex(token) < 5)) {
     scores.racing *= 0.25;
+  }
+
+  // Minimalist arcade one-button games (Orbt XL, Timberman, Shower With Your Dad) have no
+  // dedicated bucket; when nothing scores meaningfully, give them a low Action-Adventure fallback.
+  const ARCADE_FALLBACK_FLOOR = 10;
+  const puzzleTop5 = tagIndex("puzzle") >= 0 && tagIndex("puzzle") < 5;
+  if (tagList.includes("arcade") && !puzzleTop5) {
+    const currentTop = Math.max(...Object.values(scores));
+    if (currentTop < ARCADE_FALLBACK_FLOOR) {
+      scores.actionadventure = Math.max(scores.actionadventure, ARCADE_FALLBACK_FLOOR + 0.5);
+      topEvidence.actionadventure = Math.max(topEvidence.actionadventure, ARCADE_FALLBACK_FLOOR + 0.5);
+    }
   }
 
   let best = null;

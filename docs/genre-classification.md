@@ -523,6 +523,21 @@ Applied the pasted feedback:
   Dying Light 2 → Open World; Secret World Legends → Horror; Hidden Object/Jigsaw consistency.
 - Tests: `tests/category-feedback.test.mjs` sim7 fixture block; 1090 unit (1089 pass / 1 skip).
 
+
+## Feedback round 5 — sim8 (2026-12-27)
+
+- **Arcade fallback:** low-scoring pure `Arcade` games (<10 top score) fall back to Action-Adventure
+  when no Puzzle tag is top-5 — Orbt XL becomes categorised; Timberman and Shower With Your Dad
+  leave noisy Simulation/Puzzle; RetroMaze keeps Puzzle.
+- **Tie-break evidence:** generic `rpg` excluded from topEvidence alongside Action/Adventure; added
+  Traditional Roguelike (12) and Mystery Dungeon (8) weights so One Way Heroics stays Roguelike
+  over an RPG tie-break.
+- **Open World tail gate:** an Open World tag ranked below the top 5 with no top-5 Action or
+  Sandbox tag is damped ×0.4 — Stray returns to Adventure; Dying Light/Open World leads unchanged.
+- **Adult gate:** explicit adult tags (Hentai/NSFW/Eroge/Adult) must be top-8, or pair with a top-5
+  Dating Sim — Fox Hime Zero → Story Rich; Fureraba stays Adult; NEKOPARA/Mirror/HuniePop unaffected.
+- Tests: `tests/category-feedback.test.mjs` sim8 fixture block; 1091 unit (1090 pass / 1 skip).
+
 ## Related
 
 - `docs/launch-runners.md` — How to run step: `validateRunTarget` gating, `locateInstalledGame` defaults.
