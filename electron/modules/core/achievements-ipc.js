@@ -16,6 +16,7 @@ const path = require("node:path");
 
 const msp = require("./msp");
 const ach = require("./achievements");
+const schemaState = require("./achievement-schema");
 const consoleAch = require("./consoleAchievements");
 const { activeOwnPrefixRoot, parsePrefixSets } = require("./prefixPaths");
 const overlay = require("./overlay-host");
@@ -34,6 +35,7 @@ let timer = null;
 let scanning = false;
 const mtimeCache = new Map();
 const recentToastKeys = new Map(); // dedupe rapid duplicate unlock events
+const schemaDeferLogged = new Map(); // gameId -> last logged schema-gate reason
 
 // -------------------------------------------------------------------- kv
 
@@ -47,6 +49,12 @@ function kvSet(key, value) {
     .prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
     .run(key, String(value));
 }
+
+function kvDelete(key) {
+  msp.getDb().prepare("DELETE FROM kv WHERE key = ?").run(key);
+}
+
+const schemaKv = { get: kvGet, set: kvSet, remove: kvDelete };
 
 function appidOverrideKey(gameId) {
   return `achievement_appid:${gameId}`;
@@ -106,18 +114,38 @@ function hasOfficialSchema(db, gameId) {
   return Boolean(db.prepare("SELECT 1 FROM achievements WHERE game_id = ? AND origin != '' LIMIT 1").get(gameId));
 }
 
+function hasSteamSchema(db, gameId) {
+  return Boolean(db.prepare("SELECT 1 FROM achievements WHERE game_id = ? AND origin = 'steam' LIMIT 1").get(gameId));
+}
+
 /**
  * On a fresh import the watcher can see emulator state before the official Steam schema lands.
- * Defer state-file parsing while auto-refresh is armed and has neither succeeded nor failed yet,
- * so unlocks + toasts use the real names/icons instead of creating lowercase ghost rows.
+ * Defer state-file parsing per game until the schema state machine says the appid's schema is
+ * ready/empty (or the bounded fallback deadline expires). The env kill switch bypasses this for
+ * tests/ops; the UI Auto-fetch toggle does not bypass it (pending falls back after 5 minutes).
  */
-function awaitingOfficialSchema(db, entry, autoRefreshOn = autoRefreshEnabled()) {
-  if (!entry || entry.retro || !entry.appid || !autoRefreshOn) return false;
+function awaitingOfficialSchema(db, entry) {
+  if (!entry || entry.retro || !entry.appid) return false;
   try {
     const meta = db.prepare("SELECT excluded FROM achievement_game_meta WHERE game_id = ?").get(entry.gameId);
     if (meta && meta.excluded) return false;
-    if (kvGet(`achievement_meta:${entry.gameId}`) || kvGet(`achievement_attempt:${entry.gameId}`)) return false;
-    return !hasOfficialSchema(db, entry.gameId);
+    const liveAppid = expectedSteamAppid(db, entry.gameId) || entry.appid;
+    const decision = schemaState.gate(schemaKv, {
+      gameId: entry.gameId,
+      appid: liveAppid,
+      hasOfficialSchema: hasSteamSchema(db, entry.gameId),
+      envDisabled: autoRefreshEnvDisabled(),
+      metaAt: kvGet(`achievement_meta:${entry.gameId}`) || "",
+      attemptAt: kvGet(`achievement_attempt:${entry.gameId}`) || "",
+    });
+    const previous = schemaDeferLogged.get(entry.gameId) || "";
+    const next = decision.defer ? decision.reason : decision.reason === "fallback-timeout" ? "fallback" : "";
+    if (next && next !== previous) {
+      console.log(`[achievements] schema gate ${entry.gameId} (${entry.name || "?"}): ${next}`);
+    }
+    if (next) schemaDeferLogged.set(entry.gameId, next);
+    else schemaDeferLogged.delete(entry.gameId);
+    return decision.defer;
   } catch {
     return false;
   }
@@ -531,7 +559,6 @@ function tick({ force = false } = {}) {
     if (force || Date.now() - planAt > PLAN_TTL_MS) buildPlan();
     const db = msp.getDb();
     const home = os.homedir();
-    const autoRefreshOn = autoRefreshEnabled();
     let unlockedNow = 0;
     for (const entry of plan) {
       // One bad game must never stop the rest of the scan from recording unlocks.
@@ -559,7 +586,7 @@ function tick({ force = false } = {}) {
             }
           }
         }
-        const deferUntilSchema = awaitingOfficialSchema(db, entry, autoRefreshOn);
+        const deferUntilSchema = awaitingOfficialSchema(db, entry);
         stateFiles =
           entry.retro || entry.emulatorMismatch || deferUntilSchema
             ? []
@@ -893,27 +920,37 @@ async function refresh(gameId, appid) {
   if (appid !== undefined && appid !== null && String(appid).trim() !== "") {
     const clean = String(appid).trim();
     if (!/^[0-9]+$/.test(clean)) throw new Error("Steam appid must be a number");
+    const prevState = schemaState.readSchemaState(schemaKv, gameId);
     kvSet(appidOverrideKey(gameId), clean);
     ach.setAchievementMeta(db, gameId, { provider: "steam", sourceId: clean, excluded: false });
+    if (!prevState || String(prevState.appid || "") !== clean) {
+      kvDelete(`achievement_meta:${gameId}`);
+      kvDelete(`achievement_attempt:${gameId}`);
+      schemaState.markPending(schemaKv, gameId, { appid: clean });
+    }
     planAt = 0; // rebuild plan with the override
   }
   const detail = gameDetail(gameId);
   if (detail.meta && detail.meta.excluded) throw new Error("This game is excluded from achievement refresh");
   if (!detail.appid) throw new Error("No Steam appid for this game yet — link one first (Link appid)");
+  const schemaAppid = String(detail.appid);
   let parsed;
   try {
-    parsed = await ach.fetchSteamSchema(detail.appid);
+    parsed = await ach.fetchSteamSchema(schemaAppid);
   } catch (error) {
     // A page that answers but has no schema means the game has no achievements — mark it
     // fetched (so auto refresh does not retry it every boot); network errors still throw.
     if (/did not contain a schema|answered HTTP 404/.test(String(error.message || error))) {
       parsed = { achievements: [] };
     } else {
+      schemaState.recordFailure(schemaKv, gameId, { appid: schemaAppid, error: error.message || String(error) });
       throw error;
     }
   }
   ach.upsertDefinitions(db, gameId, parsed.achievements, "steam");
+  schemaState.recordSuccess(schemaKv, gameId, { appid: schemaAppid, empty: parsed.achievements.length === 0 });
   kvSet(`achievement_meta:${gameId}`, new Date().toISOString());
+  kvDelete(`achievement_attempt:${gameId}`);
   await warmGameIconsBounded(db, gameId);
   tick({ force: true });
   return gameDetail(gameId);
@@ -922,9 +959,9 @@ async function refresh(gameId, appid) {
 // ------------------------------------------------------------- auto refresh (boot + imports)
 
 const AUTO_REFRESH_TTL_MS = 7 * 24 * 3600 * 1000;
-const AUTO_RETRY_MS = 12 * 3600 * 1000;
 let autoRefreshTimer = null;
 let autoRefreshRunning = false;
+let autoRefreshQueued = false;
 
 function autoRefreshEnvDisabled() {
   return process.env.MSP_DISABLE_AUTO_ACH === "1";
@@ -936,10 +973,15 @@ function autoRefreshEnabled() {
 
 /** Refresh every game that has never been fetched or whose schema is older than a week. */
 async function refreshStale() {
-  if (!autoRefreshEnabled() || autoRefreshRunning) return { skipped: true, due: 0, refreshed: 0, failed: 0 };
+  if (!autoRefreshEnabled()) return { skipped: true, due: 0, refreshed: 0, failed: 0 };
+  if (autoRefreshRunning) {
+    autoRefreshQueued = true;
+    return { skipped: true, due: 0, refreshed: 0, failed: 0 };
+  }
   autoRefreshRunning = true;
   const db = msp.getDb();
   const result = { due: 0, refreshed: 0, failed: 0 };
+  let nextRetryAt = 0;
   try {
     const rows = db.prepare("SELECT id FROM games ORDER BY created_at DESC").all();
     for (const row of rows) {
@@ -953,15 +995,25 @@ async function refreshStale() {
       if (!detail.appid || (detail.meta && detail.meta.excluded)) continue;
       const fetchedAt = detail.metaAt ? Date.parse(detail.metaAt) : 0;
       if (fetchedAt && Date.now() - fetchedAt < AUTO_REFRESH_TTL_MS) continue;
-      const attemptAt = kvGet(`achievement_attempt:${row.id}`);
-      if (attemptAt && Date.now() - Date.parse(attemptAt) < AUTO_RETRY_MS) continue;
+      const state = schemaState.readSchemaState(schemaKv, row.id);
+      if (state && Number(state.nextAt) > Date.now()) continue;
       result.due += 1;
       try {
         await refresh(row.id);
         result.refreshed += 1;
       } catch (error) {
         result.failed += 1;
-        kvSet(`achievement_attempt:${row.id}`, new Date().toISOString());
+        let failedState = schemaState.readSchemaState(schemaKv, row.id);
+        if (!failedState || !Number(failedState.nextAt)) {
+          failedState = schemaState.recordFailure(schemaKv, row.id, {
+            appid: detail.appid,
+            error: error && error.message ? error.message : String(error),
+          });
+        }
+        if (failedState && Number(failedState.nextAt)) {
+          const at = Number(failedState.nextAt);
+          nextRetryAt = nextRetryAt ? Math.min(nextRetryAt, at) : at;
+        }
         console.error(`[achievements] auto refresh failed for ${row.id}:`, String(error.message || error));
       }
       await new Promise(resolve => setTimeout(resolve, 350));
@@ -970,6 +1022,12 @@ async function refreshStale() {
     autoRefreshRunning = false;
   }
   if (result.due) console.log(`[achievements] auto refresh: ${result.refreshed}/${result.due} refreshed, ${result.failed} failed`);
+  if (autoRefreshQueued) {
+    autoRefreshQueued = false;
+    scheduleAutoRefresh("queued", 800);
+  } else if (nextRetryAt && autoRefreshEnabled()) {
+    scheduleAutoRefresh("schema-retry", Math.max(500, nextRetryAt - Date.now()));
+  }
   return result;
 }
 
@@ -979,6 +1037,10 @@ function scheduleAutoRefresh(reason = "auto", delayMs = 4000) {
   if (autoRefreshTimer) clearTimeout(autoRefreshTimer);
   autoRefreshTimer = setTimeout(() => {
     autoRefreshTimer = null;
+    if (autoRefreshRunning) {
+      autoRefreshQueued = true;
+      return;
+    }
     refreshStale().catch(error => console.error(`[achievements] auto refresh (${reason}) failed:`, String(error.message || error)));
   }, delayMs);
   autoRefreshTimer.unref?.();

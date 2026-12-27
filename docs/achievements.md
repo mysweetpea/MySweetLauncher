@@ -308,3 +308,29 @@ per-game totals/unlocked/last-unlocked + playtime.
   `display-metrics-changed`.
 - Tests: `tests/toastIcons.test.cjs`; unit suite 1099 / 1098 pass / 1 skipped; achievements-smoke
   PASS.
+
+
+### Schema gate v2: per-game state machine + retry/backoff (2026-12-27)
+
+- `achievement-schema.js` stores `achievement_schema:<gameId>` JSON `{state, appid, since, at,
+  attempts, nextAt, reason}`. States: `pending → ready | empty | failed → fallback`. The watcher
+  defers emulator state files while pending/failed; `fallback` releases after 5 minutes
+  (`SCHEMA_FALLBACK_MS`) if Steam stays unreachable. State files stay on disk while deferred, so no
+  unlocks are lost.
+- Failures no longer release the gate and no longer retry 12 hours later: `recordFailure` backs
+  off 1m → 5m → 15m → 60m; a failed refresh of a schema already marked `ready`/`empty` keeps the
+  loaded schema usable while still recording `nextAt`/`attempts` for retry. `refreshStale()` skips
+  games whose `nextAt` is in the future, schedules the next retry after finishing, and queues a
+  rerun if an import/refresh is requested while a sweep is already running (new imports are first
+  because rows are ordered `created_at DESC`).
+- Gate is no longer tied to the UI Auto-fetch toggle: `autoRefreshEnabled()` only controls whether
+  fetches run; the gate stays armed unless `MSP_DISABLE_AUTO_ACH=1` (test/operator kill switch).
+  With Auto-fetch off, a pending game defers for the 5-minute fallback window, then lets the
+  watcher read state files. Appid overrides clear `achievement_meta`/`achievement_attempt` and reset
+  the schema state to pending; the gate resolves the live appid (`expectedSteamAppid || entry.appid`)
+  so a newly linked appid inside the plan TTL cannot slip through. Schema readiness requires
+  `origin='steam'` rows (`hasSteamSchema`) and a matching state appid. Deferral/fallback decisions
+  log once per game.
+- Tests: `tests/schemaState.test.cjs` (pending → ready/empty, failure backoff/fallback, appid
+  reset, env bypass, legacy meta, ready-schema failure); unit 1104 / 1103 pass / 1 skipped;
+  achievements-smoke PASS.
