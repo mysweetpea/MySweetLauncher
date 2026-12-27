@@ -291,4 +291,6 @@ test("orphanDataDirs lists only managed folders no current game references", asy
   assert.deepEqual(orphans, ["old"]);
   const emptyDb = { prepare: () => ({ all: () => [] }) };
   assert.deepEqual(orphanDataDirs({ db: emptyDb, prefixesDir }).map(dir => path.basename(dir)).sort(), ["live", "old"]);
+  assert.deepEqual(orphanDataDirs({ db: emptyDb, prefixesDir: "" }), []);
+  await assert.rejects(() => copyOrReusePrefix({ db: emptyDb, prefixesDir, gameId: "x", source: "" }), /required/);
 });

@@ -21,7 +21,7 @@ const dataDir = process.env.MSP_DATA_DIR || path.join(xdgBase, "MySweetLauncher"
 const dbPath = path.join(dataDir, "mysweetlauncher.db");
 const prefixesDir = path.join(dataDir, "prefixes");
 if (!fs.existsSync(dbPath)) {
-  console.error(`No library database at ${dbPath}${process.env.MSP_DATA_DIR ? "" : " (set MSP_DATA_DIR if your data lives elsewhere)"}`);
+  console.error(`No library database at ${dbPath}${process.env.MSP_DATA_DIR ? "" : " (set MSP_DATA_DIR or XDG_DATA_HOME if your data lives elsewhere)"}`);
   process.exit(1);
 }
 const deleteMode = process.argv.includes("--delete");
