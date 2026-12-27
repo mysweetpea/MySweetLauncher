@@ -669,11 +669,11 @@ test("user-adjudicated edge cases: social hubs, MOBA/tabletop/UNO, LEGO, puzzle-
     tags: ["Free to Play", "MOBA", "Multiplayer", "Action", "Third Person", "Mythology", "Strategy",
       "MMORPG", "Team-Based", "Nostalgia", "Competitive", "Anime", "PvP", "Co-op"],
   }), "actionadventure", "SMITE-like third-person MOBA is Action-Adventure, not Strategy");
-  assert.notEqual(b({
+  assert.equal(b({
     genres: ["Action", "Adventure", "Free To Play", "Indie"],
     tags: ["Free to Play", "Action", "FPS", "Adventure", "Indie", "Singleplayer", "Multiplayer",
       "First-Person", "Gore", "Horror", "Violent", "Walking Simulator", "Shooter", "Funny"],
-  }), "shooter", "Devolverland Expo-like walking simulator is not Shooter");
+  }), "adventure", "Devolverland Expo-like walking simulator is Adventure, not Shooter");
   assert.equal(b({
     genres: ["Adventure"],
     tags: ["Adventure", "Action", "Local Co-Op", "Family Friendly", "Comedy", "Funny", "Co-op",

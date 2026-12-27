@@ -717,7 +717,7 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
       const noisyTail =
         (bucket.id === "soulslike" && /^souls-?like$/.test(token) &&
           (index >= SOULS_TAIL_FROM || (openWorldTop3 && index >= 3))) ||
-        (bucket.id === "shooter" && walkingSim) ||
+        (bucket.id === "shooter" && walkingSim && !genreList.includes("shooter")) ||
         (bucket.id === "puzzle" && token === "puzzle" && index >= PUZZLE_TAIL_FROM) ||
         (bucket.id === "survival" && token === "survival" && index >= SURVIVAL_TAIL_FROM) ||
         (bucket.id === "sports" && token === "sports" && index >= SPORTS_TAIL_FROM) ||
@@ -763,32 +763,19 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     scores.puzzle += PUZZLE_COMBO_BONUS;
     topEvidence.puzzle = Math.max(topEvidence.puzzle, PUZZLE_COMBO_BONUS);
   }
+  const boostBucket = (id, points) => {
+    scores[id] += points;
+    topEvidence[id] = Math.max(topEvidence[id], points);
+  };
   // Social VR hubs: rooms/instances, not a seamless open world. Sandbox when sandbox evidence exists,
   // otherwise Party (Gorilla Tag-style movement playgrounds).
-  if (socialHub) {
-    if (tagList.includes("sandbox")) {
-      scores.sandbox += 15;
-      topEvidence.sandbox = Math.max(topEvidence.sandbox, 15);
-    } else {
-      scores.party += 15;
-      topEvidence.party = Math.max(topEvidence.party, 15);
-    }
-  }
+  if (socialHub) boostBucket(tagList.includes("sandbox") ? "sandbox" : "party", 15);
   // Tabletop Simulator-style engines: a board-game sandbox, not the Strategy bucket.
-  if (tagList.includes("tabletop") && tagList.includes("sandbox")) {
-    scores.sandbox += 15;
-    topEvidence.sandbox = Math.max(topEvidence.sandbox, 15);
-  }
+  if (tagList.includes("tabletop") && tagList.includes("sandbox")) boostBucket("sandbox", 15);
   // Battle-royale minigame collections without any Shooter tag are Party, not Shooter.
-  if (arcadeRoyale) {
-    scores.party += 15;
-    topEvidence.party = Math.max(topEvidence.party, 15);
-  }
+  if (arcadeRoyale) boostBucket("party", 15);
   // Family co-op comedy adventures (LEGO-style) fold into Action-Adventure instead of Open World.
-  if (familyCoopAdventure) {
-    scores.actionadventure += 14;
-    topEvidence.actionadventure = Math.max(topEvidence.actionadventure, 14);
-  }
+  if (familyCoopAdventure) boostBucket("actionadventure", 14);
 
   let best = null;
   let runnerUp = null;
