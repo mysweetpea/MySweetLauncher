@@ -839,6 +839,15 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     (tagList.includes("comedy") || tagList.includes("funny") || tagList.includes("memes"))) {
     boostBucket("puzzle", 18);
   }
+  // Explicit NSFW combos: mainstream games can carry Sexual Content/Nudity tags without being Adult.
+  const adultSignal = tagList.includes("hentai") || tagList.includes("nsfw") || tagList.includes("eroge") || tagList.includes("adult");
+  const adultCombo = (tagList.includes("sexual content") && tagList.includes("nudity") &&
+    (adultSignal || tagList.includes("anime") || tagList.includes("visual novel") || tagList.includes("dating sim") ||
+      tagList.includes("simulation") || genreList.includes("simulation"))) ||
+    ((tagList.includes("hentai") || tagList.includes("nsfw") || tagList.includes("eroge")) &&
+      (tagList.includes("nudity") || tagList.includes("visual novel") || tagList.includes("dating sim")));
+  if (adultCombo) boostBucket("adult", 20);
+
   // Physics sandbox comedy (Goat Simulator) is Sandbox, not Open World.
   if (tagList.includes("sandbox") && (tagList.includes("simulation") || genreList.includes("simulation")) &&
     (tagList.includes("physics") || tagList.includes("destruction")) && (tagList.includes("funny") || tagList.includes("comedy")) &&
@@ -888,14 +897,6 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     (tagList.includes("platformer") || tagList.includes("2d platformer"))) {
     boostBucket("platformers", 4);
   }
-  // Explicit NSFW combos: mainstream games can carry Sexual Content/Nudity tags without being Adult.
-  const adultSignal = tagList.includes("hentai") || tagList.includes("nsfw") || tagList.includes("eroge") || tagList.includes("adult");
-  const adultCombo = (tagList.includes("sexual content") && tagList.includes("nudity") &&
-    (adultSignal || tagList.includes("anime") || tagList.includes("visual novel") || tagList.includes("dating sim") ||
-      tagList.includes("simulation") || genreList.includes("simulation"))) ||
-    ((tagList.includes("hentai") || tagList.includes("nsfw") || tagList.includes("eroge")) &&
-      (tagList.includes("nudity") || tagList.includes("visual novel") || tagList.includes("dating sim")));
-  if (adultCombo) boostBucket("adult", 20);
   // Dungeon Defenders-style tower defense action RPGs keep Tower Defense.
   if (tagList.includes("tower defense") || tagList.includes("tower defence")) boostBucket("towerdefense", 8);
   // Duck Game-style local arena party platformers are Party.
