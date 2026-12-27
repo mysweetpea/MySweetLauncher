@@ -131,8 +131,10 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
   }, [section, selectedId]);
   // Switch between Games / Emulation / Recomps / Translation layers without remounting (the shared
   // search query must survive): drop any open detail, selection or collection view from the previous
-  // section so it cannot render inside the new one.
-  useEffect(() => {
+  // section BEFORE the new section commits, so the old detail never renders (or fires IPC) inside it.
+  const [prevSection, setPrevSection] = useState(section);
+  if (prevSection !== section) {
+    setPrevSection(section);
     setView(null);
     setSelectedId("");
     setSelection(new Set());
@@ -142,7 +144,7 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
     setTip(null);
     setStoreFilter("all");
     setStoreQuery("");
-  }, [section]);
+  }
   useEffect(() => () => refreshAbortRef.current?.abort(), []);
   const spinRaf = useRef(0);
   const searchRef = useRef(null);
