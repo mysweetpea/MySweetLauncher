@@ -278,22 +278,38 @@ function createWindow() {
     console.log("Window DOM ready");
   });
 
-  // Scale the UI to the window: the layout is tuned for a ~1850 physical-pixel-wide window,
-  // so on bigger windows/displays (1080p, 2K, 4K full screen) the page is zoomed to keep the
-  // same proportions instead of rendering everything tiny. Measure the page's own viewport:
-  // innerWidth x devicePixelRatio is the physical window width (independent of zoom), while
-  // platform bounds are unreliable here (XWayland reports physical pixels, a tiled window
-  // can resize without a matching resize event, so a slow tick is the safety net).
+  // Scale the UI to the *windowed* window: the layout is tuned for a ~1850 physical-pixel-wide
+  // window, so resizing a restored window wider zooms slightly to keep proportions. Fullscreen
+  // and maximized windows must NOT re-scale: on a 4K display physWidth doubles and the page becomes
+  // visibly over-zoomed (and snaps layout after the transition). Freeze the last windowed scale
+  // while fullscreen/maximized; normal resize events update it again on restore. Measure the
+  // page's own viewport: innerWidth x devicePixelRatio is the physical window width (independent
+  // of zoom), while platform bounds are unreliable here (a tiled window can resize without a
+  // matching resize event, so a slow tick is the safety net).
   const UI_DESIGN_WIDTH = 1850; // physical px where the layout already reads at full size
   const UI_SCALE_MIN_PHYS = 1950;
   const UI_SCALE_MAX = 2.4;
   let uiScaleTimer = null;
   let uiScaleBusy = false;
   let lastUiScale = 0;
+  let lastWindowedUiScale = null;
+  const setUiZoom = (rounded, physWidth) => {
+    if (rounded !== lastUiScale && !mainWindow.isDestroyed()) {
+      lastUiScale = rounded;
+      mainWindow.webContents.setZoomFactor(rounded);
+      console.log(`[ui-scale] phys=${physWidth} zoom=${rounded}`);
+    }
+  };
   const applyUiScale = async () => {
     if (mainWindow.isDestroyed() || uiScaleBusy) return;
     uiScaleBusy = true;
     try {
+      const frozen = mainWindow.isFullScreen() || mainWindow.isMaximized();
+      if (frozen) {
+        // Keep the zoom the restored window had; fullscreen only changes the CSS viewport width.
+        setUiZoom(lastWindowedUiScale == null ? 1 : lastWindowedUiScale, 0);
+        return;
+      }
       const m = JSON.parse(
         await mainWindow.webContents.executeJavaScript(
           "JSON.stringify({ w: window.innerWidth, d: window.devicePixelRatio || 1 })"
@@ -303,11 +319,8 @@ function createWindow() {
       const factor =
         physWidth >= UI_SCALE_MIN_PHYS ? Math.min(UI_SCALE_MAX, physWidth / UI_DESIGN_WIDTH) : 1;
       const rounded = Math.round(factor * 100) / 100;
-      if (rounded !== lastUiScale && !mainWindow.isDestroyed()) {
-        lastUiScale = rounded;
-        mainWindow.webContents.setZoomFactor(rounded);
-        console.log(`[ui-scale] phys=${physWidth} zoom=${rounded}`);
-      }
+      lastWindowedUiScale = rounded;
+      setUiZoom(rounded, physWidth);
     } catch {
       // page not ready (or navigating); the interval retries
     } finally {
