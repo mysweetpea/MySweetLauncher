@@ -531,11 +531,11 @@ test("hardening: thin metadata guard, puzzle-platformer combo, closeCall signal"
   // Close call: the raw-score runner-up had the stronger single-tag signal and wins the tie-break.
   const tie = smartGenreBucket({
     genres: ["Action", "Adventure"],
-    tags: ["Adventure", "Action", "Local Co-Op", "Multiplayer", "Family Friendly", "Comedy", "Funny",
+    tags: ["Adventure", "Action", "Local Co-Op", "Multiplayer", "Sci-fi", "Fantasy", "Space",
       "Co-op", "Classic", "Platformer", "Controller", "Singleplayer", "Great Soundtrack",
       "Local Multiplayer", "Action-Adventure"],
-    tagVotes: { Adventure: 72, Action: 63, "Local Co-Op": 41, Multiplayer: 40, "Family Friendly": 39,
-      Comedy: 29, Funny: 28, "Co-op": 25, Classic: 24, Platformer: 22, Controller: 21, Singleplayer: 18,
+    tagVotes: { Adventure: 72, Action: 63, "Local Co-Op": 41, Multiplayer: 40, "Sci-fi": 39,
+      Fantasy: 29, Space: 28, "Co-op": 25, Classic: 24, Platformer: 22, Controller: 21, Singleplayer: 18,
       "Great Soundtrack": 14, "Local Multiplayer": 10, "Action-Adventure": 5 },
   });
   assert.equal(tie.closeCall, true);
@@ -628,4 +628,63 @@ test("hardening round 3: horror support gate, escape-room puzzle, tail-kept part
       "Co-op", "Online Co-Op", "VR", "Minigames"],
   });
   assert.equal(amongUs.id, "party");
+});
+
+test("user-adjudicated edge cases: social hubs, MOBA/tabletop/UNO, LEGO, puzzle-platformer tags", async () => {
+  const { smartGenreBucket } = await import("../src/shell/categories.mjs");
+  const b = props => smartGenreBucket(props).id;
+  assert.equal(b({
+    genres: ["Adventure", "Casual", "Massively Multiplayer", "Simulation", "Sports", "Free To Play"],
+    tags: ["VR", "Free to Play", "Multiplayer", "Anime", "Memes", "Funny", "Massively Multiplayer",
+      "First-Person", "Open World", "Early Access", "Simulation", "Casual", "Adventure", "Sandbox"],
+  }), "sandbox", "VRChat-like VR hub is Sandbox, not Open World");
+  assert.equal(b({
+    genres: ["Action", "Casual"],
+    tags: ["VR", "Multiplayer", "Psychological Horror", "First-Person", "Parkour", "Funny", "Horror",
+      "3D", "3D Platformer", "Action", "Nature", "PvP", "Physics", "Casual"],
+  }), "party", "Gorilla Tag-like VR playground is Party, not Platformers");
+  assert.equal(b({
+    genres: ["Action", "Casual", "Free To Play", "Indie", "Racing"],
+    tags: ["Psychological Horror", "Multiplayer", "Free to Play", "Battle Royale", "PvP", "Action",
+      "First-Person", "Parkour", "3D", "FPS", "Platformer", "Combat", "Physics", "Arcade"],
+  }), "party", "Crab Game-like arcade battle royale is Party, not Shooter");
+  assert.equal(b({
+    genres: ["Casual"],
+    tags: ["Card Game", "Multiplayer", "Tabletop", "Board Game", "Casual", "Family Friendly", "Funny",
+      "Strategy", "Co-op", "Online Co-Op", "Singleplayer", "Classic", "Local Multiplayer", "Replay Value"],
+  }), "party", "UNO-like fixed-deck card game is Party, not Deckbuilders");
+  assert.equal(b({
+    genres: ["Casual", "Indie", "RPG", "Simulation", "Strategy"],
+    tags: ["Tabletop", "Board Game", "Multiplayer", "Simulation", "Sandbox", "Card Game", "VR",
+      "Trading Card Game", "Moddable", "Physics", "Online Co-Op", "Strategy", "3D", "Casual"],
+  }), "sandbox", "Tabletop Simulator-like engine is Sandbox, not Strategy");
+  assert.equal(b({
+    genres: ["Action", "Adventure", "Casual", "Indie", "Massively Multiplayer", "Racing", "RPG", "Simulation", "Strategy", "Free To Play"],
+    tags: ["Open World", "Free to Play", "Multiplayer", "Singleplayer", "Action RPG", "Souls-like",
+      "Character Customization", "Action-Adventure", "Adventure", "Martial Arts", "Fantasy", "Story Rich",
+      "Atmospheric", "MMORPG"],
+  }), "openworld", "Where Winds Meet-like open-world Action RPG is Open World, not Souls-like");
+  assert.equal(b({
+    genres: ["Action", "Adventure", "Casual", "Indie", "Massively Multiplayer", "RPG", "Simulation", "Strategy", "Free To Play"],
+    tags: ["Free to Play", "MOBA", "Multiplayer", "Action", "Third Person", "Mythology", "Strategy",
+      "MMORPG", "Team-Based", "Nostalgia", "Competitive", "Anime", "PvP", "Co-op"],
+  }), "actionadventure", "SMITE-like third-person MOBA is Action-Adventure, not Strategy");
+  assert.notEqual(b({
+    genres: ["Action", "Adventure", "Free To Play", "Indie"],
+    tags: ["Free to Play", "Action", "FPS", "Adventure", "Indie", "Singleplayer", "Multiplayer",
+      "First-Person", "Gore", "Horror", "Violent", "Walking Simulator", "Shooter", "Funny"],
+  }), "shooter", "Devolverland Expo-like walking simulator is not Shooter");
+  assert.equal(b({
+    genres: ["Adventure"],
+    tags: ["Adventure", "Action", "Local Co-Op", "Family Friendly", "Comedy", "Funny", "Co-op",
+      "Classic", "Platformer", "Controller", "Singleplayer", "Multiplayer", "Open World", "Split Screen"],
+  }), "actionadventure", "LEGO-style family co-op comedy adventure is Action-Adventure");
+  assert.equal(b({
+    genres: ["Action", "Adventure", "Indie"],
+    tags: ["2.5D", "Puzzle Platformer", "Atmospheric", "Dark", "Horror", "Indie", "Story Rich",
+      "Singleplayer", "Cinematic", "Adventure", "Multiple Endings", "Puzzle", "2D Platformer", "Platformer"],
+    tagVotes: { "2.5D": 1273, "Puzzle Platformer": 1176, Atmospheric: 1167, Dark: 1147, Horror: 1126,
+      Indie: 1125, "Story Rich": 1124, Singleplayer: 1115, Cinematic: 1106, Adventure: 1089,
+      "Multiple Endings": 1059, Puzzle: 1055, "2D Platformer": 1052, Platformer: 1044 },
+  }), "platformers", "INSIDE-like dialogue-free Puzzle Platformer is Platformers, not Story Rich");
 });

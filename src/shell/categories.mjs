@@ -311,7 +311,10 @@ const BUCKET_TAGS = {
     "hack and slash": 10, "hack & slash": 10, "character action": 10, musou: 9, "action roguelike": 5,
     "action rpg": 2, combat: 3, action: 1.5,
   },
-  actionadventure: { "action-adventure": 9, "action adventure": 9, action: 1.5 },
+  actionadventure: {
+    "action-adventure": 9, "action adventure": 9, action: 1.5,
+    moba: 12, "multiplayer online battle arena": 12,
+  },
   strategy: {
     strategy: 2.5, "turn-based strategy": 8, "grand strategy": 9, "4x": 8, "city builder": 6, management: 10,
     "resource management": 8, automation: 8, "base-building": 3, simulation: 2, "farming sim": 5, "life sim": 3,
@@ -319,16 +322,19 @@ const BUCKET_TAGS = {
     "turn-based tactics": 6, tactical: 2.5, "sports management": 10, cooking: 10,
   },
   openworld: { "open world": 8, sandbox: 3, mmorpg: 6 },
-  platformers: { "precision platformer": 10, platformer: 10, "2d platformer": 10, "3d platformer": 10, "puzzle-platformer": 5 },
-  deckbuilders: { deckbuilding: 10, "card battler": 5, "card game": 4, "deck builder": 12, deckbuilder: 12 },
-  puzzle: { puzzle: 6, "puzzle-platformer": 6, "escape room": 12, mystery: 5, logic: 3, "match 3": 6, trivia: 5, brain: 3, "word game": 6, "hidden object": 6, physics: 2 },
+  platformers: {
+    "precision platformer": 10, platformer: 10, "2d platformer": 10, "3d platformer": 10,
+    "puzzle-platformer": 5, "puzzle platformer": 4,
+  },
+  deckbuilders: { deckbuilding: 10, "card battler": 5, "deck builder": 12, deckbuilder: 12 },
+  puzzle: { puzzle: 6, "puzzle-platformer": 6, "puzzle platformer": 6, "escape room": 12, mystery: 5, logic: 3, "match 3": 6, trivia: 5, brain: 3, "word game": 6, "hidden object": 6, physics: 2 },
   horror: { horror: 8, "survival horror": 8, "psychological horror": 8, zombies: 3, jumpscare: 5, lovecraftian: 4 },
   survival: {
     survival: 10, crafting: 5, "open world survival craft": 10, "base building": 4,
     hunger: 4, "survival sim": 6, zombies: 4, "post-apocalyptic": 4,
   },
   stealth: { stealth: 10, spy: 4, thief: 4 },
-  adventure: { "point-and-click": 8, "point & click": 8, adventure: 2.5, "walking simulator": 4, exploration: 2 },
+  adventure: { "point-and-click": 8, "point & click": 8, adventure: 2.5, "walking simulator": 6, exploration: 2 },
   racing: { racing: 9, driving: 6, motorsport: 8, automobile: 6, rally: 8, formula: 6, "racing sim": 8 },
   pokemon: { "creature collection": 8, "monster taming": 8, "creature collector": 8, pokemon: 12 },
   music: { music: 7, rhythm: 8, "rhythm game": 12, "music game": 12, musical: 5, karaoke: 8 },
@@ -337,7 +343,10 @@ const BUCKET_TAGS = {
     tennis: 4, boxing: 4, wrestling: 4, skateboarding: 4, snowboarding: 4, "american football": 5,
     fishing: 4, hunting: 3,
   },
-  party: { "party game": 18, party: 12, minigames: 12, "mini games": 12, "social deduction": 8, saboteur: 5 },
+  party: {
+    "party game": 18, party: 12, minigames: 12, "mini games": 12, "social deduction": 8, saboteur: 5,
+    "card game": 8,
+  },
   sandbox: { sandbox: 8, building: 7, "design & illustration": 9, "level editor": 5 },
   roguelike: {
     roguelike: 5, roguelite: 5, "rogue-lite": 5, "rogue-like": 5, "action roguelike": 3,
@@ -433,6 +442,7 @@ const PUZZLE_COMBO_MAX_IDX = 6; // plain Puzzle in top 6 + platformer evidence â
 const PUZZLE_COMBO_BONUS = 6;
 const SURVIVAL_TAIL_FROM = 9; // inclusive: from the 10th tag on, plain Survival is tail
 const SPORTS_TAIL_FROM = 8; // inclusive: from the 9th tag on, plain Sports is tail
+const PLATFORMER_TAIL_FROM = 10; // inclusive: from the 11th tag on, 3D Platformer is too noisy
 // Joke "psychological horror" tags need one real atmosphere/theme anchor to count.
 const HORROR_SUPPORT = new Set([
   "atmospheric", "dark", "gore", "zombies", "lovecraftian", "jumpscare", "thriller", "suspense", "cinematic",
@@ -683,6 +693,18 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   // even when Steam sorts them lower (e.g. Among Us 3D has Minigames at #20).
   const allTags = (tags || []).map(normToken).filter(Boolean);
   const tagList = [...allTags.slice(0, TAG_CAP), ...allTags.slice(TAG_CAP).filter(token => TAIL_KEEP_TAGS.has(token))];
+  const tagIndex = token => tagList.indexOf(token);
+  const vrIdx = tagIndex("vr");
+  const vrMultiplayer = vrIdx >= 0 && vrIdx < 5 && tagList.includes("multiplayer");
+  const socialHub = vrMultiplayer && !tagList.includes("fps") && !tagList.includes("shooter") &&
+    ["sandbox", "parkour", "social deduction", "minigames"].some(token => tagList.includes(token));
+  const arcadeRoyale = tagList.includes("battle royale") && !tagList.includes("shooter") &&
+    ["arcade", "parkour", "party game", "minigames"].some(token => tagList.includes(token));
+  const familyCoopAdventure = tagList.includes("family friendly") && tagList.includes("adventure") &&
+    (tagList.includes("local co-op") || tagList.includes("co-op")) &&
+    (tagList.includes("comedy") || tagList.includes("funny"));
+  const walkingSim = tagList.includes("walking simulator") || tagList.includes("walking sim");
+  const openWorldTop3 = tagIndex("open world") >= 0 && tagIndex("open world") < 3;
   const horrorSupported =
     tagList.some(token => HORROR_SUPPORT.has(token)) ||
     genreList.some(token => /horror/i.test(token));
@@ -693,10 +715,13 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
       const curated = Object.hasOwn(tagMap, token) ? tagMap[token] : undefined;
       let contribution = 0;
       const noisyTail =
-        (bucket.id === "soulslike" && /^souls-?like$/.test(token) && index >= SOULS_TAIL_FROM) ||
+        (bucket.id === "soulslike" && /^souls-?like$/.test(token) &&
+          (index >= SOULS_TAIL_FROM || (openWorldTop3 && index >= 3))) ||
+        (bucket.id === "shooter" && walkingSim) ||
         (bucket.id === "puzzle" && token === "puzzle" && index >= PUZZLE_TAIL_FROM) ||
         (bucket.id === "survival" && token === "survival" && index >= SURVIVAL_TAIL_FROM) ||
         (bucket.id === "sports" && token === "sports" && index >= SPORTS_TAIL_FROM) ||
+        (bucket.id === "platformers" && token === "3d platformer" && index >= PLATFORMER_TAIL_FROM) ||
         (bucket.id === "horror" && (token === "horror" || token === "psychological horror") && !horrorSupported);
       if (!noisyTail) {
         if (curated !== undefined) {
@@ -733,10 +758,36 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   // Puzzle-platformers lean Puzzle only when plain Puzzle is a top-6 tag AND strong platformer
   // evidence exists (Portal 2 / It Takes Two); Puzzle-Platformer alone on a platformer (Chained
   // Together) must not flip it.
-  const hasPlatformStrong = tagList.slice(0, 10).some(token => /platform/.test(token));
+  const hasPlatformStrong = tagList.some(token => /platform/.test(token));
   if (!hasCoreHorror && plainPuzzleIdx >= 0 && plainPuzzleIdx < PUZZLE_COMBO_MAX_IDX && hasPlatformStrong) {
     scores.puzzle += PUZZLE_COMBO_BONUS;
     topEvidence.puzzle = Math.max(topEvidence.puzzle, PUZZLE_COMBO_BONUS);
+  }
+  // Social VR hubs: rooms/instances, not a seamless open world. Sandbox when sandbox evidence exists,
+  // otherwise Party (Gorilla Tag-style movement playgrounds).
+  if (socialHub) {
+    if (tagList.includes("sandbox")) {
+      scores.sandbox += 15;
+      topEvidence.sandbox = Math.max(topEvidence.sandbox, 15);
+    } else {
+      scores.party += 15;
+      topEvidence.party = Math.max(topEvidence.party, 15);
+    }
+  }
+  // Tabletop Simulator-style engines: a board-game sandbox, not the Strategy bucket.
+  if (tagList.includes("tabletop") && tagList.includes("sandbox")) {
+    scores.sandbox += 15;
+    topEvidence.sandbox = Math.max(topEvidence.sandbox, 15);
+  }
+  // Battle-royale minigame collections without any Shooter tag are Party, not Shooter.
+  if (arcadeRoyale) {
+    scores.party += 15;
+    topEvidence.party = Math.max(topEvidence.party, 15);
+  }
+  // Family co-op comedy adventures (LEGO-style) fold into Action-Adventure instead of Open World.
+  if (familyCoopAdventure) {
+    scores.actionadventure += 14;
+    topEvidence.actionadventure = Math.max(topEvidence.actionadventure, 14);
   }
 
   let best = null;

@@ -373,6 +373,35 @@ Cumulative across all four simulation batches (333 resolved games; `sim2` missin
 2020 had no Steam result): 329/333 categorised (98.8%), 4 thin-metadata Uncategorised, 46 close
 calls flagged (17/9/14/6 by batch). No code changes were needed for the final batch.
 
+## User adjudication pass (edge cases from four simulation rounds)
+
+Applied the user's verdicts to the broad-bucket algorithm:
+
+- **Social VR hubs:** VR + Multiplayer near the top with no FPS/Shooter tag and Sandbox/Parkour/
+  social-deduction/minigames evidence is not an Open World. Sandbox evidence → Sandbox (VRChat,
+  Rec Room); otherwise Party (Gorilla Tag).
+- **Arcade battle royales without a Shooter tag** → Party (Crab Game). Battle-royale shooters keep
+  their Shooter tag and stay Shooter.
+- **Walking simulators:** the walking-simulator tag suppresses Shooter-bucket evidence; Devolverland
+  Expo now falls to Adventure (not Shooter).
+- **MOBA:** `moba` / full MOBA name → Action-Adventure (SMITE leaves Strategy & Management).
+- **Tabletop engines:** Tabletop + Sandbox → Sandbox (Tabletop Simulator); plain `card game` was
+  removed from Deckbuilders and added to Party (UNO → Party; Deckbuilders stays true deckbuilders /
+  card battlers).
+- **Where Winds Meet:** open-world top-3 + a Souls-like tag outside the top 3 drops the Souls-like
+  tag; it now lands Open World.
+- **LEGO family:** family-friendly + co-op/local co-op + adventure + comedy/funny grants
+  Action-Adventure +14 — older linear LEGO entries all become Action-Adventure (newer open-world
+  City Undercover can still stay Open World when its open-world evidence is overwhelming).
+- **Puzzle-Platformer tags:** added the space-separated `puzzle platformer` spelling (Steam uses both
+  hyphenated and spaced) to Puzzle/Platformers; top-3 `puzzle platformer` lifts INSIDE to
+  Platformers instead of Story Rich, while It Takes Two stays Puzzle.
+- **Platformer tail gate:** 3D Platformer only scores in the top 10; Tomb Raider I → Action-Adventure.
+- Kept as agreed: Human Fall Flat Puzzle, PICO PARK Platformers, Unravel Two Puzzle, Kindergarten 2
+  Puzzle. The Ship stays Stealth (social-deduction/murder-mystery fallback; its Steam tags have no
+  Social Deduction tag).
+- Tests: `tests/categories.test.mjs` user-adjudicated edge-case block; 1083 tests / 1082 pass / 1 skipped.
+
 ## Related
 
 - `docs/launch-runners.md` — How to run step: `validateRunTarget` gating, `locateInstalledGame` defaults.
