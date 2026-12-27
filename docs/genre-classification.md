@@ -382,8 +382,9 @@ Applied the user's verdicts to the broad-bucket algorithm:
   Rec Room); otherwise Party (Gorilla Tag).
 - **Arcade battle royales without a Shooter tag** → Party (Crab Game). Battle-royale shooters keep
   their Shooter tag and stay Shooter.
-- **Walking simulators:** the walking-simulator tag suppresses Shooter-bucket evidence; Devolverland
-  Expo now falls to Adventure (not Shooter).
+- **Walking simulators:** the walking-simulator tag suppresses tag-derived Shooter evidence unless a
+  `Shooter` genre label is present (a genuine FPS keeps its genre weight); Devolverland Expo now
+  falls to Adventure (not Shooter).
 - **MOBA:** `moba` / full MOBA name → Action-Adventure (SMITE leaves Strategy & Management).
 - **Tabletop engines:** Tabletop + Sandbox → Sandbox (Tabletop Simulator); plain `card game` was
   removed from Deckbuilders and added to Party (UNO → Party; Deckbuilders stays true deckbuilders /

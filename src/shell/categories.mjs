@@ -738,35 +738,28 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
       }
     }
   });
+  const boostBucket = (id, points) => {
+    scores[id] += points;
+    topEvidence[id] = Math.max(topEvidence[id], points);
+  };
   // Roguelike Deckbuilder requires BOTH roguelike and deckbuilding evidence (genre or tag).
   const comboList = [...genreList, ...tagList];
   const hasRogue = comboList.some(token => /^(roguelike|roguelite|rogue-lite|rogue-like)$/.test(token) || /rogueli[kt]e? deck.?build/.test(token));
   const hasDeck = comboList.some(token => /deck.?build/.test(token) || token === "card battler");
-  if (hasRogue && hasDeck) {
-    scores.roguelikedeckbuilder = (scores.roguelikedeckbuilder || 0) + 20;
-    topEvidence.roguelikedeckbuilder = Math.max(topEvidence.roguelikedeckbuilder || 0, 20);
-  }
+  if (hasRogue && hasDeck) boostBucket("roguelikedeckbuilder", 20);
   // A top-3 plain Puzzle tag is a strong primary signal (Portal with RTX / Bridge Constructor).
   // Horror-tagged games (Little Nightmares, INSIDE) keep their puzzle mechanics as secondary.
   const horrorIdx = tagList.indexOf("horror");
   const hasCoreHorror = horrorIdx >= 0 && horrorIdx < 6;
   const plainPuzzleIdx = tagList.findIndex(token => token === "puzzle");
-  if (!hasCoreHorror && plainPuzzleIdx >= 0 && plainPuzzleIdx < PUZZLE_TOP) {
-    scores.puzzle += PUZZLE_TOP_BONUS;
-    topEvidence.puzzle = Math.max(topEvidence.puzzle, PUZZLE_TOP_BONUS);
-  }
+  if (!hasCoreHorror && plainPuzzleIdx >= 0 && plainPuzzleIdx < PUZZLE_TOP) boostBucket("puzzle", PUZZLE_TOP_BONUS);
   // Puzzle-platformers lean Puzzle only when plain Puzzle is a top-6 tag AND strong platformer
   // evidence exists (Portal 2 / It Takes Two); Puzzle-Platformer alone on a platformer (Chained
   // Together) must not flip it.
   const hasPlatformStrong = tagList.some(token => /platform/.test(token));
   if (!hasCoreHorror && plainPuzzleIdx >= 0 && plainPuzzleIdx < PUZZLE_COMBO_MAX_IDX && hasPlatformStrong) {
-    scores.puzzle += PUZZLE_COMBO_BONUS;
-    topEvidence.puzzle = Math.max(topEvidence.puzzle, PUZZLE_COMBO_BONUS);
+    boostBucket("puzzle", PUZZLE_COMBO_BONUS);
   }
-  const boostBucket = (id, points) => {
-    scores[id] += points;
-    topEvidence[id] = Math.max(topEvidence[id], points);
-  };
   // Social VR hubs: rooms/instances, not a seamless open world. Sandbox when sandbox evidence exists,
   // otherwise Party (Gorilla Tag-style movement playgrounds).
   if (socialHub) boostBucket(tagList.includes("sandbox") ? "sandbox" : "party", 15);
