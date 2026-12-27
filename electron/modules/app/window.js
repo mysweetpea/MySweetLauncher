@@ -300,11 +300,27 @@ function createWindow() {
       console.log(`[ui-scale] phys=${physWidth} zoom=${rounded}`);
     }
   };
+  // Hyprland/compositor fullscreen resizes the window without setting Electron's isFullScreen(),
+  // so also treat a window covering its display/work area as fullscreen-like.
+  const isFullscreenLike = () => {
+    if (mainWindow.isDestroyed()) return false;
+    if (mainWindow.isFullScreen() || mainWindow.isMaximized()) return true;
+    try {
+      const bounds = mainWindow.getBounds();
+      const display = screen.getDisplayMatching(bounds);
+      if (!display) return false;
+      const covers = area =>
+        area && bounds.width >= area.width - 2 && bounds.height >= area.height - 2;
+      return Boolean(covers(display.bounds) || covers(display.workArea));
+    } catch {
+      return false;
+    }
+  };
   const applyUiScale = async () => {
     if (mainWindow.isDestroyed() || uiScaleBusy) return;
     uiScaleBusy = true;
     try {
-      const frozen = mainWindow.isFullScreen() || mainWindow.isMaximized();
+      const frozen = isFullscreenLike();
       if (frozen) {
         // Keep the zoom the restored window had; fullscreen only changes the CSS viewport width.
         setUiZoom(lastWindowedUiScale == null ? 1 : lastWindowedUiScale, 0);
@@ -317,7 +333,7 @@ function createWindow() {
       );
       if (mainWindow.isDestroyed()) return;
       // A fullscreen/maximize transition can begin while the viewport probe is in flight.
-      if (mainWindow.isFullScreen() || mainWindow.isMaximized()) {
+      if (isFullscreenLike()) {
         setUiZoom(lastWindowedUiScale == null ? 1 : lastWindowedUiScale, 0);
         return;
       }
