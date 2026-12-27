@@ -517,6 +517,12 @@ test("live library feedback: fishing/God Game → Simulation, #1 Stealth anchor"
     tags: ["Open World", "Action", "Adventure", "Exploration", "Sandbox", "Survival", "Crafting", "Third Person", "Atmospheric", "Fishing"],
   });
   assert.equal(buriedFishing.id, "openworld");
+  // Buried fishing + strong shooter: the strong-shooter Simulation damping still applies.
+  const buriedFishingShooter = smartGenreBucket({
+    genres: ["Action", "Simulation"],
+    tags: ["Shooter", "FPS", "First-Person", "Action", "Adventure", "Multiplayer", "Fishing"],
+  });
+  assert.notEqual(buriedFishingShooter.id, "simulation");
 });
 
 test("Signature catalog is precision-only; automatic cards are broad GENRES buckets", async () => {
