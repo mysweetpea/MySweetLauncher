@@ -939,19 +939,18 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
         const customNext = nextAuto && !isBuiltinGenre(nextAuto) ? nextAuto : "";
         const scoreNext = scoringTagsFor(finalTags, finalGenres, gameTagVotes);
         const bucketNext = customNext ? null : smartGenreBucket({ genres: finalGenres, tags: scoreNext, tagVotes: gameTagVotes });
+        // keep the existing broad card when a tag edit scores nothing new (only GENRES ids —
+        // legacy Signature ids must not survive as auto cards)
+        let nextBucketId = isBuiltinGenre(parsed.bucket) ? parsed.bucket : "";
+        if (customNext) nextBucketId = "";
+        else if (bucketNext) nextBucketId = bucketNext.id;
         const nextPlayable = smartPlayableCategory({
           mode: parsed.mode,
           sub: parsed.sub,
           genres: finalGenres,
           tags: scoreNext,
           tagVotes: gameTagVotes,
-          // keep the existing broad card when a tag edit scores nothing new (only GENRES ids —
-          // legacy Signature ids must not survive as auto cards)
-          bucketId: customNext
-            ? ""
-            : bucketNext
-              ? bucketNext.id
-              : (parsed.bucket && GENRES.some(g => g.id === parsed.bucket) ? parsed.bucket : ""),
+          bucketId: nextBucketId,
           genreLabel: customNext,
         });
         nextCats = withPlayableCategory(cats, nextPlayable);
