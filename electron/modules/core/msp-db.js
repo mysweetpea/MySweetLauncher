@@ -631,7 +631,7 @@ MIGRATIONS.push({
                 COALESCE(SUM(CASE WHEN unlocked_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS unlocked,
                 COALESCE(SUM(CASE WHEN is_capstone = 1 THEN 1 ELSE 0 END), 0) AS cap_total,
                 COALESCE(SUM(CASE WHEN is_capstone = 1 AND unlocked_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS cap_unlocked
-         FROM achievements WHERE game_id = ?`
+         FROM achievements WHERE game_id = ? AND filtered = 0`
       );
       const readTimes = db.prepare(
         `SELECT MIN(CASE WHEN unlock_source != '' THEN created_at END) AS first_unlock,
@@ -680,7 +680,10 @@ MIGRATIONS.push({
       }
       for (const group of groups.values()) {
         if (group.length < 2) continue;
-        const keep = group.find(row => row.origin && row.origin !== "") || group[0];
+        const keep =
+          group.find(row => row.origin && row.origin !== "") ||
+          group.find(row => row.unlock_source === "") ||
+          group[0];
         for (const other of group) {
           if (other.id === keep.id) continue;
           if (other.unlocked_at) carry.run(other.unlocked_at, other.unlock_source || "", keep.id);

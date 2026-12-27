@@ -830,15 +830,19 @@ function upsertDefinitions(db, gameId, definitions, origin = "") {
        origin = CASE WHEN achievements.origin = '' THEN excluded.origin ELSE achievements.origin END,
        updated_at = excluded.updated_at`
   );
-  const existingRows = new Map(
-    db.prepare("SELECT api_name, rarity, rarity_label FROM achievements WHERE game_id = ?").all(gameId).map(row => [row.api_name, row])
-  );
+  const allRows = db.prepare(
+    "SELECT id, api_name, unlocked_at, unlock_source, rarity, rarity_label FROM achievements WHERE game_id = ?"
+  ).all(gameId);
+  const existingRows = new Map(allRows.map(row => [row.api_name, row]));
   // Emulator state recorded before the official schema exists creates lowercase unlock-only rows
   // (TENOKE: doc_im_from_the_future; CODEX: ach_1). When the canonical schema arrives, merge
   // those rows case-insensitively instead of leaving a duplicate pair with the real row locked.
-  const ciRows = db.prepare(
-    "SELECT id, api_name, unlocked_at, unlock_source FROM achievements WHERE game_id = ? AND lower(api_name) = lower(?)"
-  );
+  const rowsByCiName = new Map();
+  for (const row of allRows) {
+    const key = String(row.api_name || "").toLowerCase();
+    if (!rowsByCiName.has(key)) rowsByCiName.set(key, []);
+    rowsByCiName.get(key).push(row);
+  }
   const carryUnlock = db.prepare(
     `UPDATE achievements SET unlocked_at = COALESCE(unlocked_at, ?),
        unlock_source = CASE WHEN unlock_source = '' THEN ? ELSE unlock_source END WHERE id = ?`
@@ -846,14 +850,17 @@ function upsertDefinitions(db, gameId, definitions, origin = "") {
   const renameRow = db.prepare("UPDATE achievements SET api_name = ? WHERE id = ?");
   const deleteRow = db.prepare("DELETE FROM achievements WHERE id = ?");
   for (const def of definitions) {
-    const matches = ciRows.all(gameId, def.apiName);
-    const exact = matches.find(row => row.api_name === def.apiName);
-    const others = matches.filter(row => row.api_name !== def.apiName);
+    const key = String(def.apiName || "").toLowerCase();
+    const group = rowsByCiName.get(key) || [];
+    const exact = group.find(row => row.api_name === def.apiName);
+    const others = group.filter(row => row.api_name !== def.apiName);
     if (exact) {
       for (const other of others) {
         if (other.unlocked_at) carryUnlock.run(other.unlocked_at, other.unlock_source || "", exact.id);
         deleteRow.run(other.id);
+        existingRows.delete(other.api_name);
       }
+      rowsByCiName.set(key, [exact]);
     } else if (others.length) {
       const keep = others.find(row => row.unlocked_at) || others[0];
       renameRow.run(def.apiName, keep.id);
@@ -861,9 +868,12 @@ function upsertDefinitions(db, gameId, definitions, origin = "") {
         if (other.id === keep.id) continue;
         if (other.unlocked_at) carryUnlock.run(other.unlocked_at, other.unlock_source || "", keep.id);
         deleteRow.run(other.id);
+        existingRows.delete(other.api_name);
       }
-      const legacy = existingRows.get(keep.api_name);
-      if (legacy && !existingRows.has(def.apiName)) existingRows.set(def.apiName, legacy);
+      existingRows.delete(keep.api_name);
+      keep.api_name = def.apiName;
+      existingRows.set(def.apiName, keep);
+      rowsByCiName.set(key, [keep]);
     }
     const rarityValue = def.rarity ?? null;
     let rarityLabel = String(def.rarityLabel || "").trim() || rarityLabelForPct(rarityValue);
