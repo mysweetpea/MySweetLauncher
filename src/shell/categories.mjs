@@ -525,12 +525,10 @@ function signatureSources(genres, tags, tagVotes) {
     const tokens = tokenizeLabel(raw);
     if (!tokens.length) return;
     const key = tokens.join(" ");
-    const longList = tagList.length > 5;
-    const rank = rankFactor(index, tagList.length);
-    const voteStrength = votes && votes.get(key) ? Math.min(2, Math.max(0.8, (votes.get(key) / votes.total) * 17)) : 1;
-    const strength = longList ? Math.min(voteStrength, Math.max(0.35, rank)) : (votes && votes.get(key) ? voteStrength : 1);
-    const floor = longList ? 0.5 : 0.9;
-    sources.push({ raw, tokens, weight: 5 * Math.max(floor, strength) });
+    // Signature evidence is order-independent: vote share when the service sent tagVotes, else a
+    // flat weight (stored tags come back alphabetical from getGame, so position is meaningless).
+    const strength = votes && votes.get(key) ? Math.min(2.4, Math.max(0.35, (votes.get(key) / votes.total) * 17)) : 1;
+    sources.push({ raw, tokens, weight: 5 * strength });
   });
   return sources;
 }
