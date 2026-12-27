@@ -521,7 +521,7 @@ Applied the pasted feedback:
   raised (Faerie Solitaire / A Shelter Full of Cats → Puzzle).
 - **Taste/edge fixes:** OMG Zombies! → Shooter (buried Survival tag damped); Dying Light and
   Dying Light 2 → Open World; Secret World Legends → Horror; Hidden Object/Jigsaw consistency.
-- Tests: `tests/category-feedback.test.mjs` sim7 fixture block; 1094 unit (1093 pass / 1 skip).
+- Tests: `tests/category-feedback.test.mjs` sim7 fixture block; 1090 unit (1089 pass / 1 skip).
 
 ## Related
 
