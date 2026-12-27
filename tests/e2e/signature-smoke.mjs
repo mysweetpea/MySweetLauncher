@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
+import { chipSlug } from "../../src/shell/categories.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const work = fs.mkdtempSync(path.join(tmpdir(), "msp-e2e-signature-"));
@@ -78,7 +79,7 @@ async function main() {
 
     for (const label of ["Cartoony", "Ragdoll", "Physics"]) {
       await addChip(label);
-      const chip = `[data-testid="gf-genre-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}"]`;
+      const chip = `[data-testid="gf-genre-${chipSlug(label)}"]`;
       await page.waitForFunction(
         selector => document.querySelector(selector)?.getAttribute("aria-pressed") === "true",
         chip,

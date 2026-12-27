@@ -5,7 +5,7 @@
  */
 import { useRef, useState } from "react";
 import { Check, Plus, Search as SearchIcon, X } from "lucide-react";
-import { GENRES, MODES, SIGNATURES } from "./categories.mjs";
+import { GENRES, MODES, SIGNATURES, chipSlug } from "./categories.mjs";
 import { isBuiltinStore, isFolderScanLabel, readStoreIcon, removeCustomStore, saveStoreWithMigration, storeGameCount } from "./customStores.mjs";
 import { LIBRARY_CHANGED_EVENT } from "./launchers.mjs";
 import Select from "./Select.jsx";
@@ -15,7 +15,7 @@ import { GenreGlyph, ModeGlyph, StoreLogo, SubGlyph } from "./wizardIcons.jsx";
 
 const openExternal = url => url && window.electron?.msp?.openExternal?.(url);
 
-export const chipSlug = label => String(label).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+export { chipSlug };
 
 /** Play style: the three mode cards plus the sub-style row (Casual / Competitive). */
 export function PlayStyleField({ mode, sub, onMode, onSub, prefix }) {

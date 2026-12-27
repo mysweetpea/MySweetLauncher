@@ -7,6 +7,9 @@
  * names and newly built names land on one row.
  */
 
+/** Stable data-testid slug shared by editor chips and their e2e selectors. */
+export const chipSlug = label => String(label).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
 export const STORES = [
   { id: "steam", label: "Steam", icon: "🔵" },
   { id: "epic", label: "Epic Games", icon: "🔵" },
