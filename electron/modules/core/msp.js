@@ -16,6 +16,9 @@ const mspDb = require("./msp-db");
 
 const DB_FILENAME = "mysweetlauncher.db";
 
+const EXIT_GRACE_MS = 600; // let an IPC rejection reach the renderer before failing out
+const RELAUNCH_GRACE_MS = 400;
+
 let db = null;
 let dbPath = null;
 
@@ -92,7 +95,8 @@ function registerHandlers() {
         // dialog unavailable — exit below regardless
       }
       // Exit shortly after returning so the IPC rejection reaches the renderer first.
-      setTimeout(() => app.exit(1), 600);
+      const exitTimer = setTimeout(() => app.exit(1), EXIT_GRACE_MS);
+      exitTimer.unref?.();
       return false;
     }
   };
@@ -183,7 +187,7 @@ function registerHandlers() {
     setTimeout(() => {
       app.relaunch();
       app.exit(0);
-    }, 400);
+    }, RELAUNCH_GRACE_MS);
     return { ok: true, restarting: true };
   });
 }
