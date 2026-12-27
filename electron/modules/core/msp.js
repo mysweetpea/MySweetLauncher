@@ -158,7 +158,14 @@ function registerHandlers() {
       } catch {
         // ignore staged cleanup failure
       }
-      reopenDatabaseOrExit("database reopen after failed restore failed", "Restart MySweetLauncher — your data files are intact.");
+      if (
+        !reopenDatabaseOrExit(
+          "database reopen after failed restore failed",
+          "Restart MySweetLauncher — your data files are intact."
+        )
+      ) {
+        throw new Error(`Could not restore the backup and the database could not be reopened: ${error.message}`);
+      }
       throw new Error(`Could not restore the backup: ${error.message}`);
     }
     for (const [, aside] of movedSidecars) {
