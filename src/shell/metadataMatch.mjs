@@ -248,6 +248,7 @@ export function applyMetadataPick(form, ign, howto, { appid = "", epic = null } 
       genres: genreList,
       tags: tagList,
       tagVotes: steam?.tagVotes && typeof steam.tagVotes === "object" ? steam.tagVotes : null,
+      adultOnly: Boolean(steam && steam.adultOnly),
     });
     if (rederived) {
       put(

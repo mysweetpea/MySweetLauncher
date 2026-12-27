@@ -1171,12 +1171,13 @@ export function buildSmartCategories({
   bucketId,
   genreLabel = "",
   bias = null,
+  adultOnly = false,
 } = {}) {
   const out = [];
   const storeCats =
     Array.isArray(stores) && stores.length ? storeCategories(stores) : storeCategories([{ id: store, name: storeName }]);
   out.push(...storeCats);
-  const playable = smartPlayableCategory({ mode, sub, genres, tags, tagVotes, bucketId, genreLabel, bias });
+  const playable = smartPlayableCategory({ mode, sub, genres, tags, tagVotes, bucketId, genreLabel, bias, adultOnly });
   if (playable) out.push(playable);
   return out;
 }

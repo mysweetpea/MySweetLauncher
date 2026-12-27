@@ -261,6 +261,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
   const [genreNames, setGenreNames] = useState(() => new Set());
   const [tagNames, setTagNames] = useState(() => new Set());
   const [tagVotes, setTagVotes] = useState(null);
+  const [adultOnly, setAdultOnly] = useState(false);
   const [addedTags, setAddedTags] = useState([]);
   const [addedGenres, setAddedGenres] = useState([]);
   const [releaseDate, setReleaseDate] = useState("");
@@ -389,6 +390,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
     setGenreNames(new Set());
     setTagNames(new Set());
     setTagVotes(null);
+    setAdultOnly(false);
     setAddedTags([]);
     setAddedGenres([]);
     setReleaseDate("");
@@ -527,8 +529,8 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
     return [...tagNames, ...extra];
   }, [tagNames, tagOptions, tagVotes]);
   const autoBucket = useMemo(
-    () => smartGenreBucket({ genres: [...genreNames], tags: scoringTags, tagVotes, bias: readBucketLearning() }),
-    [genreNames, scoringTags, tagVotes, learnRevision] // eslint-disable-line react-hooks/exhaustive-deps
+    () => smartGenreBucket({ genres: [...genreNames], tags: scoringTags, tagVotes, bias: readBucketLearning(), adultOnly }),
+    [genreNames, scoringTags, tagVotes, adultOnly, learnRevision] // eslint-disable-line react-hooks/exhaustive-deps
   );
   // Primary genre shown on Playable: explicit override > curated Signature > user-typed genre > auto bucket
   const overriddenGenre = bucketOverride ? GENRES.find(g => g.id === bucketOverride) || SIGNATURES.find(s => s.id === bucketOverride) || null : null;
@@ -555,8 +557,9 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
         tagVotes,
         genreLabel: effectiveGenreLabel || undefined,
         bias: readBucketLearning(),
+        adultOnly,
       }),
-    [stores, customStores, mode, sub, genreNames, scoringTags, tagVotes, effectiveGenreLabel, learnRevision] // eslint-disable-line react-hooks/exhaustive-deps
+    [stores, customStores, mode, sub, genreNames, scoringTags, tagVotes, effectiveGenreLabel, adultOnly, learnRevision] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   useEffect(() => {
@@ -663,6 +666,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
       setTagOptions(tagMerge);
       setTagNames(new Set(tagMerge));
       setTagVotes(data.tagVotes && typeof data.tagVotes === "object" ? data.tagVotes : null);
+      setAdultOnly(Boolean(data.adultOnly));
       if (data.mode) {
         setMode(data.mode);
         setSub(data.sub || firstSubFor(data.mode));
@@ -687,6 +691,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
     setTagOptions([]);
     setTagNames(new Set());
     setTagVotes(null);
+    setAdultOnly(false);
     setDlcOptions([]);
     setDlcSelected(new Set());
     // Non-Steam games: the service still resolves a live-service version (VALORANT, League…) when it can

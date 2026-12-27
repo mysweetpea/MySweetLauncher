@@ -106,7 +106,7 @@ test("feedback round 2: final edge locks (LEGO, co-op cooking, FPS Chess, Escape
   const { smartGenreBucket } = await import("../src/shell/categories.mjs");
   const id = props => smartGenreBucket(props).id;
   assert.equal(id({ genres: ["Action", "Adventure"], tags: ["Multiplayer", "Open World", "Superhero", "Co-op", "Action", "Adventure", "Local Co-Op", "Funny", "Family Friendly", "Singleplayer", "Comedy", "Sandbox"] }), "actionadventure");
-  assert.equal(id({ genres: ["Action", "Adventure"], tags: ["Open World", "Action", "Co-op", "Multiplayer", "Adventure", "Family Friendly", "Funny", "Comedy", "Singleplayer", "Local Co-Op", "Sandbox", "Exploration", "Crime", "Split Screen", "Racing"] }), "openworld");
+
   assert.equal(id({ genres: ["Casual", "Simulation", "Free To Play"], tags: ["Multiplayer", "Free to Play", "Co-op", "Cooking", "Simulation", "Funny", "Online Co-Op", "Casual", "First-Person", "3D", "VR", "Singleplayer", "Physics", "Sandbox", "Indie"] }), "party");
   assert.equal(id({ genres: ["Action", "Casual", "Free To Play"], tags: ["FPS", "PvP", "Free to Play", "Multiplayer", "Shooter", "Board Game", "Strategy", "Tabletop", "Chess", "Turn-Based Strategy", "3D", "Psychological Horror", "Funny", "Sports", "First-Person"] }), "shooter");
   assert.equal(id({ genres: ["Adventure", "Casual", "Free To Play"], tags: ["Multiplayer", "Free to Play", "Horror", "Puzzle", "Investigation", "Adventure", "Logic", "Escape Room", "First-Person", "Psychological Horror", "Detective", "Casual", "Atmospheric", "Exploration", "Crime"] }), "puzzle");

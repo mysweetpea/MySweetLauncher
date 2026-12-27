@@ -805,6 +805,7 @@ export function buildEnrichment(game, { ign = null, howto = null, epic = null, d
   const mode = steam?.mode || hint.mode || (ignOnlyEvidence ? "singleplayer" : "");
   const sub = steam?.sub || hint.sub || "";
   const tagVotes = steam && steam.tagVotes && typeof steam.tagVotes === "object" ? steam.tagVotes : null;
+  const adultOnly = Boolean(steam && steam.adultOnly);
 
   const aboutHtml = clipHtml((detail && detail.aboutHtml) || "", ABOUT_MAX_CHARS);
   const currentDescription = String(game.description || "");
@@ -907,7 +908,7 @@ export function buildEnrichment(game, { ign = null, howto = null, epic = null, d
     const derivedMode = parsedPlayable ? parsedPlayable.mode : mode;
     const derivedSub = parsedPlayable ? parsedPlayable.sub : sub;
     const playable = derivedMode
-      ? smartPlayableCategory({ mode: derivedMode, sub: derivedSub, genres, tags: rawTags, tagVotes, bias: null })
+      ? smartPlayableCategory({ mode: derivedMode, sub: derivedSub, genres, tags: rawTags, tagVotes, bias: null, adultOnly })
       : "";
     if (playable) {
       if (playableIndex < 0) {
