@@ -162,12 +162,6 @@ export function GoldBergCard({ gameId, onChanged }) {
         Goldberg has a list to record against.
       </p>
     ) : null;
-  const foreignBackupNote = status.foreignBackup ? (
-    <p className="muted-text gb-note" data-testid="goldberg-foreign-backup">
-      A Goldberg backup in this folder belongs to another library entry that uses the same folder — it can only be
-      restored from that entry.
-    </p>
-  ) : null;
   const cautionNote =
     supportedSwitch && !ubisoftEmu && !onlineFix ? (
       <p className="muted-text gb-note" data-testid="goldberg-caution">
@@ -252,7 +246,6 @@ export function GoldBergCard({ gameId, onChanged }) {
             ignores emulator state from another appid — fix the appid to record achievements for this game.
           </p>
         )}
-        {foreignBackupNote}
         {status.backup && (
           <p className="muted-text gb-note" data-testid="goldberg-backup-note">
             Original emulator files are backed up in <code>_msp-goldberg-backup</code> inside the game folder — you can
@@ -323,7 +316,6 @@ export function GoldBergCard({ gameId, onChanged }) {
         {cautionNote}
         {defsNote}
         {blockerNote}
-        {foreignBackupNote}
         {status.backup && (
           <p className="muted-text gb-note" data-testid="goldberg-backup-note">
             Original emulator files are backed up in <code>_msp-goldberg-backup</code> inside the game folder — you can
@@ -381,7 +373,6 @@ export function GoldBergCard({ gameId, onChanged }) {
       <p className="muted-text game-updates-line" data-testid="goldberg-hint">{hint}</p>
       {defsNote}
       {blockerNote}
-      {foreignBackupNote}
       {status.backup && (
         <p className="muted-text gb-note" data-testid="goldberg-backup-note">
           A Goldberg backup already exists in <code>_msp-goldberg-backup</code>; restoring it first is safe.

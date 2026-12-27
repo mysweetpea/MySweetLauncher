@@ -111,6 +111,7 @@ function status(_event, gameId) {
     detected && (detected.emulator === "flt" || detected.emulator === "tenoke") ? detected.emulator.toUpperCase() : "";
   const manifest = goldberg.readBackupManifest(t.exeDir);
   const backup = goldberg.backupOwnedBy(manifest, gameId);
+  const foreignBackup = Boolean(manifest && !backup);
   const policy = goldberg.preparePolicy({
     payloadReady: payload.ready,
     appid: expectedAppid,
@@ -118,7 +119,7 @@ function status(_event, gameId) {
     usingLoader,
     tenokePending,
     appidMismatch,
-    foreignBackup: Boolean(manifest && !backup),
+    foreignBackup,
   });
   let definitions = 0;
   try {
@@ -141,7 +142,7 @@ function status(_event, gameId) {
     detectedAppid,
     crack,
     backup,
-    foreignBackup: Boolean(manifest && !backup),
+    foreignBackup,
     backupDir: goldberg.backupRoot(t.exeDir),
     definitions,
     mode: policy.mode,
