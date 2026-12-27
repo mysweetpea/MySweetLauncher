@@ -91,7 +91,8 @@ function registerHandlers() {
       } catch {
         // dialog unavailable — exit below regardless
       }
-      app.exit(1);
+      // Exit shortly after returning so the IPC rejection reaches the renderer first.
+      setTimeout(() => app.exit(1), 600);
       return false;
     }
   };
