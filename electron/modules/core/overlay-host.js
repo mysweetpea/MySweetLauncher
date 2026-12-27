@@ -17,6 +17,7 @@ const { pathToFileURL } = require("node:url");
 const { registerTrustedInternalWebContents } = require("./security");
 const { markOverlayWindow, isOverlayWindow } = require("./window-identity");
 const { createShortcutHost } = require("./shortcut-host");
+const { OVERLAY_HOTKEY: DEFAULT_OVERLAY_HOTKEY } = require("./hotkey-defaults");
 
 const TOAST_W = 430;
 // The toast window is sized by the page to the exact pixel height of the cards currently on screen
@@ -29,7 +30,6 @@ const ACK_TIMEOUT_MS = 1500;
 const MENU_READY_TIMEOUT_MS = 2000;
 const STAGGER_MS = 110; // cascade: each queued card slides in just after the previous one
 const IDLE_LINGER_MS = 8000; // keep the composited surface warm briefly across quick unlock bursts
-const { OVERLAY_HOTKEY: DEFAULT_OVERLAY_HOTKEY } = require("./hotkey-defaults");
 const HYPRLAND_TRIGGER_FILE = "overlay-hotkey.trigger";
 const HYPRLAND_RECORD_FILE = "overlay-hotkey.json";
 const OVERLAY_IPC_CHANNELS = [
@@ -536,10 +536,7 @@ function registerIpc() {
   });
 }
 
-/**
- * (Re)register the global overlay shortcut from the settings: unregisters the previous one, skips
- * registration while the user has it turned off, and remembers whether the OS accepted it.
- */
+/** Re-send the corner and armed chord label to an open menu after the shortcut state changes. */
 function announceHotkey() {
   if (!menuOpen || !overlayWin || overlayWin.isDestroyed()) return;
   try {

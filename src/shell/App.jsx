@@ -14,7 +14,7 @@ import { AchievementsPage } from "./Achievements.jsx";
 import { LibraryDetailPage, LibraryPage } from "./library.jsx";
 import PlayniteLibraryPage from "./PlayniteLibrary.jsx";
 import PlaytimePage from "./Playtime.jsx";
-import { DEFAULT_OVERLAY_HOTKEY, DEFAULT_PLAYTIME_HOTKEY, matchAccelerator } from "./hotkeys.mjs";
+import { DEFAULT_OVERLAY_HOTKEY, DEFAULT_PLAYTIME_HOTKEY, formatAccelerator, matchAccelerator } from "./hotkeys.mjs";
 
 /** Index route → the section picked in Settings → General → Open on launch. */
 function StartRedirect() {
@@ -60,14 +60,14 @@ export default function App() {
       if (event.getModifierState && event.getModifierState("AltGraph")) return;
       if (playtimeHotkeyEnabled === false) return;
       const current = playtimeHotkey || DEFAULT_PLAYTIME_HOTKEY;
-      // the overlay keeps the chord when both settings are equal (main refuses the duplicate)
+      const isMac = isMacPlatform(window.electron?.msp?.overlay?.platform);
+      // the overlay keeps the chord when both settings are the same chord (main refuses the duplicate)
       if (
         overlayHotkeyEnabled !== false &&
-        current === (overlayHotkey || DEFAULT_OVERLAY_HOTKEY)
+        formatAccelerator(current, isMac) === formatAccelerator(overlayHotkey || DEFAULT_OVERLAY_HOTKEY, isMac)
       ) {
         return;
       }
-      const isMac = isMacPlatform(window.electron?.msp?.overlay?.platform);
       if (!matchAccelerator(current, event, isMac)) return;
       event.preventDefault();
       Promise.resolve(window.electron?.msp?.playtime?.toggle?.()).catch(error => {

@@ -142,6 +142,7 @@ body[data-mode="menu"] .stack { display: none; }
 .toast-status[data-tone="pause"] .fallback {
   color: var(--tone-pause);
   border-color: color-mix(in srgb, var(--tone-pause) 44%, transparent);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--tone-pause) 16%, var(--icon-bg)), var(--fallback-bg-2));
 }
 .toast-status[data-tone="pause"] .bar::after { background: linear-gradient(90deg, var(--tone-pause), color-mix(in srgb, var(--tone-pause) 55%, var(--ink))); }
 .toast-status[data-tone="resume"] .fallback {
