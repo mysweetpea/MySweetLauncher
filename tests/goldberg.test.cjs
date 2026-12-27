@@ -1,0 +1,142 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+const goldberg = require("../electron/modules/core/goldberg.js");
+
+function tmp(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-gb2-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function makePayload(dir) {
+  const payload = path.join(dir, "payload");
+  fs.mkdirSync(payload, { recursive: true });
+  for (const file of [goldberg.LOADER, ...goldberg.PAYLOAD_FILES]) {
+    fs.writeFileSync(path.join(payload, file), `new-${file}`);
+  }
+  return payload;
+}
+
+function makeGame(dir, name = "game") {
+  const gameDir = path.join(dir, name);
+  fs.mkdirSync(gameDir, { recursive: true });
+  fs.writeFileSync(path.join(gameDir, "Game.exe"), "MZ");
+  return gameDir;
+}
+
+test("goldberg: preparePolicy reports blockers and the repair/finish modes", () => {
+  const ready = goldberg.preparePolicy({ payloadReady: true, appid: "1234" });
+  assert.equal(ready.mode, "install");
+  assert.equal(ready.canPrepare, true);
+  assert.deepEqual(ready.blockers, []);
+
+  const noAppid = goldberg.preparePolicy({ payloadReady: true, appid: "" });
+  assert.equal(noAppid.canPrepare, false);
+  assert.deepEqual(noAppid.blockers.map(item => item.code), ["appid"]);
+
+  const noPayload = goldberg.preparePolicy({ payloadReady: false, appid: "1234" });
+  assert.equal(noPayload.canPrepare, false);
+  assert.deepEqual(noPayload.blockers.map(item => item.code), ["payload"]);
+
+  // repairing a loader's wrong appid only rewrites the ini → no payload required
+  const repair = goldberg.preparePolicy({
+    payloadReady: false,
+    appid: "1234",
+    emulatorId: "goldberg",
+    usingLoader: true,
+    appidMismatch: true,
+  });
+  assert.equal(repair.mode, "repair");
+  assert.equal(repair.canPrepare, true);
+  assert.deepEqual(repair.blockers, []);
+
+  const already = goldberg.preparePolicy({
+    payloadReady: true,
+    appid: "1234",
+    emulatorId: "goldberg",
+    usingLoader: true,
+  });
+  assert.equal(already.mode, "already");
+  assert.equal(already.canPrepare, false);
+
+  const tenoke = goldberg.preparePolicy({
+    payloadReady: true,
+    appid: "1234",
+    emulatorId: "tenoke",
+    usingLoader: true,
+    tenokePending: true,
+  });
+  assert.equal(tenoke.mode, "finish-tenoke");
+  assert.equal(tenoke.canPrepare, true);
+
+  const uplay = goldberg.preparePolicy({ payloadReady: true, appid: "1234", emulatorId: "uplay_r2" });
+  assert.equal(uplay.canPrepare, false);
+  assert.ok(uplay.blockers.some(item => item.code === "uplay"));
+});
+
+test("goldberg: backup manifest records the gameId and restorePolicy guards ownership and launch target", t => {
+  const dir = tmp(t);
+  const payload = makePayload(dir);
+  const gameDir = makeGame(dir);
+  const out = goldberg.prepare({
+    payload,
+    gameDir,
+    exeName: "Game.exe",
+    appid: "1593500",
+    gameId: "game-a",
+    previous: { executable: path.join(gameDir, "Game.exe"), args: "", workingDir: gameDir },
+  });
+  assert.ok(out.loader);
+  const manifest = goldberg.readBackupManifest(gameDir);
+  assert.equal(manifest.gameId, "game-a");
+  assert.equal(goldberg.backupOwnedBy(manifest, "game-a"), true);
+  assert.equal(goldberg.backupOwnedBy(manifest, "game-b"), false);
+  assert.equal(goldberg.restorePolicy({ manifest, gameId: "game-b", usingLoader: true }).ok, false);
+  assert.match(goldberg.restorePolicy({ manifest, gameId: "game-b", usingLoader: true }).message, /another library entry/);
+
+  // legacy manifests without gameId stay restorable
+  const legacy = { ...manifest, gameId: undefined };
+  assert.equal(goldberg.backupOwnedBy(legacy, "game-b"), true);
+
+  // loader still active but no previous launch target recorded → refuse before touching files
+  const noTarget = { ...manifest, previous: null };
+  const blocked = goldberg.restorePolicy({ manifest: noTarget, gameId: "game-a", usingLoader: true });
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.message, /no launch target recorded/);
+  assert.equal(goldberg.restorePolicy({ manifest: noTarget, gameId: "game-a", usingLoader: false }).ok, true);
+});
+
+test("goldberg: a failed prepare leaves no backup folder or copied payload behind", t => {
+  const dir = tmp(t);
+  const payload = makePayload(dir);
+  const gameDir = makeGame(dir);
+  // ColdClientLoader.ini is a directory → writing the ini fails mid-prepare
+  fs.mkdirSync(path.join(gameDir, "ColdClientLoader.ini"));
+  assert.throws(() => goldberg.prepare({ payload, gameDir, exeName: "Game.exe", appid: "1", gameId: "g" }));
+  assert.equal(goldberg.hasBackup(gameDir), false);
+  assert.equal(fs.existsSync(goldberg.backupRoot(gameDir)), false);
+  assert.equal(fs.existsSync(path.join(gameDir, goldberg.LOADER)), false, "payload files were rolled back");
+  assert.equal(fs.existsSync(path.join(gameDir, "steamclient64.dll")), false);
+});
+
+test("goldberg: setLoaderAppId rewrites ColdClientLoader.ini and steam_appid.txt", t => {
+  const dir = tmp(t);
+  const gameDir = makeGame(dir);
+  fs.writeFileSync(
+    path.join(gameDir, "ColdClientLoader.ini"),
+    "[SteamClient]\nExe=Game.exe\nAppId=111\nSteamClient64Dll=steamclient64.dll\n"
+  );
+  fs.mkdirSync(path.join(gameDir, "steam_settings"), { recursive: true });
+  fs.writeFileSync(path.join(gameDir, "steam_settings", "steam_appid.txt"), "111\n");
+  const out = goldberg.setLoaderAppId(gameDir, "1593500");
+  assert.equal(out.appid, "1593500");
+  const ini = fs.readFileSync(path.join(gameDir, "ColdClientLoader.ini"), "utf8");
+  assert.match(ini, /^AppId=1593500$/m);
+  assert.doesNotMatch(ini, /AppId=111\b/);
+  assert.equal(fs.readFileSync(path.join(gameDir, "steam_settings", "steam_appid.txt"), "utf8").trim(), "1593500");
+  assert.throws(() => goldberg.setLoaderAppId(gameDir, "abc"), /numeric Steam appid/);
+});

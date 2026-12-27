@@ -45,7 +45,11 @@ function steamAppidFor(db, game, exeDir) {
 function target(game) {
   const cfg = game.launchConfig || {};
   if (!cfg.executable || !/\.exe$/i.test(cfg.executable)) {
-    return { ok: false, reason: "Set the game's launch executable to a Windows .exe first (Launch options)." };
+    return {
+      ok: false,
+      reasonCode: "need-exe",
+      reason: "Set the game's launch executable to a Windows .exe first (Launch options).",
+    };
   }
   return { ok: true, cfg, exeDir: path.dirname(cfg.executable), exeName: path.basename(cfg.executable) };
 }
@@ -61,9 +65,15 @@ function status(_event, gameId) {
   // exempt: that is exactly the case where Goldberg is useful.)
   const cfg = game.launchConfig || {};
   if (cfg.runner === "steam" || /^steam:\/\//i.test(String(cfg.executable || ""))) {
-    return { ready: false, exempt: true, payload: payload.ready, reason: "Steam games are launched and tracked through Steam." };
+    return {
+      ready: false,
+      exempt: true,
+      reasonCode: "steam",
+      payload: payload.ready,
+      reason: "Steam games are launched and tracked through Steam.",
+    };
   }
-  if (!t.ok) return { ready: false, reason: t.reason, payload: payload.ready };
+  if (!t.ok) return { ready: false, reasonCode: t.reasonCode || "need-exe", reason: t.reason, payload: payload.ready };
   const loaderTarget = path.basename(t.cfg.executable) === goldberg.LOADER;
   // A TENOKE release keeps its own steam_api emulator DLL: the loader alone isn't Goldberg until the swap ran
   const tenokePending = loaderTarget && !goldberg.tenokeSwapped(t.exeDir);
@@ -91,6 +101,22 @@ function status(_event, gameId) {
   const appidMismatch = Boolean(expectedAppid && detectedAppid && expectedAppid !== detectedAppid);
   const crack =
     detected && (detected.emulator === "flt" || detected.emulator === "tenoke") ? detected.emulator.toUpperCase() : "";
+  const manifest = goldberg.readBackupManifest(t.exeDir);
+  const backup = goldberg.backupOwnedBy(manifest, gameId);
+  const policy = goldberg.preparePolicy({
+    payloadReady: payload.ready,
+    appid: expectedAppid,
+    emulatorId: emulator && emulator.id ? emulator.id : "",
+    usingLoader,
+    tenokePending,
+    appidMismatch,
+  });
+  let definitions = 0;
+  try {
+    definitions = db.prepare("SELECT COUNT(*) AS n FROM achievements WHERE game_id = ?").get(gameId).n || 0;
+  } catch {
+    definitions = 0;
+  }
   return {
     ready: true,
     payload: payload.ready,
@@ -105,8 +131,13 @@ function status(_event, gameId) {
     expectedAppid,
     detectedAppid,
     crack,
-    backup: goldberg.hasBackup(t.exeDir),
+    backup,
+    foreignBackup: Boolean(manifest && !backup),
     backupDir: goldberg.backupRoot(t.exeDir),
+    definitions,
+    mode: policy.mode,
+    canPrepare: policy.canPrepare,
+    blockers: policy.blockers,
   };
 }
 
@@ -131,8 +162,38 @@ function prepare(_event, gameId) {
         : "This game uses a Ubisoft Connect R1 emulator (Mini_Uplay), not Steam achievements — a Goldberg Steam switch would track nothing."
     );
   }
+  let launch = null;
+  try {
+    launch = require("./launch");
+  } catch {
+    launch = null;
+  }
+  if (launch && launch.folderProcessRunning(t.exeDir)) {
+    throw new Error("Close the game first — its files are in use while it is running.");
+  }
+  const expectedAppid = steamAppidFor(db, game, t.exeDir);
   const loaderTarget = path.basename(t.cfg.executable) === goldberg.LOADER;
   if (loaderTarget && goldberg.tenokeSwapped(t.exeDir)) {
+    let detectedLoaderAppid = "";
+    try {
+      const activeDetected = require("./achievements").detectEmulator(t.exeDir);
+      detectedLoaderAppid = activeDetected && activeDetected.appid ? String(activeDetected.appid) : "";
+    } catch {
+      detectedLoaderAppid = "";
+    }
+    if (expectedAppid && detectedLoaderAppid && detectedLoaderAppid !== expectedAppid) {
+      goldberg.setLoaderAppId(t.exeDir, expectedAppid);
+      try {
+        require("./achievements-ipc").tick({ force: true });
+      } catch {
+        // watcher picks the ini change up on its next plan rebuild
+      }
+      return {
+        ok: true,
+        repaired: true,
+        message: `ColdClientLoader.ini appid updated to ${expectedAppid} — the watcher now reads this game's achievements.`,
+      };
+    }
     return { ok: true, already: true, message: "This game already launches through the Goldberg loader." };
   }
   // A TENOKE release where the loader is already installed but its emulator DLL swap never ran:
@@ -153,7 +214,7 @@ function prepare(_event, gameId) {
         workingDir: t.cfg.workingDir || "",
       }
     : { executable: t.cfg.executable, args: t.cfg.args || "", workingDir: t.cfg.workingDir || "" };
-  const appid = steamAppidFor(db, game, t.exeDir);
+  const appid = expectedAppid;
   // ColdClientLoader has to write AppId= for Goldberg to know which achievement set to track;
   // an empty appid would install the loader but track nothing.
   if (!appid) {
@@ -161,46 +222,66 @@ function prepare(_event, gameId) {
       "No Steam appid for this game yet — link it on Steam (Edit game → Find on Steam) so Goldberg knows which achievements to track, then switch again."
     );
   }
-  const result = goldberg.prepare({
-    payload: goldberg.payloadDir(msp.xdgDataDir()),
-    gameDir: t.exeDir,
-    exeName,
-    args: t.cfg.args || "",
-    appid,
-    // recorded in the backup manifest so restore can put the launch config back
-    previous,
-  });
-  const defs = db
-    .prepare("SELECT api_name, name, description, hidden FROM achievements WHERE game_id = ? ORDER BY sort_order, id")
-    .all(gameId);
-  goldberg.writeSteamSettings({ gameDir: t.exeDir, appid, achievements: defs });
-  // keep the previous emulator's SteamID so saves keyed by account id (God of War, …) still load
-  const prefix = t.cfg.prefix || activeOwnPrefixRoot({
-    prefixesDir: path.join(msp.xdgDataDir(), "prefixes"),
-    gameId,
-    launchConfig: t.cfg,
-  });
-  // TENOKE: carry its existing unlocks (SteamData/user_stats.ini) into Goldberg's achievement state
+  const hadBackup = goldberg.hasBackup(t.exeDir);
+  let result;
   let seeded = null;
-  try {
-    seeded = goldberg.seedFromTenoke({ gameDir: t.exeDir, prefix, appid });
-  } catch {
-    seeded = null;
-  }
   let preserved = null;
   try {
-    preserved = goldberg.preserveIdentity({ gameDir: t.exeDir, prefix });
-  } catch {
-    preserved = null;
+    result = goldberg.prepare({
+      payload: goldberg.payloadDir(msp.xdgDataDir()),
+      gameDir: t.exeDir,
+      exeName,
+      args: t.cfg.args || "",
+      appid,
+      gameId,
+      // recorded in the backup manifest so restore can put the launch config back
+      previous,
+    });
+    const defs = db
+      .prepare("SELECT api_name, name, description, hidden FROM achievements WHERE game_id = ? ORDER BY sort_order, id")
+      .all(gameId);
+    goldberg.writeSteamSettings({ gameDir: t.exeDir, appid, achievements: defs });
+    // keep the previous emulator's SteamID so saves keyed by account id (God of War, …) still load
+    const prefix = t.cfg.prefix || activeOwnPrefixRoot({
+      prefixesDir: path.join(msp.xdgDataDir(), "prefixes"),
+      gameId,
+      launchConfig: t.cfg,
+    });
+    // TENOKE: carry its existing unlocks (SteamData/user_stats.ini) into Goldberg's achievement state
+    try {
+      seeded = goldberg.seedFromTenoke({ gameDir: t.exeDir, prefix, appid });
+    } catch {
+      seeded = null;
+    }
+    try {
+      preserved = goldberg.preserveIdentity({ gameDir: t.exeDir, prefix });
+    } catch {
+      preserved = null;
+    }
+    library.updateGame(db, gameId, {
+      launchConfig: {
+        ...t.cfg,
+        executable: result.loader,
+        args: "",
+        workingDir: t.cfg.workingDir || t.exeDir,
+      },
+    }, { automatic: true, overrideFields: ["launchConfig"] });
+  } catch (error) {
+    // Roll a fresh switch back so the game is never half-converted (DLLs swapped, launch unchanged).
+    if (!hadBackup) {
+      try {
+        if (goldberg.hasBackup(t.exeDir)) goldberg.restoreBackup(t.exeDir);
+      } catch {
+        // fall through to removing the backup folder
+      }
+      try {
+        fs.rmSync(goldberg.backupRoot(t.exeDir), { recursive: true, force: true });
+      } catch {
+        // best effort — surface the original failure
+      }
+    }
+    throw error;
   }
-  library.updateGame(db, gameId, {
-    launchConfig: {
-      ...t.cfg,
-      executable: result.loader,
-      args: "",
-      workingDir: t.cfg.workingDir || t.exeDir,
-    },
-  }, { automatic: true, overrideFields: ["launchConfig"] });
   try {
     // let the achievement watcher pick the game up right away (goldberg appid + prefix state files)
     require("./achievements-ipc").tick({ force: true });
@@ -235,18 +316,16 @@ function restore(_event, gameId) {
   const cfg = game.launchConfig || {};
   const exeDir = cfg.executable ? path.dirname(cfg.executable) : "";
   if (!exeDir) return { ok: false, message: "No launch executable set for this game." };
+  const usingLoader = path.basename(cfg.executable || "") === goldberg.LOADER;
+  const manifest = goldberg.readBackupManifest(exeDir);
+  // Validate BEFORE touching files: a rejected restore must not remove the loader or restore DLLs.
+  const allowed = goldberg.restorePolicy({ manifest, gameId, usingLoader });
+  if (!allowed.ok) return { ok: false, message: allowed.message };
   const result = goldberg.restoreBackup(exeDir);
   if (!result) return { ok: false, message: "No Goldberg backup found for this game." };
   const prev = result.previous || {};
-  const usingLoader = path.basename(cfg.executable || "") === goldberg.LOADER;
   const next = { ...cfg };
   if (usingLoader) {
-    if (!prev.executable) {
-      return {
-        ok: false,
-        message: "The backup has no launch target recorded — set the executable again in Edit game → How to run.",
-      };
-    }
     next.executable = prev.executable;
     next.args = prev.args !== undefined && prev.args !== null ? prev.args : "";
     if (prev.workingDir !== undefined && prev.workingDir !== null) next.workingDir = prev.workingDir;

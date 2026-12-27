@@ -74,6 +74,7 @@ function recordBackup(gameDir, relPaths, extra = {}) {
     files: [],
   };
   if (extra.previous && !manifest.previous) manifest.previous = extra.previous;
+  if (extra.gameId && !manifest.gameId) manifest.gameId = extra.gameId;
   const seen = new Set(manifest.files.map(item => item.path));
   let changed = false;
   for (const raw of relPaths) {
@@ -99,6 +100,74 @@ function recordBackup(gameDir, relPaths, extra = {}) {
 
 function hasBackup(gameDir) {
   return Boolean(readBackupManifest(gameDir));
+}
+
+/** Backups record the library entry that made them; legacy manifests without a gameId stay valid. */
+function backupOwnedBy(manifest, gameId) {
+  if (!manifest) return false;
+  return !manifest.gameId || !gameId || manifest.gameId === gameId;
+}
+
+/** Decide whether a restore may run BEFORE any file is touched. */
+function restorePolicy({ manifest, gameId = "", usingLoader = false }) {
+  if (!manifest) return { ok: false, message: "No Goldberg backup found for this game." };
+  if (!backupOwnedBy(manifest, gameId)) {
+    return {
+      ok: false,
+      message: "This Goldberg backup belongs to another library entry that uses the same game folder.",
+    };
+  }
+  if (usingLoader && !(manifest.previous && manifest.previous.executable)) {
+    return {
+      ok: false,
+      message: "The backup has no launch target recorded — set the executable again in Edit game → How to run.",
+    };
+  }
+  return { ok: true };
+}
+
+/**
+ * What the emulator card may offer for a game: "install" (nothing trackable), "finish-tenoke",
+ * "repair" (Goldberg loader with the wrong AppId in its ini) or "already". Blockers carry the
+ * reason the switch cannot run yet (payload missing, no Steam appid, Ubisoft emulator).
+ */
+function preparePolicy({
+  payloadReady = false,
+  appid = "",
+  emulatorId = "",
+  usingLoader = false,
+  tenokePending = false,
+  appidMismatch = false,
+} = {}) {
+  const blockers = [];
+  let mode = "install";
+  if (usingLoader && appidMismatch) mode = "repair";
+  else if (usingLoader && tenokePending) mode = "finish-tenoke";
+  else if (usingLoader) mode = "already";
+  const ubisoft = emulatorId === "uplay_r2" || emulatorId === "uplay_r1";
+  if (ubisoft) {
+    blockers.push({
+      code: "uplay",
+      message:
+        emulatorId === "uplay_r2"
+          ? "This game uses Ubisoft's Connect emulator (Goldberg Uplay R2), not Steam achievements — use the Uplay achievements switch on this card."
+          : "This game uses a Ubisoft Connect R1 emulator (Mini_Uplay), not Steam achievements — a Goldberg Steam switch would track nothing.",
+    });
+  }
+  if (!payloadReady && mode !== "repair") {
+    blockers.push({
+      code: "payload",
+      message: "The Goldberg payload is missing from this build (expected in binaries/goldberg).",
+    });
+  }
+  if (mode !== "already" && !/^\d+$/.test(String(appid || ""))) {
+    blockers.push({
+      code: "appid",
+      message:
+        "No Steam appid for this game yet — link it on Steam (Edit game → Find on Steam), then switch again.",
+    });
+  }
+  return { mode, canPrepare: mode !== "already" && blockers.length === 0, blockers };
 }
 
 /** Undo prepare: restore overwritten files, delete files Goldberg created, remove the backup folder. */
@@ -131,7 +200,7 @@ function restoreBackup(gameDir) {
     // ignore
   }
   fs.rmSync(root, { recursive: true, force: true });
-  return { restored, removed, previous: manifest.previous || null };
+  return { restored, removed, previous: manifest.previous || null, gameId: manifest.gameId || "" };
 }
 
 /** ColdClientLoader.ini content. `exe` is relative to the loader (both sit in the game exe folder). */
@@ -176,7 +245,7 @@ function validExeName(name) {
  * Copy the payload next to the game exe and write ColdClientLoader.ini.
  * Returns the loader path + ini path; throws when the payload is incomplete.
  */
-function prepare({ payload, gameDir, exeName, args = "", appid = "", previous = null }) {
+function prepare({ payload, gameDir, exeName, args = "", appid = "", previous = null, gameId = "" }) {
   const status = payloadStatus(payload);
   if (!status.ready) {
     throw new Error("Goldberg payload is not available — it ships with MySweetLauncher in binaries/goldberg");
@@ -186,20 +255,58 @@ function prepare({ payload, gameDir, exeName, args = "", appid = "", previous = 
   if (!fs.existsSync(path.join(gameDir, name))) throw new Error(`Executable not found: ${name}`);
   const files = [LOADER, ...PAYLOAD_FILES].filter(file => fs.existsSync(path.join(payload, file)));
   const swaps = tenokeDllSwaps(gameDir);
-  // snapshot whatever we are about to overwrite so the switch is reversible
-  recordBackup(gameDir, [...files, "ColdClientLoader.ini", ...swaps.map(pair => pair[0])], { previous });
-  const copied = [];
-  for (const file of files) {
-    fs.copyFileSync(path.join(payload, file), path.join(gameDir, file));
-    copied.push(file);
+  const hadManifest = hasBackup(gameDir);
+  try {
+    // snapshot whatever we are about to overwrite so the switch is reversible
+    recordBackup(gameDir, [...files, "ColdClientLoader.ini", ...swaps.map(pair => pair[0])], { previous, gameId });
+    const copied = [];
+    for (const file of files) {
+      fs.copyFileSync(path.join(payload, file), path.join(gameDir, file));
+      copied.push(file);
+    }
+    const ini = path.join(gameDir, "ColdClientLoader.ini");
+    fs.writeFileSync(ini, iniText({ exe: name, args, appid }));
+    // TENOKE: put Valve's original steam_api(64).dll back in place so the game's Steam calls go through Goldberg
+    for (const [emu, orig] of swaps) {
+      fs.copyFileSync(path.join(gameDir, orig), path.join(gameDir, emu));
+    }
+    return { loader: path.join(gameDir, LOADER), ini, copied, backupDir: backupRoot(gameDir), swapped: swaps.map(pair => pair[0]) };
+  } catch (error) {
+    // Never leave a fresh switch half-applied (some DLLs copied, launch not switched).
+    if (!hadManifest) {
+      try {
+        if (hasBackup(gameDir)) restoreBackup(gameDir);
+      } catch {
+        // fall through to removing the backup folder
+      }
+      try {
+        fs.rmSync(backupRoot(gameDir), { recursive: true, force: true });
+      } catch {
+        // best effort — surface the original failure
+      }
+    }
+    throw error;
   }
+}
+
+/** Point an installed ColdClientLoader.ini (and steam_settings/steam_appid.txt if present) at another appid. */
+function setLoaderAppId(gameDir, appid) {
+  const clean = String(appid || "").trim();
+  if (!/^\d+$/.test(clean)) throw new Error("A numeric Steam appid is required");
   const ini = path.join(gameDir, "ColdClientLoader.ini");
-  fs.writeFileSync(ini, iniText({ exe: name, args, appid }));
-  // TENOKE: put Valve's original steam_api(64).dll back in place so the game's Steam calls go through Goldberg
-  for (const [emu, orig] of swaps) {
-    fs.copyFileSync(path.join(gameDir, orig), path.join(gameDir, emu));
+  if (!fs.existsSync(ini)) throw new Error("ColdClientLoader.ini not found in the game folder");
+  let text = readTextSafe(ini);
+  if (/^\s*AppId\s*=.*$/m.test(text)) {
+    text = text.replace(/^\s*AppId\s*=.*$/m, `AppId=${clean}`);
+  } else if (/^\[SteamClient\]\s*$/m.test(text)) {
+    text = text.replace(/^\[SteamClient\]\s*$/m, `[SteamClient]\nAppId=${clean}`);
+  } else {
+    text = `[SteamClient]\nAppId=${clean}\n${text}`;
   }
-  return { loader: path.join(gameDir, LOADER), ini, copied, backupDir: backupRoot(gameDir), swapped: swaps.map(pair => pair[0]) };
+  fs.writeFileSync(ini, text);
+  const idFile = path.join(gameDir, "steam_settings", "steam_appid.txt");
+  if (fs.existsSync(idFile)) fs.writeFileSync(idFile, `${clean}\n`);
+  return { ini, appid: clean };
 }
 
 /**
@@ -586,6 +693,10 @@ module.exports = {
   payloadStatus,
   iniText,
   prepare,
+  setLoaderAppId,
+  backupOwnedBy,
+  restorePolicy,
+  preparePolicy,
   loaderInstalled,
   validExeName,
   writeSteamSettings,
