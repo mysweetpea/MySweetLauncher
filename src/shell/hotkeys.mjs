@@ -97,18 +97,27 @@ function eventKey(event) {
   return typed;
 }
 
+/** Resolve CommandOrControl (primary) to the platform's modifier keys. */
+function resolveModifiers(parsed, isMac) {
+  return {
+    ctrl: parsed.ctrl || (parsed.primary && !isMac),
+    meta: parsed.meta || (parsed.primary && isMac),
+    alt: parsed.alt,
+    shift: parsed.shift,
+  };
+}
+
 /** Does this keydown equal the accelerator? Extra modifiers are rejected so Shift+Ctrl+Alt+O is not O. */
 export function matchAccelerator(accelerator, event, isMac = false) {
   if (!event || event.repeat) return false;
   if (event.getModifierState && event.getModifierState("AltGraph")) return false;
   const parsed = parseAccelerator(accelerator);
   if (!parsed) return false;
-  const wantCtrl = parsed.ctrl || (parsed.primary && !isMac);
-  const wantMeta = parsed.meta || (parsed.primary && isMac);
-  if (Boolean(event.ctrlKey) !== wantCtrl) return false;
-  if (Boolean(event.metaKey) !== wantMeta) return false;
-  if (Boolean(event.altKey) !== Boolean(parsed.alt)) return false;
-  if (Boolean(event.shiftKey) !== Boolean(parsed.shift)) return false;
+  const want = resolveModifiers(parsed, isMac);
+  if (Boolean(event.ctrlKey) !== want.ctrl) return false;
+  if (Boolean(event.metaKey) !== want.meta) return false;
+  if (Boolean(event.altKey) !== Boolean(want.alt)) return false;
+  if (Boolean(event.shiftKey) !== Boolean(want.shift)) return false;
   return eventKey(event) === parsed.key;
 }
 
@@ -138,14 +147,8 @@ export function sameAccelerator(a, b, isMac = false) {
   const pa = parseAccelerator(a);
   const pb = parseAccelerator(b);
   if (!pa || !pb) return false;
-  const mods = p => ({
-    ctrl: p.ctrl || (p.primary && !isMac),
-    meta: p.meta || (p.primary && isMac),
-    alt: p.alt,
-    shift: p.shift,
-  });
-  const ma = mods(pa);
-  const mb = mods(pb);
+  const ma = resolveModifiers(pa, isMac);
+  const mb = resolveModifiers(pb, isMac);
   return (
     ma.ctrl === mb.ctrl &&
     ma.meta === mb.meta &&
