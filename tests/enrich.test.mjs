@@ -2137,5 +2137,6 @@ test("buildEnrichment does not guess Singleplayer for a Steam howto with genres 
     },
     null
   );
+  assert.equal(epicAndIgn.mode, "", "Epic-backed IGN entry without mode evidence keeps mode unset");
   assert.ok(!(epicAndIgn.patch.categories || []).some(name => /^playable:/i.test(name)), "Epic/IGN entries without mode evidence are not guessed either");
 });
