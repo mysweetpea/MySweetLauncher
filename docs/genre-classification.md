@@ -358,6 +358,21 @@ tag parser for age-gated Call of Duty + Resident Evil Requiem + Little Nightmare
   INSIDE Story Rich.
 - Tests: `tests/categories.test.mjs` round-3 guard block; 1082 tests / 1081 pass / 1 skipped.
 
+## Round 4 validation (2026-12-27, final 34-game classic/Valve batch)
+
+34-game final batch (all metadata resolved after alias fixes: Vermintide 235540, DOOM 3 BFG 208200,
+DOOM 3 9050, Resurrection of Evil 9070, Arkham City GOTY 200260, Metro Last Light Redux 287390,
+Gothic II Gold 39510, Half-Life: Source 280, CZ Deleted Scenes → app 80, DOOM II → DOOM + DOOM II 2280,
+The Ship Tutorial → 2400). Output: Shooter 19, Open World 7, Strategy & Management 2, Stealth 2,
+Horror 2, Puzzle 1 (LIMBO), Story Rich 1 (Mafia); 0 Uncategorised; 6 close calls. ~9.5/10
+(~95–97% defensible): only mild debates are Warhammer: End Times - Vermintide Shooter vs Hack &
+Slash (0.12), Batman: Arkham Knight Open World vs Fighting (0.03), LEGO Harry 5-7 / LEGO Indiana
+Jones 2 Open World, Gothic 1/2/3 Open World, The Ship Tutorial Stealth vs Single Player Shooter.
+
+Cumulative across all four simulation batches (333 resolved games; `sim2` missing Walking Simulator
+2020 had no Steam result): 329/333 categorised (98.8%), 4 thin-metadata Uncategorised, 46 close
+calls flagged (17/9/14/6 by batch). No code changes were needed for the final batch.
+
 ## Related
 
 - `docs/launch-runners.md` — How to run step: `validateRunTarget` gating, `locateInstalledGame` defaults.
