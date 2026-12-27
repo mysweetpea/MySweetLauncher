@@ -52,8 +52,10 @@ const thumbUrl = url => (url ? `${url}${url.includes("?") ? "&" : "?"}width=120`
 
 const bannerUrl = url => (url ? `${url}${url.includes("?") ? "&" : "?"}width=640` : "");
 
-// "Not this game" choices persist across scans and wizard sessions; restore from the scan results.
+// How many folder-import warnings the summary lists before counting the rest.
 const SCAN_IMPORT_WARNING_LIMIT = 8;
+
+// "Not this game" choices persist across scans and wizard sessions; restore from the scan results.
 const SCAN_DISMISSED_KEY = "msp:scanDismissed:v1";
 const readScanDismissed = () => {
   try {
