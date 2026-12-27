@@ -1061,7 +1061,7 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   // Non-roguelike card/TCG deckbuilders (Magic Arena, Yu-Gi-Oh, Library of Ruina, Midnight Suns,
   // SteamWorld Quest): Card Game + deck tag combo; Card Game no longer siphons into Party.
   const cardGameTag = tagList.includes("card game");
-  const deckTagTop = ["deckbuilding", "trading card game", "tcg", "card battler", "deck builder", "deckbuilder"].some(token => {
+  const deckTagTop = [...Object.keys(BUCKET_TAGS.deckbuilders), "deck building", "deck-building"].some(token => {
     const idx = tagIndex(token);
     return idx >= 0 && idx < 8;
   });
