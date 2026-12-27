@@ -167,6 +167,23 @@ function registerHandlers() {
         // ignore sidecar backup cleanup failure
       }
     }
+    // Reopen the restored file immediately so IPC stays valid during the short pre-restart window.
+    try {
+      db = mspDb.openDatabase(dbPath, { autoBackup: false });
+    } catch (reopenError) {
+      console.error("[msp] database reopen after restore failed:", reopenError.message);
+      try {
+        const { dialog } = require("electron");
+        dialog.showErrorBox(
+          "Restore failed",
+          "The database was replaced but could not be reopened. Restart MySweetLauncher — the restored backup is in place."
+        );
+      } catch {
+        // dialog unavailable — exit below regardless
+      }
+      app.exit(1);
+      throw new Error(`The backup was restored but the database could not be reopened: ${reopenError.message}`);
+    }
     setTimeout(() => {
       app.relaunch();
       app.exit(0);

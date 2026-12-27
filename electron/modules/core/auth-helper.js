@@ -166,8 +166,11 @@ function withDeadline(signal, ms = REQUEST_TIMEOUT_MS) {
     signal.removeEventListener("abort", onSignalAbort);
     controller.abort(deadline.reason);
   };
-  if (signal.aborted) onSignalAbort();
-  else signal.addEventListener("abort", onSignalAbort, { once: true });
+  if (signal.aborted) {
+    controller.abort(signal.reason);
+    return controller.signal;
+  }
+  signal.addEventListener("abort", onSignalAbort, { once: true });
   deadline.addEventListener("abort", onDeadlineAbort, { once: true });
   return controller.signal;
 }

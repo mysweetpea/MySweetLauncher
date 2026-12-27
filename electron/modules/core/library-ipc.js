@@ -205,8 +205,13 @@ function saveArtwork(db, gameId, kind, bytes, ext, options = {}) {
   // Write next to the target and rename into place BEFORE removing the old kind files: a failed
   // write (disk full, permissions) must never leave the game without its existing artwork.
   const tmp = path.join(dir, `.${file}.${process.pid}.${Date.now()}.tmp`);
+  const previous = path.join(dir, `.${file}.${process.pid}.${Date.now()}.old`);
+  const hadPrevious = fs.existsSync(target);
   try {
     fs.writeFileSync(tmp, finalBytes);
+    // Keep the same-extension previous file aside until the media row is written, so a DB failure
+    // restores the old artwork exactly (other-extension siblings were never touched yet).
+    if (hadPrevious) fs.renameSync(target, previous);
     fs.renameSync(tmp, target);
   } catch (error) {
     try {
@@ -214,15 +219,34 @@ function saveArtwork(db, gameId, kind, bytes, ext, options = {}) {
     } catch {
       // ignore temp cleanup failure
     }
+    if (hadPrevious && fs.existsSync(previous) && !fs.existsSync(target)) {
+      try {
+        fs.renameSync(previous, target);
+      } catch {
+        // best effort rollback
+      }
+    }
     throw error;
   }
   try {
     library.setMedia(db, gameId, kind, file, options);
-  } finally {
-    // Keep the new file first (already renamed into place), but never leave a stale sibling of
-    // another extension behind even when the media-row write fails.
-    removeKindFiles(dir, kind, file);
+  } catch (error) {
+    // The row still points at the previous file name — put the previous artwork back.
+    try {
+      fs.rmSync(target, { force: true });
+      if (hadPrevious && fs.existsSync(previous)) fs.renameSync(previous, target);
+    } catch {
+      // best effort rollback
+    }
+    throw error;
   }
+  try {
+    fs.rmSync(previous, { force: true });
+  } catch {
+    // ignore backup cleanup failure
+  }
+  // The media row now points at `file` — drop same-kind siblings with other extensions.
+  removeKindFiles(dir, kind, file);
   return { kind, file };
 }
 

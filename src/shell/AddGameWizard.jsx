@@ -295,6 +295,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
   const [scanCopy, setScanCopy] = useState(null);
   const [scanCancelling, setScanCancelling] = useState(false);
   const [scanImportNotice, setScanImportNotice] = useState("");
+  const cancelImportRef = useRef(false);
   const scanNoticeRef = useRef(null);
   const noticeReturnRef = useRef(null);
   const scanHomesRef = useRef({ pending: null, homes: {}, picks: {}, inflight: {} });
@@ -1355,6 +1356,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
 
 
   const cancelScanImport = () => {
+    cancelImportRef.current = true;
     setScanCancelling(true);
     try {
       Promise.resolve(window.electron?.msp?.importLibraries?.cancelFolder?.()).catch(() => {});
@@ -1371,6 +1373,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
     setScanError("");
     setScanCancelling(false);
     setScanImportNotice("");
+    cancelImportRef.current = false;
     // a lookup started while the row was ticked may still be in flight — let it land first
     await scanHomesRef.current.pending?.catch(() => {});
     // the wizard was closed or rescanned while we waited — do not import into a dismissed dialog
@@ -1445,11 +1448,21 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
       });
     });
     try {
+      // Cancel clicked before the IPC import registered its token (during the save-lookup wait):
+      // stop locally — nothing has been imported yet.
+      if (cancelImportRef.current) {
+        setScanPhase("ready");
+        setScanError("");
+        setScanImportNotice("Import cancelled — nothing was added.");
+        setScanSelected(new Set());
+        return;
+      }
       const out = await window.electron.msp.importLibraries.importFolder(selections);
       if (out && out.cancelled) {
         setScanPhase("ready");
         setScanError("");
-        setScanImportNotice(`Import cancelled — ${Number(out.imported) || 0} added, ${Number(out.linked) || 0} linked.`);
+        setScanSelected(new Set());
+        setScanImportNotice(`Import cancelled — ${Number(out.imported) || 0} added, ${Number(out.linked) || 0} linked. Rescan before adding more.`);
         if (Number(out.imported) > 0 || Number(out.linked) > 0) {
           onImported?.(out);
           window.dispatchEvent(new Event(LIBRARY_CHANGED_EVENT));

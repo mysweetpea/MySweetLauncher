@@ -1922,7 +1922,7 @@ async function importEntries({ db, entries, library, scannedSources, prefixesDir
       if (error && error.code === "MSP_CANCELLED") {
         if (error.partial) copyFailures.push(`${entry.name || entry.externalId}: ${error.message}`);
         cancelled = true;
-        continue;
+        break;
       }
       const message = error && error.message ? error.message : String(error);
       failed.push({ name: entry.name || entry.externalId || "Unknown", source: entry.source, error: message });

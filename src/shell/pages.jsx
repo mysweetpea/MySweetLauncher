@@ -931,7 +931,13 @@ function BackupsCard() {
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     let cancelled = false;
-    Promise.resolve(window.electron?.msp?.backups?.list?.())
+    const backups = window.electron?.msp?.backups;
+    if (!backups || typeof backups.list !== "function") {
+      setError("Database backups are unavailable in this window");
+      setLoaded(true);
+      return undefined;
+    }
+    Promise.resolve(backups.list())
       .then(data => {
         if (cancelled) return;
         setState(data && Array.isArray(data.items) ? data : { dir: "", items: [] });
