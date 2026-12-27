@@ -66,6 +66,49 @@ function registerHandlers() {
       showOnboarding,
     };
   });
+  ipcMain.handle("msp:backups:list", () => {
+    if (!dbPath) return { dir: "", items: [] };
+    return mspDb.listBackups(dbPath);
+  });
+  ipcMain.handle("msp:backups:restore", (_event, name) => {
+    if (!db || !dbPath) throw new Error("Database is not open");
+    const safe = String(name || "");
+    if (!safe || safe !== path.basename(safe) || !/\.sqlite$/.test(safe)) {
+      throw new Error("Invalid backup name");
+    }
+    const backupsDir = mspDb.backupsDirFor(dbPath);
+    const source = path.join(backupsDir, safe);
+    if (!fs.existsSync(source)) throw new Error("Backup not found");
+    if (!mspDb.verifySnapshot(source)) throw new Error("That backup file is damaged and cannot be restored.");
+    try {
+      mspDb.snapshotDatabase(db, path.join(backupsDir, `pre-restore-${mspDb.snapshotStamp()}.sqlite`));
+      mspDb.pruneBackups(backupsDir);
+    } catch (error) {
+      console.error("[msp] pre-restore snapshot failed:", error.message);
+    }
+    // Stage the replacement, close the live DB, drop its WAL/SHM sidecars, then swap files.
+    const staged = `${dbPath}.restore.tmp`;
+    fs.copyFileSync(source, staged);
+    try {
+      db.close();
+    } catch {
+      // continue regardless — the process is about to restart
+    }
+    db = null;
+    for (const suffix of ["-wal", "-shm"]) {
+      try {
+        fs.rmSync(`${dbPath}${suffix}`, { force: true });
+      } catch {
+        // ignore missing sidecar
+      }
+    }
+    fs.renameSync(staged, dbPath);
+    setTimeout(() => {
+      app.relaunch();
+      app.exit(0);
+    }, 400);
+    return { ok: true, restarting: true };
+  });
 }
 
 module.exports = { init, getDb, registerHandlers, xdgDataDir, schemaVersion, DB_FILENAME };

@@ -912,6 +912,88 @@ function ThisInstallCard({ info }) {
   );
 }
 
+function BackupSize(bytes) {
+  const n = Number(bytes) || 0;
+  if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(n / 1024))} KB`;
+}
+
+function BackupsCard() {
+  const [state, setState] = useState({ dir: "", items: [] });
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve(window.electron?.msp?.backups?.list?.())
+      .then(data => {
+        if (cancelled) return;
+        setState(data && Array.isArray(data.items) ? data : { dir: "", items: [] });
+        setLoaded(true);
+      })
+      .catch(err => {
+        if (cancelled) return;
+        setError(err.message || String(err));
+        setLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const restore = async name => {
+    const ok = window.confirm(
+      "Restore the launcher database from this backup?\n\nThe launcher restarts after restoring. A safety snapshot of the current database is saved first."
+    );
+    if (!ok) return;
+    setBusy(name);
+    setError("");
+    try {
+      await window.electron.msp.backups.restore(name);
+    } catch (err) {
+      setError(err.message || String(err));
+      setBusy("");
+    }
+  };
+  const labels = { snapshot: "Daily snapshot", "pre-migration": "Before database upgrade", "pre-restore": "Before an earlier restore" };
+  return (
+    <section className="card" data-testid="backups-card">
+      <h2 className="card-title">Database backups</h2>
+      <p className="card-lede">
+        Automatic snapshots of your library, taken daily and before every database upgrade. Restoring restarts the
+        launcher.
+      </p>
+      {error && <div className="form-error" data-testid="backups-error">{error}</div>}
+      {loaded && !state.items.length && (
+        <p className="hint" data-testid="backups-empty">No snapshots yet — one is written the next time the launcher starts.</p>
+      )}
+      {state.items.length > 0 && (
+        <ul className="backup-list" data-testid="backups-list">
+          {state.items.map(item => (
+            <li key={item.name} className="backup-row" data-testid={`backup-${item.kind}`}>
+              <span className="backup-main">
+                <span className="backup-kind">{labels[item.kind] || "Snapshot"}</span>
+                <span className="mono backup-name">{item.name}</span>
+                <span className="backup-meta">
+                  {new Date(item.mtime).toLocaleString()} · {BackupSize(item.size)}
+                </span>
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm"
+                data-testid={`backup-restore-${item.name}`}
+                disabled={Boolean(busy)}
+                onClick={() => restore(item.name)}
+              >
+                {busy === item.name ? "Restoring…" : "Restore"}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function SettingsPage() {
   const info = useInfo();
   const [category, setCategory] = useState(() => {
@@ -993,6 +1075,7 @@ export function SettingsPage() {
             <div className="set-sections">
               <SystemProfileCard />
               <ThisInstallCard info={info} />
+              <BackupsCard />
             </div>
           )}
         </div>

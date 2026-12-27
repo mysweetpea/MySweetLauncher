@@ -200,10 +200,28 @@ function saveArtwork(db, gameId, kind, bytes, ext, options = {}) {
   const finalBytes = result.bytes;
   const finalExt = result.ext;
   fs.mkdirSync(dir, { recursive: true });
-  removeKindFiles(dir, kind);
   const file = `${kind}${finalExt}`;
-  fs.writeFileSync(path.join(dir, file), finalBytes);
+  const target = path.join(dir, file);
+  // Write next to the target and rename into place BEFORE removing the old kind files: a failed
+  // write (disk full, permissions) must never leave the game without its existing artwork.
+  const tmp = path.join(dir, `.${file}.${process.pid}.${Date.now()}.tmp`);
+  try {
+    fs.writeFileSync(tmp, finalBytes);
+    fs.renameSync(tmp, target);
+  } catch (error) {
+    try {
+      fs.rmSync(tmp, { force: true });
+    } catch {
+      // ignore temp cleanup failure
+    }
+    throw error;
+  }
   library.setMedia(db, gameId, kind, file, options);
+  if (fs.existsSync(dir)) {
+    for (const entry of fs.readdirSync(dir)) {
+      if (entry.startsWith(`${kind}.`) && entry !== file) fs.rmSync(path.join(dir, entry), { force: true });
+    }
+  }
   return { kind, file };
 }
 
@@ -612,7 +630,13 @@ function registerHandlers() {
   });
   ipcMain.handle("msp:library:delete", (_event, id) => {
     const ok = library.deleteGame(db(), id);
-    if (ok && SAFE_ID.test(String(id))) fs.rmSync(artworkDir(id), { recursive: true, force: true });
+    if (ok && SAFE_ID.test(String(id))) {
+      try {
+        fs.rmSync(artworkDir(id), { recursive: true, force: true });
+      } catch (error) {
+        console.error(`[library] artwork cleanup failed for ${id}: ${error.message}`);
+      }
+    }
     return { ok };
   });
   ipcMain.handle("msp:library:lookups", () => library.lookups(db()));
@@ -708,7 +732,11 @@ function registerHandlers() {
     if (Array.isArray(ids)) {
       for (const id of ids) {
         if (typeof id === "string" && SAFE_ID.test(id)) {
-          fs.rmSync(artworkDir(id), { recursive: true, force: true });
+          try {
+            fs.rmSync(artworkDir(id), { recursive: true, force: true });
+          } catch (error) {
+            console.error(`[library] artwork cleanup failed for ${id}: ${error.message}`);
+          }
         }
       }
     }

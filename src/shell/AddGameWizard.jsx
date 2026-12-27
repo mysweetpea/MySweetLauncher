@@ -1348,6 +1348,14 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
   };
 
 
+  const cancelScanImport = () => {
+    try {
+      window.electron?.msp?.importLibraries?.cancelFolder?.();
+    } catch {
+      // import finishes on its own if the bridge is unavailable
+    }
+  };
+
   const importScanned = async (confirmed = false) => {
     if (scanImportRef.current) return;
     scanImportRef.current = true;
@@ -1429,6 +1437,15 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
     });
     try {
       const out = await window.electron.msp.importLibraries.importFolder(selections);
+      if (out && out.cancelled) {
+        setScanPhase("ready");
+        setScanError("");
+        if (Number(out.imported) > 0 || Number(out.linked) > 0) {
+          onImported?.(out);
+          window.dispatchEvent(new Event(LIBRARY_CHANGED_EVENT));
+        }
+        return;
+      }
       setScanPhase("done");
       onImported?.(out);
       window.dispatchEvent(new Event(LIBRARY_CHANGED_EVENT));
@@ -2677,6 +2694,15 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
           {step > 0 ? (
             <button type="button" className="btn" data-testid="wz-back" onClick={() => setStep(step - 1)}>
               Back
+            </button>
+          ) : scanPhase === "importing" ? (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              data-testid="fscan-cancel-import"
+              onClick={cancelScanImport}
+            >
+              Cancel import
             </button>
           ) : (
             <button type="button" className="btn btn-ghost" data-testid="wz-cancel" onClick={onClose}>

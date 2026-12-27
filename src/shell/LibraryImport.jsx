@@ -253,7 +253,19 @@ export default function LibraryImport({ open, onClose, onImported }) {
                       <strong>{current.result.linked}</strong> · already imported{" "}
                       <strong>{current.result.existing}</strong> · flagged missing{" "}
                       <strong>{current.result.missing}</strong>
+                      {Number(current.result.failedCount) > 0 && (
+                        <>
+                          {" "}· failed <strong>{current.result.failedCount}</strong>
+                        </>
+                      )}
                     </p>
+                    {Array.isArray(current.result.failed) && current.result.failed.length > 0 && (
+                      <ul className="import-warnings">
+                        {current.result.failed.slice(0, 5).map(item => (
+                          <li key={`${item.source}:${item.name}`}>{item.name}: {item.error}</li>
+                        ))}
+                      </ul>
+                    )}
                     {current.result.warnings.length > 0 && (
                       <ul className="import-warnings">
                         {current.result.warnings.slice(0, 8).map(warning => (

@@ -1188,7 +1188,7 @@ function scanFolderCandidates({ db, roots = [], homedir = os.homedir(), env = pr
 }
 
 /** Import the ticked scan results with the executable the user chose for each folder. */
-async function importFolderSelections({ db, library, selections = [], prefixesDir = "", homedir = os.homedir(), onProgress = null }) {
+async function importFolderSelections({ db, library, selections = [], prefixesDir = "", homedir = os.homedir(), onProgress = null, isCancelled = null }) {
   const entries = [];
   const warnings = [];
   const seen = new Set();
@@ -1248,7 +1248,7 @@ async function importFolderSelections({ db, library, selections = [], prefixesDi
       prefixCopy: Boolean(prefix && selection && selection.copyPrefix),
     });
   }
-  const summary = await importEntries({ db, entries, library, scannedSources: [], prefixesDir, onProgress });
+  const summary = await importEntries({ db, entries, library, scannedSources: [], prefixesDir, onProgress, isCancelled });
   const { copyFailures = [], ...rest } = summary;
   return { ...rest, warnings: [...warnings, ...copyFailures] };
 }
@@ -1546,7 +1546,7 @@ function steamLinkFor(appid) {
 }
 
 /** Fill missing source / launch config / last-played on an existing game. */
-async function mergeIntoGame(db, library, gameId, entry, prefixesDir = "", copyFailures = [], onCopy = null) {
+async function mergeIntoGame(db, library, gameId, entry, prefixesDir = "", copyFailures = [], onCopy = null, isCancelled = null) {
   const game = library.getGame(db, gameId);
   if (!game) return;
   const manualEdits = library.getManualEdits ? library.getManualEdits(db, gameId) : { fields: {}, art: {} };
@@ -1587,7 +1587,7 @@ async function mergeIntoGame(db, library, gameId, entry, prefixesDir = "", copyF
         launchConfig: current || {},
       });
       if (onCopy) onCopy(entry.name || game.name);
-      await copyGamePrefix({ source: wanted.prefix, prefixesDir, gameId, targetDir });
+      await copyGamePrefix({ source: wanted.prefix, prefixesDir, gameId, targetDir, isCancelled });
       copySource = wanted.prefix;
     } catch (error) {
       copyFailures.push(`${entry.name || game.name}: ${error.message} — a new prefix will be created`);
@@ -1768,7 +1768,7 @@ function previewImport({ db, entries, scannedSources }) {
 }
 
 /** Run the import. Existing links are updated, vanished entries flagged installed=0. */
-async function importEntries({ db, entries, library, scannedSources, prefixesDir = "", onProgress = null }) {
+async function importEntries({ db, entries, library, scannedSources, prefixesDir = "", onProgress = null, isCancelled = null }) {
   const now = new Date().toISOString();
   const seen = new Set();
   const importedIds = [];
@@ -1790,6 +1790,8 @@ async function importEntries({ db, entries, library, scannedSources, prefixesDir
     }
   };
 
+  const failed = [];
+  let cancelled = false;
   const copyTotal = entries.filter(item => item && item.prefixCopy).length;
   let copyIndex = 0;
   const reportCopy = name => {
@@ -1798,12 +1800,18 @@ async function importEntries({ db, entries, library, scannedSources, prefixesDir
   };
   let processed = 0;
   for (const entry of entries) {
+    if (isCancelled && isCancelled()) {
+      cancelled = true;
+      break;
+    }
     // yield to the event loop on large imports so IPC, timers and window events keep flowing
     if (processed++ % 8 === 0) await new Promise(resolve => setImmediate(resolve));
     if (!entry || !entry.source || !entry.externalId || !entry.name) continue;
     const key = `${entry.source}\u0000${entry.externalId}`;
     if (seen.has(key)) continue;
     seen.add(key);
+    let createdId = null;
+    try {
     const installed = entry.installed === false ? 0 : 1;
     if (!installed) flaggedInstalledMissing++;
     const plan = entry.addAnyway ? { action: "new" } : planEntry(db, entry);
@@ -1828,15 +1836,14 @@ async function importEntries({ db, entries, library, scannedSources, prefixesDir
         now,
         plan.linkId
       );
-      await mergeIntoGame(db, library, plan.gameId, entry, prefixesDir, copyFailures, reportCopy);
+      await mergeIntoGame(db, library, plan.gameId, entry, prefixesDir, copyFailures, reportCopy, isCancelled);
       applyLocalAchievements(plan.gameId, entry);
     } else if (plan.action === "link") {
       linked++;
       insertEntry(db, plan.gameId, entry, now, installed);
-      await mergeIntoGame(db, library, plan.gameId, entry, prefixesDir, copyFailures, reportCopy);
+      await mergeIntoGame(db, library, plan.gameId, entry, prefixesDir, copyFailures, reportCopy, isCancelled);
       applyLocalAchievements(plan.gameId, entry);
     } else {
-      imported++;
       let launchConfig = buildLaunchConfig(entry);
       let newId = null;
       // copy mode: clone the source prefix into the game's own prefix before the row is created
@@ -1846,7 +1853,7 @@ async function importEntries({ db, entries, library, scannedSources, prefixesDir
           try {
             newId = crypto.randomUUID();
             reportCopy(entry.name);
-            await copyGamePrefix({ source, prefixesDir, gameId: newId });
+            await copyGamePrefix({ source, prefixesDir, gameId: newId, isCancelled });
             launchConfig = {
               ...launchConfig,
               prefix: "",
@@ -1854,6 +1861,7 @@ async function importEntries({ db, entries, library, scannedSources, prefixesDir
               prefixCopiedAt: now,
             };
           } catch (error) {
+            if (error && error.code === "MSP_CANCELLED") throw error;
             copyFailures.push(`${entry.name}: ${error.message} — a new prefix will be created`);
             launchConfig = { ...launchConfig, prefix: "" };
             newId = null;
@@ -1880,12 +1888,32 @@ async function importEntries({ db, entries, library, scannedSources, prefixesDir
       const link = steamLinkFor(entry.appid);
       if (link) input.links = [link];
       const game = library.createGame(db, input);
+      createdId = game.id;
       // "Add anyway" duplicates must not steal the folder's existing external link (insertEntry
       // upserts on source+external_id): only link when nothing owns that key yet
       const keyTaken = Boolean(entry.addAnyway && externalLinkFor(db, entry.source, entry.externalId));
       if (!keyTaken) insertEntry(db, game.id, entry, now, installed);
       applyLocalAchievements(game.id, entry);
       importedIds.push(game.id);
+      createdId = null;
+      imported++;
+    }
+    } catch (error) {
+      // One bad entry must not abort the rest of the import: report it and keep going.
+      if (createdId) {
+        try {
+          library.deleteGame(db, createdId);
+        } catch {
+          // leave the row rather than lose the original failure
+        }
+      }
+      if (error && error.code === "MSP_CANCELLED") {
+        cancelled = true;
+        continue;
+      }
+      const message = error && error.message ? error.message : String(error);
+      failed.push({ name: entry.name || entry.externalId || "Unknown", source: entry.source, error: message });
+      console.error(`[import] ${entry.name || entry.externalId}: ${message}`);
     }
   }
 
@@ -1928,6 +1956,9 @@ async function importEntries({ db, entries, library, scannedSources, prefixesDir
     missingInstalls: flaggedInstalledMissing,
     achievementsUnlocked,
     copyFailures,
+    failed,
+    failedCount: failed.length,
+    cancelled,
   };
 }
 

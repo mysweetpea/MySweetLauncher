@@ -34,13 +34,24 @@ async function lstatSafe(file) {
  * them: users/<name> -> steamuser, Application Data -> ./AppData/Roaming, …), so links are
  * removed and recreated here instead of copied over.
  */
-async function mergeCopy(from, to) {
+function cancelledError() {
+  const error = new Error("Copy cancelled");
+  error.code = "MSP_CANCELLED";
+  return error;
+}
+
+function checkCancelled(isCancelled) {
+  if (isCancelled && isCancelled()) throw cancelledError();
+}
+
+async function mergeCopy(from, to, isCancelled = null) {
+  checkCancelled(isCancelled);
   const stat = await fsp.lstat(from);
   const existing = await lstatSafe(to);
   if (stat.isDirectory()) {
     if (existing && !existing.isDirectory()) await fsp.rm(to, { recursive: true, force: true });
     await fsp.mkdir(to, { recursive: true });
-    for (const name of await fsp.readdir(from)) await mergeCopy(path.join(from, name), path.join(to, name));
+    for (const name of await fsp.readdir(from)) await mergeCopy(path.join(from, name), path.join(to, name), isCancelled);
     return;
   }
   if (stat.isSymbolicLink()) {
@@ -62,8 +73,9 @@ async function mergeCopy(from, to) {
  * own prefix. `source` is the data home root (compatdata root or direct WINEPREFIX).
  * Returns { mode: "clone" | "refresh", path } or throws when the source is not a prefix.
  */
-async function copyGamePrefix({ source, prefixesDir, gameId, targetDir }) {
+async function copyGamePrefix({ source, prefixesDir, gameId, targetDir, isCancelled = null }) {
   if (!source || !prefixesDir || !gameId) throw new Error("A source prefix and a target game are required");
+  checkCancelled(isCancelled);
   const src = winePrefixFor(source);
   if (!src) {
     const error = new Error("The game data folder is no longer available");
@@ -100,7 +112,10 @@ async function copyGamePrefix({ source, prefixesDir, gameId, targetDir }) {
     try {
       await fsp.mkdir(path.join(stage, "pfx"), { recursive: true });
       // verbatimSymlinks keeps relative links such as dosdevices/c: -> ../drive_c valid
+      // ponytail: fsp.cp cannot abort mid-tree — a cancel lands once the current clone finishes
+      // (the staging dir is then discarded without touching the target).
       await fsp.cp(src, path.join(stage, "pfx"), { recursive: true, force: true, verbatimSymlinks: true });
+      checkCancelled(isCancelled);
       // swap the finished copy in: remove whatever partial folder sits at the target first
       await fsp.rm(gameRoot, { recursive: true, force: true });
       await fsp.rename(stage, gameRoot);
@@ -114,12 +129,14 @@ async function copyGamePrefix({ source, prefixesDir, gameId, targetDir }) {
   // refresh: overwrite the user data + registry from the source, leave Proton's files alone
   let copied = false;
   for (const dir of USER_DIRS) {
+    checkCancelled(isCancelled);
     const from = path.join(src, "drive_c", dir);
     if (!fs.existsSync(from)) continue;
-    await mergeCopy(from, path.join(dst, "drive_c", dir));
+    await mergeCopy(from, path.join(dst, "drive_c", dir), isCancelled);
     copied = true;
   }
   for (const file of USER_FILES) {
+    checkCancelled(isCancelled);
     const from = path.join(src, file);
     if (!fs.existsSync(from)) continue;
     await fsp.copyFile(from, path.join(dst, file));

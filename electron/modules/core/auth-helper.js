@@ -66,7 +66,10 @@ function findDateHeader(headers = {}) {
 async function syncServerTime() {
   const { API_URL } = require("./config");
   try {
-    const response = await fetch(`${API_URL}/health`, { method: "HEAD" });
+    const response = await fetch(`${API_URL}/health`, {
+      method: "HEAD",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
     const dateHeader = response.headers.get("date");
     if (dateHeader) updateServerTimeFromDateHeader(dateHeader);
   } catch (error) {
@@ -153,10 +156,19 @@ function generateAuthHeaders() {
  * @param {Object} options - Fetch options
  * @returns {Promise<Response>}
  */
+const REQUEST_TIMEOUT_MS = 20000;
+
+function withDeadline(signal, ms = REQUEST_TIMEOUT_MS) {
+  const deadline = AbortSignal.timeout(ms);
+  if (!signal) return deadline;
+  return typeof AbortSignal.any === "function" ? AbortSignal.any([signal, deadline]) : signal;
+}
+
 async function authenticatedFetch(url, options = {}) {
   const send = () =>
     fetch(url, {
       ...options,
+      signal: withDeadline(options.signal),
       headers: {
         ...options.headers,
         ...generateAuthHeaders(),

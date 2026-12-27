@@ -23,6 +23,8 @@ function scan(payload) {
   return importer.scanSource(source, options);
 }
 
+let folderImportToken = null;
+
 function registerHandlers() {
   ipcMain.handle("msp:import:scan", (_event, payload) => {
     const result = scan(payload);
@@ -57,15 +59,29 @@ function registerHandlers() {
         // window closed mid-import — the copy still finishes
       }
     };
-    const summary = await importer.importFolderSelections({
-      db: msp.getDb(),
-      library,
-      selections,
-      prefixesDir: path.join(msp.xdgDataDir(), "prefixes"),
-      onProgress,
-    });
-    require("./achievements-ipc").scheduleAutoRefresh("folder-import");
-    return summary;
+    const token = { cancelled: false };
+    folderImportToken = token;
+    try {
+      const summary = await importer.importFolderSelections({
+        db: msp.getDb(),
+        library,
+        selections,
+        prefixesDir: path.join(msp.xdgDataDir(), "prefixes"),
+        onProgress,
+        isCancelled: () => token.cancelled,
+      });
+      if (Number(summary.imported) > 0 || Number(summary.linked) > 0) {
+        require("./achievements-ipc").scheduleAutoRefresh("folder-import");
+      }
+      return summary;
+    } finally {
+      if (folderImportToken === token) folderImportToken = null;
+    }
+  });
+  ipcMain.handle("msp:import:cancelFolder", () => {
+    if (!folderImportToken) return { ok: false };
+    folderImportToken.cancelled = true;
+    return { ok: true };
   });
   ipcMain.handle("msp:import:diskFree", (_event, dir) => {
     const target = typeof dir === "string" ? dir.trim() : "";

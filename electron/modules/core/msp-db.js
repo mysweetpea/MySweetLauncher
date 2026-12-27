@@ -7,6 +7,8 @@
 
 const { DatabaseSync } = require("node:sqlite");
 const crypto = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
 
 const MIGRATIONS = [
   {
@@ -632,16 +634,181 @@ function runMigrations(db) {
   }
 }
 
+// ------------------------------------------------------------ database snapshots
+// VACUUM INTO gives a consistent on-disk copy even with WAL open. Kept beside the DB so a bad
+// migration, corrupted state or mistaken restore can always fall back to a known-good snapshot.
+
+const AUTO_BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const SNAPSHOT_KEEP = { snapshot: 7, "pre-migration": 5, "pre-restore": 2 };
+
+function backupsDirFor(dbPath) {
+  return path.join(path.dirname(dbPath), "backups");
+}
+
+function snapshotStamp(now = Date.now()) {
+  const d = new Date(now);
+  const pad = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+}
+
+function snapshotKind(name) {
+  if (/^pre-migration-/.test(name)) return "pre-migration";
+  if (/^pre-restore-/.test(name)) return "pre-restore";
+  return "snapshot";
+}
+
+function snapshotDatabase(db, dest) {
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  const tmp = `${dest}.tmp`;
+  try {
+    fs.rmSync(tmp, { force: true });
+    db.exec(`VACUUM INTO '${String(tmp).replace(/'/g, "''")}'`);
+    fs.renameSync(tmp, dest);
+  } catch (error) {
+    try {
+      fs.rmSync(tmp, { force: true });
+    } catch {
+      // ignore temp cleanup failure
+    }
+    throw error;
+  }
+  return dest;
+}
+
+/** quick_check a snapshot before it is allowed to replace the live database. */
+function verifySnapshot(file) {
+  if (!file || !fs.existsSync(file)) return false;
+  let probe = null;
+  try {
+    probe = new DatabaseSync(file, { readOnly: true });
+    const row = probe.prepare("PRAGMA quick_check").get();
+    return Boolean(row && Object.values(row)[0] === "ok");
+  } catch {
+    return false;
+  } finally {
+    try {
+      probe?.close();
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function listBackups(dbPath) {
+  const dir = backupsDirFor(dbPath);
+  let names = [];
+  try {
+    names = fs.readdirSync(dir).filter(name => /\.sqlite$/.test(name) && !name.endsWith(".tmp"));
+  } catch {
+    names = [];
+  }
+  const items = [];
+  for (const name of names) {
+    try {
+      const stat = fs.statSync(path.join(dir, name));
+      if (!stat.isFile()) continue;
+      items.push({ name, kind: snapshotKind(name), size: stat.size, mtime: stat.mtimeMs, path: path.join(dir, name) });
+    } catch {
+      // vanished between readdir and stat
+    }
+  }
+  return { dir, items: items.sort((a, b) => b.mtime - a.mtime) };
+}
+
+function pruneBackups(backupsDir) {
+  let names = [];
+  try {
+    names = fs.readdirSync(backupsDir).filter(name => /\.sqlite$/.test(name) && !name.endsWith(".tmp"));
+  } catch {
+    return 0;
+  }
+  const byKind = new Map();
+  for (const name of names) {
+    const full = path.join(backupsDir, name);
+    let mtime = 0;
+    try {
+      mtime = fs.statSync(full).mtimeMs;
+    } catch {
+      continue;
+    }
+    const kind = snapshotKind(name);
+    if (!byKind.has(kind)) byKind.set(kind, []);
+    byKind.get(kind).push({ name, full, mtime });
+  }
+  let removed = 0;
+  for (const [kind, list] of byKind) {
+    const keep = SNAPSHOT_KEEP[kind] ?? 5;
+    list.sort((a, b) => b.mtime - a.mtime);
+    for (const item of list.slice(keep)) {
+      try {
+        fs.rmSync(item.full, { force: true });
+        removed += 1;
+      } catch {
+        // ignore
+      }
+    }
+  }
+  return removed;
+}
+
+/** Daily snapshot rotation: write one when the newest daily snapshot is older than 24 h. */
+function ensureDailySnapshot(db, dbPath, { now = Date.now() } = {}) {
+  const dir = backupsDirFor(dbPath);
+  const newest = listBackups(dbPath).items.find(item => item.kind === "snapshot");
+  if (newest && now - newest.mtime < AUTO_BACKUP_INTERVAL_MS) return null;
+  const dest = path.join(dir, `snapshot-${snapshotStamp(now)}.sqlite`);
+  snapshotDatabase(db, dest);
+  pruneBackups(dir);
+  return dest;
+}
+
 function openDatabase(file) {
   const db = new DatabaseSync(file);
+  // Wait for concurrent writers instead of failing with SQLITE_BUSY.
+  db.exec("PRAGMA busy_timeout = 5000");
   db.exec("PRAGMA journal_mode = WAL");
   // WAL + NORMAL (SQLite's recommended pairing): a commit no longer fsyncs every statement, so
   // the owned-library fold (980 per-entry UPDATEs, run on every Refresh/startup) takes 0.2 s
   // instead of 3.3 s. Durable across an app crash; an OS crash can lose the last commit.
   db.exec("PRAGMA synchronous = NORMAL");
   db.exec("PRAGMA foreign_keys = ON");
+  const onDisk = Boolean(file) && file !== ":memory:";
+  if (onDisk) {
+    const current = db.prepare("PRAGMA user_version").get().user_version;
+    if (current > 0 && current < SCHEMA_VERSION) {
+      // Keep a known-good copy before the schema upgrade runs — a failed migration must never be a
+      // one-way trip.
+      try {
+        const dir = backupsDirFor(file);
+        snapshotDatabase(db, path.join(dir, `pre-migration-v${current}-${snapshotStamp()}.sqlite`));
+        pruneBackups(dir);
+      } catch (error) {
+        console.error("[msp-db] pre-migration snapshot failed:", error.message);
+      }
+    }
+  }
   runMigrations(db);
+  if (onDisk) {
+    try {
+      ensureDailySnapshot(db, file);
+    } catch (error) {
+      console.error("[msp-db] daily snapshot failed:", error.message);
+    }
+  }
   return db;
 }
 
-module.exports = { MIGRATIONS, SCHEMA_VERSION, runMigrations, openDatabase };
+module.exports = {
+  MIGRATIONS,
+  SCHEMA_VERSION,
+  runMigrations,
+  openDatabase,
+  backupsDirFor,
+  snapshotDatabase,
+  listBackups,
+  pruneBackups,
+  ensureDailySnapshot,
+  snapshotKind,
+  snapshotStamp,
+  verifySnapshot,
+};

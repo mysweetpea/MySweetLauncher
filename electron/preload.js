@@ -25,6 +25,10 @@ contextBridge.exposeInMainWorld("electron", {
   msp: {
     flags: { autoEnrich: process.env.MSP_DISABLE_ENRICH !== "1" },
     info: () => ipcRenderer.invoke("msp:info"),
+    backups: {
+      list: () => ipcRenderer.invoke("msp:backups:list"),
+      restore: name => ipcRenderer.invoke("msp:backups:restore", name),
+    },
     overlay: {
       platform: process.platform,
       toggle: () => ipcRenderer.invoke("msp:overlay:toggle"),
@@ -140,6 +144,7 @@ contextBridge.exposeInMainWorld("electron", {
       run: payload => ipcRenderer.invoke("msp:import:run", payload),
       scanFolders: roots => ipcRenderer.invoke("msp:import:scanFolders", { roots }),
       importFolder: selections => ipcRenderer.invoke("msp:import:importFolder", { selections }),
+      cancelFolder: () => ipcRenderer.invoke("msp:import:cancelFolder"),
       diskFree: dir => ipcRenderer.invoke("msp:import:diskFree", dir),
       suggestRoots: () => ipcRenderer.invoke("msp:import:suggestRoots"),
       locateGame: payload => ipcRenderer.invoke("msp:import:locateGame", payload),

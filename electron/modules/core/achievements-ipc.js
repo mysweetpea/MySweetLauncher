@@ -412,6 +412,8 @@ function tick({ force = false } = {}) {
     const home = os.homedir();
     let unlockedNow = 0;
     for (const entry of plan) {
+      // One bad game must never stop the rest of the scan from recording unlocks.
+      try {
       const wasCompleted = ach.achievementCompletion(db, entry.gameId).completed;
       const freshThisGame = [];
       if (entry.retro) {
@@ -491,6 +493,9 @@ function tick({ force = false } = {}) {
           const last = freshThisGame[freshThisGame.length - 1];
           if (last && !last.recent) captureUnlockShot(entry, last.unlock.apiName, { delay: true }).catch(() => {});
         }
+      }
+      } catch (error) {
+        console.error(`[achievements] tick failed for ${entry.name || entry.gameId}: ${error.message}`);
       }
     }
     // VG-04: GOG achievements from Heroic's cache (Ubisoft/local stores are Phase 12 store-account providers)
