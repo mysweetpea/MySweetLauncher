@@ -945,7 +945,9 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   // Open-world games keep their world bucket over a secondary shooter/action label.
   if (tagIndex("open world") >= 0 && tagIndex("open world") < 5) boostBucket("openworld", 6);
   // Fishing games stay Simulation over the Sports bucket unless horror is present (DREDGE).
-  if (tagList.includes("fishing") && !horrorSupported) boostBucket("simulation", 25);
+  // Rank-gated: a buried secondary fishing tag must not drag Open World/Survival games over.
+  const fishingGame = tagIndex("fishing") >= 0 && tagIndex("fishing") < 5 && !horrorSupported;
+  if (fishingGame) boostBucket("simulation", 25);
   // Action-adventure third-person games (G-Force, Control, Tomb Raider, Uncharted) belong with Action-Adventure.
   if (tagList.includes("action") && tagList.includes("adventure") && tagList.includes("third-person shooter") &&
     !(tagIndex("open world") >= 0 && tagIndex("open world") < 5) &&
@@ -1054,7 +1056,7 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     const openWorldTop5 = tagIndex("open world") >= 0 && tagIndex("open world") < 5;
     if (!openWorldTop5) scores.rpg *= 0.35;
     // Fishing games carry Shooter tags as a mechanic (How to Fish) — keep their Simulation anchor.
-    if (!tagList.includes("fishing")) scores.simulation *= 0.5;
+    if (!fishingGame) scores.simulation *= 0.5;
   }
   // Creature-collector RPGs (Pokemon-likes) are a distinct subgenre; Survival Palworld stays Survival.
   const creatureIdx = ["creature collector", "creature collection", "monster taming", "pokemon"].reduce(

@@ -505,12 +505,18 @@ test("live library feedback: fishing/God Game → Simulation, #1 Stealth anchor"
     tagVotes: { Stealth: 312, Action: 273, "Story Rich": 253, Cinematic: 249, "Cold War": 238, Remake: 212, Military: 209, Singleplayer: 207, "Third-Person Shooter": 193, "Action-Adventure": 190, Tactical: 181, Survival: 161 },
   });
   assert.equal(mgs.id, "stealth");
-  // 007 First Light-like: Stealth buried at #5 does not steal Action-Adventure.
-  const bond = smartGenreBucket({
+  // Action-Adventure with Stealth buried at #5 does not flip to Stealth.
+  const buriedStealth = smartGenreBucket({
     genres: ["Adventure", "Action"],
     tags: ["Action-Adventure", "Espionage", "Third-Person Shooter", "Singleplayer", "Stealth", "Story Rich", "Cinematic", "Combat", "Shooter", "Exploration"],
   });
-  assert.equal(bond.id, "actionadventure");
+  assert.equal(buriedStealth.id, "actionadventure");
+  // Buried fishing tag (#10) must not drag an Open World game into Simulation.
+  const buriedFishing = smartGenreBucket({
+    genres: ["Adventure", "Action"],
+    tags: ["Open World", "Action", "Adventure", "Exploration", "Sandbox", "Survival", "Crafting", "Third Person", "Atmospheric", "Fishing"],
+  });
+  assert.equal(buriedFishing.id, "openworld");
 });
 
 test("Signature catalog is precision-only; automatic cards are broad GENRES buckets", async () => {
