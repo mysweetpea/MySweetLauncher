@@ -421,8 +421,8 @@ const rankFactor = (index, count) => Math.max(0.35, 1.25 - (0.9 * index) / Math.
 
 // Tag-position gates (0-based indexes into the top-N tag list) for noisy / combo signals.
 const TAG_CAP = 15;
-const SOULS_TAIL_FROM = 7; // Souls-like is only trustworthy as a top-8 tag
-const PUZZLE_TAIL_FROM = 8; // plain Puzzle only scores as a top-9 tag
+const SOULS_TAIL_FROM = 7; // inclusive: from the 8th tag on, Souls-like is tail (trusted as top-7)
+const PUZZLE_TAIL_FROM = 8; // inclusive: from the 9th tag on, plain Puzzle is tail (scores as top-8)
 const PUZZLE_TOP = 3; // top-3 plain Puzzle gets a primary-signal bonus
 const PUZZLE_COMBO_MAX_IDX = 6; // plain Puzzle in top 6 + platformer evidence → combo
 const PUZZLE_COMBO_BONUS = 12;
