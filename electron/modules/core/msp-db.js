@@ -631,6 +631,83 @@ MIGRATIONS.push({
                 COALESCE(SUM(CASE WHEN unlocked_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS unlocked,
                 COALESCE(SUM(CASE WHEN is_capstone = 1 THEN 1 ELSE 0 END), 0) AS cap_total,
                 COALESCE(SUM(CASE WHEN is_capstone = 1 AND unlocked_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS cap_unlocked
+         FROM achievements WHERE game_id = ?`
+      );
+      const readTimes = db.prepare(
+        `SELECT MIN(CASE WHEN unlock_source != '' THEN created_at END) AS first_unlock,
+                MIN(CASE WHEN unlock_source = '' THEN created_at END) AS first_def
+         FROM achievements WHERE game_id = ?`
+      );
+      const clearStatus = db.prepare("UPDATE games SET completion_status_id = NULL WHERE id = ?");
+      for (const { id: gameId } of completedGames) {
+        let locked = false;
+        try {
+          locked = Boolean(JSON.parse((readManual.get(`manual:${gameId}`) || {}).value || "{}").fields?.status);
+        } catch {
+          locked = false;
+        }
+        if (locked) continue;
+        const counts = readCounts.get(gameId) || {};
+        const total = Number(counts.total) || 0;
+        const unlocked = Number(counts.unlocked) || 0;
+        const capTotal = Number(counts.cap_total) || 0;
+        const capUnlocked = Number(counts.cap_unlocked) || 0;
+        const completedNow = (total > 0 && unlocked >= total) || (capTotal > 0 && capUnlocked >= capTotal);
+        if (!total || completedNow) continue;
+        const times = readTimes.get(gameId) || {};
+        if (!times.first_unlock || !times.first_def || times.first_unlock >= times.first_def) continue;
+        clearStatus.run(gameId);
+      }
+    }
+    // Merge case-insensitive duplicate rows (lowercase emulator ghost + canonical Steam schema).
+    const dupGames = db
+      .prepare("SELECT DISTINCT game_id FROM achievements GROUP BY game_id, lower(api_name) HAVING COUNT(*) > 1")
+      .all();
+    const readRows = db.prepare(
+      "SELECT id, api_name, unlocked_at, unlock_source, origin FROM achievements WHERE game_id = ? ORDER BY CASE WHEN origin = '' THEN 1 ELSE 0 END, id"
+    );
+    const carry = db.prepare(
+      `UPDATE achievements SET unlocked_at = COALESCE(unlocked_at, ?),
+         unlock_source = CASE WHEN unlock_source = '' THEN ? ELSE unlock_source END WHERE id = ?`
+    );
+    const remove = db.prepare("DELETE FROM achievements WHERE id = ?");
+    for (const { game_id: gameId } of dupGames) {
+      const groups = new Map();
+      for (const row of readRows.all(gameId)) {
+        const key = String(row.api_name || "").toLowerCase();
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(row);
+      }
+      for (const group of groups.values()) {
+        if (group.length < 2) continue;
+        const keep = group.find(row => row.origin && row.origin !== "") || group[0];
+        for (const other of group) {
+          if (other.id === keep.id) continue;
+          if (other.unlocked_at) carry.run(other.unlocked_at, other.unlock_source || "", keep.id);
+          remove.run(other.id);
+        }
+      }
+    }
+  },
+});
+
+
+MIGRATIONS.push({
+  version: 26,
+  name: "achievement-race-cleanup-v2",
+  up(db) {
+    const completed = db.prepare("SELECT id FROM completion_statuses WHERE lower(name) = 'completed'").get();
+    if (completed) {
+      // A fresh import let the watcher record emulator unlock rows before the official schema
+      // arrived: the table briefly held only unlocked rows (e.g. 1/1, 34/34), so autoComplete
+      // marked the game Completed. Clear those race-era statuses when the real schema disagrees.
+      const completedGames = db.prepare("SELECT id FROM games WHERE completion_status_id = ?").all(completed.id);
+      const readManual = db.prepare("SELECT value FROM kv WHERE key = ?");
+      const readCounts = db.prepare(
+        `SELECT COUNT(*) AS total,
+                COALESCE(SUM(CASE WHEN unlocked_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS unlocked,
+                COALESCE(SUM(CASE WHEN is_capstone = 1 THEN 1 ELSE 0 END), 0) AS cap_total,
+                COALESCE(SUM(CASE WHEN is_capstone = 1 AND unlocked_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS cap_unlocked
          FROM achievements WHERE game_id = ? AND filtered = 0`
       );
       const readTimes = db.prepare(

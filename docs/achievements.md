@@ -282,7 +282,8 @@ per-game totals/unlocked/last-unlocked + playtime.
   arrived. Fixes: `upsertDefinitions` now merges case-insensitive existing rows (carries
   unlocked_at/unlock_source onto the canonical row, deletes ghosts); `autoComplete` requires at
   least one official (`origin != ''`) definition; migration **v25** clears race-era Completed
-  statuses (no manual status lock, schema contradicts, unlock rows created before definitions) and
-  merges existing case duplicates. Verified on a live DB copy: KR6 → 60 total / 34 unlocked,
+  statuses (no manual status lock, schema contradicts, filtered achievements excluded, unlock rows
+  created before definitions) and merges existing case duplicates (v25 + v26 append-only follow-up
+  so already-migrated DBs get the corrected rule). Verified on a live DB copy: KR6 → 60 total / 34 unlocked,
   Dishonored 2 → 50 / 1, 8 false Completed statuses cleared. Tests: new lowercase-merge test in
   `tests/achievements.test.cjs`.
