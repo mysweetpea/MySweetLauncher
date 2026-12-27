@@ -685,7 +685,7 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   const tagList = [...allTags.slice(0, TAG_CAP), ...allTags.slice(TAG_CAP).filter(token => TAIL_KEEP_TAGS.has(token))];
   const horrorSupported =
     tagList.some(token => HORROR_SUPPORT.has(token)) ||
-    genreList.some(token => Object.hasOwn(BUCKET_GENRES.horror, token) || /horror/i.test(token));
+    genreList.some(token => /horror/i.test(token));
   tagList.forEach((token, index) => {
     const factor = tagStrength(token, index, tagList.length, votes);
     for (const bucket of GENRES) {
