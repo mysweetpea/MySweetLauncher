@@ -18,6 +18,8 @@ test("toast icons: resolve local msp-artwork icons to data URLs", () => {
     assert.match(data, /^data:image\/png;base64,/);
     assert.equal(icons.resolveIconSync(url, { dataDir: root }), data);
     assert.equal(icons.resolveIconSync("msp-artwork://ach/game1/missing.png", { dataDir: root }), "");
+    assert.equal(icons.resolveIconSync("msp-artwork://ach/%E0%A4%A/x.png", { dataDir: root }), "");
+    assert.equal(icons.resolveIconSync("msp-artwork://ach/../../outside.png", { dataDir: root }), "");
     assert.equal(icons.resolveIconSync("https://example.com/icon.png", { cacheDir: path.join(root, "cache") }), "https://example.com/icon.png");
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
@@ -42,6 +44,31 @@ test("toast icons: cacheIcon writes a cached data URL and warmIcons dedupes", as
     calls = 0;
     await icons.warmIcons([url, url, "data:image/png;base64,AAAA"], { cacheDir, fetchImpl });
     assert.equal(calls, 0);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("toast icons: rejects oversized and non-OK icon downloads", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-toast-bad-"));
+  try {
+    const cacheDir = path.join(root, "cache");
+    assert.equal(await icons.cacheIcon("https://example.com/a.png", {}), "");
+    let bodyRead = false;
+    const tooBig = await icons.cacheIcon("https://example.com/big.png", {
+      cacheDir,
+      fetchImpl: async () => ({
+        ok: true,
+        headers: { get: () => String(9999999) },
+        arrayBuffer: async () => {
+          bodyRead = true;
+          return PNG;
+        },
+      }),
+    });
+    assert.equal(tooBig, "");
+    assert.equal(bodyRead, false);
+    assert.equal(await icons.cacheIcon("https://example.com/missing.png", { cacheDir, fetchImpl: async () => ({ ok: false }) }), "");
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

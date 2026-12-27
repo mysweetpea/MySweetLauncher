@@ -84,18 +84,37 @@ async function warmGameIcons(db, gameId) {
   }
 }
 
+async function warmGameIconsBounded(db, gameId) {
+  let timer = null;
+  try {
+    await Promise.race([
+      warmGameIcons(db, gameId),
+      new Promise(resolve => {
+        timer = setTimeout(resolve, 1400);
+        timer.unref?.();
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function hasOfficialSchema(db, gameId) {
+  return Boolean(db.prepare("SELECT 1 FROM achievements WHERE game_id = ? AND origin != '' LIMIT 1").get(gameId));
+}
+
 /**
  * On a fresh import the watcher can see emulator state before the official Steam schema lands.
  * Defer state-file parsing while auto-refresh is armed and has neither succeeded nor failed yet,
  * so unlocks + toasts use the real names/icons instead of creating lowercase ghost rows.
  */
-function awaitingOfficialSchema(db, entry) {
-  if (!entry || entry.retro || !entry.appid || !autoRefreshEnabled()) return false;
+function awaitingOfficialSchema(db, entry, autoRefreshOn = autoRefreshEnabled()) {
+  if (!entry || entry.retro || !entry.appid || !autoRefreshOn) return false;
   try {
     const meta = db.prepare("SELECT excluded FROM achievement_game_meta WHERE game_id = ?").get(entry.gameId);
     if (meta && meta.excluded) return false;
     if (kvGet(`achievement_meta:${entry.gameId}`) || kvGet(`achievement_attempt:${entry.gameId}`)) return false;
-    return !db.prepare("SELECT 1 FROM achievements WHERE game_id = ? AND origin != '' LIMIT 1").get(entry.gameId);
+    return !hasOfficialSchema(db, entry.gameId);
   } catch {
     return false;
   }
@@ -438,8 +457,6 @@ function showDesktopUnlock(payload) {
     if (payload.icon && payload.icon.startsWith("data:image/")) {
       const image = nativeImage.createFromDataURL(payload.icon);
       if (!image.isEmpty()) options.icon = image;
-    } else if (payload.icon && payload.icon.startsWith("/") && fs.existsSync(payload.icon)) {
-      options.icon = payload.icon;
     }
     const notification = new Notification(options);
     notification.on("click", () => {
@@ -470,9 +487,11 @@ function emitFreshUnlocks(db, entry, fresh, bucket) {
   }
   const backfilled = items.filter(item => !item.recent);
   // Fresh imports can backfill dozens of old unlocks from a save file. Rather than flooding the
-  // toast stack (and queue-overflowing it), show one summary when the whole batch is backfilled.
-  if (backfilled.length > BURST_BACKFILL_THRESHOLD && backfilled.length === items.length) {
-    const first = items[0];
+  // toast stack (and queue-overflowing it), collapse the backfilled portion into one summary
+  // when it is large; genuinely recent unlocks (even in the same tick) still toast individually.
+  const summarizeBackfill = backfilled.length > BURST_BACKFILL_THRESHOLD;
+  if (summarizeBackfill) {
+    const first = backfilled[0];
     const def = first.def || {};
     const now = Math.floor(Date.now() / 1000);
     emitUnlock({
@@ -480,7 +499,7 @@ function emitFreshUnlocks(db, entry, fresh, bucket) {
       gameName: entry.name,
       apiName: "__backfill_burst__",
       eyebrow: "Achievements unlocked",
-      name: `${items.length} achievements unlocked`,
+      name: `${backfilled.length} achievements unlocked`,
       description: "Backfilled from your save",
       icon: resolvePayloadIcon(def.icon_unlocked || def.icon_locked || ""),
       tone: "common",
@@ -489,9 +508,9 @@ function emitFreshUnlocks(db, entry, fresh, bucket) {
       unlockedAt: first.unlock.unlockedAt || new Date().toISOString(),
       unlockTime: now,
     });
-    return count;
   }
   for (const item of items) {
+    if (summarizeBackfill && !item.recent) continue;
     const nowS = Math.floor(Date.now() / 1000);
     emitUnlock({
       ...unlockPayloadFromRow(item.def, { gameId: entry.gameId, apiName: item.unlock.apiName, gameName: entry.name }),
@@ -509,6 +528,7 @@ function tick({ force = false } = {}) {
     if (force || Date.now() - planAt > PLAN_TTL_MS) buildPlan();
     const db = msp.getDb();
     const home = os.homedir();
+    const autoRefreshOn = autoRefreshEnabled();
     let unlockedNow = 0;
     for (const entry of plan) {
       // One bad game must never stop the rest of the scan from recording unlocks.
@@ -536,7 +556,7 @@ function tick({ force = false } = {}) {
             }
           }
         }
-        const deferUntilSchema = awaitingOfficialSchema(db, entry);
+        const deferUntilSchema = awaitingOfficialSchema(db, entry, autoRefreshOn);
         stateFiles =
           entry.retro || entry.emulatorMismatch || deferUntilSchema
             ? []
@@ -580,10 +600,7 @@ function tick({ force = false } = {}) {
             // Never auto-complete from a partial schema: on a fresh import the watcher can record
             // emulator unlock rows seconds before the official Steam definitions land, and an
             // unlock-only table (1/1, 34/34) would falsely mark the game Completed.
-            const hasOfficialSchema = Boolean(
-              db.prepare("SELECT 1 FROM achievements WHERE game_id = ? AND origin != '' LIMIT 1").get(entry.gameId)
-            );
-            if (settings.autoComplete && !statusLocked && hasOfficialSchema) {
+            if (settings.autoComplete && !statusLocked && hasOfficialSchema(db, entry.gameId)) {
               const completedStatus = db.prepare("SELECT id FROM completion_statuses WHERE lower(name) = 'completed' LIMIT 1").get();
               if (completedStatus) {
                 db.prepare(
@@ -894,7 +911,7 @@ async function refresh(gameId, appid) {
   }
   ach.upsertDefinitions(db, gameId, parsed.achievements, "steam");
   kvSet(`achievement_meta:${gameId}`, new Date().toISOString());
-  await warmGameIcons(db, gameId);
+  await warmGameIconsBounded(db, gameId);
   tick({ force: true });
   return gameDetail(gameId);
 }

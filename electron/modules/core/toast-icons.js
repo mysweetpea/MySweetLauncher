@@ -49,7 +49,12 @@ function localIconPath(dataDir, iconUrl) {
     return "";
   }
   if (url.hostname !== "ach") return "";
-  const segments = url.pathname.split("/").filter(Boolean).map(part => decodeURIComponent(part));
+  let segments;
+  try {
+    segments = url.pathname.split("/").filter(Boolean).map(part => decodeURIComponent(part));
+  } catch {
+    return "";
+  }
   if (segments.length < 2) return "";
   const gameId = path.basename(segments[0]);
   const fileName = path.basename(segments[segments.length - 1]);
@@ -82,6 +87,8 @@ async function cacheIcon(icon, { cacheDir = "", timeoutMs = ICON_TIMEOUT_MS, fet
   try {
     const response = await fetchImpl(icon, { signal: AbortSignal.timeout(timeoutMs), redirect: "follow" });
     if (!response.ok) return "";
+    const declared = Number(response.headers?.get?.("content-length") || 0);
+    if (declared > MAX_ICON_BYTES) return "";
     const buffer = Buffer.from(await response.arrayBuffer());
     if (!buffer.length || buffer.length > MAX_ICON_BYTES) return "";
     const dataUrl = toDataUrl(buffer);
@@ -90,9 +97,35 @@ async function cacheIcon(icon, { cacheDir = "", timeoutMs = ICON_TIMEOUT_MS, fet
     const tmp = `${file}.tmp-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
     await fs.promises.writeFile(tmp, buffer);
     await fs.promises.rename(tmp, file);
+    pruneCache(cacheDir, file).catch(() => {});
     return dataUrl;
   } catch {
     return "";
+  }
+}
+
+async function pruneCache(cacheDir, keepFile) {
+  if (!cacheDir) return;
+  try {
+    const entries = await fs.promises.readdir(cacheDir);
+    if (entries.length <= 800) return;
+    const stats = [];
+    for (const name of entries) {
+      const file = path.join(cacheDir, name);
+      if (file === keepFile) continue;
+      try {
+        const stat = await fs.promises.stat(file);
+        stats.push({ file, mtime: stat.mtimeMs });
+      } catch {
+        // ignore racing files
+      }
+    }
+    stats.sort((a, b) => a.mtime - b.mtime);
+    for (const item of stats.slice(0, Math.max(0, entries.length - 800))) {
+      await fs.promises.unlink(item.file).catch(() => {});
+    }
+  } catch {
+    // cache pruning is best-effort
   }
 }
 
