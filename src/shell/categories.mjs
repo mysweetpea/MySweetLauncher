@@ -305,7 +305,7 @@ const BUCKET_TAGS = {
   shooter: {
     fps: 10, shooter: 7, "first-person shooter": 10, "third-person shooter": 5, "looter shooter": 6,
     "hero shooter": 7, "arena shooter": 7, "horde shooter": 6, "boomer shooter": 8, "battle royale": 4,
-    "extraction shooter": 14, extraction: 5, "shoot 'em up": 3, "twin stick shooter": 5, "top-down shooter": 5,
+    "extraction shooter": 14, extraction: 5, "shoot 'em up": 3, "twin stick shooter": 5, "top-down shooter": 7, "2d shooter": 6,
     "bullet hell": 1.5, military: 2, war: 1, "first-person": 1.5, action: 0.8,
   },
   fighting: {
@@ -386,7 +386,7 @@ const BUCKET_GENRES = {
   actionadventure: { action: 1.2, adventure: 1.2, "action-adventure": 3 },
   rpg: { rpg: 8, "role-playing": 8 },
   strategy: { strategy: 5, "board game": 4 },
-  simulation: { simulation: 8 },
+  simulation: { simulation: 3 },
   adult: {},
   software: {
     utilities: 20, software: 15, "animation & modeling": 15, "video production": 15, "web publishing": 12,
@@ -405,7 +405,7 @@ const BUCKET_GENRES = {
   pokemon: { pokemon: 12 },
   music: { music: 8, rhythm: 8 },
   sports: {
-    sports: 5, football: 5, soccer: 5, basketball: 5, baseball: 5, hockey: 5, golf: 5, tennis: 5,
+    sports: 6, football: 6, soccer: 6, basketball: 6, baseball: 6, hockey: 6, golf: 6, tennis: 6,
     boxing: 5, wrestling: 5, skateboarding: 4, snowboarding: 4, fishing: 5, hunting: 4,
   },
   party: { party: 8, minigames: 9, "mini games": 9, "social deduction": 6, saboteur: 4 },
@@ -461,7 +461,7 @@ const KNOWN_GENRES = new Set(Object.values(BUCKET_GENRES).flatMap(map => Object.
 const rankFactor = (index, count) => Math.max(0.35, 1.25 - (0.9 * index) / Math.max(count - 1, 1));
 
 // Tag-position gates (0-based indexes into the top-N tag list) for noisy / combo signals.
-const TAG_CAP = 15;
+const TAG_CAP = 20;
 // Specific tags that stay meaningful even when Steam's ordering pushes them past the cap.
 const TAIL_KEEP_TAGS = new Set([
   "minigames", "mini games", "social deduction", "party game", "escape room",
@@ -472,7 +472,7 @@ const TAIL_KEEP_TAGS = new Set([
 const SOULS_TAIL_FROM = 7; // inclusive: from the 8th tag on, Souls-like is tail (trusted as top-7)
 const PUZZLE_TAIL_FROM = 8; // inclusive: from the 9th tag on, plain Puzzle is tail (scores as top-8)
 const PUZZLE_TOP = 3; // top-3 plain Puzzle gets a primary-signal bonus
-const PUZZLE_COMBO_MAX_IDX = 5; // plain Puzzle in top 5 + platformer evidence → combo
+const PUZZLE_COMBO_MAX_IDX = 4; // plain Puzzle in top 4 + platformer evidence → combo
 const PUZZLE_COMBO_BONUS = 6;
 const SURVIVAL_TAIL_FROM = 9; // inclusive: from the 10th tag on, plain Survival is tail
 const SPORTS_TAIL_FROM = 8; // inclusive: from the 9th tag on, plain Sports is tail
@@ -699,7 +699,11 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     if (total > 0) votes = { total, get: token => byToken.get(token) || 0 };
   }
 
-  // genre labels (Steam / IGN): curated low weights, regex fallback for unknown ones
+  // genre labels (Steam / IGN): curated low weights, regex fallback for unknown ones.
+  // Apps that check 6-10 store genres (shovelware, launcher bundles) get their genre-label
+  // contribution diluted so a spam-checked Racing/Sports label cannot outvote real tags.
+  const genreCount = (genres || []).map(normToken).filter(Boolean).length;
+  const genreScale = genreCount <= 3 ? 1 : Math.max(0.2, 3 / genreCount);
   for (const raw of genres || []) {
     const token = normToken(raw);
     if (!token) continue;
@@ -708,9 +712,9 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
       const curated = Object.hasOwn(genreMap, token) ? genreMap[token] : undefined;
       let contribution = 0;
       if (curated !== undefined) {
-        contribution = curated;
+        contribution = curated * genreScale;
       } else if (!KNOWN_GENRES.has(token) && (BUCKET_RULES[bucket.id] || []).some(rule => rule.test(token))) {
-        contribution = 1.0;
+        contribution = 1.0 * genreScale;
       }
       contribution += biasBoost(bias, bucket.id, token);
       if (contribution > 0) {
@@ -743,9 +747,11 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   const mmorpgWorld = tagList.includes("mmorpg") || genreList.some(token => /mmo|massively multiplayer/.test(token));
   const horrorSupported =
     tagList.some(token => HORROR_SUPPORT.has(token)) ||
+    (tagIndex("horror") >= 0 && tagIndex("horror") < 5) ||
     genreList.some(token => /horror/i.test(token));
   tagList.forEach((token, index) => {
-    const factor = tagStrength(token, index, tagList.length, votes);
+    // Ranks 16-20 are read with a gentle 0.8× tail decay (Hotline Miami's Top-Down Shooter sits at #15).
+    const factor = tagStrength(token, index, tagList.length, votes) * (index >= 15 && !TAIL_KEEP_TAGS.has(token) ? 0.8 : 1);
     for (const bucket of GENRES) {
       const tagMap = BUCKET_TAGS[bucket.id] || {};
       const curated = Object.hasOwn(tagMap, token) ? tagMap[token] : undefined;
@@ -822,7 +828,16 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     tagList.findIndex(token => /^(action )?rogueli[kt]e$|^rogue-(lite|like)$/.test(token) || token === "roguelike") < 5;
   if (topRoguelike) boostBucket("roguelike", 5);
   // Social deduction wins over its horror/comedy paint (Unfortunate Spacemen, Among Us).
-  if (tagList.includes("social deduction") && (!tagList.includes("pve") || tagList.includes("pvp"))) boostBucket("party", 20);
+  if (tagList.includes("social deduction") && (!tagList.includes("pve") || tagList.includes("pvp"))) {
+    const horrorTop = ["survival horror", "psychological horror", "horror"].some(token => {
+      const idx = tagIndex(token);
+      return idx >= 0 && idx < 5;
+    });
+    const investigationTop5 = tagIndex("investigation") >= 0 && tagIndex("investigation") < 5;
+    // Pure horror social-deduction gets only a small Party nudge; investigation/murder-mystery
+    // social deduction (The Ship-like, Unfortunate Spacemen) keeps the full Party boost.
+    boostBucket("party", horrorTop && !investigationTop5 ? 8 : 20);
+  }
   // Co-op kitchen games are Party, not Strategy/Simulation.
   if (tagList.includes("cooking") && ["multiplayer", "co-op", "local co-op", "online co-op", "4 player local"].some(token => tagList.includes(token))) {
     boostBucket("party", 45);
@@ -836,18 +851,19 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     boostBucket("party", 30);
   }
   // Physics/comedy puzzle games (Bad Rats Show) are Puzzle, not Strategy.
-  if (tagList.includes("puzzle") && (tagList.includes("physics") || tagList.includes("memes")) &&
+  if (tagList.includes("puzzle") && (tagList.includes("physics") || (tagList.includes("memes") && tagIndex("memes") < 5)) &&
     (tagList.includes("comedy") || tagList.includes("funny") || tagList.includes("memes"))) {
     boostBucket("puzzle", 18);
   }
   // Explicit NSFW combos: mainstream games can carry Sexual Content/Nudity tags without being Adult.
   const adultSignal = tagList.includes("hentai") || tagList.includes("nsfw") || tagList.includes("eroge") || tagList.includes("adult");
   const adultCombo = (tagList.includes("sexual content") && tagList.includes("nudity") &&
-    (adultSignal || tagList.includes("anime") || tagList.includes("visual novel") || tagList.includes("dating sim") ||
-      tagList.includes("simulation") || genreList.includes("simulation"))) ||
+    (adultSignal || tagList.includes("anime") || (tagIndex("visual novel") >= 0 && tagIndex("visual novel") < 5) ||
+      tagList.includes("dating sim") || tagList.includes("simulation") || genreList.includes("simulation"))) ||
     ((tagList.includes("hentai") || tagList.includes("nsfw") || tagList.includes("eroge")) &&
       (tagList.includes("nudity") || tagList.includes("visual novel") || tagList.includes("dating sim")));
   if (adultCombo) boostBucket("adult", 20);
+  else scores.adult *= 0.35;
 
   // Physics sandbox comedy (Goat Simulator) is Sandbox, not Open World.
   if (tagList.includes("sandbox") && (genreList.includes("simulation") || (simIdx >= 0 && simIdx < 5)) &&
@@ -864,6 +880,29 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     !(tagIndex("open world") >= 0 && tagIndex("open world") < 5) &&
     !tagList.includes("sports") && !genreList.includes("sports")) {
     boostBucket("actionadventure", 12);
+  }
+  // Zombie survival-horror TPS games (Resident Evil 6) stay Horror rather than plain Action-Adventure.
+  if (tagList.includes("zombies") && tagIndex("horror") >= 0 && tagIndex("horror") < 5) {
+    scores.actionadventure *= 0.75;
+  }
+  // Psychological-horror-first hidden-object/anomaly games (Paragnosia) stay Horror over Puzzle/Simulation.
+  if (tagIndex("psychological horror") === 0) {
+    scores.puzzle *= 0.7;
+    scores.simulation *= 0.7;
+  }
+  // Arcade/online racers with Racing in the top 3 tags keep Driving & Racing over Simulation.
+  if (tagIndex("racing") >= 0 && tagIndex("racing") < 3 &&
+    !["survival horror", "psychological horror", "horror"].some(token => {
+      const idx = tagIndex(token);
+      return idx >= 0 && idx < 5;
+    })) {
+    scores.simulation *= 0.6;
+    boostBucket("racing", 4);
+  }
+  // Genre-stuffed apps (6+ store genres) with a stray Racing tag but no real driving tags are not racers.
+  if (genreCount >= 7 && tagList.includes("racing") &&
+    !["driving", "automobile sim", "racing sim", "motorsport", "combat racing"].some(token => tagIndex(token) >= 0 && tagIndex(token) < 5)) {
+    scores.racing *= 0.5;
   }
   // Puzzle-platformers with a top-3 Puzzle-Platformer tag lean Platformers (LIMBO/INSIDE stay together).
   const ppIdx = Math.min(
@@ -926,7 +965,8 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   const strategyCore = !tagList.includes("fps") && !tagList.includes("shooter") && (
     tagList.includes("grand strategy") || tagList.includes("4x") ||
     tagList.includes("real time strategy") || tagList.includes("rts") || tagList.includes("real time tactics") ||
-    (tagList.includes("strategy") && ["tactical", "real-time", "turn-based strategy", "turn-based tactics"].some(token => tagList.includes(token))));
+    (tagIndex("strategy") >= 0 && tagIndex("strategy") < 5 &&
+      ["tactical", "real-time", "turn-based strategy", "turn-based tactics"].some(token => tagList.includes(token))));
   if (strategyCore) {
     boostBucket("strategy", 8);
     topEvidence.strategy = Math.max(topEvidence.strategy, 25);
@@ -942,10 +982,16 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   // Strong shooter evidence keeps Shooters (Warframe, Borderlands) out of RPG and Simulation.
   const strongShooter = tagList.some(token => /^(fps|shooter|looter shooter|third-person shooter|hero shooter|extraction shooter|first-person shooter)$/.test(token));
   if (strongShooter) {
-    scores.rpg *= 0.35;
+    const openWorldTop5 = tagIndex("open world") >= 0 && tagIndex("open world") < 5;
+    if (!openWorldTop5) scores.rpg *= 0.35;
     scores.simulation *= 0.5;
   }
   if (adultOnly) boostBucket("adult", 50);
+  // Final guard: genre-stuffed apps with a stray Racing tag but no real driving tags never win Racing.
+  if (genreCount >= 7 && tagList.includes("racing") &&
+    !["driving", "automobile sim", "racing sim", "motorsport", "combat racing"].some(token => tagIndex(token) >= 0 && tagIndex(token) < 5)) {
+    scores.racing *= 0.25;
+  }
 
   let best = null;
   let runnerUp = null;

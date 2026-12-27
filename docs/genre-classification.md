@@ -472,6 +472,35 @@ Applied the pasted feedback:
   Witcher / Cyberpunk / RDR2 stay Open World while Starfield / Hogwarts / Gothic / Black Desert stay RPG.
 - Tests: `tests/category-feedback.test.mjs` round-2 regression blocks; 1086 unit (1085 pass / 1 skip).
 
+
+## Feedback round 3 — sim6 (2026-12-27)
+
+- **Simulation genre base cut 8 → 3; Sports genre 5 → 6.** Fixes EA SPORTS FC 26 → Sports,
+  Happy's Humble Burger Farm → Horror, Paragnosia → Horror, Initial Drift Online → Driving & Racing,
+  while pure sims (House Flipper, Car Mechanic Simulator 2018, Graveyard Keeper, Smart Factory Tycoon)
+  keep Simulation.
+- **Genre dilution for 6+ store-genre apps:** curated `BUCKET_GENRES` contributions scale by
+  `max(0.2, 3 / genreCount)`. Genre-stuffed shovelware (LivingBattle, LivingForest,
+  SurrounDead Poly Construction) stops getting free Racing points; a final guard also prevents
+  Racing from winning when it is only a stray tag without driving evidence.
+- **Top-20 tag window:** `TAG_CAP` 15 → 20 with a gentle 0.8× tail decay for ranks 16-20
+  (tail-keep tags exempt). Hotline Miami now reaches Shooter; Top-Down Shooter weight 7 and
+  2D Shooter weight 6.
+- **Horror support:** a plain Horror tag in the top 5 now counts as horror support, so
+  Lost in Anomaly → Horror. Psychological Horror as the #1 tag dampens Puzzle/Simulation
+  (Paragnosia → Horror). BACKROOMS: APPREHENSION → Horror because the social-deduction Party
+  boost is reduced when Survival/Psychological Horror is top-5 and Investigation is not top-5;
+  Unfortunate Spacemen keeps its full Party boost via top-5 Investigation.
+- **Resident Evil 6 → Horror:** zombie + horror top-5 damps the Action-Adventure TPS boost.
+- **Crown Champion → RPG:** the Memes/Physics comedy-puzzle boost now requires Memes top-5
+  (or Physics), so a buried Puzzle + Memes tag no longer overrides a #1 RPG tag.
+- **Adult:** visual-novel context in the adult combo now requires Visual Novel top-5;
+  non-adult games get their raw adult score damped ×0.35 (Dispatch Adult 32.31 → 11.3).
+- **RPG score no longer suppressed under open-world shooters** (open-world top-5 skips the
+  0.35 RPG penalty; Cyberpunk 2077 → RPG, Fallout 76 stays Open World).
+- **LivingForest / SurrounDead Poly Construction** no longer classify Driving & Racing.
+- Tests: `tests/category-feedback.test.mjs` sim6 fixture block; 1089 unit (1088 pass / 1 skip).
+
 ## Related
 
 - `docs/launch-runners.md` — How to run step: `validateRunTarget` gating, `locateInstalledGame` defaults.

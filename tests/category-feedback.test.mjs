@@ -115,3 +115,28 @@ test("feedback round 2: final edge locks (LEGO, co-op cooking, FPS Chess, Escape
   assert.equal(id({ genres: ["RPG"], tags: ["Open World", "RPG", "Fantasy", "Adventure", "Singleplayer", "Moddable", "Dragons", "Story Rich"] }), "openworld");
   assert.equal(id({ genres: ["Action", "Adventure", "Racing"], tags: ["Open World", "Action", "Crime", "Shooter", "Third-Person Shooter", "Sexual Content", "Nudity"] }), "openworld");
 });
+
+test("sim6 feedback fixes: simulation weight, horror/adult gates, top-20 tags, genre dilution", async () => {
+  const { smartGenreBucket } = await import("../src/shell/categories.mjs");
+  const b = props => smartGenreBucket(props).id;
+  // EA SPORTS FC 26
+  assert.equal(b({ genres: ["Simulation", "Sports"], tags: ["Football (Soccer)", "Multiplayer", "Controller", "Sports", "Simulation", "Singleplayer", "Local Co-Op", "Online Co-Op", "Competitive", "Realistic", "Family Friendly", "PvP", "eSports", "Local Multiplayer", "Modern", "Character Customization", "First-Person", "Economy", "Co-op", "Female Protagonist"] }), "sports");
+  // Initial Drift Online
+  assert.equal(b({ genres: ["Action", "Indie", "Massively Multiplayer", "Racing", "Simulation"], tags: ["Racing", "Open World", "Immersive Sim", "Driving", "Combat Racing", "Life Sim", "Physics", "PvP", "Automobile Sim", "MMORPG", "First-Person", "Action", "Third Person", "Relaxing", "Simulation", "Anime", "Multiplayer", "Atmospheric", "1990's", "Massively Multiplayer"] }), "racing");
+  // Happy's Humble Burger Farm
+  assert.equal(b({ genres: ["Action", "Adventure", "Indie", "Simulation"], tags: ["Horror", "First-Person", "Atmospheric", "Dark Humor", "Adventure", "Pixel Graphics", "Immersive Sim", "3D", "Time Management", "Survival Horror", "Management", "1990's", "Action", "Dystopian ", "Action-Adventure", "Old School", "Realistic", "Conspiracy", "Survival", "Lore-Rich"] }), "horror");
+  // Paragnosia
+  assert.equal(b({ genres: ["Adventure", "Casual", "Indie", "Simulation"], tags: ["Psychological Horror", "Hidden Object", "Atmospheric", "Stealth", "Puzzle", "First-Person", "Horror", "3D", "Time Manipulation", "Realistic", "Point & Click", "Demons", "Simulation", "Logic", "Psychological", "Adventure", "Dark", "Mystery", "Modern", "Controller"] }), "horror");
+  // Hotline Miami
+  assert.equal(b({ genres: ["Action", "Indie"], tags: ["Great Soundtrack", "Violent", "Action", "Indie", "Pixel Graphics", "Top-Down", "Gore", "1980s", "Fast-Paced", "Retro", "Psychedelic", "Difficult", "Singleplayer", "Surreal", "Top-Down Shooter", "2D", "Shooter", "Addictive", "Atmospheric", "Music"] }), "shooter");
+  // Crown Champion: Legends of the Arena
+  assert.equal(b({ genres: ["Action", "Adventure", "Indie", "RPG"], tags: ["RPG", "Adventure", "Indie", "Crime", "Puzzle", "Building", "Difficult", "Turn-Based", "Action", "Casual", "Fantasy", "JRPG", "Story Rich", "Beat 'em up", "Memes", "Pixel Graphics", "Atmospheric", "Sexual Content", "2D", "Strategy"] }), "rpg");
+  // BACKROOMS: APPREHENSION
+  assert.equal(b({ genres: ["Action", "Adventure", "Indie"], tags: ["Early Access", "PvP", "Multiplayer", "Social Deduction", "Survival Horror", "Shooter", "Horror", "Atmospheric", "Stealth", "Investigation", "Psychological Horror", "Online Co-Op", "Adventure", "Action-Adventure", "Exploration", "Immersive", "Gore", "First-Person", "Realistic", "FPS"] }), "horror");
+  // Resident Evil 6
+  assert.equal(b({ genres: ["Action", "Adventure"], tags: ["Action", "Zombies", "Co-op", "Third-Person Shooter", "Horror", "Online Co-Op", "Multiplayer", "Co-op Campaign", "Adventure", "Split Screen", "Local Co-Op", "Third Person", "Shooter", "Quick-Time Events", "Singleplayer", "Survival Horror", "Survival", "Female Protagonist", "Atmospheric", "Gore"] }), "horror");
+  // Lost in Anomaly
+  assert.equal(b({ genres: ["Indie", "Early Access"], tags: ["Early Access", "Psychological Horror", "Walking Simulator", "Horror", "Exploration", "Puzzle", "First-Person", "Immersive Sim", "3D", "Singleplayer", "Funny", "Surreal", "Controller", "Linear", "Realistic", "Atmospheric", "Simulation", "Mystery", "Psychological", "Adventure"] }), "horror");
+  // LivingForest
+  assert.equal(b({ genres: ["Action", "Adventure", "Casual", "Indie", "Racing", "RPG", "Simulation", "Sports", "Strategy"], tags: ["Racing", "Action", "Adventure", "RPG", "Casual", "Survival", "Simulation", "Open World", "Hunting", "Stylized", "City Builder", "FPS", "Third-Person Shooter", "Driving", "Automobile Sim", "3D Platformer", "Combat Racing", "Third Person", "Immersive Sim", "Singleplayer"] }), "shooter");
+});
