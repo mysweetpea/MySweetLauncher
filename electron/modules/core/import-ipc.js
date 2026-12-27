@@ -25,6 +25,8 @@ function scan(payload) {
   return importer.scanSource(source, options);
 }
 
+const MAX_SCAN_ROOTS = 30;
+
 let folderImportToken = null;
 let activeFolderScan = null;
 
@@ -118,7 +120,9 @@ function registerHandlers() {
         // window closed mid-scan
       }
     };
-    if (roots.length > 30) throw new Error("Scan up to 30 folders at a time — remove a few and try again.");
+    if (roots.length > MAX_SCAN_ROOTS) {
+      throw new Error(`Scan up to ${MAX_SCAN_ROOTS} folders at a time — remove a few and try again.`);
+    }
     return scanFoldersInWorker(roots, onProgress);
   });
   ipcMain.handle("msp:import:cancelScan", () => ({ ok: cancelActiveFolderScan() }));

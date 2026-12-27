@@ -53,6 +53,7 @@ const thumbUrl = url => (url ? `${url}${url.includes("?") ? "&" : "?"}width=120`
 const bannerUrl = url => (url ? `${url}${url.includes("?") ? "&" : "?"}width=640` : "");
 
 // "Not this game" choices persist across scans and wizard sessions; restore from the scan results.
+const SCAN_IMPORT_WARNING_LIMIT = 8;
 const SCAN_DISMISSED_KEY = "msp:scanDismissed:v1";
 const readScanDismissed = () => {
   try {
@@ -985,6 +986,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
     );
     if (typeof api !== "function" || !targets.length) return Promise.resolve();
     const gen = scanGen.current;
+    let chunkFailed = false;
     const chunks = [];
     // chunked so the response keeps a 1:1 slot per row, and sequential so the sync main-process
     // lookup never runs chunk after chunk without handing the event loop back
@@ -1015,7 +1017,6 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
           current.homes = homes;
           current.picks = picks;
           setScanHomes(homes);
-          setScanHomesError(false);
           setScanPrefix(prev => ({ ...picks, ...prev }));
         })
         .catch(() => {
@@ -1024,6 +1025,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
           for (const item of chunk) {
             if (current.inflight[item.installPath] === token) delete current.inflight[item.installPath];
           }
+          chunkFailed = true;
           setScanHomesError(true);
         });
     };
@@ -1031,8 +1033,11 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
       (acc, chunk) => acc.then(() => (gen === scanGen.current ? runChunk(chunk) : undefined)),
       Promise.resolve()
     );
-    scanHomesRef.current.pending = Promise.all([scanHomesRef.current.pending, chain].filter(Boolean));
-    return chain;
+    const settled = chain.then(() => {
+      if (!chunkFailed && gen === scanGen.current) setScanHomesError(false);
+    });
+    scanHomesRef.current.pending = Promise.all([scanHomesRef.current.pending, settled].filter(Boolean));
+    return settled;
   };
 
   const cancelFolderScan = () => {
@@ -1553,12 +1558,16 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
         setScanPhase("ready");
         setScanError("");
         setScanSelected(new Set());
-        setScanImportWarnings(warnings.slice(0, 8));
+        setScanImportWarnings(warnings.slice(0, SCAN_IMPORT_WARNING_LIMIT));
         setScanImportNotice(
           `Added ${Number(out.imported) || 0} game${Number(out.imported) === 1 ? "" : "s"}` +
             (Number(out.linked) ? ` · linked ${Number(out.linked)}` : "") +
             (failedCount ? ` · ${failedCount} failed` : "") +
-            ` — see the notes above${warnings.length > 8 ? ` (first 8 of ${warnings.length})` : ""}.`
+            ` — see the notes above${
+              warnings.length > SCAN_IMPORT_WARNING_LIMIT
+                ? ` (first ${SCAN_IMPORT_WARNING_LIMIT} of ${warnings.length})`
+                : ""
+            }.`
         );
         onImported?.(out);
         window.dispatchEvent(new Event(LIBRARY_CHANGED_EVENT));
