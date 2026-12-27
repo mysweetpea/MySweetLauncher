@@ -70,6 +70,7 @@ async function main() {
   await sleep(200);
   assert.equal(await page.evaluate(() => document.querySelector(".content").scrollTop), 0, "re-clicking the active tab scrolls to the top");
   assert.match(await page.evaluate(() => location.hash), /#\/achievements$/);
+  await page.evaluate(() => document.getElementById("nav-smoke-spacer")?.remove());
 
   // ---- Settings: re-entry keeps its remembered category (part of a normal entry) and resets scroll
   await page.click('[data-nav-path="/settings"]');

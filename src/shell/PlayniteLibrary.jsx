@@ -129,6 +129,20 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
   useEffect(() => {
     setRefreshError("");
   }, [section, selectedId]);
+  // Switch between Games / Emulation / Recomps / Translation layers without remounting (the shared
+  // search query must survive): drop any open detail, selection or collection view from the previous
+  // section so it cannot render inside the new one.
+  useEffect(() => {
+    setView(null);
+    setSelectedId("");
+    setSelection(new Set());
+    setAnchorId("");
+    setFocusMode(false);
+    setMenu(null);
+    setTip(null);
+    setStoreFilter("all");
+    setStoreQuery("");
+  }, [section]);
   useEffect(() => () => refreshAbortRef.current?.abort(), []);
   const spinRaf = useRef(0);
   const searchRef = useRef(null);
