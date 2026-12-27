@@ -345,7 +345,10 @@ const BUCKET_TAGS = {
     "precision platformer": 10, platformer: 10, "2d platformer": 10, "3d platformer": 10,
     "puzzle-platformer": 6, "puzzle platformer": 5,
   },
-  deckbuilders: { deckbuilding: 10, "card battler": 5, "deck builder": 12, deckbuilder: 12 },
+  deckbuilders: {
+    deckbuilding: 18, "card battler": 12, "deck builder": 20, deckbuilder: 20,
+    "trading card game": 16, tcg: 12,
+  },
   puzzle: { puzzle: 6, "puzzle-platformer": 6, "puzzle platformer": 6, "escape room": 12, mystery: 5, logic: 3, "match 3": 6, trivia: 5, brain: 3, "word game": 6, "hidden object": 12, solitaire: 12, jigsaw: 12, physics: 2 },
   horror: { horror: 8, "survival horror": 8, "psychological horror": 8, zombies: 3, jumpscare: 5, lovecraftian: 4 },
   survival: {
@@ -355,12 +358,13 @@ const BUCKET_TAGS = {
   stealth: { stealth: 10, spy: 4, thief: 4 },
   adventure: { "point-and-click": 8, "point & click": 8, adventure: 2.5, "walking simulator": 6, exploration: 2 },
   racing: { racing: 9, driving: 6, motorsport: 8, automobile: 6, rally: 8, formula: 6, "racing sim": 8 },
-  pokemon: { "creature collection": 8, "monster taming": 8, "creature collector": 8, pokemon: 12 },
+  pokemon: { "creature collection": 18, "monster taming": 18, "creature collector": 18, pokemon: 16 },
   music: { music: 7, rhythm: 8, "rhythm game": 12, "music game": 12, musical: 5, karaoke: 8 },
   sports: {
-    sports: 9, "sports game": 11, esports: 4, football: 4, "football (soccer)": 8, soccer: 5, basketball: 4, baseball: 4, hockey: 4, golf: 4,
-    tennis: 4, boxing: 4, wrestling: 4, skateboarding: 4, snowboarding: 4, "american football": 5,
-    fishing: 4, hunting: 3,
+    sports: 9, "sports game": 11, esports: 4, football: 6, "football (soccer)": 8, soccer: 6,
+    basketball: 8, baseball: 8, hockey: 8, golf: 8, tennis: 8, "american football": 8,
+    boxing: 6, wrestling: 6, skateboarding: 6, snowboarding: 6, volleyball: 6, cycling: 6, bikes: 6,
+    bmx: 5, bowling: 4, skiing: 5, fishing: 4, hunting: 3,
   },
   party: {
     "party game": 18, party: 12, minigames: 12, "mini games": 12, "social deduction": 8, saboteur: 5,
@@ -908,8 +912,12 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     !tagList.includes("management") && !tagList.includes("sports management")) {
     boostBucket("sports", 8);
   }
-  // Football Manager-style management sims stay Simulation even with a Football (Soccer) sport tag.
-  if (tagList.includes("management") && tagList.includes("simulation")) scores.sports *= 0.5;
+  // Football Manager-style management sims stay Simulation even with a Football (Soccer) sport tag;
+  // NBA 2K-style management+simulation tags keep full Sports weight (no football/soccer tag).
+  if (tagList.includes("management") && tagList.includes("simulation") &&
+    ["football (soccer)", "football", "soccer", "sports management"].some(token => tagList.includes(token))) {
+    scores.sports *= 0.5;
+  }
   // Puzzle-first games with a generic Simulation label (jigsaws, pixel puzzles) stay Puzzle.
   // Physics/medical comedy sims (Surgeon Simulator) and horror puzzle games keep their own bucket.
   const puzzleNotSim = tagList.includes("puzzle") && !horrorSupported &&
@@ -1042,6 +1050,34 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     if (!openWorldTop5) scores.rpg *= 0.35;
     scores.simulation *= 0.5;
   }
+  // Creature-collector RPGs (Pokemon-likes) are a distinct subgenre; Survival Palworld stays Survival.
+  const creatureIdx = ["creature collector", "creature collection", "monster taming", "pokemon"].reduce(
+    (best, token) => Math.min(best, tagIndex(token) >= 0 ? tagIndex(token) : 99), 99);
+  const creatureTurnBased = ["turn-based combat", "turn-based tactics", "turn-based", "jrpg", "party-based rpg", "turn-based strategy"].some(token => {
+    const idx = tagIndex(token);
+    return idx >= 0 && idx < 8;
+  });
+  if (creatureIdx < 5 && creatureTurnBased) boostBucket("pokemon", 26);
+  // Non-roguelike card/TCG deckbuilders (Magic Arena, Yu-Gi-Oh, Library of Ruina, Midnight Suns,
+  // SteamWorld Quest): Card Game + deck tag combo; Card Game no longer siphons into Party.
+  const cardGameTag = tagList.includes("card game");
+  const deckTagTop = ["deckbuilding", "trading card game", "tcg", "card battler", "deck builder", "deckbuilder"].some(token => {
+    const idx = tagIndex(token);
+    return idx >= 0 && idx < 8;
+  });
+  if (cardGameTag && deckTagTop) {
+    scores.party *= 0.4;
+    if (!hasRogue) boostBucket("deckbuilders", 14);
+  }
+  // Roguelike deckbuilders (literal or tag combo) always outrank the broad Deckbuilders bucket
+  // and Strategy; auto-battlers (Super Auto Pets) stay Strategy.
+  if (hasRogue && hasDeck) scores.deckbuilders *= 0.5;
+  if (cardGameTag && hasRogue && !(autoBattler && !explicitRD)) {
+    boostBucket("roguelikedeckbuilder", 8);
+    scores.strategy *= 0.8;
+  }
+  // Sandbox tabletop engines with a stray TCG tag (Tabletop Simulator) stay Sandbox.
+  if (tagList.includes("tabletop") && tagList.includes("sandbox")) scores.deckbuilders *= 0.2;
   if (adultOnly) boostBucket("adult", 50);
   // Deep-ranked Open World tag on a small linear game (Stray) is exploration noise, not a world bucket.
   if (tagIndex("open world") >= 5 && !(tagIndex("action") >= 0 && tagIndex("action") < 5) && !tagList.includes("sandbox")) {

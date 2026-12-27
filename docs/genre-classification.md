@@ -538,6 +538,24 @@ Applied the pasted feedback:
   Dating Sim — Fox Hime Zero → Story Rich; Fureraba stays Adult; NEKOPARA/Mirror/HuniePop unaffected.
 - Tests: `tests/category-feedback.test.mjs` sim8 fixture block; 1091 unit (1090 pass / 1 skip).
 
+
+## Feedback round 6 — sim9 (2026-12-27)
+
+- **Creature collectors → Pokemon:** Creature Collector / Monster Taming anchor 8 → 18 plus +26 combo
+  when paired with a top-8 turn-based/JRPG signal — Cassette Beasts, Coromon, Temtem, Monster
+  Sanctuary and Digimon Story Time Stranger move to Pokemon; Palworld stays Survival.
+- **Deckbuilders:** Deckbuilding 10 → 18, Card Battler 5 → 12, Trading Card Game 16, deckbuilder 20;
+  Card Game + deck tag combo +14 (non-roguelike) and Card Game→Party damped ×0.4 — Magic Arena,
+  Yu-Gi-Oh Master Duel, Library of Ruina, Midnight Suns and SteamWorld Quest move to Deckbuilders;
+  UNO/Poker Night 2 stay Party, Tabletop Simulator stays Sandbox.
+- **Roguelike Deckbuilder:** Card Game + Rogue-like/Rogue-lite combo +8 and Strategy ×0.8 — Monster
+  Train 2 moves to Roguelike Deckbuilder (35.00 vs Strategy 26.30); Inscryption/Slay stay; Stacklands
+  stays Simulation; auto-battlers excluded.
+- **Sports:** management damp scoped to football/soccer management sims (NBA 2K26 no longer halved);
+  Basketball/baseball/hockey/golf/tennis/american football raised to 8, Cycling/Bikes/Volleyball etc
+  added — NBA 2K26 → Sports; Descenders → Sports as the feedback allowed.
+- Tests: `tests/category-feedback.test.mjs` sim9 fixture block; 1092 unit (1091 pass / 1 skip).
+
 ## Related
 
 - `docs/launch-runners.md` — How to run step: `validateRunTarget` gating, `locateInstalledGame` defaults.
