@@ -434,6 +434,7 @@ const TAG_CAP = 15;
 const TAIL_KEEP_TAGS = new Set([
   "minigames", "mini games", "social deduction", "party game", "escape room",
   "tower defense", "metroidvania", "roguelike deckbuilder",
+  "roguelike", "rogue-like", "roguelite", "rogue-lite", "deckbuilding",
 ]);
 const SOULS_TAIL_FROM = 7; // inclusive: from the 8th tag on, Souls-like is tail (trusted as top-7)
 const PUZZLE_TAIL_FROM = 8; // inclusive: from the 9th tag on, plain Puzzle is tail (scores as top-8)
@@ -705,6 +706,7 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     (tagList.includes("comedy") || tagList.includes("funny"));
   const walkingSim = tagList.includes("walking simulator") || tagList.includes("walking sim");
   const openWorldTop3 = tagIndex("open world") >= 0 && tagIndex("open world") < 3;
+  const mmorpgWorld = tagList.includes("mmorpg") || genreList.some(token => /mmo|massively multiplayer/.test(token));
   const horrorSupported =
     tagList.some(token => HORROR_SUPPORT.has(token)) ||
     genreList.some(token => /horror/i.test(token));
@@ -716,7 +718,7 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
       let contribution = 0;
       const noisyTail =
         (bucket.id === "soulslike" && /^souls-?like$/.test(token) &&
-          (index >= SOULS_TAIL_FROM || (openWorldTop3 && index >= 3))) ||
+          (index >= SOULS_TAIL_FROM || (openWorldTop3 && mmorpgWorld && index >= 3))) ||
         (bucket.id === "shooter" && walkingSim && !genreList.includes("shooter")) ||
         (bucket.id === "puzzle" && token === "puzzle" && index >= PUZZLE_TAIL_FROM) ||
         (bucket.id === "survival" && token === "survival" && index >= SURVIVAL_TAIL_FROM) ||
@@ -759,6 +761,9 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   const hasPlatformStrong = tagList.some(token => /platform/.test(token));
   if (!hasCoreHorror && plainPuzzleIdx >= 0 && plainPuzzleIdx < PUZZLE_COMBO_MAX_IDX && hasPlatformStrong) {
     boostBucket("puzzle", PUZZLE_COMBO_BONUS);
+    if (plainPuzzleIdx < PUZZLE_TOP) {
+      topEvidence.puzzle = Math.max(topEvidence.puzzle, PUZZLE_TOP_BONUS + PUZZLE_COMBO_BONUS);
+    }
   }
   // Social VR hubs: rooms/instances, not a seamless open world. Sandbox when sandbox evidence exists,
   // otherwise Party (Gorilla Tag-style movement playgrounds).

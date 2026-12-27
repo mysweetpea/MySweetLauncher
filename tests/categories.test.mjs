@@ -693,3 +693,25 @@ test("user-adjudicated edge cases: social hubs, MOBA/tabletop/UNO, LEGO, puzzle-
       "Multiple Endings": 1059, Puzzle: 1055, "2D Platformer": 1052, Platformer: 1044 },
   }), "platformers", "INSIDE-like dialogue-free Puzzle Platformer is Platformers, not Story Rich");
 });
+
+test("regressions: Portal 2 puzzle tie-break, Jedi Survivor souls-like, Super Auto Pets RD combo", async () => {
+  const { smartGenreBucket } = await import("../src/shell/categories.mjs");
+  const id = props => smartGenreBucket(props).id;
+  assert.equal(id({
+    genres: ["Action", "Adventure"],
+    tags: ["Singleplayer", "Platformer", "Puzzle", "First-Person", "Dark Humor", "Story Rich",
+      "Puzzle-Platformer", "Funny", "Female Protagonist", "3D Platformer", "Co-op", "Action-Adventure",
+      "Action", "FPS", "Physics", "Sci-fi"],
+  }), "puzzle", "Portal 2-style top-3 Puzzle + Puzzle-Platformer stays Puzzle");
+  assert.equal(id({
+    genres: ["Action", "Adventure"],
+    tags: ["Action", "Singleplayer", "Open World", "Souls-like", "Third Person", "Adventure", "Sci-fi",
+      "Action-Adventure", "Story Rich", "Space", "Swordplay", "Exploration", "Parkour", "Combat", "RPG"],
+  }), "soulslike", "Jedi Survivor-style open-world ARPG keeps Souls-like without MMORPG evidence");
+  assert.equal(id({
+    genres: ["Strategy", "Free To Play"],
+    tags: ["Auto Battler", "Free to Play", "Strategy", "Multiplayer", "Cute", "PvP",
+      "Asynchronous Multiplayer", "2D", "Casual", "Card Battler", "Colorful", "Family Friendly",
+      "Card Game", "Minimalist", "Combat", "Rogue-like", "Dogs", "Turn-Based", "Horses", "Deckbuilding"],
+  }), "roguelikedeckbuilder", "Super Auto Pets-style tail Rogue-like/Deckbuilding still triggers RD combo");
+});
