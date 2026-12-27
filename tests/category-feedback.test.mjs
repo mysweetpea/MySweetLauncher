@@ -71,3 +71,47 @@ test("feedback regression: individual misfires and franchise tie-breaks", async 
   assert.equal(id({ genres: ["Action", "Adventure", "Casual"], tags: ["VR", "Multiplayer", "Anime", "Memes", "Funny", "Simulation", "Adventure", "Sandbox"] }), "sandbox", "VRChat stays Sandbox");
   assert.equal(id({ genres: ["Action", "Adventure"], tags: ["Co-op", "Adventure", "Platformer", "Multiplayer", "Online Co-Op", "Puzzle-Platformer", "3D Platformer", "Simulation"] }), "platformers", "Chained Together stays Platformers");
 });
+
+
+test("feedback round 2: regressions from the v2 bucket pass", async () => {
+  const { smartGenreBucket } = await import("../src/shell/categories.mjs");
+  const id = props => smartGenreBucket(props).id;
+
+  // Party boost must not hijack a co-op cleaning simulation.
+  assert.equal(id({ genres: ["Casual", "Indie", "Simulation"], tags: ["Casual", "Cleaning", "Relaxing", "Simulation", "Multiplayer", "First-Person", "3D", "Sandbox", "Co-op", "Online Co-Op", "Funny", "Family Friendly"] }), "simulation");
+  // Grand Strategy beats Steam's Simulation genre.
+  assert.equal(id({ genres: ["Simulation", "Strategy"], tags: ["Strategy", "Grand Strategy", "Simulation", "Rome", "Historical", "Political Sim", "Singleplayer", "Management", "Multiplayer", "Economy"] }), "strategy");
+  assert.equal(id({ genres: ["Action", "Indie", "Strategy"], tags: ["Cyberpunk", "Strategy", "Action", "Sci-fi", "Indie", "Tactical", "Real-Time", "Stealth", "Open World", "Co-op", "Isometric", "RTS", "Real Time Tactics"] }), "strategy");
+  // Short cinematic controller demo is Story Rich, not Shooter.
+  assert.equal(id({ genres: ["Action", "Adventure", "Casual", "Free To Play"], tags: ["Free to Play", "Singleplayer", "Funny", "Casual", "Action", "Robots", "Comedy", "Controller", "3D", "Simulation", "Cinematic", "Shooter", "Story Rich", "Artificial Intelligence", "Family Friendly"] }), "story");
+  // Explicit Steam adult descriptor forces Adult even when tags are missing.
+  assert.equal(id({ genres: ["Indie", "Simulation"], tags: [], adultOnly: true }), "adult");
+  assert.equal(id({ genres: ["Action", "Simulation"], tags: [], adultOnly: true }), "adult");
+  // Co-op PvE horror with a social-deduction tag stays Horror; PvP social deduction is Party.
+  assert.equal(id({ genres: ["Action", "Adventure", "Casual", "Indie", "Early Access"], tags: ["Early Access", "Online Co-Op", "Psychological Horror", "Funny", "Social Deduction", "PvE", "Post-apocalyptic", "Exploration", "Survival Horror", "Roguelite", "Dungeon Crawler", "Comedy", "Action", "Action-Adventure", "First-Person"] }), "horror");
+  assert.equal(id({ genres: ["Action", "Indie", "Strategy", "Free To Play"], tags: ["Survival Horror", "Investigation", "Multiplayer", "Co-op", "Social Deduction", "Comedy", "Horror", "Strategy", "PvP"] }), "party");
+  // Toribash-style 3D physics fighter stays Fighting.
+  assert.equal(id({ genres: ["Action", "Indie", "Strategy", "Free To Play"], tags: ["Free to Play", "3D Fighter", "Fighting", "Gore", "Physics", "Multiplayer", "Action", "Strategy", "Turn-Based", "Martial Arts", "Funny", "Indie", "Simulation", "Sandbox", "Moddable"] }), "fighting");
+  // Open-world zombie survival with wave defense stays Survival.
+  assert.equal(id({ genres: ["Action", "Adventure", "Indie", "RPG", "Simulation"], tags: ["Open World Survival Craft", "Zombies", "Tower Defense", "Multiplayer", "Online Co-Op", "Singleplayer", "Open World", "Crafting", "Survival", "Sandbox", "Base-Building", "Building", "Hunting", "RPG", "Simulation"] }), "survival");
+  // Playdead, Little Nightmares, LEGO consistency.
+  assert.equal(id({ genres: ["Action", "Adventure", "Indie"], tags: ["Puzzle-Platformer", "Indie", "Puzzle", "Platformer", "Dark", "Atmospheric", "2D", "Adventure", "Singleplayer", "Horror", "Surreal", "Short", "Difficult", "Minimalist"] }), "platformers");
+  assert.equal(id({ genres: ["Adventure"], tags: ["Adventure", "Puzzle", "Platformer", "Puzzle Platformer", "2.5D", "Horror", "Atmospheric", "Dark", "Third Person", "Psychological Horror", "Singleplayer", "Stealth", "Story Rich", "Female Protagonist", "Survival Horror"] }), "horror");
+  assert.equal(id({ genres: ["Action", "Adventure"], tags: ["Open World", "Superhero", "Adventure", "Multiplayer", "Action", "Local Co-Op", "Comedy", "Funny", "Co-op", "Third Person", "Singleplayer", "Family Friendly", "Local Multiplayer", "Split Screen", "Comic Book"] }), "actionadventure");
+  assert.equal(id({ genres: ["Action", "Adventure"], tags: ["Open World", "Action", "Co-op", "Multiplayer", "Adventure", "Family Friendly", "Funny", "Comedy", "Singleplayer", "Local Co-Op", "Sandbox", "Exploration", "Crime", "Split Screen", "Racing"] }), "openworld");
+});
+
+
+test("feedback round 2: final edge locks (LEGO, co-op cooking, FPS Chess, Escape Room, Control, open-world RPGs)", async () => {
+  const { smartGenreBucket } = await import("../src/shell/categories.mjs");
+  const id = props => smartGenreBucket(props).id;
+  assert.equal(id({ genres: ["Action", "Adventure"], tags: ["Multiplayer", "Open World", "Superhero", "Co-op", "Action", "Adventure", "Local Co-Op", "Funny", "Family Friendly", "Singleplayer", "Comedy", "Sandbox"] }), "actionadventure");
+  assert.equal(id({ genres: ["Action", "Adventure"], tags: ["Open World", "Action", "Co-op", "Multiplayer", "Adventure", "Family Friendly", "Funny", "Comedy", "Singleplayer", "Local Co-Op", "Sandbox", "Exploration", "Crime", "Split Screen", "Racing"] }), "openworld");
+  assert.equal(id({ genres: ["Casual", "Simulation", "Free To Play"], tags: ["Multiplayer", "Free to Play", "Co-op", "Cooking", "Simulation", "Funny", "Online Co-Op", "Casual", "First-Person", "3D", "VR", "Singleplayer", "Physics", "Sandbox", "Indie"] }), "party");
+  assert.equal(id({ genres: ["Action", "Casual", "Free To Play"], tags: ["FPS", "PvP", "Free to Play", "Multiplayer", "Shooter", "Board Game", "Strategy", "Tabletop", "Chess", "Turn-Based Strategy", "3D", "Psychological Horror", "Funny", "Sports", "First-Person"] }), "shooter");
+  assert.equal(id({ genres: ["Adventure", "Casual", "Free To Play"], tags: ["Multiplayer", "Free to Play", "Horror", "Puzzle", "Investigation", "Adventure", "Logic", "Escape Room", "First-Person", "Psychological Horror", "Detective", "Casual", "Atmospheric", "Exploration", "Crime"] }), "puzzle");
+  assert.equal(id({ genres: ["Action", "Adventure"], tags: ["Action", "Supernatural", "Female Protagonist", "Story Rich", "Adventure", "Third Person", "Atmospheric", "Singleplayer", "Horror", "Third-Person Shooter", "Sci-fi", "Surreal", "Psychological Horror", "Shooter", "Metroidvania"] }), "actionadventure");
+  // Open-world boundary left as-is (optional in feedback): open-world RPGs keep Open World.
+  assert.equal(id({ genres: ["RPG"], tags: ["Open World", "RPG", "Fantasy", "Adventure", "Singleplayer", "Moddable", "Dragons", "Story Rich"] }), "openworld");
+  assert.equal(id({ genres: ["Action", "Adventure", "Racing"], tags: ["Open World", "Action", "Crime", "Shooter", "Third-Person Shooter", "Sexual Content", "Nudity"] }), "openworld");
+});

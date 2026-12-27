@@ -444,6 +444,34 @@ Applied the pasted feedback:
 - Tests: `tests/category-feedback.test.mjs` locks all feedback regressions; `tests/categories.test.mjs`
   updated for the new buckets; 1086 tests / 1085 pass / 1 skipped.
 
+
+## Feedback round 2 (2026-12-27, v3 pass)
+
+- **Party boost tightened:** comedy-sim co-op Party boost now requires a real party signal (Party Game /
+  Minigames / Social Deduction / PvP / 4 Player Local / Local Multiplayer / Split Screen) — PowerWash
+  Simulator → Simulation; Who's Your Daddy and Comedy Night stay Party. Co-op cooking boost raised to
+  cover Simulation (One-armed cook → Party). Social deduction Party boost skips PvE-only co-op horror
+  (MIMESIS → Horror; Unfortunate Spacemen stays Party).
+- **Strategy protected:** Grand Strategy / 4X / RTS / Real-Time Tactics / strategy+tactical tags boost
+  Strategy and topEvidence (Imperator: Rome → Strategy, Satellite Reign → Strategy); FPS/shooter
+  titles are excluded from that boost (FPS Chess stays Shooter).
+- **Adult metadata:** `smartGenreBucket`/`smartPlayableCategory`/`autoPrimaryGenre` accept an
+  `adultOnly` flag (Steam `content_descriptors.ids` containing 3); the four untagged adult titles use it
+  (Sex with Stalin, Sex with the Devil, Hentai Bad Girls, Hentai Furry → Adult).
+- **Individual fixes:** Aperture Desk Job → Story Rich (short cinematic controller demo rule);
+  Toribash → Fighting (3D Fighter tag); Night of the Dead → Survival (Tower Defense boost skips
+  open-world survival crafters/crafting); Little Nightmares Enhanced Edition → Horror (psychological
+  horror + platformer rule); Escape Room - The Sick Colleague → Puzzle and Control → Action-Adventure
+  (rule gated on platformer); FPS Chess → Shooter. Outer Wilds / Mitoza / A Way Out /
+  Crypt of the NecroDancer taste calls left as-is.
+- **Franchise consistency:** LIMBO + INSIDE → Platformers (topEvidence fixed); LEGO MARVEL's Avengers
+  and MARVEL Super Heroes 2 → Action-Adventure while LEGO City Undercover stays Open World (Crime
+  exclusion); LEGO rule now accepts Superhero family titles. Arkham Asylum stays Stealth as praised;
+  The Ship base/Single Player both Stealth.
+- **Open World vs RPG boundary:** kept as-is for this pass (feedback marked it optional); Skyrim /
+  Witcher / Cyberpunk / RDR2 stay Open World while Starfield / Hogwarts / Gothic / Black Desert stay RPG.
+- Tests: `tests/category-feedback.test.mjs` round-2 regression blocks; 1086 unit (1085 pass / 1 skip).
+
 ## Related
 
 - `docs/launch-runners.md` — How to run step: `validateRunTarget` gating, `locateInstalledGame` defaults.

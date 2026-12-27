@@ -126,10 +126,10 @@ export function isKnownGenreLabel(label) {
  * The primary genre label the automatic picker resolves for a game: an explicit custom genre
  * (typed by the user) wins, otherwise the best-scoring built-in bucket, otherwise "".
  */
-export function autoPrimaryGenre({ genres = [], tags = [], tagVotes = null, customLabel = "", bias = null } = {}) {
+export function autoPrimaryGenre({ genres = [], tags = [], tagVotes = null, customLabel = "", bias = null, adultOnly = false } = {}) {
   const custom = String(customLabel || "").trim();
   if (custom) return { id: `custom:${custom}`, label: custom, icon: genreIcon(custom), custom: true };
-  const bucket = smartGenreBucket({ genres, tags, tagVotes, bias });
+  const bucket = smartGenreBucket({ genres, tags, tagVotes, bias, adultOnly });
   return bucket ? { id: bucket.id, label: bucket.label, icon: bucket.icon, custom: false, bucket } : null;
 }
 
@@ -309,7 +309,7 @@ const BUCKET_TAGS = {
     "bullet hell": 1.5, military: 2, war: 1, "first-person": 1.5, action: 0.8,
   },
   fighting: {
-    fighting: 11, "2d fighter": 11, "platform fighter": 11, "versus fighting": 10, "arena fighter": 10,
+    fighting: 11, "2d fighter": 11, "3d fighter": 11, "platform fighter": 11, "versus fighting": 10, "arena fighter": 10,
     brawler: 7, "beat 'em up": 6, "martial arts": 4, "spectacle fighter": 7, action: 1,
   },
   soulslike: { "souls-like": 15, soulslike: 15, "action rpg": 4 },
@@ -675,7 +675,7 @@ export function matchSignature({ genres = [], tags = [], tagVotes = null } = {})
  * returns { id, label, icon, score, scores, runnerUp, margin } or null when nothing matches.
  * `margin` (0..1) is how far the runner-up is from the pick — small margins are genuine close calls.
  */
-export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias = null } = {}) {
+export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias = null, adultOnly = false } = {}) {
   // Automatic Library cards stay broad (GENRES only). Curated Signatures are derived separately
   // by matchSignature() for smart collections and explicit user overrides.
   const scores = {};
@@ -734,9 +734,10 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     ["sandbox", "parkour", "social deduction", "minigames"].some(token => tagList.includes(token));
   const arcadeRoyale = tagList.includes("battle royale") && !tagList.includes("shooter") &&
     ["arcade", "parkour", "party game", "minigames"].some(token => tagList.includes(token));
-  const familyCoopAdventure = tagList.includes("family friendly") && tagList.includes("adventure") &&
+  const familyCoopAdventure = (tagList.includes("family friendly") || tagList.includes("superhero")) && tagList.includes("adventure") &&
     tagList.includes("local co-op") &&
-    (tagList.includes("comedy") || tagList.includes("funny"));
+    (tagList.includes("comedy") || tagList.includes("funny")) &&
+    !tagList.includes("crime");
   const walkingSim = tagList.includes("walking simulator") || tagList.includes("walking sim");
   const openWorldTop3 = tagIndex("open world") >= 0 && tagIndex("open world") < 3;
   const mmorpgWorld = tagList.includes("mmorpg") || genreList.some(token => /mmo|massively multiplayer/.test(token));
@@ -811,7 +812,7 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   // Battle-royale minigame collections without any Shooter tag are Party, not Shooter.
   if (arcadeRoyale) boostBucket("party", 15);
   // Family co-op comedy adventures (LEGO-style) fold into Action-Adventure instead of Open World.
-  if (familyCoopAdventure) boostBucket("actionadventure", 14);
+  if (familyCoopAdventure) boostBucket("actionadventure", 20);
   // First-person melee games (Vermintide 1) are Hack & Slash, not Shooters.
   if (tagList.includes("hack and slash") && (tagList.includes("first-person") || tagList.includes("fps")) && !tagList.includes("shooter")) {
     boostBucket("hackslash", 8);
@@ -821,15 +822,15 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     tagList.findIndex(token => /^(action )?rogueli[kt]e$|^rogue-(lite|like)$/.test(token) || token === "roguelike") < 5;
   if (topRoguelike) boostBucket("roguelike", 5);
   // Social deduction wins over its horror/comedy paint (Unfortunate Spacemen, Among Us).
-  if (tagList.includes("social deduction")) boostBucket("party", 20);
+  if (tagList.includes("social deduction") && (!tagList.includes("pve") || tagList.includes("pvp"))) boostBucket("party", 20);
   // Co-op kitchen games are Party, not Strategy/Simulation.
   if (tagList.includes("cooking") && ["multiplayer", "co-op", "local co-op", "online co-op", "4 player local"].some(token => tagList.includes(token))) {
-    boostBucket("party", 35);
+    boostBucket("party", 45);
   }
   // Comedy simulation multiplayer (Who's Your Daddy, Comedy Night) is Party, not Strategy.
   const simIdx = tagList.indexOf("simulation");
   if ((tagList.includes("comedy") || tagList.includes("funny")) &&
-    ["multiplayer", "co-op", "local co-op", "online co-op", "pvp", "4 player local", "local multiplayer"].some(token => tagList.includes(token)) &&
+    ["party game", "minigames", "mini games", "social deduction", "pvp", "4 player local", "local multiplayer", "split screen"].some(token => tagList.includes(token)) &&
     (genreList.includes("simulation") || (simIdx >= 0 && simIdx < 5) || tagList.includes("life sim") || tagList.includes("immersive sim")) &&
     !tagList.some(token => /platform/.test(token)) && !tagList.includes("fps") && !tagList.includes("shooter") && !socialHub) {
     boostBucket("party", 30);
@@ -849,9 +850,9 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   if (adultCombo) boostBucket("adult", 20);
 
   // Physics sandbox comedy (Goat Simulator) is Sandbox, not Open World.
-  if (tagList.includes("sandbox") && (tagList.includes("simulation") || genreList.includes("simulation")) &&
+  if (tagList.includes("sandbox") && (genreList.includes("simulation") || (simIdx >= 0 && simIdx < 5)) &&
     (tagList.includes("physics") || tagList.includes("destruction")) && (tagList.includes("funny") || tagList.includes("comedy")) &&
-    !tagList.includes("puzzle") && scores.adult < 15) {
+    !tagList.includes("puzzle") && !tagList.includes("cooking") && scores.adult < 15) {
     boostBucket("sandbox", 35);
   }
   // Open-world games keep their world bucket over a secondary shooter/action label.
@@ -869,7 +870,10 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     tagIndex("puzzle-platformer") >= 0 ? tagIndex("puzzle-platformer") : 99,
     tagIndex("puzzle platformer") >= 0 ? tagIndex("puzzle platformer") : 99,
   );
-  if (!hasCoreHorror && ppIdx < 3) boostBucket("platformers", 10);
+  if (!hasCoreHorror && ppIdx < 3) {
+    boostBucket("platformers", 10);
+    topEvidence.platformers = Math.max(topEvidence.platformers, 35);
+  }
   // It Takes Two-style 3D puzzle-platformers (mid-list Puzzle) lean Platformers, not Puzzle.
   if (!hasCoreHorror && plainPuzzleIdx >= PUZZLE_TOP && tagList.includes("3d platformer") && (ppIdx < 99)) {
     boostBucket("platformers", 10);
@@ -898,7 +902,10 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     boostBucket("platformers", 4);
   }
   // Dungeon Defenders-style tower defense action RPGs keep Tower Defense.
-  if (tagList.includes("tower defense") || tagList.includes("tower defence")) boostBucket("towerdefense", 8);
+  if ((tagList.includes("tower defense") || tagList.includes("tower defence")) &&
+    !tagList.includes("open world survival craft") && !tagList.includes("crafting")) {
+    boostBucket("towerdefense", 8);
+  }
   // Duck Game-style local arena party platformers are Party.
   if (tagList.includes("4 player local") && tagList.includes("fast-paced") && tagList.includes("shooter") &&
     (tagList.includes("funny") || tagList.includes("comedy"))) {
@@ -915,12 +922,30 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   if (tagList.includes("stealth") && tagList.includes("first-person") && tagList.includes("fps") && tagList.includes("multiplayer")) {
     boostBucket("stealth", 10);
   }
+  // Strategy core tags (Grand Strategy / 4X / RTS / Real-Time Tactics) outweigh Steam's Simulation genre.
+  const strategyCore = !tagList.includes("fps") && !tagList.includes("shooter") && (
+    tagList.includes("grand strategy") || tagList.includes("4x") ||
+    tagList.includes("real time strategy") || tagList.includes("rts") || tagList.includes("real time tactics") ||
+    (tagList.includes("strategy") && ["tactical", "real-time", "turn-based strategy", "turn-based tactics"].some(token => tagList.includes(token))));
+  if (strategyCore) {
+    boostBucket("strategy", 8);
+    topEvidence.strategy = Math.max(topEvidence.strategy, 25);
+  }
+  // Little Nightmares Enhanced-style psychological horror stays Horror over its platformer mechanics.
+  if (tagList.includes("psychological horror") && tagList.includes("horror") && horrorSupported &&
+    tagList.some(token => /platform/.test(token))) boostBucket("horror", 6);
+  // Aperture Desk Job-style short cinematic controller demos are Story Rich, not Shooters.
+  if (tagList.includes("story rich") && tagList.includes("cinematic") && tagList.includes("controller") &&
+    (tagList.includes("funny") || tagList.includes("comedy"))) {
+    boostBucket("story", 12);
+  }
   // Strong shooter evidence keeps Shooters (Warframe, Borderlands) out of RPG and Simulation.
   const strongShooter = tagList.some(token => /^(fps|shooter|looter shooter|third-person shooter|hero shooter|extraction shooter|first-person shooter)$/.test(token));
   if (strongShooter) {
     scores.rpg *= 0.35;
     scores.simulation *= 0.5;
   }
+  if (adultOnly) boostBucket("adult", 50);
 
   let best = null;
   let runnerUp = null;
@@ -1028,7 +1053,7 @@ export function saveBucketOverride(title, bucket) {
  * `genreLabel` carries a user-typed genre that is not one of the GENRES buckets (manual entry) —
  * it becomes the genre part with the neutral icon, so the hub gets its own genre collection.
  */
-export function smartPlayableCategory({ mode, sub, genres, tags, tagVotes = null, bucketId, genreLabel = "", bias = null } = {}) {
+export function smartPlayableCategory({ mode, sub, genres, tags, tagVotes = null, bucketId, genreLabel = "", bias = null, adultOnly = false } = {}) {
   const m = byId(MODES, mode);
   if (!m) return null;
   const subDef = sub && m.subs ? m.subs.find(s => s.id === sub) : null;
@@ -1039,7 +1064,7 @@ export function smartPlayableCategory({ mode, sub, genres, tags, tagVotes = null
   const custom = String(genreLabel || "").trim();
   if (custom) return `${base} ${genreIcon(custom)}${custom}${genreIcon(custom)}`;
   const bucket = (bucketId && (byId(GENRES, bucketId) || byId(SIGNATURES, bucketId))) ||
-    smartGenreBucket({ genres, tags, tagVotes, bias });
+    smartGenreBucket({ genres, tags, tagVotes, bias, adultOnly });
   if (!bucket) return base;
   return `${base} ${bucket.icon}${bucket.label}${bucket.icon}`;
 }

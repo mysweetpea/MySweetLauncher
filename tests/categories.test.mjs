@@ -545,11 +545,11 @@ test("hardening: thin metadata guard, puzzle-platformer combo, closeCall signal"
   // its single genre evidence is stronger; the strategy pile only wins by summing weak tags.
   const genreTie = smartGenreBucket({
     genres: ["Party"],
-    tags: ["Strategy", "Tactical"],
-    // Multiplayer pads the vote total (1000) so each 98-vote tag stays at strength ~1.67 and the
+    tags: ["Board Game", "Tactical"],
+    // Multiplayer pads the vote total (1000) so each 75-vote tag stays at strength ~1.28 and the
     // Strategy pile only edges Party 8.33 vs 8; without padding the shares cap at 2.4 and it is no
     // longer a close call.
-    tagVotes: { Strategy: 98, Tactical: 98, Multiplayer: 804 },
+    tagVotes: { "Board Game": 75, Tactical: 75, Multiplayer: 850 },
   });
   assert.equal(genreTie.closeCall, true);
   assert.equal(genreTie.id, "party");
