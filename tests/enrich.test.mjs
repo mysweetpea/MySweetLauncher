@@ -1950,3 +1950,130 @@ test("verifiedHowToPlay rejects an appid that resolves to a different Steam game
   );
   assert.ok(!(built.patch.links || []).some(l => l.url.includes("1934680")), "IGN's wrong appid is never linked");
 });
+
+test("steamNamesConflict flags wrong-game Steam names but keeps stylised correct titles", async () => {
+  const { steamNamesConflict } = await import("../src/shell/enrich.mjs");
+  assert.equal(steamNamesConflict("Tiny Glade", "Age of Mythology: Retold"), true);
+  assert.equal(steamNamesConflict("The Farmer Was Replaced", "BOOK OF HOURS"), true);
+  assert.equal(steamNamesConflict("Fraymakers", "Revita"), true);
+  assert.equal(steamNamesConflict("Assassins Creed Syndicate", "Assassin's Creed® Syndicate"), false);
+  assert.equal(steamNamesConflict("Call of Duty Modern Warfare 4", "Call of Duty® 4: Modern Warfare® (2007)"), false);
+  assert.equal(steamNamesConflict("Grand Theft Auto V Enhanced", "Grand Theft Auto V Legacy"), false);
+  assert.equal(steamNamesConflict("MiniRoyale", "Mini Royale"), false);
+});
+
+test("buildEnrichment re-derives an automatic Playable bucket from fresh vote-weighted metadata", async () => {
+  const { buildEnrichment } = await import("../src/shell/enrich.mjs");
+  const game = {
+    name: "Resident Evil 4 Remake",
+    categories: [
+      { name: "Store: 📦Other📦" },
+      { name: "Playable: 👤Singleplayer 🎬Story Rich🎬" },
+    ],
+    genres: [{ name: "Action" }],
+    tags: [],
+    links: [],
+  };
+  const howto = {
+    matched: true,
+    name: "Resident Evil 4",
+    appid: "2050650",
+    mode: "singleplayer",
+    sub: "",
+    genres: ["Action", "Adventure"],
+    tags: ["Horror", "Action", "Survival Horror", "Third-Person Shooter", "Singleplayer", "Zombies", "Story Rich", "Survival", "Remake", "Dark", "Cinematic", "Gore", "VR", "Third Person", "Realistic", "Resource Management", "Adventure", "Action-Adventure", "Violent", "Psychological Horror"],
+    tagVotes: {
+      Horror: 760, Action: 711, "Survival Horror": 665, "Third-Person Shooter": 664, Singleplayer: 619, Zombies: 571,
+      "Story Rich": 541, Survival: 423, Remake: 365, Dark: 358, Cinematic: 345, Gore: 319, VR: 318, "Third Person": 315,
+      Realistic: 308, "Resource Management": 302, Adventure: 293, "Action-Adventure": 285, Violent: 283,
+      "Psychological Horror": 269,
+    },
+  };
+  const built = buildEnrichment(game, { howto }, null);
+  assert.ok(
+    (built.patch.categories || []).some(name => name === "Playable: 👤Singleplayer 👻Horror👻"),
+    `stale Story Rich bucket should follow fresh tags (${JSON.stringify(built.patch.categories)})`
+  );
+  const manual = buildEnrichment(
+    { ...game, manual: { fields: { categories: true } } },
+    { howto },
+    null
+  );
+  assert.equal(manual.patch.categories, undefined, "manual categories stay untouched");
+  const noSteam = buildEnrichment(game, { ign: { name: "Resident Evil 4 Remake", genres: ["Action"] } }, null);
+  assert.equal(noSteam.patch.categories, undefined, "without fresh Steam evidence the stored bucket is kept");
+});
+
+test("auditSteamLinks repairs a wrong Steam link with the name-verified appid and drops wrong auto art", async () => {
+  const { auditSteamLinks, ENRICH_MARKS_KEY } = await import("../src/shell/enrich.mjs");
+  const store = {};
+  try {
+    globalThis.localStorage = {
+      getItem: key => (key in store ? store[key] : null),
+      setItem: (key, value) => {
+        store[key] = String(value);
+      },
+      removeItem: key => {
+        delete store[key];
+      },
+    };
+    globalThis.localStorage.setItem(ENRICH_MARKS_KEY, "{}");
+    const updates = [];
+    const removed = [];
+    const games = {
+      a: {
+        id: "a",
+        name: "Tiny Glade",
+        links: [{ kind: "store", label: "Steam", url: "https://store.steampowered.com/app/1934680" }],
+        media: { cover: "cover.jpg", icon: "icon.jpg" },
+      },
+      b: {
+        id: "b",
+        name: "Assassins Creed Syndicate",
+        links: [{ kind: "store", label: "Steam", url: "https://store.steampowered.com/app/368500" }],
+        media: {},
+      },
+      c: {
+        id: "c",
+        name: "Unresolvable Entry",
+        links: [{ kind: "store", label: "Steam", url: "https://store.steampowered.com/app/999" }],
+        media: {},
+      },
+    };
+    const api = {
+      list: async () => Object.values(games).map(game => ({ id: game.id, name: game.name })),
+      get: async id => games[id],
+      steamAppNames: async () => ({
+        1934680: "Age of Mythology: Retold",
+        368500: "Assassin's Creed® Syndicate",
+        999: "Another Game",
+      }),
+      update: async (id, patch) => updates.push([id, patch]),
+      removeArtwork: async (id, kind) => removed.push([id, kind]),
+    };
+    const services = {
+      getHowToPlay: async name => {
+        if (name === "Tiny Glade") {
+          return { matched: true, appid: "2198150", name: "Tiny Glade" };
+        }
+        return { matched: false };
+      },
+    };
+    const result = await auditSteamLinks({ api, services, now: 1000, force: true });
+    assert.deepEqual(result.repaired, ["Tiny Glade"]);
+    assert.ok(
+      updates.some(
+        ([id, patch]) =>
+          id === "a" &&
+          (patch.links || []).some(link => link.url.includes("/app/2198150")) &&
+          !(patch.links || []).some(link => link.url.includes("/app/1934680"))
+      ),
+      "wrong link replaced by the verified appid"
+    );
+    assert.deepEqual(removed, [["a", "cover"], ["a", "icon"]], "auto art from the wrong app removed");
+    assert.ok(!updates.some(([id]) => id === "b"), "stylised correct link untouched");
+    assert.ok(!updates.some(([id]) => id === "c"), "unresolvable conflict left alone");
+  } finally {
+    delete globalThis.localStorage;
+  }
+});

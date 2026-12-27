@@ -25,7 +25,7 @@ import {
   trackBackgroundWork,
 } from "./launchers.mjs";
 import { autoRefreshStoreAccounts, importStoreOwned } from "./storeAccounts.mjs";
-import { ENRICH_BATCH_LIMIT, runMetadataEnrichment } from "./enrich.mjs";
+import { ENRICH_BATCH_LIMIT, auditSteamLinks, runMetadataEnrichment } from "./enrich.mjs";
 import { subscribeIntegration } from "./integration.mjs";
 import { PluginRuntime } from "./Plugins.jsx";
 import Onboarding from "./Onboarding.jsx";
@@ -149,6 +149,18 @@ export default function Layout() {
       kick(2500);
     };
     window.addEventListener(LIBRARY_CHANGED_EVENT, onChanged);
+    // Background (weekly) self-heal for Steam links that point at another game. Runs beside the
+    // normal enrichment pass so startup timing is unchanged; a repair clears the game's mark and
+    // schedules an immediate enrichment pass to refill metadata, category and artwork.
+    if (window.electron?.msp?.flags?.autoEnrich !== false) {
+      auditSteamLinks()
+        .then(audit => {
+          if (cancelled || !audit || !audit.repaired || !audit.repaired.length) return;
+          notify();
+          kick(500);
+        })
+        .catch(error => console.warn("steam link audit failed:", error));
+    }
     kick(3000);
     return () => {
       cancelled = true;

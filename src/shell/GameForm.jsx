@@ -26,6 +26,7 @@ import {
   epicNamespaceFor,
   fetchArtworkForKind,
   isEpicImported,
+  verifiedHowToPlay,
   clearArtworkManual,
   markArtworkManual,
   readEnrichMarks,
@@ -39,6 +40,13 @@ import SeriesPicker from "./SeriesPicker.jsx";
 import MetadataMatchDialog from "./MetadataMatch.jsx";
 import UnlinkMetadataDialog from "./MetadataUnlink.jsx";
 import { getEpicGame, getHowToPlay, getIgnGame } from "./discoverApi.mjs";
+
+/** Keep a trusted link appid when verification rejects it only because of a renamed title;
+ * when the how-to-play retry resolved a different, name-verified Steam appid use that instead. */
+function verifyReplacementAppid(howto, knownAppid) {
+  const replacement = howto && howto.matched ? normalizeSteamAppid(howto.appid) : "";
+  return replacement && replacement !== knownAppid ? replacement : "";
+}
 import {
   applyMetadataPick,
   artworkReviewRow,
@@ -519,37 +527,32 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
         const knownAppid =
           normalizeSteamAppid(steamAppIdFromLinks(parseLinks(current.links))) ||
           normalizeSteamAppid(initial && initial.steam && initial.steam.appid);
-        try {
-          howto = await getHowToPlay(epic.title || current.name, knownAppid);
-        } catch {
-          howto = null;
+        const titleForSteam = epic.title || current.name;
+        const verified = await verifiedHowToPlay(
+          { getHowToPlay },
+          titleForSteam,
+          titleForSteam,
+          knownAppid
+        );
+        howto = verified.howto;
+        if (verified.rejected && knownAppid) {
+          resolvedAppid = verifyReplacementAppid(howto, knownAppid);
+        } else {
+          resolvedAppid =
+            knownAppid || normalizeSteamAppid(howto && howto.matched ? howto.appid : "");
         }
-        if ((!howto || !howto.matched) && knownAppid) {
-          try {
-            howto = await getHowToPlay("", knownAppid);
-          } catch {
-            // keep the unmatched result
-          }
-        }
-        resolvedAppid =
-          knownAppid || normalizeSteamAppid(howto && howto.matched ? howto.appid : "");
       } else {
         const detail = await getIgnGame(item.slug, item.region || "");
         ign = { ...item, ...((detail && detail.data) || {}) };
-        const appid = normalizeSteamAppid(ign.steamAppId);
-        try {
-          howto = await getHowToPlay(ign.name || formRef.current.name, appid);
-        } catch {
-          howto = null;
-        }
-        if ((!howto || !howto.matched) && appid) {
-          try {
-            howto = await getHowToPlay("", appid);
-          } catch {
-            // keep the unmatched result
-          }
-        }
-        resolvedAppid = appid || normalizeSteamAppid(howto && howto.matched ? howto.appid : "");
+        // IGN's embedded steamAppId is an HLTB mapping and has pointed at other Steam games
+        // (Tiny Glade → Age of Mythology): verify it against the how-to-play name, retry by name,
+        // and only keep the appid the verified Steam payload actually returns. The IGN result's
+        // own name is the comparison title so a renamed library entry stays valid.
+        const ignTitle = ign.name || formRef.current.name;
+        const ignAppid = normalizeSteamAppid(ign.steamAppId);
+        const verified = await verifiedHowToPlay({ getHowToPlay }, ignTitle, ignTitle, ignAppid);
+        howto = verified.howto;
+        resolvedAppid = normalizeSteamAppid(howto && howto.matched ? howto.appid : "");
         if (isEpicImported(initial)) {
           try {
             const result = await getEpicGame(

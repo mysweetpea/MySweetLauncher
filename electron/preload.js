@@ -71,6 +71,7 @@ contextBridge.exposeInMainWorld("electron", {
       measureSizes: options => ipcRenderer.invoke("msp:library:measureSizes", options || {}),
       cancelSizes: () => ipcRenderer.invoke("msp:library:cancelSizes"),
       steamAssets: appid => ipcRenderer.invoke("msp:library:steamAssets", appid),
+      steamAppNames: appids => ipcRenderer.invoke("msp:library:steamAppNames", appids),
       bulkUpdate: (ids, patch) => ipcRenderer.invoke("msp:library:bulkUpdate", ids, patch),
       bulkDelete: ids => ipcRenderer.invoke("msp:library:bulkDelete", ids),
       playtime: options => ipcRenderer.invoke("msp:library:playtime", options || {}),

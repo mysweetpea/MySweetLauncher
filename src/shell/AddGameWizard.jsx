@@ -6,6 +6,7 @@ import ArtworkSearch, { ARTWORK_KINDS } from "./ArtworkSearch.jsx";
 import RunFields, { OptTag, ReqTag, formatBytes } from "./RunFields.jsx";
 import { BucketField, ChipRow, DescriptionField, DlcField, PlayStyleField, StoreBuilder, StoreField } from "./editorFields.jsx";
 import { getHowToPlay, getIgnGame, searchIgn } from "./discoverApi.mjs";
+import { verifiedHowToPlay } from "./enrich.mjs";
 import { LIBRARY_CHANGED_EVENT } from "./launchers.mjs";
 import { cleanError } from "./GameForm.jsx";
 import { imageLoads, normalizeSteamTarget, offerableDataHomes } from "./runHelpers.mjs";
@@ -26,7 +27,7 @@ import {
 } from "./categories.mjs";
 import { steamAssetUrls, steamBackgroundCandidates } from "./enrich.mjs";
 import { GenreGlyph, ModeGlyph, StoreLogo, SubGlyph } from "./wizardIcons.jsx";
-import { PLACEHOLDER_STEAM_APPID } from "./steamMatch.mjs";
+import { PLACEHOLDER_STEAM_APPID, normalizeSteamAppid } from "./steamMatch.mjs";
 import Select from "./Select.jsx";
 
 const prettyDate = iso => {
@@ -735,18 +736,27 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
     try {
       const result = await getIgnGame(item.slug, item.region || "");
       const g = { ...item, ...result.data };
-      setMeta(g);
-      applyDefaultArt(g);
-      setBucketOverride(readBucketOverride(g.name || name));
-      setName(g.name || name);
+      const lookupTitle = g.name || name;
+      setHowtoLoading(true);
+      // Never trust IGN's embedded steamAppId (HLTB mapping): verify the how-to-play name,
+      // retry by name on a conflict, and keep only the appid the Steam payload confirms.
+      const verified = await verifiedHowToPlay(
+        { getHowToPlay },
+        lookupTitle,
+        lookupTitle,
+        String(g.steamAppId || "").replace(/\D/g, "")
+      );
+      const safeAppid = normalizeSteamAppid(verified.howto && verified.howto.matched ? verified.howto.appid : "");
+      const safeMeta = { ...g, steamAppId: safeAppid };
+      setMeta(safeMeta);
+      applyDefaultArt(safeMeta);
+      setBucketOverride(readBucketOverride(lookupTitle));
+      setName(lookupTitle);
       setReleaseDate(g.releaseDate || "");
       setDeveloper((g.producers || [])[0] || "");
       setPublisher((g.publishers || [])[0] || "");
-      setHowtoLoading(true);
-      getHowToPlay(g.name || name, g.steamAppId || "")
-        .then(data => applyHowTo(data, g))
-        .catch(() => applyHowTo(null, g))
-        .finally(() => setHowtoLoading(false));
+      applyHowTo(verified.howto, safeMeta);
+      setHowtoLoading(false);
     } catch (e) {
       setError(cleanError(e));
     } finally {

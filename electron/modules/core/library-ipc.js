@@ -12,7 +12,7 @@ const { ipcMain, dialog, protocol, shell, nativeImage } = require("electron");
 const { getDialogOwner } = require("./window-identity");
 const msp = require("./msp");
 const library = require("./library");
-const { steamAssets } = require("./steam-assets");
+const { steamAssets, steamItemNames } = require("./steam-assets");
 const { openStoreTarget } = require("./store-open");
 const { steamInstallStatus } = require("./library-import");
 const dataHomes = require("../library/dataHomes");
@@ -771,6 +771,9 @@ function registerHandlers() {
     return { ok: true };
   });
   ipcMain.handle("msp:library:steamAssets", (_event, appid) => steamAssets(appid));
+  ipcMain.handle("msp:library:steamAppNames", (_event, appids) =>
+    steamItemNames(Array.isArray(appids) ? appids : [])
+  );
   ipcMain.handle("msp:library:bulkUpdate", (_event, ids, patch) =>
     library.updateMany(db(), ids, patch || {})
   );

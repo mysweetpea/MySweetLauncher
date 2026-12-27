@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-const { steamAssets, clearSteamAssetsCache, mapAssets } = require("../electron/modules/core/steam-assets.js");
+const { steamAssets, steamItemNames, clearSteamAssetsCache, mapAssets } = require("../electron/modules/core/steam-assets.js");
 
 test("steamAssets maps IStoreBrowseService asset paths to hashed store_item_assets URLs", async t => {
   clearSteamAssetsCache();
@@ -181,4 +181,35 @@ test("steamAssets coalesces concurrent lookups and retries an HTTP 429 after the
   const again = await againPromise;
   assert.ok(again && /cap\.jpg$/.test(again.cover));
   assert.equal(calls, 2, "HTTP 429 is retried after the 5 min negative TTL");
+});
+
+
+test("steamItemNames batches app ids and returns only successful store item names", async () => {
+  clearSteamAssetsCache();
+  let calls = 0;
+  const fetchImpl = async url => {
+    calls += 1;
+    const input = JSON.parse(decodeURIComponent(url.split("input_json=")[1]));
+    assert.ok(input.ids.length <= 50, "never requests more than 50 ids at once");
+    return {
+      ok: true,
+      async json() {
+        return {
+          response: {
+            store_items: [
+              { appid: 2198150, success: true, name: "Tiny Glade" },
+              { appid: 1934680, success: true, name: "Age of Mythology: Retold" },
+              { appid: 999, success: false, name: "" },
+            ],
+          },
+        };
+      },
+    };
+  };
+  const names = await steamItemNames([2198150, "1934680", 999, 480, ""], { fetchImpl, now: () => 1000 });
+  assert.deepEqual(names, { 2198150: "Tiny Glade", 1934680: "Age of Mythology: Retold" });
+  assert.equal(calls, 1);
+  const cached = await steamItemNames([2198150], { fetchImpl, now: () => 2000 });
+  assert.deepEqual(cached, { 2198150: "Tiny Glade" });
+  assert.equal(calls, 1, "names are cached");
 });

@@ -64,6 +64,59 @@ function mapAssets(item, appid) {
   };
 }
 
+
+const nameCache = new Map();
+
+/** Look up Steam store item names for a batch of app ids (IStoreBrowseService, 50 per call).
+
+ * Used to verify that a stored Steam link really points at the game it is attached to.
+ * Returns { appid: name } for ids Steam answered; misses are cached briefly and never throw.
+ */
+async function steamItemNames(rawAppids, { fetchImpl = globalThis.fetch, now = Date.now, ttlMs = CACHE_TTL_MS, missTtlMs = NEGATIVE_TTL_MS } = {}) {
+  const ids = [...new Set((rawAppids || []).map(digitsOf).filter(id => id && id !== SPACEWAR_APPID))];
+  const out = {};
+  const missing = [];
+  for (const id of ids) {
+    const cached = nameCache.get(id);
+    if (cached && now() - cached.at < (cached.name ? ttlMs : missTtlMs)) {
+      if (cached.name) out[id] = cached.name;
+    } else {
+      missing.push(id);
+    }
+  }
+  if (!missing.length || typeof fetchImpl !== "function") return out;
+  for (let start = 0; start < missing.length; start += 50) {
+    const chunk = missing.slice(start, start + 50);
+    const payload = {
+      ids: chunk.map(appid => ({ appid: Number(appid) })),
+      context: { language: "english", country_code: "US" },
+      data_request: { include_assets: false },
+    };
+    const url = `https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=${encodeURIComponent(JSON.stringify(payload))}`;
+    const answered = new Set();
+    try {
+      const response = await fetchImpl(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8000) });
+      if (response && response.ok) {
+        const data = await response.json();
+        const items = (data && data.response && data.response.store_items) || [];
+        for (const item of items) {
+          const id = digitsOf(item && item.appid);
+          if (!id || !item.success || !item.name) continue;
+          answered.add(id);
+          out[id] = String(item.name);
+          nameCache.set(id, { at: now(), name: String(item.name) });
+        }
+      }
+    } catch (error) {
+      console.warn(`[steam-assets] names: ${(error && error.message) || error}`);
+    }
+    for (const id of chunk) {
+      if (!answered.has(id)) nameCache.set(id, { at: now(), name: "" });
+    }
+  }
+  return out;
+}
+
 /**
  * Current official Steam artwork URLs for an app id. Returns null when the
  * app id is invalid or Steam has no assets / cannot be reached (callers fall
@@ -121,6 +174,7 @@ async function steamAssets(rawAppid, { fetchImpl = globalThis.fetch, now = Date.
 function clearSteamAssetsCache() {
   cache.clear();
   inFlight.clear();
+  nameCache.clear();
 }
 
-module.exports = { steamAssets, clearSteamAssetsCache, mapAssets };
+module.exports = { steamAssets, steamItemNames, clearSteamAssetsCache, mapAssets };

@@ -145,6 +145,31 @@ Horror, Palworld → Survival, 007 First Light → Story Rich, PRAGMATA + How to
 Known edge: How to Fish's Steam crowd tags put Shooter/FPS above Fishing, so it lands in Shooter
 with Sports as runner-up — genre labels alone would not decide it.
 
+### Dynamic enforcement (why the audit findings cannot silently return)
+
+- **No code path links IGN's `steamAppId` any more.** Enrichment, Edit game's metadata pick
+  (`applyMetadataPick`), the Add-game wizard and artwork fallback all go through
+  `verifiedHowToPlay` / a verified appid: a howto payload whose Steam name conflicts with the
+  chosen game's title (`steamNamesConflict`, lenient on ®/Edition/Season suffixes) is rejected,
+  the lookup is retried by exact name, and only the confirmed appid is used for tags, links and
+  artwork. A trusted link appid is only replaced when a name-verified *different* appid exists.
+- **Existing wrong Steam links self-heal.** `auditSteamLinks()` (Layout, at most weekly, beside
+  the startup enrichment pass) verifies every stored Steam link against Steam's store item names
+  via the batched `IStoreBrowseService/GetItems` call (`msp:library:steamAppNames`). For a
+  conflicting link with a name-verified replacement it rewrites the link, removes auto artwork,
+  clears the enrich mark, and schedules an enrichment pass that refills tags/category/artwork.
+  Unresolvable conflicts (renamed/nickname entries) are left alone.
+- **Stored categories follow fresh metadata.** `buildEnrichment` re-derives an automatic
+  built-in `Playable:` bucket whenever a Steam howto payload arrives (vote-weighted, mode
+  preserved) and keeps typed custom buckets or manual category edits untouched; without fresh
+  Steam evidence it leaves the stored bucket alone. `applyMetadataPick` now passes `tagVotes`
+  into its re-derivation too.
+- **Tag gaps are fetched from the store fallback going forward.** `steam_tag_votes` falls back to
+  the Steam store page's `InitAppTagModal` counts when SteamSpy is empty, so new/readded titles get
+  weighted tags at enrichment time. The 9 installed games with no tags in either source are recent
+  titles whose store pages carry no user-tag list yet (genre labels still classify them; God of War
+  III Remastered is not on Steam).
+
 ## Library hub: three play-style rows
 
 Multiplayer is a play style, not a genre: a multiplayer game is **Casual** or **Competitive** and

@@ -247,6 +247,7 @@ export function applyMetadataPick(form, ign, howto, { appid = "", epic = null } 
       sub: playable.sub,
       genres: genreList,
       tags: tagList,
+      tagVotes: steam?.tagVotes && typeof steam.tagVotes === "object" ? steam.tagVotes : null,
     });
     if (rederived) {
       put(
@@ -258,7 +259,8 @@ export function applyMetadataPick(form, ign, howto, { appid = "", epic = null } 
   if (steam?.version) put("version", steam.version);
   if (Array.isArray(steam?.dlc) && steam.dlc.length) put("dlc", uniqueByCase(steam.dlc).join(", "));
 
-  const cleanAppid = normalizeSteamAppid(appid) || normalizeSteamAppid(ign && ign.steamAppId);
+  // Only the caller's verified appid — IGN's HLTB-mapped steamAppId must never become a link.
+  const cleanAppid = normalizeSteamAppid(appid);
   // Only trust a real http(s) IGN game page from the remote payload — never a bad scheme or
   // lookalike host (stored links are rendered as raw anchors).
   const rawIgnUrl = String((ign && ign.url) || "").trim();

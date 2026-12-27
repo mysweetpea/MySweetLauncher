@@ -14,7 +14,7 @@
  * we applied. Manual artwork picks clear that kind from the mark. Emulator/ROM entries are skipped.
  */
 
-import { suggestFromMetadata, smartPlayableCategory, storeCategory, MODES } from "./categories.mjs";
+import { parsePlayableCategory, suggestFromMetadata, smartPlayableCategory, storeCategory, MODES } from "./categories.mjs";
 import { getEpicGame, getHowToPlay, getGame, getIgnGame, searchGames, searchIgn, searchWebArtwork } from "./discoverApi.mjs";
 import { integrationStart, integrationUpdate, integrationEnd } from "./integration.mjs";
 import { PLACEHOLDER_STEAM_APPID, normalizeSteamAppid } from "./steamMatch.mjs";
@@ -270,6 +270,34 @@ export function titleMatchScore(libraryTitle, candidateName) {
     return 85;
   }
   return 0;
+}
+
+/**
+ * True only when a resolved Steam store name clearly belongs to a different game: no shared
+ * title word and neither compact name contains the other. Stylised suffixes (®, ": Season 5",
+ * "Legacy", "... Playtest") stay valid, so a correct link is never rejected (unlike the strict
+ * titleMatchScore used for metadata picks).
+ */
+export function steamNamesConflict(libraryTitle, storeName) {
+  const normalize = value =>
+    String(value || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/&/g, " and ")
+      .replace(/['’`]/g, "")
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+  const stop = new Set(["the", "of", "a", "an", "and", "to", "in", "on", "for", "with", "edition", "game"]);
+  const tokens = value => normalize(value).split(/\s+/).filter(token => token && !stop.has(token));
+  const target = tokens(libraryTitle);
+  const candidate = tokens(storeName);
+  if (!target.length || !candidate.length) return false;
+  const candidateSet = new Set(candidate);
+  if (target.some(token => candidateSet.has(token))) return false;
+  const a = normalize(libraryTitle).replace(/\s+/g, "");
+  const b = normalize(storeName).replace(/\s+/g, "");
+  return !(a && b && (a.includes(b) || b.includes(a)));
 }
 
 /** Best IGN search row for a library title; rejects partial matches like "Invincible" for "Invincible VS". */
@@ -855,10 +883,22 @@ export function buildEnrichment(game, { ign = null, howto = null, epic = null, d
         catsChanged = true;
       }
     }
-    if (!nextCats.some(name => /^playable:/i.test(name))) {
-      const playable = smartPlayableCategory({ mode, sub, genres, tags, tagVotes, bias: null });
-      if (playable) {
+    const playableIndex = nextCats.findIndex(name => /^playable:/i.test(name));
+    const existingPlayable = playableIndex >= 0 ? nextCats[playableIndex] : "";
+    const parsedPlayable = existingPlayable ? parsePlayableCategory(existingPlayable) : null;
+    // Re-derive an automatic built-in bucket from fresh evidence (so a stale collection follows
+    // changed tags/genres automatically); keep typed custom buckets and manual edits untouched.
+    const derivedMode = parsedPlayable ? parsedPlayable.mode : mode;
+    const derivedSub = parsedPlayable ? parsedPlayable.sub : sub;
+    const playable = derivedMode
+      ? smartPlayableCategory({ mode: derivedMode, sub: derivedSub, genres, tags, tagVotes, bias: null })
+      : "";
+    if (playable) {
+      if (playableIndex < 0) {
         nextCats.push(playable);
+        catsChanged = true;
+      } else if (steam && parsedPlayable && parsedPlayable.bucket && playable !== existingPlayable) {
+        nextCats[playableIndex] = playable;
         catsChanged = true;
       }
     }
@@ -874,6 +914,117 @@ export function buildEnrichment(game, { ign = null, howto = null, epic = null, d
 const DEFAULT_SERVICES = { searchIgn, getIgnGame, getHowToPlay, searchGames, getGame, getEpicGame, searchWebArtwork };
 
 /**
+ * Self-heal Steam links that point at another game. Verifies every stored Steam app link
+ * against Steam's own store item names (one batched IStoreBrowse lookup per 50 appids) using
+ * `steamNamesConflict`; for a conflicting link it looks up the correct appid by exact title,
+ * rewrites the link, drops the auto artwork that came from the wrong game, and resets the
+ * enrichment mark so the next metadata pass refills tags, category and artwork. Runs at most
+ * every STEAM_LINK_AUDIT_MS (localStorage timestamp); conservative — a conflict with no
+ * verified replacement is left untouched (renamed/nickname entries keep their link).
+ */
+export const STEAM_LINK_AUDIT_MS = 7 * 24 * 60 * 60 * 1000;
+export const STEAM_LINK_AUDIT_KEY = "msp:steamLinkAuditAt";
+
+export async function auditSteamLinks({ api, services = DEFAULT_SERVICES, now = Date.now(), force = false } = {}) {
+  const lib = api || (typeof window !== "undefined" ? window.electron?.msp?.library : null);
+  if (!lib || typeof lib.list !== "function" || typeof lib.steamAppNames !== "function") {
+    return { checked: 0, flagged: 0, repaired: [] };
+  }
+  if (!force) {
+    try {
+      if (typeof localStorage !== "undefined" && localStorage) {
+        const at = Number(localStorage.getItem(STEAM_LINK_AUDIT_KEY) || 0);
+        if (at && now - at < STEAM_LINK_AUDIT_MS) return { checked: 0, flagged: 0, repaired: [] };
+      }
+    } catch {
+      // storage blocked: still audit
+    }
+  }
+  const rows = await lib.list({});
+  const summaries = Array.isArray(rows) ? rows : rows?.games || [];
+  const details = [];
+  let cursor = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(8, summaries.length) }, async () => {
+      while (cursor < summaries.length) {
+        const row = summaries[cursor++];
+        try {
+          const game = await lib.get(row.id);
+          if (game) details.push(game);
+        } catch {
+          // skip unreadable row
+        }
+      }
+    })
+  );
+  const appids = [];
+  for (const game of details) {
+    for (const link of game.links || []) {
+      const m = String(link.url || "").match(STEAM_LINK_ROW_RE);
+      if (m) appids.push(m[1]);
+    }
+  }
+  const names = appids.length && typeof lib.steamAppNames === "function" ? await lib.steamAppNames(appids) : {};
+  const flaggedGames = [];
+  for (const game of details) {
+    const steamLinks = (game.links || [])
+      .map(link => ({ link, match: String(link.url || "").match(STEAM_LINK_ROW_RE) }))
+      .filter(entry => entry.match);
+    const bad = steamLinks.filter(entry => {
+      const storeName = names && names[entry.match[1]];
+      return storeName && steamNamesConflict(game.name, storeName);
+    });
+    if (bad.length) flaggedGames.push({ game, bad });
+  }
+  const repaired = [];
+  const marks = readEnrichMarks();
+  for (const { game, bad } of flaggedGames) {
+    if (game.manual && game.manual.fields && game.manual.fields.links) continue;
+    if (typeof services.getHowToPlay !== "function") continue;
+    let replacement = "";
+    try {
+      const verified = await verifiedHowToPlay(services, game.name, searchTitle(game.name) || game.name, "");
+      replacement = verified.howto ? normalizeSteamAppid(verified.howto.appid) : "";
+    } catch {
+      replacement = "";
+    }
+    if (!replacement || bad.some(entry => entry.match[1] === replacement)) continue;
+    const badIds = new Set(bad.map(entry => entry.match[1]));
+    const cleaned = (game.links || []).filter(link => {
+      const m = String(link.url || "").match(STEAM_LINK_ROW_RE);
+      return !(m && badIds.has(m[1]));
+    });
+    if (!cleaned.some(link => STEAM_LINK_ROW_RE.test(String(link.url || "")))) {
+      cleaned.push(steamStoreLink(replacement));
+    }
+    try {
+      await lib.update(game.id, { links: cleaned }, { automatic: true });
+      if (typeof lib.removeArtwork === "function") {
+        const manualArt = (game.manual && game.manual.art) || {};
+        for (const kind of ["cover", "background", "icon"]) {
+          if (game.media && game.media[kind] && !manualArt[kind]) {
+            await lib.removeArtwork(game.id, kind, { automatic: true });
+          }
+        }
+      }
+      delete marks[game.id];
+      repaired.push(game.name);
+    } catch {
+      // leave this game for the next audit
+    }
+  }
+  if (repaired.length) writeEnrichMarks(marks);
+  try {
+    if (typeof localStorage !== "undefined" && localStorage) {
+      localStorage.setItem(STEAM_LINK_AUDIT_KEY, String(now));
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return { checked: details.length, flagged: flaggedGames.length, repaired };
+}
+
+/**
  * IGN detail + Steam how-to-play for one title (same lookup the enrichment pipeline runs).
  * Falls back to an appid-only how-to-play lookup when the name search misses.
  */
@@ -887,13 +1038,13 @@ export async function verifiedHowToPlay(services, libraryTitle, queryName, appid
   let howto = null;
   let rejected = false;
   const matches = item =>
-    Boolean(item && item.matched && (!item.name || titleMatchScore(libraryTitle, item.name) > 0));
+    Boolean(item && item.matched && (!item.name || !steamNamesConflict(libraryTitle, item.name)));
   try {
     howto = await services.getHowToPlay(queryName || libraryTitle, appid);
   } catch (error) {
     howto = null;
   }
-  if (howto && howto.matched && howto.name && titleMatchScore(libraryTitle, howto.name) === 0) {
+  if (howto && howto.matched && howto.name && steamNamesConflict(libraryTitle, howto.name)) {
     rejected = true;
     howto = null;
     try {
@@ -926,7 +1077,7 @@ export async function resolveGameMetadata({ title, appid = "", services = DEFAUL
     } catch (error) {
       // keep the unmatched result
     }
-    if (howto && howto.matched && howto.name && titleMatchScore(title, howto.name) === 0) howto = null;
+    if (howto && howto.matched && howto.name && steamNamesConflict(title, howto.name)) howto = null;
   }
   return { ign, howto };
 }
@@ -1206,7 +1357,8 @@ export async function fetchArtworkForKind({
       }
     }
   }
-  const id = normalizeSteamAppid(appid) || normalizeSteamAppid(ign?.steamAppId);
+  // Only the caller's verified appid — never IGN's HLTB-mapped steamAppId (wrong-game art).
+  const id = normalizeSteamAppid(appid);
   let assetsPromise = null;
   const getAssets = () => {
     if (!id) return Promise.resolve(null);
@@ -1397,6 +1549,7 @@ export async function runMetadataEnrichment({
           let steamNone = Number((mark && mark.steamNone) || 0);
           let sweepFailed = false;
           let freshSteam = false;
+          let badLinkAppid = "";
 
           if (sweep && !appid) {
             const match = await findSteamMatch({ game, title, services });
@@ -1438,24 +1591,38 @@ export async function runMetadataEnrichment({
             } catch (error) {
               if (/unreachable|did not answer/i.test(String(error?.message || ""))) throw error;
             }
-            let appidFromIgn = false;
-            if (!appid) {
-              appid = normalizeSteamAppid(ign?.steamAppId);
-              appidFromIgn = Boolean(appid);
-            }
+            const linkAppid = appid;
+            const suppliedAppid = appid || normalizeSteamAppid(ign?.steamAppId);
             const lookupName = ign?.name || title || game.name;
-            const verified = await verifiedHowToPlay(services, game.name, lookupName, appid);
+            // Compare against the matched game's own name when we have it: a renamed library
+            // title (a nickname) must not make a valid Steam appid look like another game.
+            const verifyTitle = ign?.name || game.name;
+            const verified = await verifiedHowToPlay(services, verifyTitle, lookupName, suppliedAppid);
             howto = verified.howto;
-            // Only IGN's HLTB-mapped appid is dropped here; a link the entry already carries (or a
-            // verified exact-name Steam match) stays even when a renamed title fails verification.
-            if (verified.rejected && appidFromIgn) appid = "";
+            // An IGN HLTB appid only counts once the how-to-play name check confirms it.
+            if (!linkAppid) appid = verified.howto ? normalizeSteamAppid(verified.howto.appid) || "" : "";
+            if (verified.rejected && linkAppid) {
+              const replacement = verified.howto ? normalizeSteamAppid(verified.howto.appid) || "" : "";
+              if (replacement && replacement !== linkAppid) {
+                // Existing Steam link points at another game (bad legacy appid): drop its link
+                // row and use the name-verified replacement instead.
+                badLinkAppid = linkAppid;
+                appid = replacement;
+                freshSteam = true;
+              } else {
+                // No verified replacement (renamed/nickname entry): keep the existing link,
+                // but do not use a mismatched howto payload for this pass.
+                appid = linkAppid;
+                howto = null;
+              }
+            }
             if ((!howto || !howto.matched) && appid && title && !verified.rejected) {
               try {
                 howto = await services.getHowToPlay("", appid);
               } catch {
                 // keep null
               }
-              if (howto && howto.matched && howto.name && titleMatchScore(game.name, howto.name) === 0) {
+              if (howto && howto.matched && howto.name && steamNamesConflict(verifyTitle, howto.name)) {
                 howto = null;
               }
             }
@@ -1464,6 +1631,13 @@ export async function runMetadataEnrichment({
               const howtoAppid = normalizeSteamAppid(howto.appid);
               if (howtoAppid && !appid) appid = howtoAppid;
             }
+          }
+          if (badLinkAppid) {
+            const lockedArt = manualArtOf(game, mark);
+            const autoArt = ["icon", "cover", "background"].filter(
+              kind => !lockedArt[kind] && game.media?.[kind]
+            );
+            if (autoArt.length) kindsToFetch = [...new Set([...kindsToFetch, ...autoArt])];
           }
           // Steam "About this game" HTML: the text the detail page shows, stored as the description.
           let aboutOk = false;
@@ -1490,6 +1664,18 @@ export async function runMetadataEnrichment({
             if (!baseLinks.some(l => STEAM_LINK_ROW_RE.test(String(l.url || "")))) {
               patch = { ...(patch || {}), links: [...baseLinks, steamStoreLink(appid)] };
             }
+          }
+
+          if (badLinkAppid && !manualFieldsOf(game, mark).links) {
+            const baseLinks = (patch && patch.links) || (game.links || []).map(l => ({ kind: l.kind, url: l.url, label: l.label }));
+            const cleaned = baseLinks.filter(link => {
+              const match = String(link.url || "").match(STEAM_LINK_ROW_RE);
+              return !(match && match[1] === badLinkAppid);
+            });
+            if (appid && !cleaned.some(link => STEAM_LINK_ROW_RE.test(String(link.url || "")))) {
+              cleaned.push(steamStoreLink(appid));
+            }
+            patch = { ...(patch || {}), links: cleaned };
           }
 
           let changed = false;

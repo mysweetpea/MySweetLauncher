@@ -146,15 +146,15 @@ test("applyMetadataPick keeps an existing Steam link when the pick has no replac
   assert.doesNotMatch(next.links, /ign\.com\/games\/old/);
 });
 
-test("applyMetadataPick ignores the Spacewar placeholder app id and falls back to the IGN steamAppId", () => {
+test("applyMetadataPick ignores the Spacewar placeholder app id and never links IGN's steamAppId", () => {
   const { form: next, appid } = applyMetadataPick(
     { name: "Game", links: "" },
     { name: "Game", url: "https://www.ign.com/games/game", steamAppId: "456" },
     { matched: false },
     { appid: "480" }
   );
-  assert.equal(appid, "456");
-  assert.match(next.links, /https:\/\/store\.steampowered\.com\/app\/456/);
+  assert.equal(appid, "", "only a caller-verified appid may be linked");
+  assert.doesNotMatch(next.links || "", /store\.steampowered\.com/);
 });
 
 test("applyMetadataPick rejects unsafe or lookalike IGN urls and keeps the existing IGN page", () => {
