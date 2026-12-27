@@ -359,9 +359,8 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
       setMenu(null);
     };
     const onKey = event => {
-      if (event.key !== "Escape") return;
-      if (document.querySelector(".msp-select-menu")) return; // let the Select close itself first
-      setMenu(null);
+      // While a portalled Select is open its capture handler stops Escape first; this closes the menu.
+      if (event.key === "Escape") setMenu(null);
     };
     const onScroll = event => {
       if (event.target && event.target.closest && event.target.closest(".msp-select-menu")) return;

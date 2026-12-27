@@ -283,11 +283,6 @@ export function smartRulesText(rules, { match = "all" } = {}) {
 }
 
 /**
- * Games matching the rule chain, evaluated top to bottom. Each rule after the first carries its
- * own AND/OR connector (rule.join); legacy rules without one use the collection match mode.
- * Incomplete rule sets match nothing. Sorted by play time, then name.
- */
-/**
  * Which library entries a smart collection evaluates: status/completed rules mirror the hub's
  * Completed / Abandoned rows, which keep games after their install is gone — so those chains see
  * the whole library. Every other chain stays installed-only like the rest of the collections.
@@ -298,6 +293,11 @@ export function smartPool(hub, rules) {
   return statusAware ? hub.games || hub.installedGames || [] : hub.installedGames || hub.games || [];
 }
 
+/**
+ * Games matching the rule chain, evaluated top to bottom. Each rule after the first carries its
+ * own AND/OR connector (rule.join); legacy rules without one use the collection match mode.
+ * Incomplete rule sets match nothing. Sorted by play time, then name.
+ */
 export function smartGames(games, rules, { now = Date.now(), match = "all" } = {}) {
   if (!Array.isArray(rules) || !rules.length) return [];
   if (!smartRulesComplete(rules)) return [];
@@ -436,8 +436,10 @@ export function deriveHub(data) {
   });
   // collections expose the enriched games (facets attached) so tiles can show their genres
   const enriched = new Map(games.map(game => [game.id, game]));
-  // Owned-but-not-installed games (store-account imports) live only in Store views and search;
-  // every collection (genre, play style, uncategorised, smart, All games) is installed-only.
+  // Owned-but-not-installed games (store-account imports) live in Store views, search, the
+  // Completed/Abandoned status rows, and smart collections whose rules mention status/completed
+  // (smartPool); every other collection (genre, play style, uncategorised, All games) is
+  // installed-only.
   const isInstalled = game => game.installed !== false;
   const installedGames = games.filter(isInstalled);
 

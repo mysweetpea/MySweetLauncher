@@ -308,7 +308,10 @@ async function main() {
   await pickSelect(page, "pnd-status-year", "Custom year…");
   await page.waitForSelector('[data-testid="pnd-status-year-input"]', { timeout: 5000 });
   await page.waitForFunction(
-    () => !document.querySelector('[data-testid="pnd-status-btn"]')?.getAttribute("aria-busy"),
+    () => {
+      const btn = document.querySelector('[data-testid="pnd-status-btn"]');
+      return Boolean(btn) && !btn.getAttribute("aria-busy");
+    },
     null,
     { timeout: 6000 }
   );
