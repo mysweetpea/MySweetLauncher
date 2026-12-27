@@ -373,7 +373,12 @@ test("explorer() carries play time, dates, favorite, size and installed flag; me
   fs.mkdirSync(installDir, { recursive: true });
   fs.writeFileSync(path.join(installDir, "data.bin"), Buffer.alloc(64 * 1024));
 
-  const a = library.createGame(db, { name: "Installed One" });
+  const a = library.createGame(db, {
+    name: "Installed One",
+    genres: ["Shooter"],
+    tags: ["FPS"],
+    tagVotes: { FPS: 100 },
+  });
   library.updateGame(db, a.id, { playtimeSeconds: 3600, lastPlayedAt: daysAgo(1), favorite: true, installDir });
   const b = library.createGame(db, { name: "Loose One" });
   // installed follows the module's missing convention: any external entry marked uninstalled → false
@@ -390,9 +395,13 @@ test("explorer() carries play time, dates, favorite, size and installed flag; me
   assert.ok(ag.lastPlayedAt);
   assert.ok(ag.createdAt);
   assert.equal(ag.sizeBytes, null, "no size recorded yet");
+  assert.deepEqual(ag.storedGenres, ["Shooter"]);
+  assert.deepEqual(ag.tags, ["FPS"]);
+  assert.deepEqual(ag.tagVotes, { FPS: 100 });
   const bg = out.categories.flatMap(c => c.games).find(g => g.id === b.id);
   assert.equal(bg.installed, false);
   assert.equal(bg.favorite, false);
+  assert.equal(bg.tagVotes, null);
 
   if (process.platform === "win32") return; // no du on Windows; sizes stay unset there
   const measured = await library.measureInstallSizes(db);
