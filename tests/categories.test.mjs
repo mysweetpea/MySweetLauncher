@@ -602,6 +602,9 @@ test("hardening round 3: horror support gate, escape-room puzzle, tail-kept part
   // A genuine horror game with no atmosphere/anchor tags still scores Horror via its core tags.
   const genuine = smartGenreBucket({ genres: [], tags: ["Survival Horror", "Horror", "Action", "Singleplayer", "Indie"] });
   assert.equal(genuine.id, "horror");
+  // Horror-family genre labels count as support too (e.g. Survival Horror genre + Horror/Psych tags).
+  const genreHorror = smartGenreBucket({ genres: ["Survival Horror"], tags: ["Horror", "Psychological Horror", "Singleplayer"] });
+  assert.equal(genreHorror.id, "horror");
   // Escape-room game with Horror tags still lands Puzzle.
   const escapeRoom = smartGenreBucket({
     genres: ["Adventure", "Casual", "Free To Play"],

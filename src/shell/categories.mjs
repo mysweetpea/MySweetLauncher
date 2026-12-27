@@ -683,7 +683,9 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   // even when Steam sorts them lower (e.g. Among Us 3D has Minigames at #20).
   const allTags = (tags || []).map(normToken).filter(Boolean);
   const tagList = [...allTags.slice(0, TAG_CAP), ...allTags.slice(TAG_CAP).filter(token => TAIL_KEEP_TAGS.has(token))];
-  const horrorSupported = tagList.some(token => HORROR_SUPPORT.has(token)) || genreList.includes("horror");
+  const horrorSupported =
+    tagList.some(token => HORROR_SUPPORT.has(token)) ||
+    genreList.some(token => Object.hasOwn(BUCKET_GENRES.horror, token) || /horror/i.test(token));
   tagList.forEach((token, index) => {
     const factor = tagStrength(token, index, tagList.length, votes);
     for (const bucket of GENRES) {
