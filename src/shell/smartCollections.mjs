@@ -457,7 +457,7 @@ export function deriveHub(data) {
     const facet = facetOf(game.id);
     const storedGenres = Array.isArray(game.storedGenres) ? game.storedGenres : [];
     const tags = Array.isArray(game.tags) ? game.tags : [];
-    const signature = matchSignature({ genres: storedGenres, tags });
+    const signature = matchSignature({ genres: storedGenres, tags, tagVotes: game.tagVotes || null });
     return {
       ...game,
       genres: [...facet.genres],

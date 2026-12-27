@@ -1477,6 +1477,7 @@ function explorerSteamMaps(db) {
 function explorerStoredMaps(db) {
   const storedGenres = new Map();
   const tags = new Map();
+  const tagVotes = new Map();
   for (const row of db
     .prepare("SELECT gg.game_id AS id, gr.name AS name FROM game_genres gg JOIN genres gr ON gr.id = gg.genre_id")
     .all()) {
@@ -1489,7 +1490,16 @@ function explorerStoredMaps(db) {
     if (!tags.has(row.id)) tags.set(row.id, []);
     tags.get(row.id).push(row.name);
   }
-  return { storedGenres, tags };
+  for (const row of db.prepare("SELECT key, value FROM kv WHERE key LIKE 'tagvotes:%'").all()) {
+    if (!row.value) continue;
+    try {
+      const parsed = JSON.parse(row.value);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) tagVotes.set(row.key.slice("tagvotes:".length), parsed);
+    } catch {
+      // ignore malformed vote cache entries
+    }
+  }
+  return { storedGenres, tags, tagVotes };
 }
 
 const explorerGame = (row, steamMaps, storedMaps) => ({
@@ -1516,6 +1526,7 @@ const explorerGame = (row, steamMaps, storedMaps) => ({
   publisherName: row.publisher_name || "",
   storedGenres: (storedMaps && storedMaps.storedGenres.get(row.id)) || [],
   tags: (storedMaps && storedMaps.tags.get(row.id)) || [],
+  tagVotes: (storedMaps && storedMaps.tagVotes.get(row.id)) || null,
 });
 
 /**

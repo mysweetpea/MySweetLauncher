@@ -643,6 +643,7 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   }
 
   // Steam user tags: curated weights × popularity strength, regex fallback at low weight for unknown tags
+  const genreList = (genres || []).map(normToken).filter(Boolean);
   const tagList = (tags || []).map(normToken).filter(Boolean);
   tagList.forEach((token, index) => {
     const factor = tagStrength(token, index, tagList.length, votes);
@@ -657,9 +658,10 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
       scores[bucket.id] += biasBoost(bias, bucket.id, token) * factor;
     }
   });
-  // Roguelike Deckbuilder requires BOTH roguelike and deckbuilding evidence.
-  const hasRogue = tagList.some(token => /^(roguelike|roguelite|rogue-lite|rogue-like)$/.test(token) || /rogueli[kt]e? deck.?build/.test(token));
-  const hasDeck = tagList.some(token => /deck.?build/.test(token) || token === "card battler");
+  // Roguelike Deckbuilder requires BOTH roguelike and deckbuilding evidence (genre or tag).
+  const comboList = [...genreList, ...tagList];
+  const hasRogue = comboList.some(token => /^(roguelike|roguelite|rogue-lite|rogue-like)$/.test(token) || /rogueli[kt]e? deck.?build/.test(token));
+  const hasDeck = comboList.some(token => /deck.?build/.test(token) || token === "card battler");
   if (hasRogue && hasDeck) scores.roguelikedeckbuilder = (scores.roguelikedeckbuilder || 0) + 20;
 
   let best = null;
@@ -791,7 +793,7 @@ export function parsePlayableCategory(name) {
     };
     stripToken(mode.label);
     if (sub) stripToken(sub.label);
-    bucketLabel = rest.replace(/[^\p{L}\p{N} &'-]+/gu, " ").replace(/\s+/g, " ").trim();
+    bucketLabel = rest.replace(/[^\p{L}\p{N} &'/-]+/gu, " ").replace(/\s+/g, " ").trim();
     if (bucketLabel) {
       bucket = GENRES.find(entry => entry.label.toLowerCase() === bucketLabel.toLowerCase()) ||
         SIGNATURES.find(entry => entry.label.toLowerCase() === bucketLabel.toLowerCase()) || null;

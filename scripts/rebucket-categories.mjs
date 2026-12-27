@@ -150,6 +150,11 @@ for (const row of db.prepare("SELECT id, name FROM categories ORDER BY id").all(
   const retiredSignature = Boolean(genreText) && cat.isSignatureLabel(genreText) && !cat.isBuiltinGenre(genreText);
   const games = gamesOf(row.id);
 
+  if (!multiplayer && genreText && !genreIsKnown) {
+    skipped.push(`${row.name}: custom genre label (kept)`);
+    continue;
+  }
+
   if (multiplayer) {
     const planned = [];
     for (const game of games) {

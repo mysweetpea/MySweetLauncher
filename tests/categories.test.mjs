@@ -165,6 +165,7 @@ test("smartGenreBucket picks the best single genre bucket from metadata", async 
   // Roguelike Deckbuilder is promoted to a broad bucket (needs BOTH roguelike and deckbuilding)
   assert.equal(smartGenreBucket({ genres: ["Strategy"], tags: ["Deckbuilding", "Roguelike Deckbuilder", "Card Game"] }).id, "roguelikedeckbuilder");
   assert.equal(smartGenreBucket({ genres: ["Strategy"], tags: ["Roguelike", "Deckbuilder", "Strategy"] }).id, "roguelikedeckbuilder");
+  assert.equal(smartGenreBucket({ genres: ["Roguelike"], tags: ["Deckbuilder"] }).id, "roguelikedeckbuilder");
   assert.equal(smartGenreBucket({ genres: ["Action"], tags: ["Roguelike", "Action Roguelike", "Permadeath"] }).id, "roguelike");
   // story-rich adventure
   assert.equal(smartGenreBucket({ genres: ["Adventure"], tags: ["Story Rich", "Narrative", "Choices Matter", "Emotional"] }).id, "story");
@@ -200,6 +201,7 @@ test("edit-form category helpers round-trip Playable and Store categories", asyn
     bucket: "",
     bucketLabel: "",
   });
+  assert.equal(parsePlayableCategory("Playable: 👤Singleplayer 🎮Explosives / Combat🎮").bucketLabel, "Explosives / Combat");
   assert.deepEqual(parsePlayableCategory("Playable: 🤝Local 🛋️Co-op🛋️"), {
     mode: "local",
     sub: "coop",

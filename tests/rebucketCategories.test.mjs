@@ -200,6 +200,12 @@ test("rebucket-categories default pass retires Signature-only cards, keeps promo
     tags: ["Roguelike", "Deckbuilder", "Roguelike Deckbuilder"],
     categories: ["Playable: 👤Singleplayer 🃏Roguelike Deckbuilder🃏"],
   });
+  const custom = library.createGame(db, {
+    name: "Custom Novel",
+    genres: ["Visual Novel"],
+    tags: ["Story Rich"],
+    categories: ["Playable: 👤Singleplayer 🎮Visual Novel🎮"],
+  });
 
   const out = execFileSync(process.execPath, [script, dbPath], { encoding: "utf8" });
   assert.match(out, /Borderlands 4: Playable: 👤Singleplayer 🎯Looter Shooter🎯\s+->\s+Playable: 👤Singleplayer 🎯Shooter🎯/);
@@ -208,4 +214,5 @@ test("rebucket-categories default pass retires Signature-only cards, keeps promo
   assert.deepEqual(categoriesOf(db, tower.id).map(row => row.name), ["Playable: 👤Singleplayer 🏰Tower Defense🏰"]);
   assert.deepEqual(categoriesOf(db, metro.id).map(row => row.name), ["Playable: 👤Singleplayer 🍄Metroidvania🍄"]);
   assert.deepEqual(categoriesOf(db, deck.id).map(row => row.name), ["Playable: 👤Singleplayer 🃏Roguelike Deckbuilder🃏"]);
+  assert.deepEqual(categoriesOf(db, custom.id).map(row => row.name), ["Playable: 👤Singleplayer 🎮Visual Novel🎮"]);
 });

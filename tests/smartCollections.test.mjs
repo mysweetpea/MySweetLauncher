@@ -801,3 +801,18 @@ test("smart collection rules: stored genre, tag, and derived Signature", async (
   assert.ok(smartRuleOptions({ t: "tag" }, hub).includes("Looter Shooter"));
   assert.ok(smartRuleOptions({ t: "signature" }, hub).includes("Physics Brawler"));
 });
+
+
+test("Signature rule uses stored tagVotes when present (no flat-weight false positives)", async () => {
+  const { deriveHub, matchSmartRule } = await import("../src/shell/smartCollections.mjs");
+  const low = { ...game("l", "Low Vote Souls"), storedGenres: ["Action"], tags: ["FPS", "Souls-like"], tagVotes: { FPS: 5000, "Souls-like": 10 } };
+  const noVotes = { ...game("n", "No Vote Souls"), storedGenres: ["Action"], tags: ["FPS", "Souls-like"] };
+  const hub = deriveHub({
+    total: 2,
+    games: { l: low, n: noVotes },
+    categories: [{ id: 1, prefix: "Playable", parts: [{ icon: "👤", text: "Singleplayer" }, { icon: "🎯", text: "Shooter" }], games: [low, noVotes], count: 2 }],
+  });
+  assert.equal(hub.games.find(g => g.id === "l").signature, "");
+  assert.equal(matchSmartRule(hub.games.find(g => g.id === "l"), { t: "signature", v: "Souls-like" }), false);
+  assert.equal(hub.games.find(g => g.id === "n").signature, "Souls-like");
+});
