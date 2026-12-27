@@ -8,6 +8,7 @@ import {
   mergeSteamLinks,
   mergeSteamMatch,
   steamAppIdFromLinks,
+  normalizeSteamAppid,
   steamStoreUrl,
 } from "../src/shell/steamMatch.mjs";
 
@@ -126,4 +127,11 @@ test("applySteamEnrichment fills empty fields, keeps user values and counts what
   assert.ok(!filled.includes("developer"));
   assert.ok(filled.includes("description") && filled.includes("links") && filled.includes("categories"));
   assert.equal(linksToText([{ label: "IGN", url: "https://ign.com" }, { url: "https://x.dev" }]), "IGN | https://ign.com\nhttps://x.dev");
+});
+
+test("normalizeSteamAppid strips leading zeros and rejects the Spacewar placeholder", () => {
+  assert.equal(normalizeSteamAppid("0000298110"), "298110");
+  assert.equal(normalizeSteamAppid(" 291550 "), "291550");
+  assert.equal(normalizeSteamAppid("480"), "");
+  assert.equal(normalizeSteamAppid("0480"), "");
 });

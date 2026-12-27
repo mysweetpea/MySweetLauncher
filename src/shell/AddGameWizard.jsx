@@ -521,10 +521,10 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
   // for scoring — otherwise e.g. a "Horror" tag hidden by an IGN "Horror" genre stops counting.
   const scoringTags = useMemo(() => {
     if (!tagVotes || typeof tagVotes !== "object") return [...tagNames];
-    const have = new Set([...tagNames].map(tag => tag.toLowerCase()));
-    const extra = Object.keys(tagVotes).filter(tag => !have.has(tag.toLowerCase()));
+    const offered = new Set([...tagOptions].map(tag => tag.toLowerCase()));
+    const extra = Object.keys(tagVotes).filter(tag => !offered.has(tag.toLowerCase()));
     return [...tagNames, ...extra];
-  }, [tagNames, tagVotes]);
+  }, [tagNames, tagOptions, tagVotes]);
   const autoBucket = useMemo(
     () => smartGenreBucket({ genres: [...genreNames], tags: scoringTags, tagVotes, bias: readBucketLearning() }),
     [genreNames, scoringTags, tagVotes, learnRevision] // eslint-disable-line react-hooks/exhaustive-deps
