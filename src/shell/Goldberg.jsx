@@ -174,15 +174,14 @@ export function GoldBergCard({ gameId, onChanged }) {
   else if (status.tenokePending) prepareLabel = "Finish Goldberg switch";
   else if (supportedSwitch) prepareLabel = "Switch to Goldberg anyway";
   const canSwitch = !ubisoftEmu && !onlineFix;
-  const actions = (
-    <div className="gb-actions">
-      {/* Ubisoft Connect games have no Steam path; OnlineFix needs Steam running and already tracks */}
-      {canSwitch && (
+  const renderActionButtons = allowPrepare => (
+    <>
+      {allowPrepare && status.canPrepare && (
         <button
           type="button"
           className="btn btn-sm"
           data-testid="goldberg-prepare"
-          disabled={busy || restoring || !status.canPrepare}
+          disabled={busy || restoring}
           onClick={prepare}
         >
           {prepareLabel}
@@ -199,8 +198,10 @@ export function GoldBergCard({ gameId, onChanged }) {
           {restoring ? "Restoring…" : "Restore original emulator"}
         </button>
       )}
-    </div>
+    </>
   );
+  const hasActions = Boolean((canSwitch && status.canPrepare) || status.backup);
+  const actions = hasActions ? <div className="gb-actions">{renderActionButtons(canSwitch)}</div> : null;
 
   let uplayText = "";
   if (uplayInfo) {
@@ -255,32 +256,7 @@ export function GoldBergCard({ gameId, onChanged }) {
         {defsNote}
         {blockerNote}
         {alerts}
-        {(status.backup || status.canPrepare) && (
-          <div className="gb-actions">
-            {status.canPrepare && (
-              <button
-                type="button"
-                className="btn btn-sm"
-                data-testid="goldberg-prepare"
-                disabled={busy || restoring}
-                onClick={prepare}
-              >
-                {prepareLabel}
-              </button>
-            )}
-            {status.backup && (
-              <button
-                type="button"
-                className="btn btn-sm"
-                data-testid="goldberg-restore"
-                disabled={restoring || busy}
-                onClick={restore}
-              >
-                {restoring ? "Restoring…" : "Restore original emulator"}
-              </button>
-            )}
-          </div>
-        )}
+        {(status.canPrepare || status.backup) && <div className="gb-actions">{renderActionButtons(true)}</div>}
       </div>
     );
   }
@@ -343,7 +319,7 @@ export function GoldBergCard({ gameId, onChanged }) {
           </div>
         )}
         {alerts}
-        {(status.backup || !ubisoftEmu) && actions}
+        {actions}
       </div>
     );
   }

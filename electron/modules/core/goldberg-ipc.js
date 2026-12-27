@@ -185,6 +185,12 @@ function prepare(_event, gameId) {
       detectedLoaderAppid = "";
     }
     if (expectedAppid && detectedLoaderAppid && detectedLoaderAppid !== expectedAppid) {
+      const existingManifest = goldberg.readBackupManifest(t.exeDir);
+      if (!goldberg.backupOwnedBy(existingManifest, gameId)) {
+        throw new Error(
+          "This game folder already has a Goldberg backup from another library entry — restore or clear it there first."
+        );
+      }
       goldberg.setLoaderAppId(t.exeDir, expectedAppid);
       try {
         require("./achievements-ipc").tick({ force: true });
@@ -237,6 +243,7 @@ function prepare(_event, gameId) {
       args: t.cfg.args || "",
       appid,
       gameId,
+      rollback: true,
       // recorded in the backup manifest so restore can put the launch config back
       previous,
     });
@@ -269,14 +276,18 @@ function prepare(_event, gameId) {
         workingDir: t.cfg.workingDir || t.exeDir,
       },
     }, { automatic: true, overrideFields: ["launchConfig"] });
+    goldberg.discardRollback(result.rollback);
   } catch (error) {
-    // Roll a fresh switch back so the game is never half-converted (DLLs swapped, launch unchanged).
-    if (!hadBackup) {
+    // Undo the exact files prepare touched (even when an older backup existed), then drop a backup
+    // manifest created by this run so the folder matches the untouched launch config again.
+    if (result && result.rollback) {
       try {
-        if (goldberg.hasBackup(t.exeDir)) goldberg.restoreBackup(t.exeDir);
+        goldberg.rollbackPrepare(result.rollback);
       } catch {
-        // fall through to removing the backup folder
+        // best effort — surface the original failure
       }
+    }
+    if (!hadBackup) {
       try {
         fs.rmSync(goldberg.backupRoot(t.exeDir), { recursive: true, force: true });
       } catch {

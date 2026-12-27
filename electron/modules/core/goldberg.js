@@ -249,11 +249,73 @@ function validExeName(name) {
   return base;
 }
 
+/** Snapshot of the exact files a prepare call is about to touch (temp dir outside the game folder). */
+function makeRollbackSnapshot(gameDir, relPaths) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-goldberg-rollback-"));
+  const entries = [];
+  relPaths.forEach((raw, index) => {
+    const rel = safeRelPath(raw);
+    if (!rel) return;
+    const target = path.join(gameDir, rel);
+    let stat = null;
+    try {
+      stat = fs.statSync(target);
+    } catch {
+      stat = null;
+    }
+    if (stat && stat.isFile()) {
+      fs.copyFileSync(target, path.join(dir, `f${index}`));
+      entries.push({ path: rel, existed: true, saved: `f${index}` });
+    } else {
+      entries.push({ path: rel, existed: Boolean(stat), saved: "" });
+    }
+  });
+  fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ gameDir, entries }));
+  return { gameDir, dir, entries };
+}
+
+/** Put every file touched by prepare back exactly as it was (or delete files prepare created). */
+function rollbackPrepare(snapshot) {
+  if (!snapshot || !snapshot.dir) return null;
+  let restored = 0;
+  let removed = 0;
+  for (const entry of snapshot.entries || []) {
+    const rel = safeRelPath(entry.path);
+    if (!rel) continue;
+    const target = path.join(snapshot.gameDir, rel);
+    if (entry.existed) {
+      if (!entry.saved) continue; // directory or unreadable pre-state: leave it alone
+      const saved = path.join(snapshot.dir, entry.saved);
+      if (fs.existsSync(saved)) {
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.copyFileSync(saved, target);
+        restored += 1;
+      }
+    } else if (fs.existsSync(target)) {
+      fs.rmSync(target, { force: true, recursive: true });
+      removed += 1;
+    }
+  }
+  discardRollback(snapshot);
+  return { restored, removed };
+}
+
+function discardRollback(snapshot) {
+  if (!snapshot || !snapshot.dir) return;
+  try {
+    fs.rmSync(snapshot.dir, { recursive: true, force: true });
+  } catch {
+    // temp dir cleanup is best effort
+  }
+}
+
 /**
  * Copy the payload next to the game exe and write ColdClientLoader.ini.
- * Returns the loader path + ini path; throws when the payload is incomplete.
+ * Returns the loader path + ini path; throws when the payload is incomplete. With
+ * `rollback: true` the returned `rollback` snapshot stays alive so the caller can undo the
+ * whole switch if a later step fails (call discardRollback on success).
  */
-function prepare({ payload, gameDir, exeName, args = "", appid = "", previous = null, gameId = "" }) {
+function prepare({ payload, gameDir, exeName, args = "", appid = "", previous = null, gameId = "", rollback = false }) {
   const status = payloadStatus(payload);
   if (!status.ready) {
     throw new Error("Goldberg payload is not available — it ships with MySweetLauncher in binaries/goldberg");
@@ -270,9 +332,11 @@ function prepare({ payload, gameDir, exeName, args = "", appid = "", previous = 
     );
   }
   const hadManifest = Boolean(existing);
+  const touched = [...files, "ColdClientLoader.ini", ...swaps.map(pair => pair[0])];
+  const snapshot = makeRollbackSnapshot(gameDir, touched);
   try {
     // snapshot whatever we are about to overwrite so the switch is reversible
-    recordBackup(gameDir, [...files, "ColdClientLoader.ini", ...swaps.map(pair => pair[0])], { previous, gameId });
+    recordBackup(gameDir, touched, { previous, gameId });
     const copied = [];
     for (const file of files) {
       fs.copyFileSync(path.join(payload, file), path.join(gameDir, file));
@@ -284,15 +348,18 @@ function prepare({ payload, gameDir, exeName, args = "", appid = "", previous = 
     for (const [emu, orig] of swaps) {
       fs.copyFileSync(path.join(gameDir, orig), path.join(gameDir, emu));
     }
-    return { loader: path.join(gameDir, LOADER), ini, copied, backupDir: backupRoot(gameDir), swapped: swaps.map(pair => pair[0]) };
+    const out = { loader: path.join(gameDir, LOADER), ini, copied, backupDir: backupRoot(gameDir), swapped: swaps.map(pair => pair[0]) };
+    if (rollback) out.rollback = snapshot;
+    else discardRollback(snapshot);
+    return out;
   } catch (error) {
-    // Never leave a fresh switch half-applied (some DLLs copied, launch not switched).
+    // Never leave a half-applied switch (some DLLs copied/overwritten, ini or launch not switched).
+    try {
+      rollbackPrepare(snapshot);
+    } catch {
+      // best effort — surface the original failure
+    }
     if (!hadManifest) {
-      try {
-        if (hasBackup(gameDir)) restoreBackup(gameDir);
-      } catch {
-        // fall through to removing the backup folder
-      }
       try {
         fs.rmSync(backupRoot(gameDir), { recursive: true, force: true });
       } catch {
@@ -707,6 +774,8 @@ module.exports = {
   payloadStatus,
   iniText,
   prepare,
+  rollbackPrepare,
+  discardRollback,
   setLoaderAppId,
   backupOwnedBy,
   restorePolicy,

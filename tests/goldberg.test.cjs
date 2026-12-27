@@ -119,14 +119,54 @@ test("goldberg: a failed prepare leaves no backup folder or copied payload behin
   const payload = makePayload(dir);
   const gameDir = makeGame(dir);
   // Pre-existing emulator DLL gets overwritten by the payload copies, then the ini write fails
-  // (ColdClientLoader.ini is a directory) → rollback must put the original DLL back.
+  // (ColdClientLoader.ini is read-only) — AFTER the copy loop → rollback must put originals back.
   fs.writeFileSync(path.join(gameDir, "steamclient64.dll"), "old-emulator");
-  fs.mkdirSync(path.join(gameDir, "ColdClientLoader.ini"));
-  assert.throws(() => goldberg.prepare({ payload, gameDir, exeName: "Game.exe", appid: "1", gameId: "g" }));
-  assert.equal(goldberg.hasBackup(gameDir), false);
-  assert.equal(fs.existsSync(goldberg.backupRoot(gameDir)), false);
-  assert.equal(fs.existsSync(path.join(gameDir, goldberg.LOADER)), false, "copied loader was rolled back");
-  assert.equal(fs.readFileSync(path.join(gameDir, "steamclient64.dll"), "utf8"), "old-emulator", "original DLL restored");
+  fs.writeFileSync(path.join(gameDir, "ColdClientLoader.ini"), "ORIGINAL-INI");
+  fs.chmodSync(path.join(gameDir, "ColdClientLoader.ini"), 0o444);
+  try {
+    assert.throws(() => goldberg.prepare({ payload, gameDir, exeName: "Game.exe", appid: "1", gameId: "g" }));
+    assert.equal(goldberg.hasBackup(gameDir), false);
+    assert.equal(fs.existsSync(goldberg.backupRoot(gameDir)), false);
+    assert.equal(fs.existsSync(path.join(gameDir, goldberg.LOADER)), false, "copied loader was rolled back");
+    assert.equal(
+      fs.readFileSync(path.join(gameDir, "steamclient64.dll"), "utf8"),
+      "old-emulator",
+      "original DLL restored after copies ran"
+    );
+    assert.equal(fs.readFileSync(path.join(gameDir, "ColdClientLoader.ini"), "utf8"), "ORIGINAL-INI");
+  } finally {
+    fs.chmodSync(path.join(gameDir, "ColdClientLoader.ini"), 0o644);
+  }
+});
+
+test("goldberg: rollback snapshot undoes a completed prepare (with an older backup kept intact)", t => {
+  const dir = tmp(t);
+  const payload = makePayload(dir);
+  const gameDir = makeGame(dir);
+  fs.writeFileSync(path.join(gameDir, "steamclient64.dll"), "old-emulator");
+  // pretend an older Goldberg backup belongs to this same game
+  fs.mkdirSync(goldberg.backupRoot(gameDir), { recursive: true });
+  fs.writeFileSync(
+    path.join(goldberg.backupRoot(gameDir), "manifest.json"),
+    JSON.stringify({ version: 1, gameId: "g", previous: null, files: [] })
+  );
+  const out = goldberg.prepare({
+    payload,
+    gameDir,
+    exeName: "Game.exe",
+    appid: "1593500",
+    gameId: "g",
+    rollback: true,
+  });
+  assert.ok(out.rollback && out.rollback.dir);
+  assert.equal(fs.existsSync(out.loader), true);
+  const undone = goldberg.rollbackPrepare(out.rollback);
+  assert.ok(undone.removed >= 1);
+  assert.equal(fs.existsSync(out.loader), false, "loader removed by rollback");
+  assert.equal(fs.existsSync(path.join(gameDir, "ColdClientLoader.ini")), false, "ini removed by rollback");
+  assert.equal(fs.readFileSync(path.join(gameDir, "steamclient64.dll"), "utf8"), "old-emulator");
+  assert.equal(fs.existsSync(goldberg.backupRoot(gameDir)), true, "older backup manifest preserved");
+  assert.equal(fs.existsSync(out.rollback.dir), false, "rollback temp dir cleaned");
 });
 
 test("goldberg: setLoaderAppId rewrites ColdClientLoader.ini and steam_appid.txt", t => {
