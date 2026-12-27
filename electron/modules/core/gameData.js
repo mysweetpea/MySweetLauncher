@@ -14,6 +14,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { winePrefixFor, parsePrefixSets, isInsideDir } = require("./prefixPaths");
+const { copyGamePrefix, findReusableCopy } = require("./prefixCopy");
 const dataHomes = require("../library/dataHomes");
 
 function defaultDir(prefixesDir, gameId) {
@@ -170,6 +171,74 @@ function rememberActiveCopy({ prefixesDir, gameId, launchConfig, source, copiedA
   return applyActive({ ...lc, prefix: "" }, ps);
 }
 
+/** Every prefix dir inside `prefixesDir` that a current library game still references. */
+function referencedDataDirs(db, prefixesDir) {
+  const dirs = new Set();
+  const root = path.resolve(String(prefixesDir || ""));
+  if (!db || !root) return dirs;
+  for (const row of db.prepare("SELECT game_id, prefix, prefix_sets FROM launch_configs").all()) {
+    const gameRoot = path.join(root, String(row.game_id || ""));
+    if (isInsideDir(root, gameRoot)) dirs.add(path.resolve(gameRoot));
+    const ps = parsePrefixSets(row.prefix_sets);
+    for (const set of ps.sets) if (set.dir && isInsideDir(root, set.dir)) dirs.add(path.resolve(set.dir));
+    if (row.prefix && isInsideDir(root, row.prefix)) dirs.add(path.resolve(row.prefix));
+  }
+  return dirs;
+}
+
+/** Managed prefix folders under `prefixesDir` that no current game references (old copies). */
+function orphanDataDirs({ db, prefixesDir }) {
+  const root = path.resolve(String(prefixesDir || ""));
+  if (!db || !root) return [];
+  const referenced = referencedDataDirs(db, root);
+  let entries = [];
+  try {
+    entries = fs.readdirSync(root, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  return entries
+    .filter(entry => entry.isDirectory() && !entry.name.startsWith("."))
+    .map(entry => path.join(root, entry.name))
+    .filter(dir => !referenced.has(path.resolve(dir)));
+}
+
+/**
+ * Copy a data home into a game's own prefix, reusing an unreferenced managed copy previously
+ * cloned from the same source (renamed into the target slot, then refreshed from the source) so
+ * delete/re-import cycles don't accumulate duplicate copies.
+ */
+async function copyOrReusePrefix({ db, prefixesDir, gameId, targetDir, source, isCancelled = null }) {
+  const root = path.resolve(String(prefixesDir || ""));
+  const gameRoot = targetDir ? path.resolve(String(targetDir)) : path.join(root, String(gameId || ""));
+  let reusedFrom = "";
+  if (!fs.existsSync(path.join(gameRoot, "pfx", "drive_c"))) {
+    const reusable = await findReusableCopy({ prefixesDir: root, source, referencedDirs: referencedDataDirs(db, root) });
+    if (reusable && path.resolve(reusable) !== gameRoot) {
+      await fs.promises.mkdir(path.dirname(gameRoot), { recursive: true });
+      try {
+        await fs.promises.rm(gameRoot, { recursive: true, force: true });
+        await fs.promises.rename(reusable, gameRoot);
+        reusedFrom = reusable;
+      } catch {
+        // reuse is an optimisation; fall back to a normal copy
+      }
+    }
+  }
+  try {
+    return await copyGamePrefix({ source, prefixesDir: root, gameId, targetDir: gameRoot, isCancelled });
+  } catch (error) {
+    if (reusedFrom && fs.existsSync(gameRoot)) {
+      try {
+        await fs.promises.rename(gameRoot, reusedFrom);
+      } catch {
+        // best effort — never lose the adopted prefix path silently
+      }
+    }
+    throw error;
+  }
+}
+
 /**
  * Delete one data set: moves its own prefix folder to Trash and removes it from the list (the
  * default slot stays as a fresh empty prefix). A shared external prefix is never deleted — the
@@ -208,4 +277,7 @@ module.exports = {
   selectGameDataSet,
   rememberActiveCopy,
   deleteGameDataSet,
+  referencedDataDirs,
+  orphanDataDirs,
+  copyOrReusePrefix,
 };

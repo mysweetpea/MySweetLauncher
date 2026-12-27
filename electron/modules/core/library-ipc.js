@@ -525,11 +525,24 @@ function registerHandlers() {
         error.code = "MSP_CONFLICT";
         throw error;
       }
-      await copyGamePrefix({ source, prefixesDir: prefixesDir(), gameId: payload.id });
-      payload.launchConfig = {
+      const pDir = prefixesDir();
+      await gameData.copyOrReusePrefix({ db: db(), prefixesDir: pDir, gameId: payload.id, source });
+      const copiedAt = new Date().toISOString();
+      const lcBase = {
         ...payload.launchConfig,
+        prefix: "",
         prefixSource: source,
-        prefixCopiedAt: new Date().toISOString(),
+        prefixCopiedAt: copiedAt,
+      };
+      payload.launchConfig = {
+        ...lcBase,
+        prefixSets: gameData.rememberActiveCopy({
+          prefixesDir: pDir,
+          gameId: payload.id,
+          launchConfig: lcBase,
+          source,
+          copiedAt,
+        }).prefixSets,
       };
     }
     let created;
@@ -552,7 +565,7 @@ function registerHandlers() {
       const prevLc = prev.launchConfig || {};
       const pDir = prefixesDir();
       const targetDir = activeOwnPrefixRoot({ prefixesDir: pDir, gameId: id, launchConfig: prevLc });
-      await copyGamePrefix({ source, prefixesDir: pDir, gameId: id, targetDir });
+      await gameData.copyOrReusePrefix({ db: db(), prefixesDir: pDir, gameId: id, targetDir, source });
       const copiedAt = new Date().toISOString();
       next.launchConfig = gameData.rememberActiveCopy({
         prefixesDir: pDir,
@@ -596,7 +609,7 @@ function registerHandlers() {
     if (path.resolve(resolved) === path.resolve(targetDir, "pfx")) {
       throw new Error("This game already uses its own prefix");
     }
-    await copyGamePrefix({ source, prefixesDir: pDir, gameId, targetDir });
+    await gameData.copyOrReusePrefix({ db: db(), prefixesDir: pDir, gameId, targetDir, source });
     const nextLc = gameData.rememberActiveCopy({
       prefixesDir: pDir,
       gameId,

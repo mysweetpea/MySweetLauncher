@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
-const { copyGamePrefix } = require("../electron/modules/core/prefixCopy");
+const { copyGamePrefix, readManifest } = require("../electron/modules/core/prefixCopy");
 const { activeOwnPrefixRoot } = require("../electron/modules/core/prefixPaths");
 const {
   gameDataInfo,
@@ -12,6 +12,8 @@ const {
   selectGameDataSet,
   rememberActiveCopy,
   deleteGameDataSet,
+  copyOrReusePrefix,
+  orphanDataDirs,
 } = require("../electron/modules/core/gameData");
 const { openDatabase } = require("../electron/modules/core/msp-db");
 const library = require("../electron/modules/core/library");
@@ -252,4 +254,41 @@ test("launch_configs.prefix_sets round-trips through the DB and survives plain l
   const after = library.getGame(db, game.id);
   assert.equal(after.launchConfig.prefixSets.sets.length, 2);
   assert.equal(after.launchConfig.prefixSets.active, lc.prefixSets.active);
+});
+
+test("copyOrReusePrefix reuses an unreferenced copy from the same source instead of cloning again", async t => {
+  const root = tmp(t, "msp-gamedata-reuse-");
+  const source = makeSource(root, "ascendara");
+  const prefixesDir = path.join(root, "prefixes");
+  await copyGamePrefix({ source, prefixesDir, gameId: "old-game" });
+  assert.equal(readManifest(path.join(prefixesDir, "old-game")).source, source);
+  const db = { prepare: () => ({ all: () => [] }) };
+  await copyOrReusePrefix({ db, prefixesDir, gameId: "new-game", source });
+  assert.equal(fs.existsSync(path.join(prefixesDir, "old-game")), false, "the old slot is moved, not duplicated");
+  assert.equal(
+    fs.readFileSync(path.join(prefixesDir, "new-game", "pfx", "drive_c", "users", "steamuser", "Saved Games", "Game", "slot.sav"), "utf8"),
+    "save-1"
+  );
+  assert.equal(readManifest(path.join(prefixesDir, "new-game")).source, source);
+  // a referenced dir is never stolen
+  const referencedDb = {
+    prepare: () => ({ all: () => [{ game_id: "new-game", prefix: "", prefix_sets: "{}" }] }),
+  };
+  fs.rmSync(path.join(prefixesDir, "new-game", ".msp-game-data.json"), { force: true });
+  await copyOrReusePrefix({ db: referencedDb, prefixesDir, gameId: "third-game", source });
+  assert.equal(fs.existsSync(path.join(prefixesDir, "new-game")), true, "referenced prefix stays put");
+  assert.equal(fs.existsSync(path.join(prefixesDir, "third-game", "pfx", "drive_c")), true);
+});
+
+test("orphanDataDirs lists only managed folders no current game references", async t => {
+  const root = tmp(t, "msp-gamedata-orphan-");
+  const source = makeSource(root, "ascendara");
+  const prefixesDir = path.join(root, "prefixes");
+  await copyGamePrefix({ source, prefixesDir, gameId: "live" });
+  await copyGamePrefix({ source, prefixesDir, gameId: "old" });
+  const liveDb = { prepare: () => ({ all: () => [{ game_id: "live", prefix: "", prefix_sets: "{}" }] }) };
+  const orphans = orphanDataDirs({ db: liveDb, prefixesDir }).map(dir => path.basename(dir));
+  assert.deepEqual(orphans, ["old"]);
+  const emptyDb = { prepare: () => ({ all: () => [] }) };
+  assert.deepEqual(orphanDataDirs({ db: emptyDb, prefixesDir }).map(dir => path.basename(dir)).sort(), ["live", "old"]);
 });

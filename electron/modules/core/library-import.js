@@ -1604,7 +1604,7 @@ async function mergeIntoGame(db, library, gameId, entry, prefixesDir = "", copyF
         launchConfig: current || {},
       });
       if (onCopy) onCopy(entry.name || game.name);
-      await copyGamePrefix({ source: wanted.prefix, prefixesDir, gameId, targetDir, isCancelled });
+      await gameData.copyOrReusePrefix({ db, prefixesDir, gameId, targetDir, source: wanted.prefix, isCancelled });
       copySource = wanted.prefix;
     } catch (error) {
       if (error && error.code === "MSP_CANCELLED") throw error;
@@ -1871,13 +1871,23 @@ async function importEntries({ db, entries, library, scannedSources, prefixesDir
             try {
               newId = crypto.randomUUID();
               reportCopy(entry.name);
-              await copyGamePrefix({ source, prefixesDir, gameId: newId, isCancelled });
+              await gameData.copyOrReusePrefix({ db, prefixesDir, gameId: newId, source, isCancelled });
               createdPrefixDir = path.join(prefixesDir, newId);
-              launchConfig = {
+              const lcBase = {
                 ...launchConfig,
                 prefix: "",
                 prefixSource: source,
                 prefixCopiedAt: now,
+              };
+              launchConfig = {
+                ...lcBase,
+                prefixSets: gameData.rememberActiveCopy({
+                  prefixesDir,
+                  gameId: newId,
+                  launchConfig: lcBase,
+                  source,
+                  copiedAt: now,
+                }).prefixSets,
               };
             } catch (error) {
               if (error && error.code === "MSP_CANCELLED") throw error;

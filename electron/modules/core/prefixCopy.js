@@ -21,6 +21,62 @@ const { winePrefixFor } = require("./prefixPaths");
 
 const USER_DIRS = ["users", "ProgramData"];
 const USER_FILES = ["user.reg", "userdef.reg"];
+const MANIFEST_NAME = ".msp-game-data.json";
+
+function readManifest(gameRoot) {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(path.join(gameRoot, MANIFEST_NAME), "utf8"));
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeManifest(gameRoot, { source, copiedAt }) {
+  const existing = readManifest(gameRoot) || {};
+  const payload = {
+    version: 1,
+    source: source ? path.resolve(String(source)) : existing.source || "",
+    copiedAt: copiedAt || new Date().toISOString(),
+    createdAt: existing.createdAt || new Date().toISOString(),
+  };
+  try {
+    const file = path.join(gameRoot, MANIFEST_NAME);
+    const tmp = `${file}.tmp-${process.pid}`;
+    fs.writeFileSync(tmp, `${JSON.stringify(payload, null, 2)}\n`);
+    fs.renameSync(tmp, file);
+  } catch {
+    // manifest is a convenience for reuse/cleanup; the prefix itself is the source of truth
+  }
+}
+
+/**
+ * Find an unreferenced managed prefix previously cloned from `source` so a re-import can adopt
+ * it instead of cloning another hundreds-of-MB copy. `referencedDirs` holds every dir a current
+ * game uses (default roots + data sets + shared paths inside prefixesDir).
+ */
+async function findReusableCopy({ prefixesDir, source, referencedDirs = [] }) {
+  if (!prefixesDir || !source) return "";
+  const wanted = path.resolve(String(source));
+  const referenced = new Set([...(referencedDirs || [])].filter(Boolean).map(dir => path.resolve(String(dir))));
+  let names = [];
+  try {
+    names = await fsp.readdir(prefixesDir, { withFileTypes: true });
+  } catch {
+    return "";
+  }
+  for (const entry of names) {
+    if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+    const dir = path.join(prefixesDir, entry.name);
+    if (referenced.has(path.resolve(dir))) continue;
+    const manifest = readManifest(dir);
+    if (!manifest || !manifest.source) continue;
+    if (path.resolve(String(manifest.source)) !== wanted) continue;
+    if (!fs.existsSync(path.join(dir, "pfx", "drive_c"))) continue;
+    return dir;
+  }
+  return "";
+}
 
 async function lstatSafe(file) {
   try {
@@ -138,6 +194,7 @@ async function copyGamePrefix({ source, prefixesDir, gameId, targetDir, isCancel
       await fsp.rm(stage, { recursive: true, force: true }).catch(() => {});
       throw error;
     }
+    writeManifest(gameRoot, { source, copiedAt: new Date().toISOString() });
     return { mode: "clone", path: gameRoot };
   }
   // refresh: overwrite the user data + registry from the source, leave Proton's files alone
@@ -166,7 +223,8 @@ async function copyGamePrefix({ source, prefixesDir, gameId, targetDir, isCancel
     error.code = "MSP_NOT_FOUND";
     throw error;
   }
+  writeManifest(gameRoot, { source, copiedAt: new Date().toISOString() });
   return { mode: "refresh", path: gameRoot };
 }
 
-module.exports = { copyGamePrefix, mergeCopy, sweepStaleStaging };
+module.exports = { copyGamePrefix, mergeCopy, sweepStaleStaging, findReusableCopy, readManifest, writeManifest, MANIFEST_NAME };

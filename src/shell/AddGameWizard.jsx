@@ -1573,15 +1573,25 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
       }
       const warnings = Array.isArray(out && out.warnings) ? out.warnings : [];
       const failedCount = Number(out && out.failedCount) || 0;
+      const addedCount = (Number(out && out.imported) || 0) + (Number(out && out.linked) || 0);
+      if (addedCount > 0) {
+        // Games are in: land the user on their library again. Warnings/copy failures are surfaced
+        // as a library notice instead of trapping them in the wizard.
+        setScanPhase("done");
+        setScanSelected(new Set());
+        onImported?.(out);
+        window.dispatchEvent(new Event(LIBRARY_CHANGED_EVENT));
+        onClose();
+        return;
+      }
       if (warnings.length || failedCount) {
-        // Keep the dialog open so copy failures / skipped rows / failed entries are readable.
+        // Nothing was added — keep the dialog open so the errors are readable.
         setScanPhase("ready");
         setScanError("");
         setScanSelected(new Set());
         setScanImportWarnings(warnings.slice(0, SCAN_IMPORT_WARNING_LIMIT));
         setScanImportNotice(
-          `Added ${Number(out.imported) || 0} game${Number(out.imported) === 1 ? "" : "s"}` +
-            (Number(out.linked) ? ` · linked ${Number(out.linked)}` : "") +
+          `Added 0 games` +
             (failedCount ? ` · ${failedCount} failed` : "") +
             ` — see the notes above${
               warnings.length > SCAN_IMPORT_WARNING_LIMIT

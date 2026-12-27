@@ -148,6 +148,13 @@ test("importFolderSelections copies the chosen prefix into the game's own prefix
   assert.equal(saved.launchConfig.prefix, "", "own prefix — not the Ascendara path");
   assert.equal(saved.launchConfig.prefixSource, source);
   assert.ok(saved.launchConfig.prefixCopiedAt, "copy timestamp recorded");
+  assert.equal(saved.launchConfig.prefixSets.sets.length, 1, "copied folder import records its data set");
+  assert.equal(saved.launchConfig.prefixSets.sets[0].source, source);
+  assert.equal(saved.launchConfig.prefixSets.active, "default");
+  assert.ok(
+    fs.existsSync(path.join(prefixesDir, saved.id, ".msp-game-data.json")),
+    "a manifest lets a later re-import reuse this copy"
+  );
   assert.equal(
     fs.readFileSync(
       path.join(prefixesDir, saved.id, "pfx", "drive_c", "users", "steamuser", "Saved Games", "Game", "slot.sav"),

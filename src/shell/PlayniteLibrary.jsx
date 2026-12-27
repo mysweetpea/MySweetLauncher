@@ -1373,6 +1373,21 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
         onClose={() => setAdding(false)}
         onImported={out => {
           markNewGames(out && out.importedIds);
+          const importedCount = Number(out && out.imported) || 0;
+          const linkedCount = Number(out && out.linked) || 0;
+          const warnings = Array.isArray(out && out.warnings) ? out.warnings : [];
+          const failedCount = Number(out && out.failedCount) || 0;
+          if (importedCount + linkedCount > 0 && (warnings.length || failedCount)) {
+            const notes = warnings.slice(0, 2).join("; ");
+            setLibraryNotice(
+              `Added ${importedCount}${linkedCount ? ` · linked ${linkedCount}` : ""}` +
+                (failedCount ? ` · ${failedCount} failed` : "") +
+                ` — ${warnings.length || failedCount} note${(warnings.length || failedCount) === 1 ? "" : "s"}: ${notes}` +
+                `${warnings.length + failedCount > 2 ? " …" : ""}`
+            );
+          } else if (importedCount + linkedCount > 0) {
+            setLibraryNotice("");
+          }
           setReloadKey(k => k + 1);
           window.dispatchEvent(new Event(LIBRARY_CHANGED_EVENT));
         }}
