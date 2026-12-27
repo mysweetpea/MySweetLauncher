@@ -32,6 +32,7 @@ export function useLaunchState() {
             pid: payload.pid,
             pending: Boolean(payload.pending),
             paused: Boolean(payload.paused),
+            seconds: Number(payload.seconds) || 0,
           };
         } else {
           delete next[payload.gameId];

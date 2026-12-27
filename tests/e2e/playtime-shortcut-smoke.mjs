@@ -32,6 +32,7 @@ const env = {
   XDG_DATA_HOME: dataDir,
 };
 delete env.ELECTRON_RUN_AS_NODE;
+delete env.HYPRLAND_INSTANCE_SIGNATURE; // keep this smoke on the Electron global-shortcut backend
 const errors = [];
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 

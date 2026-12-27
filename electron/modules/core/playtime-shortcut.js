@@ -11,8 +11,7 @@ const launchIpc = require("./launch-ipc");
 const overlay = require("./overlay-host");
 const { getMainWindow, isOverlayWindow } = require("./window-identity");
 const { createShortcutHost } = require("./shortcut-host");
-
-const DEFAULT_HOTKEY = "CommandOrControl+Alt+P";
+const { PLAYTIME_HOTKEY: DEFAULT_HOTKEY } = require("./hotkey-defaults");
 const DEDUPE_MS = 300; // the in-launcher chord and the OS shortcut can fire together for one press
 
 let host = null;
@@ -91,8 +90,8 @@ function emitNotice(payload) {
 function toggle() {
   const now = Date.now();
   if (now - lastToggleAt < DEDUPE_MS) return { ok: true, deduped: true };
-  lastToggleAt = now;
   const result = launchIpc.togglePlaytimePause();
+  lastToggleAt = now;
   emitNotice(noticeFor(result));
   return result;
 }

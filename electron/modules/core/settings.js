@@ -15,6 +15,7 @@ const {
   writeFileAtomic,
 } = require("./secret-store");
 const { mergeNestedSettingValue } = require("./nested-setting");
+const { OVERLAY_HOTKEY, PLAYTIME_HOTKEY } = require("./hotkey-defaults");
 const { keyringVariesBySession, rememberPasswordStore } = require("./password-store");
 
 // The copy made before secrets moved to safeStorage holds every old value, so it only
@@ -145,10 +146,10 @@ class SettingsManager {
       // Auto-fetch a missing cover from the client-side web image search (Settings → General → Library artwork)
       mspAutoWebArt: true,
       // Overlay menu shortcut (Settings → General → Overlay): Electron accelerator string + on/off
-      mspOverlayHotkey: "CommandOrControl+Alt+O",
+      mspOverlayHotkey: OVERLAY_HOTKEY,
       mspOverlayHotkeyEnabled: true,
       // Playtime pause shortcut (Settings → General → Playtime): freezes/resumes the playtime clock
-      mspPlaytimeHotkey: "CommandOrControl+Alt+P",
+      mspPlaytimeHotkey: PLAYTIME_HOTKEY,
       mspPlaytimeHotkeyEnabled: true,
       // Section opened when the launcher starts (Settings → General → Open on launch)
       mspStartPage: "library",

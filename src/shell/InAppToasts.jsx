@@ -55,8 +55,15 @@ function ToastIcon({ icon, kind, tone }) {
     let fill = "none";
     if (kind === "playtime") {
       const key = String(tone || "").toLowerCase();
-      Fallback = key === "pause" ? Pause : key === "resume" ? Play : Gamepad2;
-      if (key === "pause" || key === "resume") fill = "currentColor";
+      if (key === "pause") {
+        Fallback = Pause;
+        fill = "currentColor";
+      } else if (key === "resume") {
+        Fallback = Play;
+        fill = "currentColor";
+      } else {
+        Fallback = Gamepad2;
+      }
     }
     return (
       <span className="ia-icon ia-icon-fallback" aria-hidden="true">
@@ -112,7 +119,9 @@ export function InAppToasts() {
         const completion = payload.kind === "completion";
         const status = payload.kind === "playtime";
         const toneKey = String(payload.tone || "").toLowerCase();
-        const tone = status ? toneKey || "idle" : completion ? "completion" : toneKey || "common";
+        let tone = toneKey || "common";
+        if (status) tone = toneKey || "idle";
+        else if (completion) tone = "completion";
         const pct = Number(payload.rarityPct);
         const rarityText =
           !status && !completion && payload.rarityRated && TONE_LABELS[toneKey]

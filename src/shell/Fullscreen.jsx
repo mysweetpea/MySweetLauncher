@@ -31,7 +31,7 @@ export default function Fullscreen() {
     const unsub = launchApi()?.onState?.(payload => {
       setRunning(prev => {
         const next = { ...prev };
-        if (payload.running) next[payload.gameId] = true;
+        if (payload.running) next[payload.gameId] = { paused: Boolean(payload.paused) };
         else delete next[payload.gameId];
         return next;
       });
@@ -45,6 +45,9 @@ export default function Fullscreen() {
 
   const cols = 6;
   const focused = games[index] || null;
+  const focusedRunning = focused ? running[focused.id] : null;
+  let runSuffix = "";
+  if (focusedRunning) runSuffix = focusedRunning.paused ? " · ● Paused" : " · ● Running";
 
   const move = useCallback(
     (dx, dy) => {
@@ -162,10 +165,10 @@ export default function Fullscreen() {
               {focused.status?.name ? ` · ${focused.status.name}` : ""}
               {focused.rating != null ? ` · ${focused.rating}/5` : ""}
               {focused.playtimeSeconds ? ` · ${Math.round(focused.playtimeSeconds / 3600)}h played` : ""}
-              {running[focused.id] ? (running[focused.id].paused ? " · ● Paused" : " · ● Running") : ""}
+              {runSuffix}
             </p>
             <button type="button" className="fs-play" data-testid="fs-play" onClick={launch}>
-              {running[focused.id] ? "▶ Playing" : "▶ Play"}
+              {focusedRunning ? "▶ Playing" : "▶ Play"}
             </button>
           </>
         ) : (

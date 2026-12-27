@@ -92,7 +92,13 @@ function createShortcutHost(options) {
   if (!defaultAccelerator || !acceleratorKey || !enabledKey) {
     throw new Error("createShortcutHost requires defaultAccelerator, acceleratorKey and enabledKey");
   }
+  if (!triggerFileName || !recordFileName) {
+    throw new Error("createShortcutHost requires triggerFile and recordFile");
+  }
   const tag = name || "shortcut";
+  const fireTrigger = () => {
+    if (typeof onTrigger === "function") onTrigger();
+  };
   const readSettings =
     typeof getSettings === "function"
       ? getSettings
@@ -224,7 +230,7 @@ function createShortcutHost(options) {
       hyprBurst = setTimeout(() => {
         hyprBurst = null;
       }, HYPRLAND_BURST_MS);
-      if (typeof onTrigger === "function") onTrigger();
+      fireTrigger();
     });
     hyprReady = true;
   }
@@ -320,9 +326,7 @@ function createShortcutHost(options) {
       }
       registered = "";
       try {
-        ok = globalShortcut.register(accelerator, () => {
-          if (typeof onTrigger === "function") onTrigger();
-        });
+        ok = globalShortcut.register(accelerator, fireTrigger);
       } catch (e) {
         ok = false;
         error = e && e.message ? e.message : String(e);
@@ -334,11 +338,7 @@ function createShortcutHost(options) {
         // put the old shortcut back so a taken chord never leaves the user with nothing
         if (previous) {
           try {
-            if (
-              globalShortcut.register(previous, () => {
-                if (typeof onTrigger === "function") onTrigger();
-              })
-            ) {
+            if (globalShortcut.register(previous, fireTrigger)) {
               registered = previous;
             }
           } catch {

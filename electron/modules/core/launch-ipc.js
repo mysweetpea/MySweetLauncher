@@ -161,6 +161,9 @@ function resumeSession(entry, now = Date.now()) {
   entry.pausedMs = (entry.pausedMs || 0) + Math.max(0, now - entry.pausedAt);
   entry.pausedAt = null;
   startHeartbeat(entry);
+  try {
+    launch.heartbeatSession(entry.db, entry.sessionId, entry.startedMs, pauseMsOf(entry, now));
+  } catch {}
   return true;
 }
 
@@ -548,17 +551,17 @@ function togglePlaytimePause() {
   const shouldPause = entries.some(entry => !entry.pausedAt);
   const now = Date.now();
   let pausedForMs = 0;
-  if (!shouldPause) {
-    for (const entry of entries) {
-      if (entry.pausedAt) pausedForMs = Math.max(pausedForMs, now - entry.pausedAt);
-    }
-  }
   const changed = [];
   for (const entry of entries) {
-    const ok = shouldPause ? pauseSession(entry, now) : resumeSession(entry, now);
-    if (ok) changed.push(entry);
+    if (shouldPause) {
+      if (pauseSession(entry, now)) changed.push(entry);
+      continue;
+    }
+    if (entry.pausedAt) pausedForMs = Math.max(pausedForMs, now - entry.pausedAt);
+    if (resumeSession(entry, now)) changed.push(entry);
   }
-  const seconds = changed[0] ? sessionSeconds(changed[0], now) : sessionSeconds(entries[0], now);
+  if (!changed.length) return { ok: true, paused: false, count: 0, reason: "no-session" };
+  const seconds = sessionSeconds(changed[0], now);
   for (const entry of changed) {
     broadcast({
       gameId: entry.gameId,
@@ -573,9 +576,9 @@ function togglePlaytimePause() {
   return {
     ok: true,
     paused: shouldPause,
-    count: entries.length,
+    count: changed.length,
     reason: "",
-    gameName: entries.map(entry => entry.name || entry.gameId).join(", "),
+    gameName: changed.map(entry => entry.name || entry.gameId).join(", "),
     seconds,
     pausedForMs,
   };

@@ -11,7 +11,6 @@ import {
   SlidersHorizontal,
   TimerReset,
 } from "lucide-react";
-import { isMacPlatform } from "@/utils/dom";
 import { useSetting } from "./useSetting.js";
 import { LAUNCHERS_SETTING_KEY, normalizeLaunchers, syncGameLaunchers } from "./launchers.mjs";
 import {

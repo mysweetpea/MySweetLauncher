@@ -36,7 +36,6 @@ contextBridge.exposeInMainWorld("electron", {
       hotkeyState: () => ipcRenderer.invoke("msp:overlay:hotkey-state"),
     },
     playtime: {
-      platform: process.platform,
       toggle: () => ipcRenderer.invoke("msp:playtime:toggle"),
       hotkeyState: () => ipcRenderer.invoke("msp:playtime:hotkey-state"),
       onNotice: callback => {

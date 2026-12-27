@@ -163,9 +163,10 @@ async function main() {
     assert.equal(playChanged.ok, true);
     assert.equal(readFileSync(playtimeRecord, "utf8"), JSON.stringify({ chord: "CTRL + ALT + L" }));
     const pUnbinds = luaCalls().filter(line => line.includes('hl.unbind("CTRL + ALT + L")')).length;
+    const pBinds = luaCalls().filter(line => line.includes('hl.bind("CTRL + ALT + P"')).length;
     await page.evaluate(() => window.electron.updateSetting("mspPlaytimeHotkey", "CommandOrControl+Alt+P"));
     await waitFor(() => luaCalls().filter(line => line.includes('hl.unbind("CTRL + ALT + L")')).length, n => n > pUnbinds);
-    await waitFor(() => luaCalls().filter(line => line.includes('hl.bind("CTRL + ALT + P"')).length, n => n >= 2);
+    await waitFor(() => luaCalls().filter(line => line.includes('hl.bind("CTRL + ALT + P"')).length, n => n > pBinds);
     assert.equal((await page.evaluate(() => window.electron.msp.playtime.hotkeyState())).ok, true);
 
     // 5. a chord Hyprland already owns is refused and the previous chord comes back
@@ -212,9 +213,11 @@ async function main() {
     assert.match(playtimeCardStatus, /Active in Hyprland, works in fullscreen games/);
 
     // 8. quitting releases both binds
+    const quitOUnbinds = luaCalls().filter(line => line.includes('hl.unbind("CTRL + ALT + O")')).length;
+    const quitPUnbinds = luaCalls().filter(line => line.includes('hl.unbind("CTRL + ALT + P")')).length;
     await app.close();
-    await waitFor(() => luaCalls().some(line => line.includes('hl.unbind("CTRL + ALT + O")')), Boolean);
-    await waitFor(() => luaCalls().some(line => line.includes('hl.unbind("CTRL + ALT + P")')), Boolean);
+    await waitFor(() => luaCalls().filter(line => line.includes('hl.unbind("CTRL + ALT + O")')).length, n => n > quitOUnbinds);
+    await waitFor(() => luaCalls().filter(line => line.includes('hl.unbind("CTRL + ALT + P")')).length, n => n > quitPUnbinds);
     console.log("hyprland shortcut smoke: PASS — bind + dont_inhibit, trigger toggles the overlay, re-assert, rebind, conflict, off/on, status line");
   } finally {
     await app.close().catch(() => {});

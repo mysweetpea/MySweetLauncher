@@ -139,6 +139,11 @@ body[data-mode="menu"] .stack { display: none; }
 }
 .toast-status .eyebrow { color: var(--tone-ink); }
 .toast-status .eyebrow-main i { background: var(--tone-ink); }
+.toast-status[data-tone="pause"] .fallback {
+  color: var(--tone-pause);
+  border-color: color-mix(in srgb, var(--tone-pause) 44%, transparent);
+}
+.toast-status[data-tone="pause"] .bar::after { background: linear-gradient(90deg, var(--tone-pause), color-mix(in srgb, var(--tone-pause) 55%, var(--ink))); }
 .toast-status[data-tone="resume"] .fallback {
   color: var(--tone-resume);
   border-color: color-mix(in srgb, var(--tone-resume) 42%, transparent);
@@ -455,7 +460,8 @@ function fallbackIcon(kind, tone) {
   fallback.className = "icon fallback";
   if (kind === "playtime") {
     const key = String(tone || "").toLowerCase();
-    fallback.innerHTML = key === "pause" ? PAUSE_SVG : key === "resume" ? PLAY_SVG : GAMEPAD_SVG;
+    const statusIcons = { pause: PAUSE_SVG, resume: PLAY_SVG };
+    fallback.innerHTML = statusIcons[key] || GAMEPAD_SVG;
   } else {
     fallback.innerHTML = TROPHY_SVG;
   }
@@ -538,7 +544,10 @@ function addToast(toast) {
     (toast.kind === "completion" ? " toast-completion" : "") +
     (isStatus ? " toast-status" : "");
   const toneKey = String(toast.tone || "").toLowerCase();
-  card.dataset.tone = isStatus ? toneKey || "idle" : toast.kind === "completion" ? "completion" : toneKey || "common";
+  let tone = toneKey || "common";
+  if (isStatus) tone = toneKey || "idle";
+  else if (toast.kind === "completion") tone = "completion";
+  card.dataset.tone = tone;
   card.appendChild(iconEl(toast.icon || "", toast.kind, toast.tone));
   const body = document.createElement("div");
   body.className = "toast-body";

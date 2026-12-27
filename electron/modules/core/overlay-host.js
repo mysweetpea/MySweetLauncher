@@ -12,7 +12,6 @@
  * the same surface. No executeJavaScript string injection and no persistent hidden window.
  */
 const { app, BrowserWindow, ipcMain, screen } = require("electron");
-const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { registerTrustedInternalWebContents } = require("./security");
@@ -30,7 +29,7 @@ const ACK_TIMEOUT_MS = 1500;
 const MENU_READY_TIMEOUT_MS = 2000;
 const STAGGER_MS = 110; // cascade: each queued card slides in just after the previous one
 const IDLE_LINGER_MS = 8000; // keep the composited surface warm briefly across quick unlock bursts
-const DEFAULT_OVERLAY_HOTKEY = "CommandOrControl+Alt+O";
+const { OVERLAY_HOTKEY: DEFAULT_OVERLAY_HOTKEY } = require("./hotkey-defaults");
 const HYPRLAND_TRIGGER_FILE = "overlay-hotkey.trigger";
 const HYPRLAND_RECORD_FILE = "overlay-hotkey.json";
 const OVERLAY_IPC_CHANNELS = [
@@ -550,10 +549,6 @@ function announceHotkey() {
   }
 }
 
-function applyHotkey(settings) {
-  return overlayShortcut().apply(settings);
-}
-
 function shutdown() {
   shuttingDown = true;
   if (shortcutHost) shortcutHost.shutdown();
@@ -575,7 +570,6 @@ module.exports = {
   initOverlayHost,
   showToast,
   applyPreferences,
-  applyHotkey,
   openMenu,
   closeMenu,
   toggleMenu,

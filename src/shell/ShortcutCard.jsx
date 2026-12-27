@@ -113,9 +113,7 @@ export default function ShortcutCard({
   else if (armed && !recording && state.ok !== false) {
     status = state.backend === "hyprland" ? "Active in Hyprland, works in fullscreen games" : "Shortcut active";
   }
-  let statusTone = "";
-  if (off) statusTone = " is-off";
-  else if (armed && !recording && state.ok === false) statusTone = " is-bad";
+  const statusTone = off ? " is-off" : "";
   const keys = formatAccelerator(shown, isMac)
     .split(isMac ? /\s+/ : /\+/)
     .filter(Boolean);
@@ -210,7 +208,7 @@ export default function ShortcutCard({
       </div>
 
       {registrationError || note ? (
-        <p className="set-hotkey-note sc-note" role="status">
+        <p className={"set-hotkey-note sc-note" + tone} role="status">
           {registrationError || note}
         </p>
       ) : status ? (

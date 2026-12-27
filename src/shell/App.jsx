@@ -59,8 +59,16 @@ export default function App() {
       if (event.repeat || isEditableTarget(event.target)) return;
       if (event.getModifierState && event.getModifierState("AltGraph")) return;
       if (playtimeHotkeyEnabled === false) return;
+      const current = playtimeHotkey || DEFAULT_PLAYTIME_HOTKEY;
+      // the overlay keeps the chord when both settings are equal (main refuses the duplicate)
+      if (
+        overlayHotkeyEnabled !== false &&
+        current === (overlayHotkey || DEFAULT_OVERLAY_HOTKEY)
+      ) {
+        return;
+      }
       const isMac = isMacPlatform(window.electron?.msp?.overlay?.platform);
-      if (!matchAccelerator(playtimeHotkey || DEFAULT_PLAYTIME_HOTKEY, event, isMac)) return;
+      if (!matchAccelerator(current, event, isMac)) return;
       event.preventDefault();
       Promise.resolve(window.electron?.msp?.playtime?.toggle?.()).catch(error => {
         console.error("[playtime] toggle failed:", error);
@@ -68,7 +76,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [playtimeHotkey, playtimeHotkeyEnabled]);
+  }, [playtimeHotkey, playtimeHotkeyEnabled, overlayHotkey, overlayHotkeyEnabled]);
   return (
     <HashRouter>
       <Routes>
