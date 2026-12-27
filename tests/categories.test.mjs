@@ -528,4 +528,17 @@ test("hardening: thin metadata guard, puzzle-platformer combo, closeCall signal"
   const result = smartGenreBucket({ genres: [], tags: ["Racing", "Driving"] });
   assert.equal(result.closeCall, false);
   assert.ok(result.margin > 0.15);
+  // Close call: the raw-score runner-up had the stronger single-tag signal and wins the tie-break.
+  const tie = smartGenreBucket({
+    genres: ["Action", "Adventure"],
+    tags: ["Adventure", "Action", "Local Co-Op", "Multiplayer", "Family Friendly", "Comedy", "Funny",
+      "Co-op", "Classic", "Platformer", "Controller", "Singleplayer", "Great Soundtrack",
+      "Local Multiplayer", "Action-Adventure"],
+    tagVotes: { Adventure: 72, Action: 63, "Local Co-Op": 41, Multiplayer: 40, "Family Friendly": 39,
+      Comedy: 29, Funny: 28, "Co-op": 25, Classic: 24, Platformer: 22, Controller: 21, Singleplayer: 18,
+      "Great Soundtrack": 14, "Local Multiplayer": 10, "Action-Adventure": 5 },
+  });
+  assert.equal(tie.closeCall, true);
+  assert.equal(tie.id, "platformers");
+  assert.ok(tie.scores.actionadventure > tie.score, "tie-break winner has lower raw score but stronger top tag");
 });

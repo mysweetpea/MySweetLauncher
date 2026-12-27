@@ -637,12 +637,17 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     for (const bucket of GENRES) {
       const genreMap = BUCKET_GENRES[bucket.id] || {};
       const curated = Object.hasOwn(genreMap, token) ? genreMap[token] : undefined;
+      let contribution = 0;
       if (curated !== undefined) {
-        scores[bucket.id] += curated;
+        contribution = curated;
       } else if (!KNOWN_GENRES.has(token) && (BUCKET_RULES[bucket.id] || []).some(rule => rule.test(token))) {
-        scores[bucket.id] += 1.0;
+        contribution = 1.0;
       }
-      scores[bucket.id] += biasBoost(bias, bucket.id, token);
+      contribution += biasBoost(bias, bucket.id, token);
+      if (contribution > 0) {
+        scores[bucket.id] += contribution;
+        if (contribution > topEvidence[bucket.id]) topEvidence[bucket.id] = contribution;
+      }
     }
   }
 
@@ -671,7 +676,10 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   const comboList = [...genreList, ...tagList];
   const hasRogue = comboList.some(token => /^(roguelike|roguelite|rogue-lite|rogue-like)$/.test(token) || /rogueli[kt]e? deck.?build/.test(token));
   const hasDeck = comboList.some(token => /deck.?build/.test(token) || token === "card battler");
-  if (hasRogue && hasDeck) scores.roguelikedeckbuilder = (scores.roguelikedeckbuilder || 0) + 20;
+  if (hasRogue && hasDeck) {
+    scores.roguelikedeckbuilder = (scores.roguelikedeckbuilder || 0) + 20;
+    topEvidence.roguelikedeckbuilder = Math.max(topEvidence.roguelikedeckbuilder || 0, 20);
+  }
   // Puzzle-platformers lean Puzzle: exact puzzle-platformer tag, or Puzzle in the top tags plus
   // strong platformer evidence (so action games with a buried Puzzle tag don't flip).
   const hasPuzzlePlatformerTag = comboList.includes("puzzle-platformer");
