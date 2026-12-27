@@ -23,7 +23,7 @@ import { YearPicker } from "./YearPicker.jsx";
 import LibraryHub from "./LibraryHub.jsx";
 import { COVER_ZOOM, HUB_ZOOM, RECOMP_ZOOM, clampZoom } from "./libraryZoom.mjs";
 import { COLLECTION_ORDER_EVENT, orderGames, readCollectionOrder, smartOrderScope } from "./hubOrder.mjs";
-import { artworkUrl, byPlaytime, collectionByKey, deriveHub, filterGames, normalizeSmartMatch, smartGames, smartRulesText } from "./smartCollections.mjs";
+import { artworkUrl, byPlaytime, collectionByKey, deriveHub, filterGames, normalizeSmartMatch, smartGames, smartPool, smartRulesText } from "./smartCollections.mjs";
 import { customStoreKeyExists } from "./customStores.mjs";
 import { isFormTarget } from "../utils/dom.js";
 import { nextGridIndex, rangeIds, rectFromPoints, tilesInMarquee } from "./gameSelection.mjs";
@@ -277,7 +277,7 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
         return {
           ...entry,
           match,
-          games: smartGames(hub.installedGames || hub.games, entry.rules, { match }),
+          games: smartGames(smartPool(hub, entry.rules), entry.rules, { match }),
           rulesText: smartRulesText(entry.rules, { match }),
         };
       }),
@@ -355,13 +355,18 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
   useEffect(() => {
     if (!menu) return undefined;
     const onDown = event => {
-      if (event.target && event.target.closest && event.target.closest(".pnl-ctx")) return;
+      if (event.target && event.target.closest && event.target.closest(".pnl-ctx, .msp-select-menu")) return;
       setMenu(null);
     };
     const onKey = event => {
-      if (event.key === "Escape") setMenu(null);
+      if (event.key !== "Escape") return;
+      if (document.querySelector(".msp-select-menu")) return; // let the Select close itself first
+      setMenu(null);
     };
-    const onScroll = () => setMenu(null);
+    const onScroll = event => {
+      if (event.target && event.target.closest && event.target.closest(".msp-select-menu")) return;
+      setMenu(null);
+    };
     window.addEventListener("mousedown", onDown, true);
     window.addEventListener("keydown", onKey);
     window.addEventListener("scroll", onScroll, true);

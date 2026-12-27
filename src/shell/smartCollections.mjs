@@ -188,7 +188,8 @@ export function matchSmartRule(game, rule, now = Date.now()) {
     case "status":
       return isStatus(game, rule.v);
     case "completed":
-      // same rule as the hub's Completed row: status Completed + that quarter
+      // same rule as the hub's Completed row: status Completed + that quarter (smartPool includes
+      // not-installed entries whenever a status/completed rule is in the chain)
       return statusPeriod(game) === rule.v;
     case "name":
       return game.name.toLowerCase().includes(String(rule.v || "").toLowerCase());
@@ -286,6 +287,17 @@ export function smartRulesText(rules, { match = "all" } = {}) {
  * own AND/OR connector (rule.join); legacy rules without one use the collection match mode.
  * Incomplete rule sets match nothing. Sorted by play time, then name.
  */
+/**
+ * Which library entries a smart collection evaluates: status/completed rules mirror the hub's
+ * Completed / Abandoned rows, which keep games after their install is gone — so those chains see
+ * the whole library. Every other chain stays installed-only like the rest of the collections.
+ */
+export function smartPool(hub, rules) {
+  const list = Array.isArray(rules) ? rules : [];
+  const statusAware = list.some(rule => rule && (rule.t === "status" || rule.t === "completed"));
+  return statusAware ? hub.games || hub.installedGames || [] : hub.installedGames || hub.games || [];
+}
+
 export function smartGames(games, rules, { now = Date.now(), match = "all" } = {}) {
   if (!Array.isArray(rules) || !rules.length) return [];
   if (!smartRulesComplete(rules)) return [];

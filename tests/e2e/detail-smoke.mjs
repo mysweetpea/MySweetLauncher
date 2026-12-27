@@ -306,6 +306,12 @@ async function main() {
   assert.equal(await page.locator('[data-testid="pnd-status-period"]').count(), 1, "year/quarter row appears for Completed");
   // custom year: "Custom year…" reveals a 4-digit input for any year
   await pickSelect(page, "pnd-status-year", "Custom year…");
+  await page.waitForSelector('[data-testid="pnd-status-year-input"]', { timeout: 5000 });
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="pnd-status-btn"]')?.getAttribute("aria-busy"),
+    null,
+    { timeout: 6000 }
+  );
   await page.fill('[data-testid="pnd-status-year-input"]', "2012");
   await page.waitForFunction(
     () => /2012 Q[1-4]/.test(document.querySelector('[data-testid="pnd-status-when"]')?.innerText || ""),

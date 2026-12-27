@@ -20,7 +20,6 @@ export function YearPicker({ value, options = [], onChange, testId, ariaLabel = 
       const seed = validCompletionYear(year) ? year : currentPeriod().year;
       setCustom(true);
       setDraft(String(seed));
-      onChange(seed);
       return;
     }
     setCustom(false);
@@ -49,11 +48,10 @@ export function YearPicker({ value, options = [], onChange, testId, ariaLabel = 
         <input
           className="completion-year-input"
           data-testid={`${testId}-input`}
-          type="number"
+          type="text"
           inputMode="numeric"
-          min="1900"
-          max="2100"
-          step="1"
+          pattern="[0-9]*"
+          maxLength={4}
           placeholder="Year"
           aria-label={`${ariaLabel} (custom)`}
           value={draft}

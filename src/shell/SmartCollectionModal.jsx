@@ -3,17 +3,7 @@ import { createPortal } from "react-dom";
 import { Plus, Sparkles, Trash2, X } from "lucide-react";
 import Select from "./Select.jsx";
 import { cleanError } from "./GameForm.jsx";
-import {
-  SMART_RULES,
-  newSmartRule,
-  normalizeSmartMatch,
-  smartGames,
-  smartRuleDef,
-  smartRuleJoin,
-  normalizeSmartRules,
-  smartRuleOptions,
-  smartRulesComplete,
-} from "./smartCollections.mjs";
+import { SMART_RULES, newSmartRule, normalizeSmartMatch, normalizeSmartRules, smartGames, smartPool, smartRuleDef, smartRuleJoin, smartRuleOptions, smartRulesComplete } from "./smartCollections.mjs";
 
 // Mirrors SMART_RULES_MAX in electron/modules/core/library.js — keep in sync
 const RULES_MAX = 20;
@@ -83,7 +73,7 @@ export default function SmartCollectionModal({ open, initial, hub, onClose, onSa
   if (!open) return null;
 
   const normalized = normalizeSmartRules(rules, match);
-  const matches = smartGames(hub.installedGames || hub.games, normalized.rules, { match: normalized.match });
+  const matches = smartGames(smartPool(hub, normalized.rules), normalized.rules, { match: normalized.match });
   const joins = normalized.rules.slice(1).map(rule => rule.join);
   const allAnd = joins.length > 0 && joins.every(join => join === "and");
   const allOr = joins.length > 0 && joins.every(join => join === "or");

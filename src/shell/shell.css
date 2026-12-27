@@ -9444,7 +9444,7 @@ html[data-reduce-motion="true"] .fscan-check input:checked::before { animation: 
 .completion-year-input::-webkit-outer-spin-button { appearance: none; margin: 0; }
 .pnl-ctx-custom { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 8px 8px; }
 .pnl-ctx-custom .msp-select-btn { min-width: 92px; }
-.pnl-ctx-custom .pnl-ctx-quarter-select .msp-select-btn { min-width: 68px; }
+.pnl-ctx-custom .msp-select-btn.pnl-ctx-quarter-select { min-width: 68px; }
 .pnl-ctx-set {
   padding: 6px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 650;
   color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);

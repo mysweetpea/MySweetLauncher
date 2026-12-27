@@ -9,27 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 
-import {
-  SMART_MODES,
-  SMART_RULES,
-  artworkUrl,
-  byPlaytime,
-  collectionByKey,
-  deriveHub,
-  filterGames,
-  formatBytes,
-  matchSmartRule,
-  normalizeSmartMatch,
-  newSmartRule,
-  smartGames,
-  smartRuleJoin,
-  smartRuleJoinLabel,
-  normalizeSmartRules,
-  smartRuleOptions,
-  smartRulesText,
-  smartRuleText,
-  smartRulesComplete,
-} from "../src/shell/smartCollections.mjs";
+import { SMART_MODES, SMART_RULES, artworkUrl, byPlaytime, collectionByKey, deriveHub, filterGames, formatBytes, matchSmartRule, newSmartRule, normalizeSmartMatch, normalizeSmartRules, smartGames, smartPool, smartRuleJoin, smartRuleJoinLabel, smartRuleOptions, smartRuleText, smartRulesComplete, smartRulesText } from "../src/shell/smartCollections.mjs";
 
 import { completionPeriod, periodLabel, statusPeriod, validCompletionYear } from "../src/shell/statuses.mjs";
 
@@ -745,6 +725,15 @@ test("status + completed rules and the Completed hub row", () => {
   assert.ok(statuses.includes("Completed") && statuses.includes("Abandoned") && !statuses.includes("Beaten"));
   const picked = smartGames(hub.installedGames, [{ t: "status", v: "Completed" }, { t: "completed", v: "2026 Q4", join: "and" }]);
   assert.deepEqual(picked.map(item => item.name), ["Alpha"]);
+  // status/completed smart rules mirror the rows: they evaluate every library entry (installed or not)
+  const abandonedPool = smartPool(hub, [{ t: "status", v: "Abandoned" }]);
+  assert.ok(abandonedPool.some(item => item.name === "Golf"), "status chains include not-installed games");
+  const abandonedSmart = smartGames(abandonedPool, [{ t: "status", v: "Abandoned" }]);
+  assert.deepEqual(abandonedSmart.map(item => item.name), ["Foxtrot", "Charlie", "Golf"]);
+  const customYearSmart = smartGames(smartPool(hub, [{ t: "completed", v: "2012 Q3" }]), [{ t: "completed", v: "2012 Q3" }]);
+  assert.deepEqual(customYearSmart.map(item => item.name), ["Hotel"]);
+  const otherPool = smartPool(hub, [{ t: "favorite", v: "1" }]);
+  assert.equal(otherPool.some(item => item.name === "Delta"), false, "non-status chains stay installed-only");
 });
 
 test("collection hub: tile caption meta helpers", () => {
