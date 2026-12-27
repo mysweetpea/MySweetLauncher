@@ -9,6 +9,7 @@ import {
   suggestedLaunchers,
   syncEnabledLaunchers,
   syncGameLaunchers,
+  trackBackgroundWork,
 } from "../src/shell/launchers.mjs";
 
 test("normalizeLaunchers keeps only known launcher ids and fills defaults", () => {
@@ -306,4 +307,19 @@ test("refreshLibrary folds the connected store accounts' owned library (deleted 
   const failed = await refreshLibrary(quiet);
   assert.deepEqual(failed.stores, null);
   assert.ok(failed.errors.some(line => /store accounts: vault locked/.test(line)), "a vault error is reported, not swallowed");
+});
+
+
+test("refreshLibrary reports busy while tracked startup work is still running", async t => {
+  let release;
+  const gate = new Promise(resolve => {
+    release = resolve;
+  });
+  const tracked = trackBackgroundWork(gate);
+  const result = await refreshLibrary();
+  assert.equal(result.busy, true, "startup imports/folds block a concurrent manual refresh");
+  release();
+  await tracked;
+  const after = await refreshLibrary({ metadataPass: async () => ({ busy: false, failed: 0 }) });
+  assert.notEqual(after.busy, true, "refresh runs once startup work settles");
 });

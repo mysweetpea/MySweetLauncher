@@ -2,7 +2,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Circle, CircleSlash, LayoutGrid, Pause, Pin, Plus, RefreshCw, Search, Trophy, X } from "lucide-react";
 import { useSetting } from "./useSetting.js";
-import { LIBRARY_CHANGED_EVENT, refreshLibrary } from "./launchers.mjs";
+import {
+  getLibraryNotice,
+  LIBRARY_CHANGED_EVENT,
+  LIBRARY_NOTICE_EVENT,
+  refreshLibrary,
+  setLibraryNotice,
+} from "./launchers.mjs";
 import {
   QUARTER_LABELS,
   completionYearOptions,
@@ -126,6 +132,7 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
   const [spin, setSpin] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState("");
+  const [refreshNotice, setRefreshNotice] = useState(() => getLibraryNotice());
   const refreshingRef = useRef(false);
   const refreshAbortRef = useRef(null);
   useEffect(() => {
@@ -148,6 +155,12 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
     setStoreQuery("");
   }
   useEffect(() => () => refreshAbortRef.current?.abort(), []);
+  useEffect(() => {
+    setRefreshNotice(getLibraryNotice());
+    const onNotice = event => setRefreshNotice((event && event.detail && event.detail.message) || "");
+    window.addEventListener(LIBRARY_NOTICE_EVENT, onNotice);
+    return () => window.removeEventListener(LIBRARY_NOTICE_EVENT, onNotice);
+  }, []);
   const spinRaf = useRef(0);
   const searchRef = useRef(null);
 
@@ -894,6 +907,8 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
                   refreshingRef.current = true;
                   setRefreshing(true);
                   setRefreshError("");
+                  setRefreshNotice("");
+                  setLibraryNotice("");
                   pulseRefresh();
                   const controller = new AbortController();
                   refreshAbortRef.current = controller;
@@ -902,7 +917,14 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
                       onChange: () => setReloadKey(k => k + 1),
                       signal: controller.signal,
                     });
-                    if (result && result.aborted) return;
+                    if (result && result.aborted) {
+                      setRefreshNotice("Refresh cancelled — background steps are finishing.");
+                      return;
+                    }
+                    if (result && result.busy) {
+                      setRefreshNotice("A refresh is already running — try again when it finishes.");
+                      return;
+                    }
                     if (result && Array.isArray(result.errors) && result.errors.length) {
                       setRefreshError(result.errors.map(cleanError).join(" · "));
                     }
@@ -917,6 +939,27 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
               >
                 <RefreshCw size={15} aria-hidden="true" />
                 <span className="pnl-btn-label">{refreshing ? "Refreshing…" : "Refresh"}</span>
+              </button>
+            )}
+            {section !== "layers" && refreshing && (
+              <button
+                type="button"
+                className="btn btn-sm pnl-btn"
+                data-testid="pnl-refresh-cancel"
+                aria-label="Cancel refresh"
+                title="Cancel refresh"
+                onClick={() => {
+                  const controller = refreshAbortRef.current;
+                  if (controller) controller.abort();
+                  try {
+                    Promise.resolve(window.electron?.msp?.library?.cancelSizes?.()).catch(() => {});
+                  } catch {
+                    // size measurement ends on its own if the bridge is unavailable
+                  }
+                }}
+              >
+                <X size={15} aria-hidden="true" />
+                <span className="pnl-btn-label">Cancel</span>
               </button>
             )}
             {section === "games" && (
@@ -959,6 +1002,11 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
       {refreshError && (
         <p className="pnl-error" role="alert" data-testid="pnl-refresh-error">
           {refreshError}
+        </p>
+      )}
+      {refreshNotice && !refreshError && (
+        <p className="muted-text" role="status" data-testid="pnl-refresh-note">
+          {refreshNotice}
         </p>
       )}
 

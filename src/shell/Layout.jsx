@@ -15,7 +15,15 @@ import {
   Users,
 } from "lucide-react";
 import { useSetting } from "./useSetting.js";
-import { GAME_LAUNCHERS, LAUNCHERS_SETTING_KEY, LIBRARY_CHANGED_EVENT, normalizeLaunchers, syncGameLaunchers } from "./launchers.mjs";
+import {
+  GAME_LAUNCHERS,
+  LAUNCHERS_SETTING_KEY,
+  LIBRARY_CHANGED_EVENT,
+  normalizeLaunchers,
+  setLibraryNotice,
+  syncGameLaunchers,
+  trackBackgroundWork,
+} from "./launchers.mjs";
 import { autoRefreshStoreAccounts, importStoreOwned } from "./storeAccounts.mjs";
 import { ENRICH_BATCH_LIMIT, runMetadataEnrichment } from "./enrich.mjs";
 import { subscribeIntegration } from "./integration.mjs";
@@ -162,11 +170,23 @@ export default function Layout() {
     // launcher toggles change (onboarding finish, Settings card) so new library entries land immediately.
     let disposed = false;
     let lastLaunchersKey = null;
+    const surfaceLauncherErrors = result => {
+      const problems = Object.entries(result || {})
+        .filter(([, value]) => value && value.error)
+        .map(([id, value]) => `${id}: ${value.error}`);
+      if (problems.length && !disposed) setLibraryNotice(`Launcher import issue — ${problems.join("; ")}`);
+    };
     const applyLaunchers = launchers => {
       const key = JSON.stringify(launchers);
       if (key === lastLaunchersKey) return;
       lastLaunchersKey = key;
-      if (GAME_LAUNCHERS.some(({ id }) => launchers[id])) syncGameLaunchers(launchers);
+      if (!GAME_LAUNCHERS.some(({ id }) => launchers[id])) return;
+      // Tracked so a manual Refresh clicked during startup reports busy instead of racing it.
+      trackBackgroundWork(syncGameLaunchers(launchers))
+        .then(surfaceLauncherErrors)
+        .catch(error => {
+          if (!disposed) setLibraryNotice(`Launcher import failed — ${(error && error.message) || String(error)}`);
+        });
     };
     window.electron
       ?.getSettings?.()
@@ -176,11 +196,24 @@ export default function Layout() {
         // Connected store accounts: re-fold the vault's owned library on every start (local, no
         // network) so a deleted entry that the account still owns comes back — Playnite re-imports
         // on library update the same way. Once a day this also re-fetches the account itself.
-        importStoreOwned("")
-          .catch(() => {})
-          .finally(() => autoRefreshStoreAccounts(settings).catch(() => {}));
+        trackBackgroundWork(importStoreOwned(""))
+          .catch(error => {
+            if (!disposed) setLibraryNotice(`Store library restore failed — ${(error && error.message) || String(error)}`);
+          })
+          .finally(() => {
+            autoRefreshStoreAccounts(settings)
+              .then(result => {
+                if (disposed || !result || !Array.isArray(result.errors) || !result.errors.length) return;
+                setLibraryNotice(`Daily store refresh failed — ${result.errors.join("; ")}`);
+              })
+              .catch(error => {
+                if (!disposed) setLibraryNotice(`Daily store refresh failed — ${(error && error.message) || String(error)}`);
+              });
+          });
       })
-      .catch(() => {});
+      .catch(error => {
+        if (!disposed) setLibraryNotice(`Settings could not be loaded — ${(error && error.message) || String(error)}`);
+      });
     const unsubscribeSettings = window.electron?.onSettingsChanged?.((_event, settings) => {
       if (disposed || !settings) return;
       applyLaunchers(normalizeLaunchers(settings[LAUNCHERS_SETTING_KEY]));

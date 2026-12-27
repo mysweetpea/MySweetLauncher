@@ -110,10 +110,11 @@ export function summarizeImport(summary) {
 
 /**
  * Once a day on startup (setting mspStoreAutoRefresh): refresh every connected account and
- * re-import its owned library. Returns the number of accounts refreshed (0 = nothing to do).
+ * re-import its owned library. Returns { refreshed, errors } (0 refreshed = nothing to do);
+ * one failing store never blocks the next.
  */
 export async function autoRefreshStoreAccounts(settings) {
-  if (settings && settings[STORE_AUTO_REFRESH_KEY] === false) return 0;
+  if (settings && settings[STORE_AUTO_REFRESH_KEY] === false) return { refreshed: 0, errors: [] };
   const today = new Date().toISOString().slice(0, 10);
   let last = "";
   try {
@@ -121,17 +122,18 @@ export async function autoRefreshStoreAccounts(settings) {
   } catch {
     // private mode / storage blocked — still refresh, just never stamp the date
   }
-  if (last === today) return 0;
+  if (last === today) return { refreshed: 0, errors: [] };
   const state = await storeAccountsState();
   const connected = (state.accounts || []).filter(account => account.connected);
-  if (!connected.length) return 0;
+  if (!connected.length) return { refreshed: 0, errors: [] };
   let refreshed = 0;
+  const errors = [];
   for (const account of connected) {
     try {
       await refreshStoreAccount(account.store);
       refreshed++;
-    } catch {
-      // The card shows per-account errors; never let one store block the next.
+    } catch (error) {
+      errors.push(`${account.store}: ${(error && error.message) || String(error)}`);
     }
   }
   // Offline start (nothing refreshed) retries on the next launch instead of waiting a day
@@ -142,5 +144,5 @@ export async function autoRefreshStoreAccounts(settings) {
       // ignore
     }
   }
-  return refreshed;
+  return { refreshed, errors };
 }

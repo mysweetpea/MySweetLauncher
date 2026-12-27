@@ -60,6 +60,7 @@ contextBridge.exposeInMainWorld("electron", {
       smartSave: input => ipcRenderer.invoke("msp:library:smartSave", input),
       smartDelete: id => ipcRenderer.invoke("msp:library:smartDelete", id),
       measureSizes: options => ipcRenderer.invoke("msp:library:measureSizes", options || {}),
+      cancelSizes: () => ipcRenderer.invoke("msp:library:cancelSizes"),
       steamAssets: appid => ipcRenderer.invoke("msp:library:steamAssets", appid),
       bulkUpdate: (ids, patch) => ipcRenderer.invoke("msp:library:bulkUpdate", ids, patch),
       bulkDelete: ids => ipcRenderer.invoke("msp:library:bulkDelete", ids),

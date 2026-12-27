@@ -7,7 +7,7 @@ const path = require("node:path");
 const mspDb = require("../electron/modules/core/msp-db.js");
 const library = require("../electron/modules/core/library.js");
 const importer = require("../electron/modules/core/library-import.js");
-const { copyGamePrefix } = require("../electron/modules/core/prefixCopy.js");
+const { copyGamePrefix, sweepStaleStaging } = require("../electron/modules/core/prefixCopy.js");
 
 function tmp(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-robust-"));
@@ -247,4 +247,19 @@ test("folder scan worker returns a result and at least one progress message off 
   const done = messages.find(msg => msg.type === "done");
   const all = [...done.result.groups.sure, ...done.result.groups.likely, ...done.result.groups.possible];
   assert.ok(all.some(row => row.name === "Worker Game"));
+});
+
+
+test("sweepStaleStaging removes dead-process prefix staging dirs at startup and keeps live ones", async t => {
+  const dir = tmp(t);
+  const dead = path.join(dir, ".game-one.msp-copying-999999-1700000000000");
+  const live = path.join(dir, `.game-two.msp-copying-${process.pid}-1700000000000`);
+  const normal = path.join(dir, "game-three");
+  fs.mkdirSync(dead, { recursive: true });
+  fs.mkdirSync(live, { recursive: true });
+  fs.mkdirSync(normal, { recursive: true });
+  await sweepStaleStaging(dir);
+  assert.equal(fs.existsSync(dead), false, "leftover from a killed process is removed");
+  assert.equal(fs.existsSync(live), true, "own-pid staging dir is left alone");
+  assert.equal(fs.existsSync(normal), true, "normal prefix data is untouched");
 });

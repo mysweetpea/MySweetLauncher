@@ -1198,30 +1198,50 @@ function homeRows(db) {
 }
 
 /** Installation Status Updater: re-check launch executables + imported install paths on disk. */
-function verifyInstallations(db) {
+async function verifyInstallations(db) {
   const rows = db
     .prepare(
       "SELECT g.id, g.name, lc.runner, lc.executable FROM games g JOIN launch_configs lc ON lc.game_id = g.id WHERE lc.executable != '' AND lc.runner NOT IN ('steam', 'emulator')"
     )
     .all();
-  const missing = [];
-  for (const row of rows) {
-    const executable = resolveHome(row.executable);
-    if (row.runner === "command") {
-      // Shell command lines (e.g. `echo …` or a bare xdg-open) are not filesystem paths; only
-      // verify commands the user entered as an absolute or ~/ path.
-      if (!/^(?:\/|~\/)/.test(executable)) continue;
+  const pathExists = async file => {
+    try {
+      await fs.promises.access(file);
+      return true;
+    } catch {
+      return false;
     }
-    if (!fs.existsSync(executable)) missing.push({ id: row.id, name: row.name, executable, runner: row.runner });
+  };
+  const missing = [];
+  // Async existence checks in batches: a large library on slow/mounted disks must never block
+  // the Electron main thread (Refresh keeps the window responsive while verifying).
+  for (let i = 0; i < rows.length; i += 64) {
+    const chunk = rows.slice(i, i + 64);
+    const checked = await Promise.all(
+      chunk.map(async row => {
+        const executable = resolveHome(row.executable);
+        if (row.runner === "command") {
+          // Shell command lines (e.g. `echo …` or a bare xdg-open) are not filesystem paths; only
+          // verify commands the user entered as an absolute or ~/ path.
+          if (!/^(?:\/|~\/)/.test(executable)) return null;
+        }
+        return (await pathExists(executable)) ? null : { id: row.id, name: row.name, executable, runner: row.runner };
+      })
+    );
+    for (const item of checked) if (item) missing.push(item);
   }
   const entries = db.prepare("SELECT id, install_path, installed FROM external_entries WHERE install_path IS NOT NULL AND install_path != ''").all();
   const update = db.prepare("UPDATE external_entries SET installed = ? WHERE id = ?");
   let flagged = 0;
-  for (const entry of entries) {
-    const exists = fs.existsSync(entry.install_path) ? 1 : 0;
-    if (exists !== Number(entry.installed)) {
-      update.run(exists, entry.id);
-      flagged += 1;
+  for (let i = 0; i < entries.length; i += 64) {
+    const chunk = entries.slice(i, i + 64);
+    const states = await Promise.all(chunk.map(entry => pathExists(entry.install_path)));
+    for (let j = 0; j < chunk.length; j += 1) {
+      const exists = states[j] ? 1 : 0;
+      if (exists !== Number(chunk[j].installed)) {
+        update.run(exists, chunk[j].id);
+        flagged += 1;
+      }
     }
   }
   return { checked: rows.length, missing, entriesChecked: entries.length, entriesFlagged: flagged, at: new Date().toISOString() };
@@ -2195,13 +2215,17 @@ async function measureInstallSizes(db, options = {}) {
   const missing = new Set([...states].filter(([, state]) => state === "missing").map(([dir]) => dir));
   const sizes = new Map();
   const deadline = Date.now() + 120000;
-  for (let i = 0; i < dirs.length; i += 64) {
+  const isCancelled = () => Boolean(options && typeof options.isCancelled === "function" && options.isCancelled());
+  for (let i = 0; i < dirs.length; i += 16) {
+    if (isCancelled()) break;
     const remaining = deadline - Date.now();
     if (remaining < 5000) break; // overall 2-minute budget spent; the next refresh retries
-    const chunk = dirs.slice(i, i + 64);
+    const chunk = dirs.slice(i, i + 16);
     await new Promise(done => {
-      execFile("du", ["-sk", "--", ...chunk], { maxBuffer: 16 * 1024 * 1024, timeout: remaining }, (error, stdout) => {
-        if (error) console.warn("measureInstallSizes: du failed:", error.message);
+      let killTimer = null;
+      const child = execFile("du", ["-sk", "--", ...chunk], { maxBuffer: 16 * 1024 * 1024, timeout: remaining }, (error, stdout) => {
+        if (killTimer) clearInterval(killTimer);
+        if (error && error.signal !== "SIGTERM") console.warn("measureInstallSizes: du failed:", error.message);
         for (const line of String(stdout || "").split("\n")) {
           const tab = line.indexOf("\t");
           if (tab < 1) continue;
@@ -2211,7 +2235,22 @@ async function measureInstallSizes(db, options = {}) {
         }
         done();
       });
+      if (options && typeof options.isCancelled === "function") {
+        // Cancel mid-du: terminate the running du within ~250 ms instead of waiting for a slow disk.
+        killTimer = setInterval(() => {
+          if (isCancelled()) {
+            clearInterval(killTimer);
+            killTimer = null;
+            try {
+              child.kill("SIGTERM");
+            } catch {
+              // already gone
+            }
+          }
+        }, 250);
+      }
     });
+    if (isCancelled()) break;
   }
   let updated = 0;
   const upd = force

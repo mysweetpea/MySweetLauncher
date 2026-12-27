@@ -88,6 +88,34 @@ const REFRESH_ENRICH_POLL_MS = 1500;
 const ABORTED = Symbol("aborted");
 const pendingWork = new Set();
 
+/** Track background library work (startup imports/folds) so a manual Refresh cannot overlap it. */
+export function trackBackgroundWork(promise) {
+  const source = Promise.resolve(promise);
+  pendingWork.add(source);
+  const clear = () => pendingWork.delete(source);
+  source.then(clear, clear);
+  return source;
+}
+
+let libraryNotice = "";
+export const LIBRARY_NOTICE_EVENT = "msp:library-notice";
+
+/** Persistent library problem notice (survives route changes; shown above the library grid). */
+export function setLibraryNotice(message) {
+  libraryNotice = message ? String(message) : "";
+  if (typeof window !== "undefined") {
+    try {
+      window.dispatchEvent(new CustomEvent(LIBRARY_NOTICE_EVENT, { detail: { message: libraryNotice } }));
+    } catch {
+      // no window
+    }
+  }
+}
+
+export function getLibraryNotice() {
+  return libraryNotice;
+}
+
 /** Race a pending promise (or null = timer only) against a timeout and an abort signal.
  * Resolves "resolved" | "rejected" | "timeout" | "aborted"; cleans up timer/listeners. */
 function raceWait(pending, ms, signal) {

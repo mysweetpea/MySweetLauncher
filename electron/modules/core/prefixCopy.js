@@ -71,6 +71,35 @@ async function mergeCopy(from, to, isCancelled = null) {
 }
 
 /**
+ * Remove leftover `.<gameId>.msp-copying-<pid>-<ts>` staging folders from a killed process.
+ * Live siblings (own pid / signalable pids) are left alone. Called by every clone and once at
+ * startup for the managed prefixes directory.
+ */
+async function sweepStaleStaging(dir) {
+  const pidAlive = pid => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (error) {
+      return error?.code === "EPERM"; // alive, just not signalable by this user
+    }
+  };
+  let names = [];
+  try {
+    names = await fsp.readdir(dir);
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    const marker = name.indexOf(".msp-copying-");
+    if (!name.startsWith(".") || marker === -1) continue;
+    const pid = Number(name.slice(marker + ".msp-copying-".length).split("-")[0]);
+    if (pid === process.pid || (pid && pidAlive(pid))) continue;
+    await fsp.rm(path.join(dir, name), { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/**
  * Clone (first time) or refresh (existing prefix) another launcher's prefix into this game's
  * own prefix. `source` is the data home root (compatdata root or direct WINEPREFIX).
  * Returns { mode: "clone" | "refresh", path } or throws when the source is not a prefix.
@@ -91,25 +120,8 @@ async function copyGamePrefix({ source, prefixesDir, gameId, targetDir, isCancel
   if (!existing) {
     const stagePrefix = `.${path.basename(gameRoot)}.msp-copying-`;
     const stageDir = path.dirname(gameRoot);
-    // sweep leftovers of an interrupted copy (a killed process never got to clean its staging dir);
-    // live sibling copies (other processes) are left alone
-    const pidAlive = pid => {
-      try {
-        process.kill(pid, 0);
-        return true;
-      } catch (error) {
-        return error?.code === "EPERM"; // alive, just not signalable by this user
-      }
-    };
-    try {
-      for (const name of await fsp.readdir(stageDir)) {
-        if (!name.startsWith(stagePrefix)) continue;
-        const pid = Number(name.slice(stagePrefix.length).split("-")[0]);
-        // own-pid dirs may be concurrent copies in this process; other live pids are in flight too
-        if (pid === process.pid || (pid && pidAlive(pid))) continue;
-        await fsp.rm(path.join(stageDir, name), { recursive: true, force: true }).catch(() => {});
-      }
-    } catch {}
+    // sweep leftovers of an interrupted copy (a killed process never got to clean its staging dir)
+    await sweepStaleStaging(stageDir);
     const stage = path.join(stageDir, `${stagePrefix}${process.pid}-${Date.now()}`);
     try {
       await fsp.mkdir(path.join(stage, "pfx"), { recursive: true });
@@ -157,4 +169,4 @@ async function copyGamePrefix({ source, prefixesDir, gameId, targetDir, isCancel
   return { mode: "refresh", path: gameRoot };
 }
 
-module.exports = { copyGamePrefix, mergeCopy };
+module.exports = { copyGamePrefix, mergeCopy, sweepStaleStaging };

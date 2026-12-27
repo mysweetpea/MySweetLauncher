@@ -36,7 +36,7 @@ test("relatedGames: series first, then developer, then publisher, excluding self
   assert.deepEqual(library.relatedGames(db, e.id), []);
 });
 
-test("verifyInstallations: flags missing executables and updates imported install flags", t => {
+test("verifyInstallations: flags missing executables and updates imported install flags", async t => {
   const { db, dir } = freshDb(t);
   const goodExe = path.join(dir, "good.exe");
   fs.writeFileSync(goodExe, "MZ");
@@ -54,7 +54,7 @@ test("verifyInstallations: flags missing executables and updates imported instal
     "INSERT INTO external_entries (game_id, source, external_id, install_path, installed, executable, first_seen_at, last_seen_at) VALUES (?, 'folder', 'x2', ?, 1, '', ?, ?)"
   ).run(good.id, path.join(dir, "vanished-dir"), now, now);
 
-  const result = library.verifyInstallations(db);
+  const result = await library.verifyInstallations(db);
   assert.equal(result.checked, 2, "steam runner is skipped for executable checks");
   assert.deepEqual(result.missing.map(item => item.name), ["Gone Game"]);
   assert.equal(result.missing[0].id, bad.id);
@@ -66,7 +66,7 @@ test("verifyInstallations: flags missing executables and updates imported instal
   assert.equal(goodRow.missing, true, "vanished import path sets installed=0 → missing");
   assert.equal(list.find(g => g.name === "Steam Game").missing, false);
   // second run: nothing new to flag (idempotent)
-  assert.equal(library.verifyInstallations(db).entriesFlagged, 0);
+  assert.equal((await library.verifyInstallations(db)).entriesFlagged, 0);
 });
 
 test("yearReview: aggregates sessions, top games, monthly buckets, unlocks and additions", t => {
@@ -123,4 +123,18 @@ test("homeRows: hero, continue playing, recent, favourites and completion collec
   assert.equal(home.collections.find(c => c.name === "Plan to Play").count, 1);
   assert.equal(home.counts.games, 4);
   assert.equal(library.homeRows(db).hero[0].favorite, true);
+});
+
+
+test("measureInstallSizes accepts isCancelled and stops without measuring", async t => {
+  const { db, dir } = freshDb(t);
+  const installDir = path.join(dir, "sized-game");
+  fs.mkdirSync(installDir);
+  fs.writeFileSync(path.join(installDir, "data.bin"), "x".repeat(2048));
+  const game = library.createGame(db, { name: "Cancel Size Game" });
+  db.prepare("UPDATE games SET install_dir = ? WHERE id = ?").run(installDir, game.id);
+  const measured = await library.measureInstallSizes(db, { force: true, isCancelled: () => true });
+  assert.equal(measured, 0, "cancelled measurement skips du and writes nothing");
+  const row = db.prepare("SELECT install_size_bytes FROM games WHERE id = ?").get(game.id);
+  assert.equal(row.install_size_bytes, null);
 });

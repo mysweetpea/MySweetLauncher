@@ -16,7 +16,7 @@ const { steamAssets } = require("./steam-assets");
 const { openStoreTarget } = require("./store-open");
 const { steamInstallStatus } = require("./library-import");
 const dataHomes = require("../library/dataHomes");
-const { copyGamePrefix } = require("./prefixCopy");
+const { copyGamePrefix, sweepStaleStaging } = require("./prefixCopy");
 const { winePrefixFor, activeOwnPrefixRoot } = require("./prefixPaths");
 const gameData = require("./gameData");
 const goldberg = require("./goldberg");
@@ -501,6 +501,8 @@ function normalizeCopyRequest(launchConfig) {
 }
 
 function registerHandlers() {
+  // Quit-during-copy leftovers in the managed prefixes root are swept once at startup.
+  sweepStaleStaging(prefixesDir()).catch(() => {});
   registerArtworkProtocol();
   const db = () => msp.getDb();
   ipcMain.handle("msp:library:list", (_event, filters) => library.listGames(db(), filters || {}));
@@ -745,9 +747,21 @@ function registerHandlers() {
   ipcMain.handle("msp:library:smartList", () => library.listSmartCollections(db()));
   ipcMain.handle("msp:library:smartSave", (_event, input) => library.saveSmartCollection(db(), input || {}));
   ipcMain.handle("msp:library:smartDelete", (_event, id) => library.deleteSmartCollection(db(), id));
-  ipcMain.handle("msp:library:measureSizes", (_event, options) =>
-    library.measureInstallSizes(db(), options && typeof options === "object" ? options : {})
-  );
+  let activeSizeMeasure = null;
+  ipcMain.handle("msp:library:measureSizes", (_event, options) => {
+    const token = { cancelled: false };
+    activeSizeMeasure = token;
+    const opts = options && typeof options === "object" ? { ...options, isCancelled: () => token.cancelled } : { isCancelled: () => token.cancelled };
+    return Promise.resolve(library.measureInstallSizes(db(), opts)).finally(() => {
+      if (activeSizeMeasure === token) activeSizeMeasure = null;
+    });
+  });
+  ipcMain.handle("msp:library:cancelSizes", () => {
+    const active = activeSizeMeasure;
+    if (!active) return { ok: false };
+    active.cancelled = true;
+    return { ok: true };
+  });
   ipcMain.handle("msp:library:steamAssets", (_event, appid) => steamAssets(appid));
   ipcMain.handle("msp:library:bulkUpdate", (_event, ids, patch) =>
     library.updateMany(db(), ids, patch || {})
