@@ -78,10 +78,22 @@ function splitList(value) {
 }
 
 function initialBucketManual(game) {
-  return (
-    game?.bucketManual === true ||
-    (game?.bucketManual === null && Boolean(game?.manual?.fields?.categories))
+  if (game?.bucketManual === true) return true;
+  if (game?.bucketManual !== null) return false;
+  // Legacy rows (no bucketmanual flag): only infer a pin when the stored Playable genre differs
+  // from what the stored genres/tags score now — unrelated category edits (Store tiles) set
+  // manual.fields.categories but should not freeze the Library card genre.
+  if (!game?.manual?.fields?.categories) return false;
+  const playable = parsePlayableCategory(
+    (game.categories || []).map(c => c.name).find(name => /^\s*Playable\s*:/i.test(name)) || ""
   );
+  if (!playable || !playable.bucketLabel) return false;
+  const genres = (game.genres || []).map(g => g.name);
+  const tags = (game.tags || []).map(t => t.name);
+  const auto = smartGenreBucket({ genres, tags, tagVotes: game.tagVotes || null });
+  if (auto && auto.label.toLowerCase() === playable.bucketLabel.toLowerCase()) return false;
+  const selected = [...genres, ...tags].some(name => name.toLowerCase() === playable.bucketLabel.toLowerCase());
+  return selected || Boolean(playable.bucket);
 }
 
 function formFromGame(game) {
@@ -1006,7 +1018,7 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
       mode: modeId,
       sub,
       genres: splitList(form.genres),
-      tags: splitList(form.tags),
+      tags: scoringTags,
       ...(gameTagVotes ? { tagVotes: gameTagVotes } : {}),
       bucketId: modeId === "multiplayer" ? "" : (playable && playable.bucket) || "",
       genreLabel: modeId === "multiplayer" ? "" : customPrimaryLabel || (autoBucket ? "" : customTagFallback) || "",

@@ -396,6 +396,13 @@ function bucketManualKey(id) {
   return `bucketmanual:${id}`;
 }
 
+function writeBucketManual(db, id, value) {
+  db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(
+    bucketManualKey(id),
+    value ? "1" : "0"
+  );
+}
+
 /** Keep tags from duplicating a genre label (Genres win; both UI lists enforce this too). */
 function dropGenreDuplicateTags(db, gameId) {
   db.prepare(
@@ -908,12 +915,7 @@ function createGame(db, input = {}) {
         JSON.stringify(out.tagVotes)
       );
     }
-    if (out.bucketManual !== undefined) {
-      db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(
-        bucketManualKey(id),
-        out.bucketManual ? "1" : "0"
-      );
-    }
+    if (out.bucketManual !== undefined) writeBucketManual(db, id, out.bucketManual);
     dropGenreDuplicateTags(db, id);
     if (state) syncStateCategories(db, id, state);
     db.exec("COMMIT");
@@ -1106,12 +1108,7 @@ function updateGame(db, id, patch = {}, options = {}) {
         db.prepare("DELETE FROM kv WHERE key = ?").run(tagVotesKey(id));
       }
     }
-    if (out.bucketManual !== undefined) {
-      db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(
-        bucketManualKey(id),
-        out.bucketManual ? "1" : "0"
-      );
-    }
+    if (out.bucketManual !== undefined) writeBucketManual(db, id, out.bucketManual);
     dropGenreDuplicateTags(db, id);
     // a regular edit to the total is not a manual override: let imports sync it again
     if (out.playtimeSeconds !== undefined) db.prepare("DELETE FROM kv WHERE key = ?").run(playtimeLockKey(id));
