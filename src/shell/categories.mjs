@@ -358,7 +358,7 @@ const BUCKET_TAGS = {
   stealth: { stealth: 10, spy: 4, thief: 4 },
   adventure: { "point-and-click": 8, "point & click": 8, adventure: 2.5, "walking simulator": 6, exploration: 2 },
   racing: { racing: 9, driving: 6, motorsport: 8, automobile: 6, rally: 8, formula: 6, "racing sim": 8 },
-  pokemon: { "creature collection": 18, "monster taming": 18, "creature collector": 18, pokemon: 16 },
+  pokemon: { "creature collection": 8, "monster taming": 8, "creature collector": 8, pokemon: 12 },
   music: { music: 7, rhythm: 8, "rhythm game": 12, "music game": 12, musical: 5, karaoke: 8 },
   sports: {
     sports: 9, "sports game": 11, esports: 4, football: 6, "football (soccer)": 8, soccer: 6,
@@ -1057,6 +1057,9 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     const idx = tagIndex(token);
     return idx >= 0 && idx < 8;
   });
+  // Gate the 2.25x creature anchor on a top-5 Creature Collector tag so low-rank tags on cozy
+  // idlers/desktop companions/ranching sims (Cast n Chill, Spirit City, Slime Rancher 2) stay put.
+  if (creatureIdx < 5) scores.pokemon *= 2.25;
   if (creatureIdx < 5 && creatureTurnBased) boostBucket("pokemon", 26);
   // Non-roguelike card/TCG deckbuilders (Magic Arena, Yu-Gi-Oh, Library of Ruina, Midnight Suns,
   // SteamWorld Quest): Card Game + deck tag combo; Card Game no longer siphons into Party.

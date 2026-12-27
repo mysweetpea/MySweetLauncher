@@ -556,6 +556,17 @@ Applied the pasted feedback:
   added — NBA 2K26 → Sports; Descenders → Sports as the feedback allowed.
 - Tests: `tests/category-feedback.test.mjs` sim9 fixture block; 1092 unit (1091 pass / 1 skip).
 
+
+## Feedback round 7 — sim10 (2026-12-27)
+
+- **Pokemon top-5 gate:** reverted the creature anchor to the 1x base weights and moved the 2.25x
+  multiplier behind a top-5 Creature Collector/Monster Taming check, keeping the +26 turn-based
+  combo. Cozy/idle games with a buried Creature Collector tag no longer leak into Pokemon: Cast n
+  Chill → Simulation, Spirit City → Simulation, Creature Clicker → Simulation, Slime Rancher 2 →
+  Open World. Cassette Beasts, Coromon, Temtem, Monster Sanctuary, Digimon, Ooblets, SMT V
+  Vengeance and Nexomon stay Pokemon; Palworld stays Survival.
+- Tests: `tests/category-feedback.test.mjs` sim10 regression block; 1093 unit (1092 pass / 1 skip).
+
 ## Related
 
 - `docs/launch-runners.md` — How to run step: `validateRunTarget` gating, `locateInstalledGame` defaults.
