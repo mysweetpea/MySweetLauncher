@@ -162,7 +162,7 @@ export default function Fullscreen() {
               {focused.status?.name ? ` · ${focused.status.name}` : ""}
               {focused.rating != null ? ` · ${focused.rating}/5` : ""}
               {focused.playtimeSeconds ? ` · ${Math.round(focused.playtimeSeconds / 3600)}h played` : ""}
-              {running[focused.id] ? " · ● Running" : ""}
+              {running[focused.id] ? (running[focused.id].paused ? " · ● Paused" : " · ● Running") : ""}
             </p>
             <button type="button" className="fs-play" data-testid="fs-play" onClick={launch}>
               {running[focused.id] ? "▶ Playing" : "▶ Play"}

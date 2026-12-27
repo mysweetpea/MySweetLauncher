@@ -147,6 +147,9 @@ class SettingsManager {
       // Overlay menu shortcut (Settings → General → Overlay): Electron accelerator string + on/off
       mspOverlayHotkey: "CommandOrControl+Alt+O",
       mspOverlayHotkeyEnabled: true,
+      // Playtime pause shortcut (Settings → General → Playtime): freezes/resumes the playtime clock
+      mspPlaytimeHotkey: "CommandOrControl+Alt+P",
+      mspPlaytimeHotkeyEnabled: true,
       // Section opened when the launcher starts (Settings → General → Open on launch)
       mspStartPage: "library",
       mspCoverSize: "medium",

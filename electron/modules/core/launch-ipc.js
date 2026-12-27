@@ -121,6 +121,49 @@ function broadcast(payload) {
   }
 }
 
+/** Time excluded from a session by the playtime pause shortcut (open pause included). */
+function pauseMsOf(entry, now = Date.now()) {
+  return (entry.pausedMs || 0) + (entry.pausedAt ? Math.max(0, now - entry.pausedAt) : 0);
+}
+
+/** Active playtime of a running entry, pause time excluded. */
+function sessionSeconds(entry, now = Date.now()) {
+  return Math.max(0, Math.floor((now - entry.startedMs - pauseMsOf(entry, now)) / 1000));
+}
+
+/** Heartbeat the open session row (pause-aware). Also restarts a paused entry's timer on resume. */
+function startHeartbeat(entry) {
+  if (entry.heartbeat) clearInterval(entry.heartbeat);
+  entry.heartbeat = setInterval(() => {
+    try {
+      launch.heartbeatSession(entry.db, entry.sessionId, entry.startedMs, pauseMsOf(entry));
+    } catch {}
+  }, HEARTBEAT_MS);
+}
+
+/** Freeze a running session's playtime clock; the game itself keeps running. */
+function pauseSession(entry, now = Date.now()) {
+  if (!entry.sessionId || entry.finished || entry.pausedAt) return false;
+  entry.pausedAt = now;
+  if (entry.heartbeat) {
+    clearInterval(entry.heartbeat);
+    entry.heartbeat = null;
+  }
+  try {
+    launch.heartbeatSession(entry.db, entry.sessionId, entry.startedMs, pauseMsOf(entry, now));
+  } catch {}
+  return true;
+}
+
+/** Resume a paused session's playtime clock. */
+function resumeSession(entry, now = Date.now()) {
+  if (!entry.sessionId || entry.finished || !entry.pausedAt) return false;
+  entry.pausedMs = (entry.pausedMs || 0) + Math.max(0, now - entry.pausedAt);
+  entry.pausedAt = null;
+  startHeartbeat(entry);
+  return true;
+}
+
 /** Shared teardown: stop timers, release the slot, finalize the session row. Returns true when a session closed. */
 function releaseEntry(entry, db) {
   if (entry.heartbeat) {
@@ -134,7 +177,12 @@ function releaseEntry(entry, db) {
   if (running.get(entry.gameId) === entry) running.delete(entry.gameId);
   if (!entry.sessionId || !db) return false;
   try {
-    launch.finishSession(db, { sessionId: entry.sessionId, gameId: entry.gameId, startedMs: entry.startedMs });
+    launch.finishSession(db, {
+      sessionId: entry.sessionId,
+      gameId: entry.gameId,
+      startedMs: entry.startedMs,
+      pausedMs: pauseMsOf(entry),
+    });
     return true;
   } catch (error) {
     console.error("[msp-launch] session finalize failed:", error.message);
@@ -153,6 +201,8 @@ async function play(_event, gameId) {
   // script must see the launch as in-flight instead of starting a second one.
   const entry = {
     gameId,
+    name: game.name || "",
+    db,
     child: null,
     preChild: null,
     pid: null,
@@ -162,6 +212,9 @@ async function play(_event, gameId) {
     stopping: false,
     folderPoll: null,
     finished: false,
+    heartbeat: null,
+    pausedAt: null,
+    pausedMs: 0,
   };
   running.set(gameId, entry);
 
@@ -233,24 +286,15 @@ async function play(_event, gameId) {
   entry.watchForGame = watchForGame;
   entry.pending = watchForGame; // handoff launch: waiting for the game process to show up
 
-  let sessionStartMs = startedMs;
-  const startHeartbeat = () => {
-    entry.heartbeat = setInterval(() => {
-      try {
-        launch.heartbeatSession(db, sessionId, sessionStartMs);
-      } catch {}
-    }, HEARTBEAT_MS);
-  };
-  if (sessionId) startHeartbeat();
+  if (sessionId) startHeartbeat(entry);
   // Late session start for handoff launches: the play clock begins at the first sighting of the game.
   const startSession = ms => {
-    sessionStartMs = ms;
     sessionId = launch.openSession(db, gameId, new Date(ms).toISOString());
     entry.sessionId = sessionId;
     entry.startedMs = ms;
     entry.pending = false;
-    startHeartbeat();
-    broadcast({ gameId, running: true, pid: entry.pid, startedAt: new Date(ms).toISOString(), pending: false });
+    startHeartbeat(entry);
+    broadcast({ gameId, running: true, pid: entry.pid, startedAt: new Date(ms).toISOString(), pending: false, paused: false });
   };
 
   const finishEntry = (code, signal) => {
@@ -340,7 +384,7 @@ async function play(_event, gameId) {
     }, HANDOFF_POLL_MS);
   }
 
-  broadcast({ gameId, running: true, pid: entry.pid, startedAt, pending: Boolean(entry.pending) });
+  broadcast({ gameId, running: true, pid: entry.pid, startedAt, pending: Boolean(entry.pending), paused: false });
   runGameScript(game.scripts?.postLaunch, { wait: false, game, plan });
   afterLaunchWindow();
   return { gameId, pid: entry.pid, startedAt, runner: plan.runner };
@@ -481,13 +525,60 @@ function settleRunningSessions() {
 }
 
 function state() {
+  const now = Date.now();
   return [...running.values()].map(entry => ({
     gameId: entry.gameId,
     pid: entry.pid,
     startedAt: new Date(entry.startedMs).toISOString(),
-    seconds: Math.floor((Date.now() - entry.startedMs) / 1000),
+    seconds: sessionSeconds(entry, now),
     pending: Boolean(entry.pending),
+    paused: Boolean(entry.pausedAt),
   }));
+}
+
+/**
+ * Toggle the playtime pause for every game with an open session. The games keep running; only
+ * their playtime clocks stop/resume. Returns what changed so the shortcut handler can notify.
+ */
+function togglePlaytimePause() {
+  const entries = [...running.values()].filter(
+    entry => !entry.finished && !entry.stopping && entry.sessionId && !entry.pending
+  );
+  if (!entries.length) return { ok: true, paused: false, count: 0, reason: "no-session" };
+  const shouldPause = entries.some(entry => !entry.pausedAt);
+  const now = Date.now();
+  let pausedForMs = 0;
+  if (!shouldPause) {
+    for (const entry of entries) {
+      if (entry.pausedAt) pausedForMs = Math.max(pausedForMs, now - entry.pausedAt);
+    }
+  }
+  const changed = [];
+  for (const entry of entries) {
+    const ok = shouldPause ? pauseSession(entry, now) : resumeSession(entry, now);
+    if (ok) changed.push(entry);
+  }
+  const seconds = changed[0] ? sessionSeconds(changed[0], now) : sessionSeconds(entries[0], now);
+  for (const entry of changed) {
+    broadcast({
+      gameId: entry.gameId,
+      running: true,
+      pid: entry.pid,
+      startedAt: new Date(entry.startedMs).toISOString(),
+      pending: false,
+      paused: Boolean(entry.pausedAt),
+      seconds: sessionSeconds(entry, now),
+    });
+  }
+  return {
+    ok: true,
+    paused: shouldPause,
+    count: entries.length,
+    reason: "",
+    gameName: entries.map(entry => entry.name || entry.gameId).join(", "),
+    seconds,
+    pausedForMs,
+  };
 }
 
 async function pickPath(options) {
@@ -521,4 +612,4 @@ function registerHandlers() {
   );
 }
 
-module.exports = { registerHandlers, settleRunningSessions };
+module.exports = { registerHandlers, settleRunningSessions, togglePlaytimePause, state };

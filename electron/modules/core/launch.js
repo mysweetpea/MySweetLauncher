@@ -787,15 +787,15 @@ function openSession(db, gameId, startedAtIso) {
   return Number(info.lastInsertRowid);
 }
 
-function heartbeatSession(db, sessionId, startedMs) {
-  const seconds = Math.max(0, Math.floor((Date.now() - startedMs) / 1000));
+function heartbeatSession(db, sessionId, startedMs, pausedMs = 0) {
+  const seconds = Math.max(0, Math.floor((Date.now() - startedMs - pausedMs) / 1000));
   db.prepare("UPDATE play_sessions SET seconds = ? WHERE id = ? AND ended_at IS NULL").run(seconds, sessionId);
   return seconds;
 }
 
-/** Close a session and roll its time into the game's totals. */
-function finishSession(db, { sessionId, gameId, startedMs, endedMs = Date.now() }) {
-  const seconds = Math.max(0, Math.round((endedMs - startedMs) / 1000));
+/** Close a session and roll its time into the game's totals. pausedMs = time excluded by a pause. */
+function finishSession(db, { sessionId, gameId, startedMs, endedMs = Date.now(), pausedMs = 0 }) {
+  const seconds = Math.max(0, Math.round((endedMs - startedMs - pausedMs) / 1000));
   const endedAt = new Date(endedMs).toISOString();
   db.exec("BEGIN");
   try {

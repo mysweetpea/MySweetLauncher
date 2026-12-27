@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   DEFAULT_OVERLAY_HOTKEY,
+  DEFAULT_PLAYTIME_HOTKEY,
   acceleratorFromEvent,
   formatAccelerator,
   matchAccelerator,
@@ -70,6 +71,13 @@ test("acceleratorFromEvent builds a canonical accelerator and rejects bare typin
   assert.equal(acceleratorFromEvent(key({ key: "F9", code: "F9" }), false), "F9");
   assert.equal(acceleratorFromEvent(key(), false), "", "a bare letter would swallow typing");
   assert.equal(acceleratorFromEvent(key({ ctrlKey: true, key: "Control" }), false), "", "modifier alone is not a shortcut");
+});
+
+test("the playtime pause default is its own valid accelerator", () => {
+  assert.notEqual(DEFAULT_PLAYTIME_HOTKEY, DEFAULT_OVERLAY_HOTKEY);
+  assert.equal(formatAccelerator(DEFAULT_PLAYTIME_HOTKEY, false), "Ctrl+Alt+P");
+  assert.equal(matchAccelerator(DEFAULT_PLAYTIME_HOTKEY, key({ ctrlKey: true, altKey: true, key: "p", code: "KeyP" }), false), true);
+  assert.equal(matchAccelerator(DEFAULT_PLAYTIME_HOTKEY, key({ ctrlKey: true, altKey: true }), false), false, "the overlay chord does not pause playtime");
 });
 
 test("formatAccelerator prints platform labels", () => {

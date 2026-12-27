@@ -14,7 +14,7 @@ import { AchievementsPage } from "./Achievements.jsx";
 import { LibraryDetailPage, LibraryPage } from "./library.jsx";
 import PlayniteLibraryPage from "./PlayniteLibrary.jsx";
 import PlaytimePage from "./Playtime.jsx";
-import { DEFAULT_OVERLAY_HOTKEY, matchAccelerator } from "./hotkeys.mjs";
+import { DEFAULT_OVERLAY_HOTKEY, DEFAULT_PLAYTIME_HOTKEY, matchAccelerator } from "./hotkeys.mjs";
 
 /** Index route → the section picked in Settings → General → Open on launch. */
 function StartRedirect() {
@@ -50,6 +50,25 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [overlayHotkey, overlayHotkeyEnabled]);
+  // Same chord handling for the playtime pause shortcut while the launcher is focused (main owns
+  // the OS-level shortcut; both paths call the same IPC and main dedupes a double fire).
+  const [playtimeHotkey] = useSetting("mspPlaytimeHotkey", DEFAULT_PLAYTIME_HOTKEY);
+  const [playtimeHotkeyEnabled] = useSetting("mspPlaytimeHotkeyEnabled", true);
+  useEffect(() => {
+    const onKey = event => {
+      if (event.repeat || isEditableTarget(event.target)) return;
+      if (event.getModifierState && event.getModifierState("AltGraph")) return;
+      if (playtimeHotkeyEnabled === false) return;
+      const isMac = isMacPlatform(window.electron?.msp?.overlay?.platform);
+      if (!matchAccelerator(playtimeHotkey || DEFAULT_PLAYTIME_HOTKEY, event, isMac)) return;
+      event.preventDefault();
+      Promise.resolve(window.electron?.msp?.playtime?.toggle?.()).catch(error => {
+        console.error("[playtime] toggle failed:", error);
+      });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [playtimeHotkey, playtimeHotkeyEnabled]);
   return (
     <HashRouter>
       <Routes>

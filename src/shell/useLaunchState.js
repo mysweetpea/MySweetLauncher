@@ -3,8 +3,9 @@ import { useEffect, useState } from "react";
 const api = () => window.electron?.msp?.launch;
 
 /**
- * Games currently running, keyed by game id: `{ [gameId]: { gameId, startedAt, pid, pending } }`.
+ * Games currently running, keyed by game id: `{ [gameId]: { gameId, startedAt, pid, pending, paused } }`.
  * `pending` = the launch was handed off (steam/xdg-open) and the game process is not visible yet.
+ * `paused` = the playtime clock is paused (the game keeps running).
  * Loads the snapshot once and follows `msp:launch:state` broadcasts.
  */
 export function useLaunchState() {
@@ -30,6 +31,7 @@ export function useLaunchState() {
             startedAt: payload.startedAt,
             pid: payload.pid,
             pending: Boolean(payload.pending),
+            paused: Boolean(payload.paused),
           };
         } else {
           delete next[payload.gameId];

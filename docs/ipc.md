@@ -124,6 +124,40 @@ confinement):
 `mspOverlay`-marked window so menus, dialogs, protocol focus and updates always target the
 launcher, never the toast or quick panel.
 
+## Playtime pause shortcut
+
+`electron/modules/core/playtime-shortcut.js` owns a second user-configurable shortcut (default
+`CommandOrControl+Alt+P`, settings keys `mspPlaytimeHotkey` / `mspPlaytimeHotkeyEnabled`). It
+freezes/resumes the playtime clock of every game with an open session — the game itself keeps
+running. Paused time is excluded from the heartbeat, from the finished `play_sessions` row, and
+from the game total; quitting or stopping while paused settles the session with the paused span
+subtracted.
+
+- `launch-ipc.js` keeps per-entry `pausedAt` / `pausedMs`: `togglePlaytimePause()` pauses or
+  resumes all open sessions and broadcasts `msp:launch:state` with `paused` + active `seconds`;
+  `launch.state()` reports the same. `launch.js` `heartbeatSession` / `finishSession` accept
+  `pausedMs`.
+- Registration rides `electron/modules/core/shortcut-host.js` (`createShortcutHost`), the shared
+  host extracted from the overlay: Electron `globalShortcut` elsewhere, the Hyprland
+  `hl.bind` + trigger-file bridge on Hyprland, with its own `playtime-hotkey.trigger` /
+  `playtime-hotkey.json` and a 10 s re-assert timer. A taken chord restores the previous one.
+- The main window chord handler in `App.jsx` calls the same IPC; `toggle()` ignores a second
+  toggle within 300 ms so the renderer chord and the OS shortcut cannot double-fire.
+- Feedback: `noticeFor()` builds a `kind: "playtime"` toast (`eyebrow`, `name`, `gameName`,
+  `tone: pause | resume | idle`, `sound: false`). Launcher focused → `InAppToasts` via
+  `msp:playtime:notice`; otherwise the desktop overlay toast (`overlay.showToast`).
+  With no tracked session the toast says "No game running".
+
+| Channel | Direction | Payload / notes |
+|---|---|---|
+| `msp:playtime:toggle` | main window -> main | Toggle playtime pause (`window.electron.msp.playtime.toggle()`). |
+| `msp:playtime:hotkey-state` | main window -> main | `{ accelerator, enabled, ok, error, backend }` for the settings card. |
+| `msp:playtime:notice` | main -> windows | In-launcher toast payload (`inApp: true` only for the focused launcher). |
+
+Settings → General → Playtime (`ShortcutCard.jsx`, shared with Overlay) offers the enable switch,
+the key recorder, Reset, and the armed status ("Shortcut active" / "Active in Hyprland, works in
+fullscreen games" / "Shortcut is off").
+
 ## Settings persistence
 
 Settings live in the existing main-process settings store (`electron/modules/core/settings.js`), file:

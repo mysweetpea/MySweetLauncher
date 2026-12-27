@@ -9472,3 +9472,140 @@ html[data-reduce-motion="true"] .fscan-check input:checked::before { animation: 
 .fscan-progress { margin-top: 8px; }
 .fscan-import-warnings { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
 .fscan-import-warnings li { overflow-wrap: anywhere; }
+
+/* ---- In-launcher toast: playtime pause/resume tones (matches the overlay status toast) ---- */
+.inapp-toast.is-status[data-tone="pause"] {
+  --ia-tone: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 46%, transparent);
+}
+.inapp-toast.is-status[data-tone="resume"] {
+  --ia-tone: var(--wz-ok);
+  border-color: color-mix(in srgb, var(--wz-ok) 40%, transparent);
+}
+.inapp-toast.is-status[data-tone="idle"] {
+  --ia-tone: color-mix(in srgb, var(--text) 68%, transparent);
+  border-color: color-mix(in srgb, var(--text) 18%, transparent);
+}
+.inapp-toast.is-status .ia-eyebrow { color: var(--ia-tone, var(--accent)); }
+.inapp-toast.is-status .ia-eyebrow-main i { background: currentColor; }
+.inapp-toast.is-status .ia-icon-fallback { color: var(--ia-tone, var(--accent)); }
+.inapp-toast.is-status .ia-bar::after {
+  background: linear-gradient(90deg, var(--ia-tone, var(--accent)), color-mix(in srgb, var(--ia-tone, var(--accent)) 55%, var(--text)));
+}
+
+/* ============================================================
+   Settings → shortcut cards (Overlay, Playtime)
+   Shared recorder anatomy: icon header · enable row · key row · status strip.
+   ============================================================ */
+.sc-card { position: relative; }
+.sc-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+.sc-ico {
+  display: grid; place-items: center; flex: none;
+  width: 38px; height: 38px; border-radius: 11px; color: var(--accent);
+  background: linear-gradient(155deg, color-mix(in srgb, var(--accent) 16%, transparent), color-mix(in srgb, var(--text) 4%, transparent) 68%);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 8%, transparent);
+}
+.sc-heading { min-width: 0; flex: 1; padding-top: 1px; }
+.sc-title { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -.005em; }
+.sc-desc {
+  margin: 4px 0 0; font-size: 12.5px; line-height: 1.45; text-wrap: pretty;
+  color: color-mix(in srgb, var(--text) 58%, transparent);
+}
+.sc-toggle { align-items: flex-start; gap: 12px; }
+.sc-toggle-text { display: block; min-width: 0; }
+.sc-toggle-text .hint { margin-top: 4px; max-width: 66ch; }
+.sc-key-row {
+  align-items: center; flex-wrap: wrap; gap: 16px;
+  margin-top: 16px; padding-top: 16px;
+  border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+}
+.sc-key-copy { display: block; min-width: 0; flex: 1 1 220px; }
+.sc-key-copy .hint { margin-top: 4px; max-width: 52ch; }
+.sc-key-row.is-off .sc-key-copy strong { color: color-mix(in srgb, var(--text) 46%, transparent); }
+.sc-key-row.is-off .sc-key-copy .hint { color: color-mix(in srgb, var(--text) 36%, transparent); }
+.sc-card .set-hotkey-btn:disabled {
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+  border-color: color-mix(in srgb, var(--text) 10%, transparent);
+  box-shadow: none;
+}
+.sc-card .set-hotkey-btn:disabled .sc-key-edit { color: color-mix(in srgb, var(--text) 20%, transparent); }
+.sc-recorder { flex: none; }
+.sc-key-edit {
+  color: color-mix(in srgb, var(--text) 32%, transparent);
+  transition: color .16s ease, transform .16s ease;
+}
+.sc-card .set-hotkey-btn {
+  gap: 8px; min-height: 40px; padding: 4px 8px; border-radius: 11px;
+  border-color: color-mix(in srgb, var(--text) 16%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--text) 7%, transparent), color-mix(in srgb, var(--text) 3%, transparent));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent);
+  transition: border-color .16s ease, background-color .16s ease, color .16s ease, transform .14s ease;
+}
+.sc-card .set-hotkey-btn:hover:not(:disabled):not(.recording) {
+  border-color: color-mix(in srgb, var(--accent) 46%, transparent);
+}
+.sc-card .set-hotkey-btn:hover:not(:disabled):not(.recording) .sc-key-edit {
+  color: var(--accent); transform: translateY(-1px) rotate(-4deg);
+}
+.sc-card .set-hotkey-btn:active:not(:disabled):not(.recording) { transform: translateY(1px); }
+.sc-card .set-hotkey-btn.recording {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.sc-card .set-hotkey-btn kbd {
+  min-width: 26px; height: 26px; padding: 0 8px; font-size: 12px; border-radius: 7px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  transition: border-color .16s ease, background-color .16s ease;
+}
+.sc-card .set-hotkey-btn:hover:not(:disabled):not(.recording) kbd {
+  border-color: color-mix(in srgb, var(--text) 26%, transparent);
+}
+.set-hotkey-keys { animation: scKeysIn .26s cubic-bezier(.2, .8, .2, 1) backwards; }
+@keyframes scKeysIn { from { opacity: 0; transform: translateY(4px) scale(.96); } to { opacity: 1; transform: none; } }
+.sc-listening { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 650; color: var(--accent); }
+.sc-listening i { position: relative; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.sc-listening i::after {
+  content: ""; position: absolute; inset: -4px; border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  animation: scListen 1.4s ease-out infinite;
+}
+@keyframes scListen { 0% { opacity: .9; transform: scale(.55); } 70%, 100% { opacity: 0; transform: scale(1.45); } }
+.sc-reset { height: 32px; padding: 0 12px; border-radius: 9px; }
+.sc-card .set-hotkey-status {
+  margin-top: 12px; padding-top: 12px; font-size: 12.5px;
+  color: color-mix(in srgb, var(--text) 60%, transparent);
+}
+.sc-status.is-off .set-hotkey-dot { background: color-mix(in srgb, var(--text) 34%, transparent); }
+.sc-status.is-off .set-hotkey-dot::after { animation: none; }
+.sc-card .sc-note {
+  margin: 12px 0 0; padding-top: 12px; font-size: 12.5px; line-height: 1.45;
+  border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+}
+@media (max-width: 720px) {
+  .sc-key-row { align-items: flex-start; }
+  .sc-recorder { margin-left: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-card .set-hotkey-btn, .sc-card .set-hotkey-btn kbd, .sc-key-edit { transition: none; }
+  .set-hotkey-keys, .sc-listening i::after { animation: none; }
+  .sc-card .set-hotkey-btn:active:not(:disabled):not(.recording),
+  .sc-card .set-hotkey-btn:hover:not(:disabled):not(.recording) .sc-key-edit { transform: none; }
+}
+html[data-reduce-motion="true"] .sc-card .set-hotkey-btn,
+html[data-reduce-motion="true"] .sc-card .set-hotkey-btn kbd,
+html[data-reduce-motion="true"] .sc-key-edit { transition: none; }
+html[data-reduce-motion="true"] .set-hotkey-keys,
+html[data-reduce-motion="true"] .sc-listening i::after { animation: none; }
+html[data-reduce-motion="true"] .sc-card .set-hotkey-btn:active:not(:disabled):not(.recording),
+html[data-reduce-motion="true"] .sc-card .set-hotkey-btn:hover:not(:disabled):not(.recording) .sc-key-edit { transform: none; }
+
+/* ---- Detail hero: playtime paused chip (the game keeps running while the clock is frozen) ---- */
+.gd-paused {
+  gap: 8px; padding: 8px 12px; font-size: 12.5px; font-weight: 640;
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  background-color: color-mix(in srgb, var(--bg) 42%, transparent);
+  background-image: none;
+}

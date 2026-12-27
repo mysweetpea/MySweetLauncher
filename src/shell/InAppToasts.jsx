@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Trophy } from "lucide-react";
+import { Gamepad2, Pause, Play, Trophy } from "lucide-react";
 
 const TONE_LABELS = { common: "Common", uncommon: "Uncommon", rare: "Rare", ultra: "Ultra Rare" };
 
@@ -47,12 +47,20 @@ function playChime(toast) {
 
 const safeIcon = icon => typeof icon === "string" && /^(https:\/\/|data:image\/)/i.test(icon);
 
-function ToastIcon({ icon }) {
+function ToastIcon({ icon, kind, tone }) {
   const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [icon]);
   if (!safeIcon(icon) || failed) {
+    let Fallback = Trophy;
+    let fill = "none";
+    if (kind === "playtime") {
+      const key = String(tone || "").toLowerCase();
+      Fallback = key === "pause" ? Pause : key === "resume" ? Play : Gamepad2;
+      if (key === "pause" || key === "resume") fill = "currentColor";
+    }
     return (
       <span className="ia-icon ia-icon-fallback" aria-hidden="true">
-        <Trophy size={26} />
+        <Fallback size={26} fill={fill} />
       </span>
     );
   }
@@ -60,16 +68,16 @@ function ToastIcon({ icon }) {
 }
 
 /**
- * Achievement toast shown inside the launcher when it is the focused window — same card anatomy
- * (rectangle, rarity chip, drain bar, chime) as the desktop overlay toast, rendered directly in the
- * app instead of spawning an always-on-top window.
+ * Achievement and playtime toasts shown inside the launcher when it is the focused window — same
+ * card anatomy (rectangle, rarity chip, drain bar, chime) as the desktop overlay toast, rendered
+ * directly in the app instead of spawning an always-on-top window.
  */
 export function InAppToasts() {
   const [toasts, setToasts] = useState([]);
   const nextId = useRef(1);
   const timers = useRef(new Set());
   useEffect(() => {
-    const unsubscribe = window.electron?.msp?.achievements?.onUnlock?.(payload => {
+    const push = payload => {
       if (!payload || payload.inApp !== true) return;
       const id = nextId.current++;
       const ms = Math.max(2000, Number(payload.ms) || 6200);
@@ -86,9 +94,12 @@ export function InAppToasts() {
       }, ms + 240);
       timers.current.add(leaveTimer);
       timers.current.add(removeTimer);
-    });
+    };
+    const unsubscribeUnlock = window.electron?.msp?.achievements?.onUnlock?.(push);
+    const unsubscribePlaytime = window.electron?.msp?.playtime?.onNotice?.(push);
     return () => {
-      if (typeof unsubscribe === "function") unsubscribe();
+      if (typeof unsubscribeUnlock === "function") unsubscribeUnlock();
+      if (typeof unsubscribePlaytime === "function") unsubscribePlaytime();
       for (const timer of timers.current) clearTimeout(timer);
       timers.current.clear();
     };
@@ -99,31 +110,41 @@ export function InAppToasts() {
     <div className="inapp-toasts" data-corner={corner} role="status" aria-live="polite">
       {toasts.map(({ id, payload, ms, leaving }) => {
         const completion = payload.kind === "completion";
+        const status = payload.kind === "playtime";
         const toneKey = String(payload.tone || "").toLowerCase();
-        const tone = completion ? "completion" : toneKey || "common";
+        const tone = status ? toneKey || "idle" : completion ? "completion" : toneKey || "common";
         const pct = Number(payload.rarityPct);
         const rarityText =
-          !completion && payload.rarityRated && TONE_LABELS[toneKey]
+          !status && !completion && payload.rarityRated && TONE_LABELS[toneKey]
             ? TONE_LABELS[toneKey] + (Number.isFinite(pct) && pct > 0 ? ` · ${pct < 1 ? "<1" : Math.round(pct)}%` : "")
             : "";
+        const eyebrowText = payload.eyebrow || (completion ? "Game completed" : "Achievement unlocked");
+        let fallbackName = "Achievement unlocked";
+        if (status) fallbackName = "Playtime";
+        else if (completion) fallbackName = "Game completed";
         return (
           <div
             key={id}
-            className={"inapp-toast" + (completion ? " is-completion" : "") + (leaving ? " is-leaving" : "")}
+            className={
+              "inapp-toast" +
+              (completion ? " is-completion" : "") +
+              (status ? " is-status" : "") +
+              (leaving ? " is-leaving" : "")
+            }
             data-tone={tone}
             data-toast-id={id}
             data-testid="inapp-toast"
           >
-            <ToastIcon icon={payload.icon} />
+            <ToastIcon icon={payload.icon} kind={payload.kind} tone={payload.tone} />
             <div className="ia-body">
               <div className="ia-eyebrow">
                 <span className="ia-eyebrow-main">
                   <i aria-hidden="true" />
-                  {completion ? "Game completed" : "Achievement unlocked"}
+                  {eyebrowText}
                 </span>
                 {rarityText ? <span className="ia-rarity">{rarityText}</span> : null}
               </div>
-              <div className="ia-name">{payload.name || "Achievement unlocked"}</div>
+              <div className="ia-name">{payload.name || fallbackName}</div>
               {payload.gameName ? <div className="ia-game">{payload.gameName}</div> : null}
             </div>
             <span className="ia-bar" style={{ "--ia-ms": `${ms}ms` }} aria-hidden="true" />

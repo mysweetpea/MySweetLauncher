@@ -35,6 +35,16 @@ contextBridge.exposeInMainWorld("electron", {
       open: () => ipcRenderer.invoke("msp:overlay:open"),
       hotkeyState: () => ipcRenderer.invoke("msp:overlay:hotkey-state"),
     },
+    playtime: {
+      platform: process.platform,
+      toggle: () => ipcRenderer.invoke("msp:playtime:toggle"),
+      hotkeyState: () => ipcRenderer.invoke("msp:playtime:hotkey-state"),
+      onNotice: callback => {
+        const listener = (_event, payload) => callback(payload);
+        ipcRenderer.on("msp:playtime:notice", listener);
+        return () => ipcRenderer.removeListener("msp:playtime:notice", listener);
+      },
+    },
     library: {
       list: filters => ipcRenderer.invoke("msp:library:list", filters),
       get: id => ipcRenderer.invoke("msp:library:get", id),

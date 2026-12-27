@@ -414,6 +414,7 @@ function registerCriticalHandlers() {
   require("./modules/core/emulation-ipc").registerHandlers();
   require("./modules/core/gopeed-ipc").registerHandlers();
   require("./modules/core/achievements-ipc").registerHandlers();
+  require("./modules/core/playtime-shortcut").registerHandlers();
   require("./modules/core/theme-ipc").registerHandlers();
   require("./modules/core/updater").registerHandlers();
   require("./modules/core/game-updates-ipc").registerHandlers();

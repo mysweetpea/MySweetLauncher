@@ -4,10 +4,12 @@ import {
   Check,
   Copy,
   Info as InfoIcon,
+  LayoutPanelTop,
   LoaderCircle,
   RefreshCw,
   Rocket,
   SlidersHorizontal,
+  TimerReset,
 } from "lucide-react";
 import { isMacPlatform } from "@/utils/dom";
 import { useSetting } from "./useSetting.js";
@@ -25,7 +27,8 @@ import {
   summarizeImport,
 } from "./storeAccounts.mjs";
 import { StoreLogo } from "./wizardIcons.jsx";
-import { DEFAULT_OVERLAY_HOTKEY, acceleratorFromEvent, formatAccelerator } from "./hotkeys.mjs";
+import { DEFAULT_OVERLAY_HOTKEY, DEFAULT_PLAYTIME_HOTKEY } from "./hotkeys.mjs";
+import ShortcutCard from "./ShortcutCard.jsx";
 import { SystemProfileCard } from "./playniteExtras.jsx";
 import { UpdatesCard } from "./Updates.jsx";
 import { AppearanceSection } from "./Themes.jsx";
@@ -45,7 +48,7 @@ const SETTINGS_CATEGORIES = [
   {
     id: "general",
     label: "General",
-    blurb: "Appearance, motion, artwork, overlay and startup.",
+    blurb: "Appearance, motion, artwork, overlay, playtime and startup.",
     icon: SlidersHorizontal,
   },
   { id: "launcher", label: "Launcher", blurb: "Stores, launch behaviour and startup.", icon: Rocket },
@@ -663,167 +666,50 @@ function ArtworkCard() {
   );
 }
 
+const readOverlayHotkeyState = () => Promise.resolve(window.electron?.msp?.overlay?.hotkeyState?.());
+const readPlaytimeHotkeyState = () => Promise.resolve(window.electron?.msp?.playtime?.hotkeyState?.());
+
 function OverlayCard() {
-  const [enabled, setEnabled] = useSetting("mspOverlayHotkeyEnabled", true);
-  const [hotkey, setHotkey] = useSetting("mspOverlayHotkey", DEFAULT_OVERLAY_HOTKEY);
-  const [recording, setRecording] = useState(false);
-  const [note, setNote] = useState("");
-  const [state, setState] = useState(null); // main's registration result: { accelerator, enabled, ok, error }
-  const isMac = isMacPlatform(window.electron?.msp?.overlay?.platform);
-  const current = hotkey || DEFAULT_OVERLAY_HOTKEY;
-  // what main actually armed (a hand-edited unsafe value falls back to the default there)
-  const shown = state && state.accelerator ? state.accelerator : current;
-  const off = enabled === false;
-
-  useEffect(() => {
-    let alive = true;
-    const read = () =>
-      Promise.resolve(window.electron?.msp?.overlay?.hotkeyState?.())
-        .then(result => {
-          if (alive && result && typeof result === "object") setState(result);
-        })
-        .catch(() => {});
-    read();
-    const unsubscribe = window.electron?.onSettingsChanged?.((_event, settings) => {
-      if (settings && ("mspOverlayHotkey" in settings || "mspOverlayHotkeyEnabled" in settings)) read();
-    });
-    return () => {
-      alive = false;
-      if (typeof unsubscribe === "function") unsubscribe();
-    };
-  }, [current, enabled]);
-
-  // recording ends when the switch is turned off or the user clicks elsewhere
-  useEffect(() => {
-    if (off) setRecording(false);
-  }, [off]);
-  useEffect(() => {
-    if (!recording) return undefined;
-    const onDown = event => {
-      const target = event.target instanceof Element ? event.target : null;
-      if (target && target.closest(".set-hotkey-group")) return;
-      setRecording(false);
-      setNote("");
-    };
-    window.addEventListener("mousedown", onDown, true);
-    return () => window.removeEventListener("mousedown", onDown, true);
-  }, [recording]);
-
-  // while recording, the next key combo (with a modifier or a function key) becomes the shortcut
-  useEffect(() => {
-    if (!recording) return undefined;
-    const onKey = event => {
-      event.preventDefault();
-      event.stopPropagation();
-      if (event.repeat) return;
-      const bare = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
-      if (event.key === "Escape" && bare) {
-        setRecording(false);
-        setNote("");
-        return;
-      }
-      const accelerator = acceleratorFromEvent(event, isMac);
-      if (!accelerator) {
-        setNote(
-          isMac
-            ? "Press a modifier (Cmd, Option or Shift) together with a key, or a function key."
-            : "Press a modifier (Ctrl, Alt or Shift) together with a key, or a function key."
-        );
-        return;
-      }
-      setHotkey(accelerator);
-      setRecording(false);
-      setNote("");
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [recording, isMac, setHotkey]);
-
-  const armed = Boolean(!off && state && state.enabled && state.accelerator === current);
-  const registrationError = armed && state.ok === false ? state.error || "That shortcut could not be registered." : "";
-  const tone = registrationError || note ? " is-bad" : "";
-  // positive status only names what main really armed for the chord the user picked
-  let status = "";
-  if (armed && !recording && state.ok !== false) {
-    status = state.backend === "hyprland" ? "Active in Hyprland, works in fullscreen games" : "Active";
-  }
-
   return (
-    <section className="card" data-testid="overlay-card">
-      <h2 className="card-title">Overlay</h2>
-      <label className="row">
-        <input
-          type="checkbox"
-          data-testid="set-overlay-hotkey-enabled"
-          checked={!off}
-          onChange={event => setEnabled(event.target.checked)}
-        />
-        <span>
-          <strong>Enable the overlay shortcut</strong>
-          <span className="hint">
-            A global shortcut that opens the launcher overlay menu from any game. The tray menu also opens it.
-          </span>
-        </span>
-      </label>
-      <div className="row set-row">
-        <span>
-          <strong>Shortcut</strong>
-          <span className="hint">Click, then press the keys you want. Escape cancels.</span>
-        </span>
-        <span className="set-hotkey-group">
-          <button
-            type="button"
-            className={"set-hotkey-btn" + (recording ? " recording" : "")}
-            data-testid="set-overlay-hotkey"
-            aria-pressed={recording}
-            disabled={off}
-            onClick={() => {
-              setNote("");
-              setRecording(value => !value);
-            }}
-          >
-            {recording ? (
-              "Press keys…"
-            ) : (
-              <span className="set-hotkey-keys">
-                {formatAccelerator(shown, isMac)
-                  .split(isMac ? /\s+/ : /\+/)
-                  .filter(Boolean)
-                  .map((key, index) => (
-                    <span key={`${key}-${index}`}>
-                      {index > 0 && !isMac ? <span className="set-hotkey-plus" aria-hidden="true">+</span> : null}
-                      <kbd>{key}</kbd>
-                    </span>
-                  ))}
-              </span>
-            )}
-          </button>
-          {!off && shown !== DEFAULT_OVERLAY_HOTKEY && !recording ? (
-            <button
-              type="button"
-              className="btn btn-sm"
-              data-testid="set-overlay-hotkey-reset"
-              onClick={() => {
-                setNote("");
-                setHotkey(DEFAULT_OVERLAY_HOTKEY);
-              }}
-            >
-              Reset
-            </button>
-          ) : null}
-        </span>
-      </div>
-      {registrationError || note ? (
-        <p className={"set-hotkey-note" + tone} role="status">
-          {registrationError || note}
-        </p>
-      ) : status ? (
-        <p className="set-hotkey-status" data-testid="set-overlay-hotkey-status" role="status">
-          <span className="set-hotkey-dot" aria-hidden="true" />
-          <span>{status}</span>
-        </p>
-      ) : null}
-    </section>
+    <ShortcutCard
+      testId="overlay-card"
+      title="Overlay"
+      description="Summon the launcher overlay from any game without leaving it."
+      icon={<LayoutPanelTop size={18} strokeWidth={1.9} />}
+      toggleLabel="Enable the overlay shortcut"
+      toggleHint="A global shortcut that opens the launcher overlay menu from any game. The tray menu also opens it."
+      toggleTestId="set-overlay-hotkey-enabled"
+      hotkeySetting="mspOverlayHotkey"
+      enabledSetting="mspOverlayHotkeyEnabled"
+      defaultHotkey={DEFAULT_OVERLAY_HOTKEY}
+      buttonTestId="set-overlay-hotkey"
+      resetTestId="set-overlay-hotkey-reset"
+      statusTestId="set-overlay-hotkey-status"
+      readHotkeyState={readOverlayHotkeyState}
+      platform={window.electron?.msp?.overlay?.platform}
+    />
+  );
+}
+
+function PlaytimeCard() {
+  return (
+    <ShortcutCard
+      testId="playtime-card"
+      title="Playtime"
+      description="Freeze the playtime clock without interrupting the game."
+      icon={<TimerReset size={18} strokeWidth={1.9} />}
+      toggleLabel="Enable shortcut to pause playtime"
+      toggleHint="Pauses and resumes playtime while the game keeps running."
+      toggleTestId="set-playtime-hotkey-enabled"
+      hotkeySetting="mspPlaytimeHotkey"
+      enabledSetting="mspPlaytimeHotkeyEnabled"
+      defaultHotkey={DEFAULT_PLAYTIME_HOTKEY}
+      buttonTestId="set-playtime-hotkey"
+      resetTestId="set-playtime-hotkey-reset"
+      statusTestId="set-playtime-hotkey-status"
+      readHotkeyState={readPlaytimeHotkeyState}
+      platform={window.electron?.msp?.overlay?.platform}
+    />
   );
 }
 
@@ -1075,6 +961,7 @@ export function SettingsPage() {
               <CollectionArtCard />
               <ArtworkCard />
               <OverlayCard />
+              <PlaytimeCard />
               <StartPageCard />
             </div>
           )}

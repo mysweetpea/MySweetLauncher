@@ -476,6 +476,29 @@ test("session helpers track playtime, play count and crashed sessions", t => {
   assert.equal(detail.playtimeSeconds, 67);
 });
 
+test("paused playtime is excluded from heartbeats and the finished session", t => {
+  const { db } = freshDb(t);
+  const game = library.createGame(db, { name: "Paused Session" });
+  const startedMs = Date.now() - 10000;
+  const sessionId = launch.openSession(db, game.id, new Date(startedMs).toISOString());
+
+  // 10 s wall time, 4 s of it paused → the heartbeat reports 6 s
+  launch.heartbeatSession(db, sessionId, startedMs, 4000);
+  const heartbeat = db.prepare("SELECT seconds FROM play_sessions WHERE id = ?").get(sessionId).seconds;
+  assert.ok(heartbeat >= 5 && heartbeat <= 7, `heartbeat excludes the pause (${heartbeat})`);
+
+  const finished = launch.finishSession(db, {
+    sessionId,
+    gameId: game.id,
+    startedMs,
+    endedMs: startedMs + 10000,
+    pausedMs: 4000,
+  });
+  assert.equal(finished.seconds, 6, "finished session excludes paused time");
+  assert.equal(library.getGame(db, game.id).playtimeSeconds, 6);
+  assert.equal(db.prepare("SELECT seconds FROM play_sessions WHERE id = ?").get(sessionId).seconds, 6);
+});
+
 test("install folder doubles as the default working directory", t => {
   const dir = tmpDir(t, "msp-installdir-");
   const gameDir = path.join(dir, "Game");

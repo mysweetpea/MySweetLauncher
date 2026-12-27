@@ -54,9 +54,11 @@ delete env.ELECTRON_RUN_AS_NODE;
 const userData = path.join(configDir, "MySweetLauncher");
 const triggerFile = path.join(userData, "overlay-hotkey.trigger");
 const recordFile = path.join(userData, "overlay-hotkey.json");
+const playtimeTrigger = path.join(userData, "playtime-hotkey.trigger");
+const playtimeRecord = path.join(userData, "playtime-hotkey.json");
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const luaCalls = () => (existsSync(bindLog) ? readFileSync(bindLog, "utf8").split("\n").filter(line => line.startsWith("eval ")) : []);
-const lastBind = () => luaCalls().filter(line => line.includes("hl.bind(")).pop() || "";
+const lastBind = chord => luaCalls().filter(line => line.includes(`hl.bind("${chord}"`)).pop() || "";
 const overlayWindows = app => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter(w => w.mspOverlay && !w.isDestroyed()).map(w => w.webContents.getURL()));
 
 async function waitOpen(app, wanted, timeout = 4000) {
@@ -97,7 +99,7 @@ async function main() {
     const state = await page.evaluate(() => window.electron.msp.overlay.hotkeyState());
     assert.equal(state.backend, "hyprland", "the Hyprland bridge owns the shortcut");
     assert.equal(state.ok, true, `bound without error (${state.error})`);
-    const bind = lastBind();
+    const bind = lastBind("CTRL + ALT + O");
     assert.ok(
       bind.includes('hl.bind("CTRL + ALT + O"') && bind.includes("dont_inhibit = true"),
       `binds CTRL + ALT + O with dont_inhibit: ${bind}`
@@ -105,6 +107,30 @@ async function main() {
     assert.ok(bind.includes(triggerFile.replace(/'/g, `'\\''`)), "the bind appends to the userData trigger file");
     assert.equal(readFileSync(recordFile, "utf8"), JSON.stringify({ chord: "CTRL + ALT + O" }));
     assert.equal(existsSync(triggerFile), true);
+
+    // the playtime pause shortcut rides the same bridge with its own chord + trigger file
+    const playtimeState = await page.evaluate(() => window.electron.msp.playtime.hotkeyState());
+    assert.equal(playtimeState.backend, "hyprland", "the Hyprland bridge owns the playtime shortcut");
+    assert.equal(playtimeState.ok, true, `playtime chord bound (${playtimeState.error})`);
+    assert.equal(playtimeState.accelerator, "CommandOrControl+Alt+P");
+    const playtimeBind = lastBind("CTRL + ALT + P");
+    assert.ok(
+      playtimeBind.includes('hl.bind("CTRL + ALT + P"') && playtimeBind.includes("dont_inhibit = true"),
+      `binds CTRL + ALT + P with dont_inhibit: ${playtimeBind}`
+    );
+    assert.ok(playtimeBind.includes(playtimeTrigger.replace(/'/g, `'\\''`)), "the playtime bind appends to its own trigger file");
+    assert.equal(readFileSync(playtimeRecord, "utf8"), JSON.stringify({ chord: "CTRL + ALT + P" }));
+    assert.equal(existsSync(playtimeTrigger), true);
+
+    // its trigger append runs the pause toggle (with no game running the shortcut answers honestly)
+    execFileSync("sh", ["-c", `printf x >> '${playtimeTrigger}'`]);
+    let idleToast = "";
+    for (let i = 0; i < 40; i += 1) {
+      idleToast = await page.evaluate(() => [...document.querySelectorAll('[data-testid="inapp-toast"]')].map(el => el.textContent).join(" "));
+      if (/No game running/.test(idleToast)) break;
+      await sleep(100);
+    }
+    assert.match(idleToast, /No game running/, "the playtime trigger runs the pause toggle");
 
     // 2. the bind's command (a shell append) toggles the overlay menu — this is what the hotkey runs
     execFileSync("sh", ["-c", `printf x >> '${triggerFile}'`]);
@@ -127,6 +153,20 @@ async function main() {
     assert.equal(changed.accelerator, "CommandOrControl+Alt+K");
     assert.equal(changed.ok, true);
     assert.equal(readFileSync(recordFile, "utf8"), JSON.stringify({ chord: "CTRL + ALT + K" }));
+
+    // playtime chord: a new setting releases its old bind and installs the new one
+    await page.evaluate(() => window.electron.updateSetting("mspPlaytimeHotkey", "CommandOrControl+Alt+L"));
+    await waitFor(() => luaCalls().some(line => line.includes('hl.unbind("CTRL + ALT + P")')), Boolean);
+    await waitFor(() => luaCalls().filter(line => line.includes('hl.bind("CTRL + ALT + L"')).length, n => n >= 1);
+    const playChanged = await page.evaluate(() => window.electron.msp.playtime.hotkeyState());
+    assert.equal(playChanged.accelerator, "CommandOrControl+Alt+L");
+    assert.equal(playChanged.ok, true);
+    assert.equal(readFileSync(playtimeRecord, "utf8"), JSON.stringify({ chord: "CTRL + ALT + L" }));
+    const pUnbinds = luaCalls().filter(line => line.includes('hl.unbind("CTRL + ALT + L")')).length;
+    await page.evaluate(() => window.electron.updateSetting("mspPlaytimeHotkey", "CommandOrControl+Alt+P"));
+    await waitFor(() => luaCalls().filter(line => line.includes('hl.unbind("CTRL + ALT + L")')).length, n => n > pUnbinds);
+    await waitFor(() => luaCalls().filter(line => line.includes('hl.bind("CTRL + ALT + P"')).length, n => n >= 2);
+    assert.equal((await page.evaluate(() => window.electron.msp.playtime.hotkeyState())).ok, true);
 
     // 5. a chord Hyprland already owns is refused and the previous chord comes back
     writeFileSync(bindsFile, JSON.stringify([{ modmask: 12, key: "J", dispatcher: "HL.Dispatcher(exec_cmd)" }]));
@@ -165,10 +205,16 @@ async function main() {
       return line ? line.innerText : "";
     });
     assert.match(status, /Active in Hyprland, works in fullscreen games/);
+    const playtimeCardStatus = await page.evaluate(() => {
+      const line = document.querySelector('[data-testid="set-playtime-hotkey-status"]');
+      return line ? line.innerText : "";
+    });
+    assert.match(playtimeCardStatus, /Active in Hyprland, works in fullscreen games/);
 
-    // 8. quitting releases the bind
+    // 8. quitting releases both binds
     await app.close();
     await waitFor(() => luaCalls().some(line => line.includes('hl.unbind("CTRL + ALT + O")')), Boolean);
+    await waitFor(() => luaCalls().some(line => line.includes('hl.unbind("CTRL + ALT + P")')), Boolean);
     console.log("hyprland shortcut smoke: PASS — bind + dont_inhibit, trigger toggles the overlay, re-assert, rebind, conflict, off/on, status line");
   } finally {
     await app.close().catch(() => {});

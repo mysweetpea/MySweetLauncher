@@ -364,7 +364,7 @@ function showDesktopUnlock(payload) {
   try {
     if (!Notification.isSupported()) return;
     const options = {
-      title: "Achievement unlocked",
+      title: payload.eyebrow || "Achievement unlocked",
       body: payload.gameName ? `${payload.name} — ${payload.gameName}` : payload.name,
       // Overlay toast failed to open: fall back to the OS chime, but still honour the mute setting.
       silent: payload.sound === false
@@ -985,4 +985,4 @@ function registerHandlers() {
   app.on("will-quit", stopWatcher);
 }
 
-module.exports = { registerHandlers, tick, state, gameDetail, refresh, refreshAll, refreshStale, scheduleAutoRefresh, stopWatcher };
+module.exports = { registerHandlers, tick, state, gameDetail, refresh, refreshAll, refreshStale, scheduleAutoRefresh, stopWatcher, notifySettings };

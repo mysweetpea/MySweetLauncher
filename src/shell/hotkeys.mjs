@@ -4,6 +4,7 @@
  * printed for the settings card and the overlay footer.
  */
 export const DEFAULT_OVERLAY_HOTKEY = "CommandOrControl+Alt+O";
+export const DEFAULT_PLAYTIME_HOTKEY = "CommandOrControl+Alt+P";
 
 const MODIFIER_TOKENS = {
   commandorcontrol: "primary",

@@ -11,13 +11,13 @@
  * dismiss timers and bounds. The overlay page owns the unlock chime so sound and motion come from
  * the same surface. No executeJavaScript string injection and no persistent hidden window.
  */
-const { app, BrowserWindow, ipcMain, screen, globalShortcut } = require("electron");
+const { app, BrowserWindow, ipcMain, screen } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { registerTrustedInternalWebContents } = require("./security");
 const { markOverlayWindow, isOverlayWindow } = require("./window-identity");
-const hyprland = require("./hyprland-hotkey");
+const { createShortcutHost } = require("./shortcut-host");
 
 const TOAST_W = 430;
 // The toast window is sized by the page to the exact pixel height of the cards currently on screen
@@ -33,9 +33,6 @@ const IDLE_LINGER_MS = 8000; // keep the composited surface warm briefly across 
 const DEFAULT_OVERLAY_HOTKEY = "CommandOrControl+Alt+O";
 const HYPRLAND_TRIGGER_FILE = "overlay-hotkey.trigger";
 const HYPRLAND_RECORD_FILE = "overlay-hotkey.json";
-const HYPRLAND_WATCH_MS = 150;
-const HYPRLAND_BURST_MS = 250;
-const HYPRLAND_REASSERT_MS = 10000;
 const OVERLAY_IPC_CHANNELS = [
   "overlay:menu-action",
   "get-running-game-sessions",
@@ -61,85 +58,34 @@ let fallbackNotification = () => {};
 let focusReturnWin = null;
 const ackWaiters = new Map(); // toast id -> { resolve, reject, timer }
 
-// Mirror of src/shell/hotkeys.mjs formatAccelerator — the main process is CommonJS.
-const ACCEL_LABELS = {
-  commandorcontrol: "primary",
-  cmdorctrl: "primary",
-  command: "primary",
-  cmd: "primary",
-  control: "ctrl",
-  ctrl: "ctrl",
-  meta: "meta",
-  super: "meta",
-  win: "meta",
-  alt: "alt",
-  option: "alt",
-  shift: "shift",
-};
+// Overlay shortcut: one shared shortcut host (Electron globalShortcut or the Hyprland bind)
+// owns registration; this module toggles the menu from its trigger callback.
+let shortcutHost = null;
 
-function acceleratorTokens(value) {
-  return String(value || "")
-    .split("+")
-    .map(token => token.trim())
-    .filter(Boolean);
-}
-
-const isModifierToken = token => Object.prototype.hasOwnProperty.call(ACCEL_LABELS, token.toLowerCase());
-
-function formatAccelerator(accelerator) {
-  const isMac = process.platform === "darwin";
-  const tokens = acceleratorTokens(accelerator || DEFAULT_OVERLAY_HOTKEY);
-  const flags = { primary: false, ctrl: false, meta: false, alt: false, shift: false };
-  let key = "";
-  for (const token of tokens) {
-    if (isModifierToken(token)) flags[ACCEL_LABELS[token.toLowerCase()]] = true;
-    else if (!key) key = token.toLowerCase() === "plus" ? "+" : token.length === 1 ? token.toUpperCase() : token;
+function overlayShortcut() {
+  if (!shortcutHost) {
+    shortcutHost = createShortcutHost({
+      name: "overlay",
+      defaultAccelerator: DEFAULT_OVERLAY_HOTKEY,
+      acceleratorKey: "mspOverlayHotkey",
+      enabledKey: "mspOverlayHotkeyEnabled",
+      triggerFile: HYPRLAND_TRIGGER_FILE,
+      recordFile: HYPRLAND_RECORD_FILE,
+      stateChannel: "msp:overlay:hotkey-state",
+      onTrigger: () => toggleMenu(),
+      onStateChange: () => announceHotkey(),
+    });
   }
-  const parts = [];
-  if (flags.primary) parts.push(isMac ? "⌘" : "Ctrl");
-  if (flags.ctrl) parts.push(isMac ? "⌃" : "Ctrl");
-  if (flags.meta) parts.push(isMac ? "⌘" : "Super");
-  if (flags.alt) parts.push(isMac ? "Option" : "Alt");
-  if (flags.shift) parts.push("Shift");
-  if (key) parts.push(key === "+" && !isMac ? "Plus" : key);
-  return parts.join(isMac ? " " : "+");
+  return shortcutHost;
 }
 
-/** Same rule as the settings recorder: a modifier (or a function key) plus exactly one key. */
-function isSafeAccelerator(accelerator) {
-  const tokens = acceleratorTokens(accelerator);
-  const modifier = tokens.some(isModifierToken);
-  const keys = tokens.filter(token => !isModifierToken(token));
-  if (keys.length !== 1) return false;
-  return modifier || /^F\d{1,2}$/i.test(keys[0]);
+function hintedHotkeyLabel() {
+  return overlayShortcut().hintLabel();
 }
 
-let hotkeyState = { accelerator: DEFAULT_OVERLAY_HOTKEY, enabled: true, ok: true, error: "", backend: "global" };
-let hotkeyRequest = { accelerator: DEFAULT_OVERLAY_HOTKEY, enabled: true }; // last values applied
-let registeredHotkey = "";
-let lastHotkeyRetry = 0;
-const HOTKEY_RETRY_MS = 5000; // a failed chord retries, but not on every unrelated settings write
-
-// Hyprland shortcut bridge state (see hyprland-hotkey.js): on Hyprland the chord is bound with
-// `hyprctl eval` to a shell append on the trigger file the watcher below turns into a toggle.
-let hyprReady = false;
-let hyprTriggerFile = "";
-let hyprRecordFile = "";
-let hyprChord = ""; // the chord we bound (persisted so a restart still recognises its own bind)
-let hyprTriggerSize = 0;
-let hyprBurst = null;
-let hyprTimer = null;
-
-function overlaySettings() {
-  try {
-    return require("./settings").getSettingsManager().getSettings() || {};
-  } catch {
-    return {};
-  }
-}
-
-function hotkeyLabel() {
-  return formatAccelerator(hotkeyState.accelerator);
+/** Retry a chord that failed to register; opening the menu is a user action so it forces. */
+function retryFailedHotkey(force = false) {
+  overlayShortcut().retryFailed(force);
 }
 
 function activeDisplay() {
@@ -339,6 +285,7 @@ function toastPayload(entry) {
     id: entry.id,
     name: p.name || p.apiName || "Achievement unlocked",
     game: p.gameName || "",
+    eyebrow: p.eyebrow || "",
     icon: String(p.icon || ""),
     kind: p.kind || "",
     tone: p.tone || "",
@@ -584,20 +531,6 @@ function registerIpc() {
     return { ok: false, error: `Unknown overlay action: ${action}` };
   });
   ipcMain.handle("msp:overlay:toggle", () => toggleMenu());
-  ipcMain.handle("msp:overlay:hotkey-state", () => hotkeyState);
-  // the settings manager announces every write (the whole settings object) — only re-register
-  // when the shortcut values actually changed
-  ipcMain.on("settings-updated", updated => {
-    if (!updated) return;
-    const next = requestedHotkey(updated);
-    const nextEnabled = updated.mspOverlayHotkeyEnabled !== false;
-    const same = next === hotkeyRequest.accelerator && nextEnabled === hotkeyRequest.enabled;
-    if (same) {
-      retryFailedHotkey();
-      return;
-    }
-    applyHotkey(updated);
-  });
   ipcMain.handle("msp:overlay:open", () => {
     rendererOpenAt = Date.now();
     return openMenu();
@@ -608,25 +541,6 @@ function registerIpc() {
  * (Re)register the global overlay shortcut from the settings: unregisters the previous one, skips
  * registration while the user has it turned off, and remembers whether the OS accepted it.
  */
-function requestedHotkey(settings) {
-  const raw = settings && typeof settings.mspOverlayHotkey === "string" ? settings.mspOverlayHotkey.trim() : "";
-  // a hand-edited bare key ("O") would swallow that key system-wide — fall back to the default
-  return isSafeAccelerator(raw) ? raw : DEFAULT_OVERLAY_HOTKEY;
-}
-
-/** Retry a chord that failed to register — throttled for passive writes, immediate when forced. */
-function retryFailedHotkey(force = false) {
-  if (!hotkeyState.enabled || hotkeyState.ok) return;
-  if (!force && Date.now() - lastHotkeyRetry < HOTKEY_RETRY_MS) return;
-  lastHotkeyRetry = Date.now();
-  applyHotkey();
-}
-
-/** The footer hint only names a shortcut that really opens the menu. */
-function hintedHotkeyLabel() {
-  return hotkeyState.enabled && hotkeyState.ok ? hotkeyLabel() : "";
-}
-
 function announceHotkey() {
   if (!menuOpen || !overlayWin || overlayWin.isDestroyed()) return;
   try {
@@ -636,242 +550,13 @@ function announceHotkey() {
   }
 }
 
-// ---- Hyprland shortcut bridge ----
-// Electron's `globalShortcut` on Wayland goes through the XDG GlobalShortcuts portal, which on
-// Hyprland registers the shortcut but never binds a key chord (Hyprland only dispatches chords
-// from its own config binds), so the chord is dead as soon as the launcher loses focus — e.g.
-// while a game is. Bind it in Hyprland instead: the bind appends to a trigger file and the
-// watcher toggles the menu. Hyprland drops runtime binds on config reload; the re-assert timer
-// reinstalls it when it disappears.
-
-function saveHyprChord() {
-  if (!hyprRecordFile) return;
-  try {
-    if (hyprChord) fs.writeFileSync(hyprRecordFile, JSON.stringify({ chord: hyprChord }));
-    else fs.rmSync(hyprRecordFile, { force: true });
-  } catch {
-    // a lost record only means the next run treats the chord as foreign
-  }
-}
-
-function stopHyprTimer() {
-  if (!hyprTimer) return;
-  clearInterval(hyprTimer);
-  hyprTimer = null;
-}
-
-async function ensureHyprBind() {
-  if (!hyprReady || !hyprChord) return { ok: true, error: "" };
-  const chord = hyprChord;
-  const command = hyprland.triggerCommand(hyprTriggerFile);
-  const binds = await hyprland.readBindsAsync();
-  if (!hyprReady || chord !== hyprChord) return { ok: true, error: "" }; // state moved while hyprctl ran
-  if (!binds) return { ok: false, error: "Hyprland is not responding" };
-  if (hyprland.chordTaken(chord, binds)) return { ok: true, error: "" };
-  const result = await hyprland.installAsync(chord, command);
-  if (!result.ok) {
-    console.error(`[overlay] Hyprland shortcut ${chord} not restored: ${result.error}`);
-    return result;
-  }
-  if (!hyprReady || chord !== hyprChord) {
-    // the user turned it off or changed the chord while the bind was in flight: undo it
-    const undo = await hyprland.removeAsync(chord);
-    if (!undo.ok) console.error(`[overlay] Hyprland shortcut ${chord} not released: ${undo.error}`);
-    return { ok: true, error: "" };
-  }
-  return result;
-}
-
-function startHyprTimer() {
-  if (!hyprReady || hyprTimer) return;
-  hyprTimer = setInterval(() => {
-    ensureHyprBind().catch(() => {});
-  }, HYPRLAND_REASSERT_MS);
-  if (typeof hyprTimer.unref === "function") hyprTimer.unref();
-}
-
-function setupHyprland() {
-  if (hyprReady || !hyprland.available()) return;
-  const dir = app.getPath("userData");
-  const triggerFile = path.join(dir, HYPRLAND_TRIGGER_FILE);
-  const recordFile = path.join(dir, HYPRLAND_RECORD_FILE);
-  try {
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(triggerFile, "");
-  } catch {
-    return;
-  }
-  // hyprctl missing or Hyprland not answering: keep the globalShortcut path only
-  if (!hyprland.readBinds()) return;
-  hyprTriggerFile = triggerFile;
-  hyprRecordFile = recordFile;
-  hyprTriggerSize = 0;
-  try {
-    const saved = JSON.parse(fs.readFileSync(recordFile, "utf8"));
-    if (saved && typeof saved.chord === "string" && hyprland.parseChord(saved.chord)) hyprChord = saved.chord;
-  } catch {
-    // first run: no record yet
-  }
-  fs.watchFile(triggerFile, { interval: HYPRLAND_WATCH_MS }, current => {
-    if (current.size < hyprTriggerSize) {
-      hyprTriggerSize = current.size; // file was reset
-      return;
-    }
-    if (current.size === hyprTriggerSize) return;
-    hyprTriggerSize = current.size;
-    if (hyprBurst) return; // one toggle per key press, whatever the poll coalesced
-    hyprBurst = setTimeout(() => {
-      hyprBurst = null;
-    }, HYPRLAND_BURST_MS);
-    toggleMenu();
-  });
-  hyprReady = true;
-}
-
-/** Bind (or release) the chord in Hyprland; null when Hyprland is not in play. */
-function applyHyprlandHotkey(accelerator, enabled) {
-  if (!hyprReady) return null;
-  if (!enabled) {
-    if (hyprChord) hyprland.remove(hyprChord);
-    hyprChord = "";
-    saveHyprChord();
-    stopHyprTimer();
-    return { ok: true, error: "" };
-  }
-  const chord = hyprland.toHyprChord(accelerator);
-  const previous = hyprChord;
-  if (!chord) {
-    if (previous) hyprland.remove(previous);
-    hyprChord = "";
-    saveHyprChord();
-    stopHyprTimer();
-    return { ok: false, error: "That key cannot be bound in Hyprland" };
-  }
-  const restorePrevious = () => {
-    if (!previous || previous === chord) return;
-    const restored = hyprland.install(previous, hyprland.triggerCommand(hyprTriggerFile));
-    hyprChord = restored.ok ? previous : "";
-    saveHyprChord();
-    if (restored.ok) startHyprTimer();
-    else stopHyprTimer();
-  };
-  if (previous && previous !== chord) hyprland.remove(previous);
-  const binds = hyprland.readBinds();
-  if (!binds) {
-    restorePrevious();
-    return { ok: false, error: "Hyprland is not responding" };
-  }
-  const taken = hyprland.chordTaken(chord, binds);
-  if (taken && previous !== chord) {
-    restorePrevious();
-    return { ok: false, error: "That shortcut is already used in Hyprland" };
-  }
-  if (!taken) {
-    const result = hyprland.install(chord, hyprland.triggerCommand(hyprTriggerFile));
-    if (!result.ok) {
-      restorePrevious();
-      return { ok: false, error: result.error || "Hyprland rejected the shortcut" };
-    }
-  }
-  hyprChord = chord;
-  saveHyprChord();
-  startHyprTimer();
-  return { ok: true, error: "" };
-}
-
 function applyHotkey(settings) {
-  if (shuttingDown) return hotkeyState; // a late settings write must not re-arm a shortcut while quitting
-  const source = settings && typeof settings === "object" ? settings : overlaySettings();
-  const accelerator = requestedHotkey(source);
-  const enabled = source.mspOverlayHotkeyEnabled !== false;
-  const previous = registeredHotkey;
-  let ok = true;
-  let error = "";
-  if (hyprReady) {
-    // the Hyprland bind is the only shortcut path there; Electron's Wayland registration is inert
-    // and would double-toggle the menu if the portal ever started dispatching the chord
-    if (previous) {
-      try {
-        globalShortcut.unregister(previous);
-      } catch {
-        // already gone
-      }
-      registeredHotkey = "";
-    }
-  } else if (!enabled) {
-    if (previous) {
-      try {
-        globalShortcut.unregister(previous);
-      } catch {
-        // already gone
-      }
-    }
-    registeredHotkey = "";
-  } else if (previous !== accelerator) {
-    try {
-      if (previous) globalShortcut.unregister(previous);
-    } catch {
-      // already gone
-    }
-    registeredHotkey = "";
-    try {
-      ok = globalShortcut.register(accelerator, () => {
-        toggleMenu();
-      });
-    } catch (e) {
-      ok = false;
-      error = e && e.message ? e.message : String(e);
-    }
-    if (ok) registeredHotkey = accelerator;
-    else {
-      if (!error) error = "That shortcut may already be in use";
-      console.error(`[overlay] could not register ${accelerator}: ${error}`);
-      // put the old shortcut back so a taken chord never leaves the user with nothing
-      if (previous) {
-        try {
-          if (globalShortcut.register(previous, () => toggleMenu())) registeredHotkey = previous;
-        } catch {
-          // nothing left to fall back to
-        }
-      }
-    }
-  }
-  hotkeyRequest = { accelerator, enabled };
-  let backend = "global";
-  if (hyprReady) {
-    const bridged = applyHyprlandHotkey(accelerator, enabled);
-    if (bridged) {
-      backend = "hyprland";
-      ok = bridged.ok;
-      error = bridged.error || "";
-    }
-  }
-  hotkeyState = { accelerator, enabled, ok, error, backend };
-  announceHotkey();
-  return hotkeyState;
+  return overlayShortcut().apply(settings);
 }
 
 function shutdown() {
   shuttingDown = true;
-  try {
-    if (registeredHotkey) globalShortcut.unregister(registeredHotkey);
-  } catch {
-    // app is already tearing down
-  }
-  if (hyprReady) {
-    if (hyprChord) hyprland.remove(hyprChord);
-    hyprChord = "";
-    saveHyprChord();
-    stopHyprTimer();
-    if (hyprTriggerFile) fs.unwatchFile(hyprTriggerFile);
-    hyprTriggerFile = "";
-    hyprRecordFile = "";
-    hyprReady = false; // a late settings write must not rebind with an empty trigger path
-    if (hyprBurst) {
-      clearTimeout(hyprBurst);
-      hyprBurst = null;
-    }
-  }
+  if (shortcutHost) shortcutHost.shutdown();
   menuOpen = false;
   pendingToasts = [];
   teardown({ keepPending: false });
@@ -881,10 +566,8 @@ function initOverlayHost(options = {}) {
   if (options.fallbackNotification) fallbackNotification = options.fallbackNotification;
   if (initialized) return;
   initialized = true;
-  setupHyprland();
+  overlayShortcut().init();
   registerIpc();
-  if (app.isReady()) applyHotkey();
-  else app.whenReady().then(() => applyHotkey()).catch(() => {});
   app.on("before-quit", shutdown);
 }
 

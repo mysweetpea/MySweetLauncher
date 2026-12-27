@@ -19,6 +19,7 @@ import {
   Laugh,
   LoaderCircle,
   Maximize2,
+  Pause,
   Pencil,
   Play,
   Square,
@@ -1446,7 +1447,11 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
   else if (running) playMode = "running";
   let playTitle;
   if (playMode === "launching") playTitle = "Handed off to Steam — waiting for the game process to appear (click to cancel)";
-  else if (playMode === "running") playTitle = "The game is running — click to stop";
+  else if (playMode === "running") {
+    playTitle = running && running.paused
+      ? "The game is running — playtime is paused (click to stop)"
+      : "The game is running — click to stop";
+  }
   let playLabel;
   if (playMode === "launching") {
     playLabel = (
@@ -2227,6 +2232,16 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
                   {playLabel}
                 </button>
               )}
+              {running && running.paused ? (
+                <span
+                  className="gd-chip gd-paused"
+                  data-testid="pnd-playtime-paused"
+                  title="Playtime tracking is paused — the game is still running"
+                >
+                  <Pause size={12} fill="currentColor" aria-hidden="true" />
+                  Playtime paused
+                </span>
+              ) : null}
               <span className="gd-statusp" ref={statusRef}>
                 <button
                   type="button"
