@@ -702,7 +702,8 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   // genre labels (Steam / IGN): curated low weights, regex fallback for unknown ones.
   // Apps that check 6-10 store genres (shovelware, launcher bundles) get their genre-label
   // contribution diluted so a spam-checked Racing/Sports label cannot outvote real tags.
-  const genreCount = (genres || []).map(normToken).filter(Boolean).length;
+  const genreList = (genres || []).map(normToken).filter(Boolean);
+  const genreCount = genreList.length;
   const genreScale = genreCount <= 3 ? 1 : Math.max(0.2, 3 / genreCount);
   for (const raw of genres || []) {
     const token = normToken(raw);
@@ -725,7 +726,6 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   }
 
   // Steam user tags: curated weights × popularity strength, regex fallback at low weight for unknown tags
-  const genreList = (genres || []).map(normToken).filter(Boolean);
   // Only the top 15 user tags carry signal; Steam's tail is noisy (joke tags like a #20
   // "Souls-like" on a cooking game must not define a card). A few unambiguous tags are kept
   // even when Steam sorts them lower (e.g. Among Us 3D has Minigames at #20).
@@ -863,6 +863,7 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     ((tagList.includes("hentai") || tagList.includes("nsfw") || tagList.includes("eroge")) &&
       (tagList.includes("nudity") || tagList.includes("visual novel") || tagList.includes("dating sim")));
   if (adultCombo) boostBucket("adult", 20);
+  // ponytail: damps metadata + learned Adult bias together; separate bias accumulation if Adult learning ever needs full weight.
   else scores.adult *= 0.35;
 
   // Physics sandbox comedy (Goat Simulator) is Sandbox, not Open World.
