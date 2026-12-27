@@ -232,8 +232,9 @@ wizard also falls back to this when a Steam page exists but has no play-style ca
 ## Signature cards (curated subgenres)
 
 `SIGNATURES` in `src/shell/categories.mjs` is a curated catalog of 1-2 word subgenre cards
-(`Extraction Shooter`, `Roguelike Deckbuilder`, `Physics Brawler`, `Party Brawler`, `Tactical Shooter`,
-`Hero Shooter`, `Looter Shooter`, `Battle Royale`, `Metroidvania`, `Souls-like`, `Tower Defense`).
+(`Extraction Shooter`, `Battle Royale`, `Roguelike Deckbuilder`, `Souls-like`, `Hero Shooter`,
+`Looter Shooter`, `Metroidvania`, `Tactical Shooter`, `Party Brawler`, `Physics Brawler`,
+`Tower Defense`).
 Each Signature is defined by required facet families (`extraction`, `shooter`, `ragdoll`/`physics`,
 `brawler`, `roguelike`, `deckbuilder`, ...), optional boosts, avoid terms and a priority.
 
@@ -244,7 +245,7 @@ Each Signature is defined by required facet families (`extraction`, `shooter`, `
   vote share (`share × 17`, floor 0.35, cap 2.4); without votes a flat weight is used. Stored tags
   come back alphabetical from `getGame`, so position is never used.
 - Required facet score threshold is 4 (one strong tag or genre passes); a Signature with `mins` can
-  require more (`party-brawler` accepts a weaker brawler facet, `action-rpg` needed stronger RPG).
+  adjust that (`party-brawler` accepts a weaker brawler facet).
   When several Signatures match, priority picks the concept (`Extraction Shooter` beats
   `Tactical Shooter`; `Party Brawler` beats `Physics Brawler` when Party evidence is present).
 - **Fallback:** no Signature match → the current broad `GENRES` bucket remains the Library card.
