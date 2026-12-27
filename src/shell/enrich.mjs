@@ -1438,12 +1438,18 @@ export async function runMetadataEnrichment({
             } catch (error) {
               if (/unreachable|did not answer/i.test(String(error?.message || ""))) throw error;
             }
-            if (!appid) appid = normalizeSteamAppid(ign?.steamAppId);
+            let appidFromIgn = false;
+            if (!appid) {
+              appid = normalizeSteamAppid(ign?.steamAppId);
+              appidFromIgn = Boolean(appid);
+            }
             const lookupName = ign?.name || title || game.name;
             const verified = await verifiedHowToPlay(services, game.name, lookupName, appid);
             howto = verified.howto;
-            if (verified.rejected) appid = ""; // the supplied appid pointed at a different Steam game
-            if ((!howto || !howto.matched) && appid && title && !verified.rejected) {
+            // Only IGN's HLTB-mapped appid is dropped here; a link the entry already carries (or a
+            // verified exact-name Steam match) stays even when a renamed title fails verification.
+            if (verified.rejected && appidFromIgn) appid = "";
+            if ((!howto || !howto.matched) && appid && title) {
               try {
                 howto = await services.getHowToPlay("", appid);
               } catch {
@@ -1456,7 +1462,7 @@ export async function runMetadataEnrichment({
             // the how-to-play service matches names exactly; its appid is a safe auto-link too
             if (howto && howto.matched && /^\d+$/.test(String(howto.appid || ""))) {
               const howtoAppid = normalizeSteamAppid(howto.appid);
-              if (howtoAppid && (!appid || verified.rejected)) appid = howtoAppid;
+              if (howtoAppid && !appid) appid = howtoAppid;
             }
           }
           // Steam "About this game" HTML: the text the detail page shows, stored as the description.
