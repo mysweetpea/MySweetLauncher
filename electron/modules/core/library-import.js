@@ -1590,6 +1590,7 @@ async function mergeIntoGame(db, library, gameId, entry, prefixesDir = "", copyF
       await copyGamePrefix({ source: wanted.prefix, prefixesDir, gameId, targetDir, isCancelled });
       copySource = wanted.prefix;
     } catch (error) {
+      if (error && error.code === "MSP_CANCELLED") throw error;
       copyFailures.push(`${entry.name || game.name}: ${error.message} — a new prefix will be created`);
     }
   }
@@ -1812,92 +1813,92 @@ async function importEntries({ db, entries, library, scannedSources, prefixesDir
     seen.add(key);
     let createdId = null;
     try {
-    const installed = entry.installed === false ? 0 : 1;
-    if (!installed) flaggedInstalledMissing++;
-    const plan = entry.addAnyway ? { action: "new" } : planEntry(db, entry);
+      const installed = entry.installed === false ? 0 : 1;
+      const plan = entry.addAnyway ? { action: "new" } : planEntry(db, entry);
 
-    if (plan.action === "existing") {
-      existing++;
-      // keep the stored install path / executable when the incoming entry has none (an owned-list
-      // import knows only ids/names — it must not wipe what the installed-game scanner found)
-      db.prepare(
-        `UPDATE external_entries SET install_path = CASE WHEN ? != '' THEN ? ELSE install_path END,
-           installed = ?, size_bytes = COALESCE(?, size_bytes),
-           last_played = COALESCE(?, last_played),
-           executable = CASE WHEN ? != '' THEN ? ELSE executable END, last_seen_at = ? WHERE id = ?`
-      ).run(
-        entry.installPath || "",
-        entry.installPath || "",
-        installed,
-        entry.sizeBytes === undefined ? null : entry.sizeBytes,
-        entry.lastPlayed || null,
-        entry.executable || "",
-        entry.executable || "",
-        now,
-        plan.linkId
-      );
-      await mergeIntoGame(db, library, plan.gameId, entry, prefixesDir, copyFailures, reportCopy, isCancelled);
-      applyLocalAchievements(plan.gameId, entry);
-    } else if (plan.action === "link") {
-      linked++;
-      insertEntry(db, plan.gameId, entry, now, installed);
-      await mergeIntoGame(db, library, plan.gameId, entry, prefixesDir, copyFailures, reportCopy, isCancelled);
-      applyLocalAchievements(plan.gameId, entry);
-    } else {
-      let launchConfig = buildLaunchConfig(entry);
-      let newId = null;
-      // copy mode: clone the source prefix into the game's own prefix before the row is created
-      if (entry.prefixCopy && launchConfig.prefix && winePrefixFor(launchConfig.prefix)) {
-        const source = launchConfig.prefix;
-        if (prefixesDir) {
-          try {
-            newId = crypto.randomUUID();
-            reportCopy(entry.name);
-            await copyGamePrefix({ source, prefixesDir, gameId: newId, isCancelled });
-            launchConfig = {
-              ...launchConfig,
-              prefix: "",
-              prefixSource: source,
-              prefixCopiedAt: now,
-            };
-          } catch (error) {
-            if (error && error.code === "MSP_CANCELLED") throw error;
-            copyFailures.push(`${entry.name}: ${error.message} — a new prefix will be created`);
+      if (plan.action === "existing") {
+        // keep the stored install path / executable when the incoming entry has none (an owned-list
+        // import knows only ids/names — it must not wipe what the installed-game scanner found)
+        db.prepare(
+          `UPDATE external_entries SET install_path = CASE WHEN ? != '' THEN ? ELSE install_path END,
+             installed = ?, size_bytes = COALESCE(?, size_bytes),
+             last_played = COALESCE(?, last_played),
+             executable = CASE WHEN ? != '' THEN ? ELSE executable END, last_seen_at = ? WHERE id = ?`
+        ).run(
+          entry.installPath || "",
+          entry.installPath || "",
+          installed,
+          entry.sizeBytes === undefined ? null : entry.sizeBytes,
+          entry.lastPlayed || null,
+          entry.executable || "",
+          entry.executable || "",
+          now,
+          plan.linkId
+        );
+        await mergeIntoGame(db, library, plan.gameId, entry, prefixesDir, copyFailures, reportCopy, isCancelled);
+        applyLocalAchievements(plan.gameId, entry);
+        existing++;
+      } else if (plan.action === "link") {
+        insertEntry(db, plan.gameId, entry, now, installed);
+        await mergeIntoGame(db, library, plan.gameId, entry, prefixesDir, copyFailures, reportCopy, isCancelled);
+        applyLocalAchievements(plan.gameId, entry);
+        linked++;
+      } else {
+        let launchConfig = buildLaunchConfig(entry);
+        let newId = null;
+        // copy mode: clone the source prefix into the game's own prefix before the row is created
+        if (entry.prefixCopy && launchConfig.prefix && winePrefixFor(launchConfig.prefix)) {
+          const source = launchConfig.prefix;
+          if (prefixesDir) {
+            try {
+              newId = crypto.randomUUID();
+              reportCopy(entry.name);
+              await copyGamePrefix({ source, prefixesDir, gameId: newId, isCancelled });
+              launchConfig = {
+                ...launchConfig,
+                prefix: "",
+                prefixSource: source,
+                prefixCopiedAt: now,
+              };
+            } catch (error) {
+              if (error && error.code === "MSP_CANCELLED") throw error;
+              copyFailures.push(`${entry.name}: ${error.message} — a new prefix will be created`);
+              launchConfig = { ...launchConfig, prefix: "" };
+              newId = null;
+            }
+          } else {
             launchConfig = { ...launchConfig, prefix: "" };
-            newId = null;
           }
-        } else {
-          launchConfig = { ...launchConfig, prefix: "" };
         }
+        const input = {
+          name: entry.name,
+          source: sourceLabel(entry.source),
+          launchConfig,
+        };
+        if (newId) input.id = newId;
+        // games added from the folder scan belong to the "Folder Scan" store (a user-editable store)
+        if (entry.source === "folder") input.categories = [FOLDER_SCAN_CATEGORY];
+        if (Array.isArray(entry.categories) && entry.categories.length) {
+          input.categories = [...(input.categories || []), ...entry.categories.filter(Boolean)];
+        }
+        if (entry.installPath) input.installDir = entry.installPath;
+        if (entry.platform) input.platform = entry.platform;
+        if (entry.lastPlayed) input.lastPlayedAt = entry.lastPlayed;
+        if (Number(entry.playtimeSeconds) > 0) input.playtimeSeconds = Math.round(Number(entry.playtimeSeconds));
+        const link = steamLinkFor(entry.appid);
+        if (link) input.links = [link];
+        const game = library.createGame(db, input);
+        createdId = game.id;
+        // "Add anyway" duplicates must not steal the folder's existing external link (insertEntry
+        // upserts on source+external_id): only link when nothing owns that key yet
+        const keyTaken = Boolean(entry.addAnyway && externalLinkFor(db, entry.source, entry.externalId));
+        if (!keyTaken) insertEntry(db, game.id, entry, now, installed);
+        applyLocalAchievements(game.id, entry);
+        importedIds.push(game.id);
+        createdId = null;
+        imported++;
       }
-      const input = {
-        name: entry.name,
-        source: sourceLabel(entry.source),
-        launchConfig,
-      };
-      if (newId) input.id = newId;
-      // games added from the folder scan belong to the "Folder Scan" store (a user-editable store)
-      if (entry.source === "folder") input.categories = [FOLDER_SCAN_CATEGORY];
-      if (Array.isArray(entry.categories) && entry.categories.length) {
-        input.categories = [...(input.categories || []), ...entry.categories.filter(Boolean)];
-      }
-      if (entry.installPath) input.installDir = entry.installPath;
-      if (entry.platform) input.platform = entry.platform;
-      if (entry.lastPlayed) input.lastPlayedAt = entry.lastPlayed;
-      if (Number(entry.playtimeSeconds) > 0) input.playtimeSeconds = Math.round(Number(entry.playtimeSeconds));
-      const link = steamLinkFor(entry.appid);
-      if (link) input.links = [link];
-      const game = library.createGame(db, input);
-      createdId = game.id;
-      // "Add anyway" duplicates must not steal the folder's existing external link (insertEntry
-      // upserts on source+external_id): only link when nothing owns that key yet
-      const keyTaken = Boolean(entry.addAnyway && externalLinkFor(db, entry.source, entry.externalId));
-      if (!keyTaken) insertEntry(db, game.id, entry, now, installed);
-      applyLocalAchievements(game.id, entry);
-      importedIds.push(game.id);
-      createdId = null;
-      imported++;
-    }
+      if (!installed) flaggedInstalledMissing++;
     } catch (error) {
       // One bad entry must not abort the rest of the import: report it and keep going.
       if (createdId) {
@@ -1917,33 +1918,37 @@ async function importEntries({ db, entries, library, scannedSources, prefixesDir
     }
   }
 
-  // An Epic republish changes the AppName: drop superseded/missing Epic links for games that now
-  // have an EGL entry, while keeping every Epic link that is still present in this scan.
-  const scannedEpicIds = new Set(entries.filter(entry => entry.source === "epic" && entry.externalId).map(entry => String(entry.externalId)));
-  const eglGameIds = new Set();
-  for (const entry of entries) {
-    if (entry.source !== "epic" || entry.provider !== "egl" || !entry.externalId) continue;
-    const row = externalLinkFor(db, "epic", entry.externalId);
-    if (row) eglGameIds.add(row.game_id);
-  }
-  for (const gameId of eglGameIds) {
-    for (const row of db.prepare("SELECT id, external_id FROM external_entries WHERE game_id = ? AND source = 'epic'").all(gameId)) {
-      if (!scannedEpicIds.has(String(row.external_id))) db.prepare("DELETE FROM external_entries WHERE id = ?").run(row.id);
-    }
-  }
-
-  // entries of the scanned sources that did not show up this scan → flagged missing
-  const sources = scannedSources || [...new Set(entries.map(entry => entry.source))];
+  // A cancelled run leaves the rest of the scan unvisited — never prune links or flag games
+  // missing from a partial pass.
   const toFlag = [];
-  for (const source of sources) {
-    for (const row of db
-      .prepare("SELECT id, external_id FROM external_entries WHERE source = ? AND installed = 1")
-      .all(source)) {
-      if (!seen.has(`${source}\u0000${row.external_id}`)) toFlag.push(row.id);
+  if (!cancelled) {
+    // An Epic republish changes the AppName: drop superseded/missing Epic links for games that now
+    // have an EGL entry, while keeping every Epic link that is still present in this scan.
+    const scannedEpicIds = new Set(entries.filter(entry => entry.source === "epic" && entry.externalId).map(entry => String(entry.externalId)));
+    const eglGameIds = new Set();
+    for (const entry of entries) {
+      if (entry.source !== "epic" || entry.provider !== "egl" || !entry.externalId) continue;
+      const row = externalLinkFor(db, "epic", entry.externalId);
+      if (row) eglGameIds.add(row.game_id);
     }
-  }
-  for (const id of toFlag) {
-    db.prepare("UPDATE external_entries SET installed = 0 WHERE id = ?").run(id);
+    for (const gameId of eglGameIds) {
+      for (const row of db.prepare("SELECT id, external_id FROM external_entries WHERE game_id = ? AND source = 'epic'").all(gameId)) {
+        if (!scannedEpicIds.has(String(row.external_id))) db.prepare("DELETE FROM external_entries WHERE id = ?").run(row.id);
+      }
+    }
+
+    // entries of the scanned sources that did not show up this scan → flagged missing
+    const sources = scannedSources || [...new Set(entries.map(entry => entry.source))];
+    for (const source of sources) {
+      for (const row of db
+        .prepare("SELECT id, external_id FROM external_entries WHERE source = ? AND installed = 1")
+        .all(source)) {
+        if (!seen.has(`${source}\u0000${row.external_id}`)) toFlag.push(row.id);
+      }
+    }
+    for (const id of toFlag) {
+      db.prepare("UPDATE external_entries SET installed = 0 WHERE id = ?").run(id);
+    }
   }
 
   return {

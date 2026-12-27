@@ -59,6 +59,7 @@ function registerHandlers() {
         // window closed mid-import — the copy still finishes
       }
     };
+    if (folderImportToken) throw new Error("A folder import is already running — wait for it to finish or cancel it first.");
     const token = { cancelled: false };
     folderImportToken = token;
     try {
@@ -70,9 +71,7 @@ function registerHandlers() {
         onProgress,
         isCancelled: () => token.cancelled,
       });
-      if (Number(summary.imported) > 0 || Number(summary.linked) > 0) {
-        require("./achievements-ipc").scheduleAutoRefresh("folder-import");
-      }
+      require("./achievements-ipc").scheduleAutoRefresh("folder-import");
       return summary;
     } finally {
       if (folderImportToken === token) folderImportToken = null;

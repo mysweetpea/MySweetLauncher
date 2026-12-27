@@ -293,6 +293,8 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
   const [scanPrefix, setScanPrefix] = useState({});
   const [scanNotice, setScanNotice] = useState(null);
   const [scanCopy, setScanCopy] = useState(null);
+  const [scanCancelling, setScanCancelling] = useState(false);
+  const [scanImportNotice, setScanImportNotice] = useState("");
   const scanNoticeRef = useRef(null);
   const noticeReturnRef = useRef(null);
   const scanHomesRef = useRef({ pending: null, homes: {}, picks: {}, inflight: {} });
@@ -1349,6 +1351,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
 
 
   const cancelScanImport = () => {
+    setScanCancelling(true);
     try {
       window.electron?.msp?.importLibraries?.cancelFolder?.();
     } catch {
@@ -1362,6 +1365,8 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
     const gen = scanGen.current;
     setScanPhase("importing");
     setScanError("");
+    setScanCancelling(false);
+    setScanImportNotice("");
     // a lookup started while the row was ticked may still be in flight — let it land first
     await scanHomesRef.current.pending?.catch(() => {});
     // the wizard was closed or rescanned while we waited — do not import into a dismissed dialog
@@ -1440,6 +1445,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
       if (out && out.cancelled) {
         setScanPhase("ready");
         setScanError("");
+        setScanImportNotice(`Import cancelled — ${Number(out.imported) || 0} added, ${Number(out.linked) || 0} linked.`);
         if (Number(out.imported) > 0 || Number(out.linked) > 0) {
           onImported?.(out);
           window.dispatchEvent(new Event(LIBRARY_CHANGED_EVENT));
@@ -1456,6 +1462,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
     } finally {
       if (typeof offProgress === "function") offProgress();
       setScanCopy(null);
+      setScanCancelling(false);
       task.end();
       scanImportRef.current = false;
     }
@@ -2691,18 +2698,19 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
         </div>
 
         <div className="wz-actions">
-          {step > 0 ? (
-            <button type="button" className="btn" data-testid="wz-back" onClick={() => setStep(step - 1)}>
-              Back
-            </button>
-          ) : scanPhase === "importing" ? (
+          {scanPhase === "importing" ? (
             <button
               type="button"
               className="btn btn-ghost"
               data-testid="fscan-cancel-import"
+              disabled={scanCancelling}
               onClick={cancelScanImport}
             >
-              Cancel import
+              {scanCancelling ? "Cancelling…" : "Cancel import"}
+            </button>
+          ) : step > 0 ? (
+            <button type="button" className="btn" data-testid="wz-back" onClick={() => setStep(step - 1)}>
+              Back
             </button>
           ) : (
             <button type="button" className="btn btn-ghost" data-testid="wz-cancel" onClick={onClose}>
@@ -2713,6 +2721,11 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
           {scanPhase === "importing" && scanCopy && (
             <span className="wz-next-hint is-progress" data-testid="fscan-progress" role="status">
               Copying game data ({scanCopy.index} of {scanCopy.total}) — {scanCopy.name}
+            </span>
+          )}
+          {scanPhase !== "importing" && scanImportNotice && (
+            <span className="wz-next-hint" data-testid="fscan-cancel-notice" role="status">
+              {scanImportNotice}
             </span>
           )}
           {!canNext && !(scanPhase === "importing" && scanCopy) && (

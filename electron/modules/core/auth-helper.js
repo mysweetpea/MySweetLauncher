@@ -29,6 +29,7 @@ let serverOffsetMs = 0;
 // Below this the clock is close enough; Date headers only have 1s resolution.
 const MIN_SKEW_MS = 30 * 1000;
 const RESYNC_INTERVAL_MS = 30 * 60 * 1000;
+const REQUEST_TIMEOUT_MS = 20000;
 
 function serverNow() {
   return Date.now() + serverOffsetMs;
@@ -150,20 +151,18 @@ function generateAuthHeaders() {
   };
 }
 
-/**
- * Make authenticated request to API
- * @param {string} url - API endpoint URL
- * @param {Object} options - Fetch options
- * @returns {Promise<Response>}
- */
-const REQUEST_TIMEOUT_MS = 20000;
-
 function withDeadline(signal, ms = REQUEST_TIMEOUT_MS) {
   const deadline = AbortSignal.timeout(ms);
   if (!signal) return deadline;
   return typeof AbortSignal.any === "function" ? AbortSignal.any([signal, deadline]) : signal;
 }
 
+/**
+ * Make authenticated request to API
+ * @param {string} url - API endpoint URL
+ * @param {Object} options - Fetch options
+ * @returns {Promise<Response>}
+ */
 async function authenticatedFetch(url, options = {}) {
   const send = () =>
     fetch(url, {

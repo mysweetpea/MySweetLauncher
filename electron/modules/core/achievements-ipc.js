@@ -414,87 +414,104 @@ function tick({ force = false } = {}) {
     for (const entry of plan) {
       // One bad game must never stop the rest of the scan from recording unlocks.
       try {
-      const wasCompleted = ach.achievementCompletion(db, entry.gameId).completed;
-      const freshThisGame = [];
-      if (entry.retro) {
-        let set = null;
-        try {
-          set = consoleAch.readRpcs3Set(entry.trophyFolder, { force });
-        } catch {
-          set = null;
-        }
-        if (set) {
-          const sigKey = `retro:${entry.gameId}`;
-          // A pruned + re-matched retro game gets a fresh `games` row (achievements cascade),
-          // so re-seed when the DB holds no rows even if the trophy files never changed.
-          const changed = mtimeCache.get(sigKey) !== set.signature;
-          if (force || changed || ach.achievementCounts(db, entry.gameId).total === 0) {
-            mtimeCache.set(sigKey, set.signature);
-            ach.upsertDefinitions(db, entry.gameId, set.definitions, "rpcs3");
-            const fresh = ach.recordUnlocks(db, entry.gameId, set.states, "rpcs3");
-            unlockedNow += emitFreshUnlocks(db, entry, fresh, freshThisGame);
-          }
-        }
-      }
-      const files = entry.retro || entry.emulatorMismatch ? [] : ach.stateFiles({ prefix: entry.prefix, home, appid: entry.appid, gameDir: entry.appDir, uplayDirs: entry.uplayDirs, emulator: entry.emulator });
-      for (const file of files) {
-        let stat;
-        try {
-          stat = fs.statSync(file.path);
-        } catch {
-          continue;
-        }
-        if (!force && mtimeCache.get(file.path) === stat.mtimeMs) continue;
-        mtimeCache.set(file.path, stat.mtimeMs);
-        let states = [];
-        try {
-          states = ach.parseStateFile(file.path);
-        } catch {
-          continue;
-        }
-        const fresh = ach.recordUnlocks(db, entry.gameId, states, file.kind);
-        unlockedNow += emitFreshUnlocks(db, entry, fresh, freshThisGame);
-      }
-      if (freshThisGame.length) {
-        const completion = ach.achievementCompletion(db, entry.gameId);
-        if (!wasCompleted && completion.completed) {
-          const settings = notifySettings();
-          let statusLocked = false;
+        const wasCompleted = ach.achievementCompletion(db, entry.gameId).completed;
+        const freshThisGame = [];
+        if (entry.retro) {
+          let set = null;
           try {
-            const row = db.prepare("SELECT value FROM kv WHERE key = ?").get(`manual:${entry.gameId}`);
-            statusLocked = Boolean(row && JSON.parse(row.value || "{}").fields?.status);
+            set = consoleAch.readRpcs3Set(entry.trophyFolder, { force });
           } catch {
-            statusLocked = false;
+            set = null;
           }
-          if (settings.autoComplete && !statusLocked) {
-            const completedStatus = db.prepare("SELECT id FROM completion_statuses WHERE lower(name) = 'completed' LIMIT 1").get();
-            if (completedStatus) {
-              db.prepare(
-                `UPDATE games SET completion_status_id = ?, updated_at = ?
-                 WHERE id = ? AND (completion_status_id IS NULL OR completion_status_id IN
-                   (SELECT id FROM completion_statuses WHERE lower(name) IN ('not played', 'plan to play', 'playing')))`
-              ).run(completedStatus.id, new Date().toISOString(), entry.gameId);
+          if (set) {
+            const sigKey = `retro:${entry.gameId}`;
+            // A pruned + re-matched retro game gets a fresh `games` row (achievements cascade),
+            // so re-seed when the DB holds no rows even if the trophy files never changed.
+            const changed = mtimeCache.get(sigKey) !== set.signature;
+            if (force || changed || ach.achievementCounts(db, entry.gameId).total === 0) {
+              mtimeCache.set(sigKey, set.signature);
+              ach.upsertDefinitions(db, entry.gameId, set.definitions, "rpcs3");
+              const fresh = ach.recordUnlocks(db, entry.gameId, set.states, "rpcs3");
+              unlockedNow += emitFreshUnlocks(db, entry, fresh, freshThisGame);
             }
           }
-          if (settings.completionToast) {
-            emitUnlock({
-              gameId: entry.gameId,
-              gameName: entry.name,
-              apiName: "__completion__",
-              kind: "completion",
-              name: completion.total > 0 ? `All ${completion.total} achievements unlocked` : "Game completed",
-              description: "Game completed",
-              icon: "",
-              tone: "completion",
-              unlockedAt: new Date().toISOString(),
-              unlockTime: Math.floor(Date.now() / 1000),
-            });
-          }
-          const last = freshThisGame[freshThisGame.length - 1];
-          if (last && !last.recent) captureUnlockShot(entry, last.unlock.apiName, { delay: true }).catch(() => {});
         }
-      }
+        const files = entry.retro || entry.emulatorMismatch ? [] : ach.stateFiles({ prefix: entry.prefix, home, appid: entry.appid, gameDir: entry.appDir, uplayDirs: entry.uplayDirs, emulator: entry.emulator });
+        for (const file of files) {
+          let stat;
+          try {
+            stat = fs.statSync(file.path);
+          } catch {
+            continue;
+          }
+          if (!force && mtimeCache.get(file.path) === stat.mtimeMs) continue;
+          mtimeCache.set(file.path, stat.mtimeMs);
+          let states = [];
+          try {
+            states = ach.parseStateFile(file.path);
+          } catch {
+            continue;
+          }
+          const fresh = ach.recordUnlocks(db, entry.gameId, states, file.kind);
+          unlockedNow += emitFreshUnlocks(db, entry, fresh, freshThisGame);
+        }
+        if (freshThisGame.length) {
+          const completion = ach.achievementCompletion(db, entry.gameId);
+          if (!wasCompleted && completion.completed) {
+            const settings = notifySettings();
+            let statusLocked = false;
+            try {
+              const row = db.prepare("SELECT value FROM kv WHERE key = ?").get(`manual:${entry.gameId}`);
+              statusLocked = Boolean(row && JSON.parse(row.value || "{}").fields?.status);
+            } catch {
+              statusLocked = false;
+            }
+            if (settings.autoComplete && !statusLocked) {
+              const completedStatus = db.prepare("SELECT id FROM completion_statuses WHERE lower(name) = 'completed' LIMIT 1").get();
+              if (completedStatus) {
+                db.prepare(
+                  `UPDATE games SET completion_status_id = ?, updated_at = ?
+                   WHERE id = ? AND (completion_status_id IS NULL OR completion_status_id IN
+                     (SELECT id FROM completion_statuses WHERE lower(name) IN ('not played', 'plan to play', 'playing')))`
+                ).run(completedStatus.id, new Date().toISOString(), entry.gameId);
+              }
+            }
+            if (settings.completionToast) {
+              emitUnlock({
+                gameId: entry.gameId,
+                gameName: entry.name,
+                apiName: "__completion__",
+                kind: "completion",
+                name: completion.total > 0 ? `All ${completion.total} achievements unlocked` : "Game completed",
+                description: "Game completed",
+                icon: "",
+                tone: "completion",
+                unlockedAt: new Date().toISOString(),
+                unlockTime: Math.floor(Date.now() / 1000),
+              });
+            }
+            const last = freshThisGame[freshThisGame.length - 1];
+            if (last && !last.recent) captureUnlockShot(entry, last.unlock.apiName, { delay: true }).catch(() => {});
+          }
+        }
       } catch (error) {
+        // Drop this game's cached mtimes/signatures so a transient failure is retried next tick.
+        try {
+          mtimeCache.delete(`retro:${entry.gameId}`);
+          if (!entry.retro && !entry.emulatorMismatch) {
+            const files = ach.stateFiles({
+              prefix: entry.prefix,
+              home,
+              appid: entry.appid,
+              gameDir: entry.appDir,
+              uplayDirs: entry.uplayDirs,
+              emulator: entry.emulator,
+            });
+            for (const file of files) mtimeCache.delete(file.path);
+          }
+        } catch {
+          // best effort — the forced rescan still recovers
+        }
         console.error(`[achievements] tick failed for ${entry.name || entry.gameId}: ${error.message}`);
       }
     }

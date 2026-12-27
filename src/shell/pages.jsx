@@ -912,7 +912,7 @@ function ThisInstallCard({ info }) {
   );
 }
 
-function BackupSize(bytes) {
+function formatBackupSize(bytes) {
   const n = Number(bytes) || 0;
   if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
   return `${Math.max(1, Math.round(n / 1024))} KB`;
@@ -963,18 +963,18 @@ function BackupsCard() {
         launcher.
       </p>
       {error && <div className="form-error" data-testid="backups-error">{error}</div>}
-      {loaded && !state.items.length && (
+      {loaded && !error && !state.items.length && (
         <p className="hint" data-testid="backups-empty">No snapshots yet — one is written the next time the launcher starts.</p>
       )}
       {state.items.length > 0 && (
         <ul className="backup-list" data-testid="backups-list">
           {state.items.map(item => (
-            <li key={item.name} className="backup-row" data-testid={`backup-${item.kind}`}>
+            <li key={item.name} className="backup-row" data-testid={`backup-${item.kind}-${item.name}`}>
               <span className="backup-main">
                 <span className="backup-kind">{labels[item.kind] || "Snapshot"}</span>
                 <span className="mono backup-name">{item.name}</span>
                 <span className="backup-meta">
-                  {new Date(item.mtime).toLocaleString()} · {BackupSize(item.size)}
+                  {new Date(item.mtime).toLocaleString()} · {formatBackupSize(item.size)}
                 </span>
               </span>
               <button

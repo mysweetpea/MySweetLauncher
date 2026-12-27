@@ -261,8 +261,8 @@ export default function LibraryImport({ open, onClose, onImported }) {
                     </p>
                     {Array.isArray(current.result.failed) && current.result.failed.length > 0 && (
                       <ul className="import-warnings">
-                        {current.result.failed.slice(0, 5).map(item => (
-                          <li key={`${item.source}:${item.name}`}>{item.name}: {item.error}</li>
+                        {current.result.failed.slice(0, 5).map((item, index) => (
+                          <li key={`${item.source}:${item.name}:${index}`}>{item.name}: {item.error}</li>
                         ))}
                       </ul>
                     )}

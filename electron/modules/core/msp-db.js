@@ -694,46 +694,46 @@ function verifySnapshot(file) {
   }
 }
 
-function listBackups(dbPath) {
-  const dir = backupsDirFor(dbPath);
+/** Snapshot files currently on disk (name, full path, mtime, size); .tmp staging files are skipped. */
+function scanBackupFiles(dir) {
   let names = [];
   try {
-    names = fs.readdirSync(dir).filter(name => /\.sqlite$/.test(name) && !name.endsWith(".tmp"));
+    names = fs.readdirSync(dir).filter(name => /\.sqlite$/.test(name));
   } catch {
-    names = [];
+    return [];
   }
-  const items = [];
+  const files = [];
   for (const name of names) {
+    const full = path.join(dir, name);
     try {
-      const stat = fs.statSync(path.join(dir, name));
+      const stat = fs.statSync(full);
       if (!stat.isFile()) continue;
-      items.push({ name, kind: snapshotKind(name), size: stat.size, mtime: stat.mtimeMs, path: path.join(dir, name) });
+      files.push({ name, full, size: stat.size, mtime: stat.mtimeMs });
     } catch {
       // vanished between readdir and stat
     }
   }
+  return files;
+}
+
+function listBackups(dbPath) {
+  const dir = backupsDirFor(dbPath);
+  const items = scanBackupFiles(dir).map(item => ({
+    name: item.name,
+    kind: snapshotKind(item.name),
+    size: item.size,
+    mtime: item.mtime,
+    path: item.full,
+  }));
   return { dir, items: items.sort((a, b) => b.mtime - a.mtime) };
 }
 
 function pruneBackups(backupsDir) {
-  let names = [];
-  try {
-    names = fs.readdirSync(backupsDir).filter(name => /\.sqlite$/.test(name) && !name.endsWith(".tmp"));
-  } catch {
-    return 0;
-  }
   const byKind = new Map();
-  for (const name of names) {
-    const full = path.join(backupsDir, name);
-    let mtime = 0;
-    try {
-      mtime = fs.statSync(full).mtimeMs;
-    } catch {
-      continue;
-    }
-    const kind = snapshotKind(name);
+  for (const item of scanBackupFiles(backupsDir)) {
+    const kind = snapshotKind(item.name);
     if (!byKind.has(kind)) byKind.set(kind, []);
-    byKind.get(kind).push({ name, full, mtime });
+    byKind.get(kind).push(item);
   }
   let removed = 0;
   for (const [kind, list] of byKind) {
@@ -762,7 +762,7 @@ function ensureDailySnapshot(db, dbPath, { now = Date.now() } = {}) {
   return dest;
 }
 
-function openDatabase(file) {
+function openDatabase(file, { autoBackup = true } = {}) {
   const db = new DatabaseSync(file);
   // Wait for concurrent writers instead of failing with SQLITE_BUSY.
   db.exec("PRAGMA busy_timeout = 5000");
@@ -788,7 +788,7 @@ function openDatabase(file) {
     }
   }
   runMigrations(db);
-  if (onDisk) {
+  if (onDisk && autoBackup) {
     try {
       ensureDailySnapshot(db, file);
     } catch (error) {

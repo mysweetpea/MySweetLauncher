@@ -29,7 +29,19 @@ function openDatabase() {
   const dir = xdgDataDir();
   fs.mkdirSync(dir, { recursive: true });
   dbPath = path.join(dir, DB_FILENAME);
-  db = mspDb.openDatabase(dbPath);
+  db = mspDb.openDatabase(dbPath, { autoBackup: false });
+  // Daily snapshot copies the whole database (VACUUM INTO) — run it after startup so the window
+  // is not kept waiting on disk I/O.
+  const opened = db;
+  setImmediate(() => {
+    if (db !== opened) return;
+    try {
+      const dest = mspDb.ensureDailySnapshot(opened, dbPath);
+      if (dest) console.log(`[msp] daily database snapshot: ${dest}`);
+    } catch (error) {
+      console.error("[msp] daily snapshot failed:", error.message);
+    }
+  });
   return { db, dbPath };
 }
 
@@ -86,23 +98,56 @@ function registerHandlers() {
     } catch (error) {
       console.error("[msp] pre-restore snapshot failed:", error.message);
     }
-    // Stage the replacement, close the live DB, drop its WAL/SHM sidecars, then swap files.
+    // Stage the replacement and move WAL/SHM sidecars aside; if anything fails, put the sidecars
+    // back and reopen the existing database so the running process is never left db-less.
     const staged = `${dbPath}.restore.tmp`;
     fs.copyFileSync(source, staged);
+    const movedSidecars = [];
     try {
-      db.close();
-    } catch {
-      // continue regardless — the process is about to restart
-    }
-    db = null;
-    for (const suffix of ["-wal", "-shm"]) {
       try {
-        fs.rmSync(`${dbPath}${suffix}`, { force: true });
+        db.close();
       } catch {
-        // ignore missing sidecar
+        // continue regardless — closing is best effort
+      }
+      db = null;
+      for (const suffix of ["-wal", "-shm"]) {
+        const sidecar = `${dbPath}${suffix}`;
+        if (!fs.existsSync(sidecar)) continue;
+        const aside = `${sidecar}.restore-bak`;
+        fs.rmSync(aside, { force: true });
+        fs.renameSync(sidecar, aside);
+        movedSidecars.push([sidecar, aside]);
+      }
+      fs.renameSync(staged, dbPath);
+    } catch (error) {
+      for (const [sidecar, aside] of movedSidecars) {
+        try {
+          fs.renameSync(aside, sidecar);
+        } catch {
+          // best effort — the DB may still open without its old WAL
+        }
+      }
+      try {
+        fs.rmSync(staged, { force: true });
+      } catch {
+        // ignore staged cleanup failure
+      }
+      if (!db) {
+        try {
+          db = mspDb.openDatabase(dbPath, { autoBackup: false });
+        } catch (reopenError) {
+          console.error("[msp] database reopen after failed restore failed:", reopenError.message);
+        }
+      }
+      throw new Error(`Could not restore the backup: ${error.message}`);
+    }
+    for (const [, aside] of movedSidecars) {
+      try {
+        fs.rmSync(aside, { force: true });
+      } catch {
+        // ignore sidecar backup cleanup failure
       }
     }
-    fs.renameSync(staged, dbPath);
     setTimeout(() => {
       app.relaunch();
       app.exit(0);
