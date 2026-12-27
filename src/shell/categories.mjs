@@ -303,7 +303,7 @@ const BUCKET_TAGS = {
     "lore-rich": 2, drama: 5, "text-based": 8, "dating sim": 3, fmv: 6, episodic: 4, "walking simulator": 4,
   },
   shooter: {
-    fps: 10, shooter: 7, "first-person shooter": 10, "third-person shooter": 5, "looter shooter": 6,
+    fps: 10, shooter: 7, sniper: 6, "first-person shooter": 10, "third-person shooter": 5, "looter shooter": 6,
     "hero shooter": 7, "arena shooter": 7, "horde shooter": 6, "boomer shooter": 8, "battle royale": 4,
     "extraction shooter": 14, extraction: 5, "shoot 'em up": 3, "twin stick shooter": 5, "top-down shooter": 7, "2d shooter": 6,
     "bullet hell": 1.5, military: 2, war: 1, "first-person": 1.5, action: 0.8,
@@ -327,10 +327,10 @@ const BUCKET_TAGS = {
     "auto battler": 6, "turn-based tactics": 6, tactical: 2.5, "board game": 4, "tower defense": 3,
   },
   simulation: {
-    simulation: 12, "life sim": 12, "farming sim": 12, cooking: 12, management: 8,
+    simulation: 7, "life sim": 12, "farming sim": 12, cooking: 12, management: 8,
     "resource management": 8, "city builder": 8, "colony sim": 8, automation: 6, "base-building": 4,
     building: 6, "medical sim": 12, "sports management": 8, idle: 12, clicker: 12, incremental: 12,
-    physics: 2, "immersive sim": 3,
+    physics: 2, "immersive sim": 3, cleaning: 10, "automobile sim": 12,
   },
   adult: {
     hentai: 10, nsfw: 22, "sexual content": 6, adult: 16, eroge: 18, nudity: 3, mature: 1,
@@ -346,7 +346,7 @@ const BUCKET_TAGS = {
     "puzzle-platformer": 6, "puzzle platformer": 5,
   },
   deckbuilders: { deckbuilding: 10, "card battler": 5, "deck builder": 12, deckbuilder: 12 },
-  puzzle: { puzzle: 6, "puzzle-platformer": 6, "puzzle platformer": 6, "escape room": 12, mystery: 5, logic: 3, "match 3": 6, trivia: 5, brain: 3, "word game": 6, "hidden object": 6, physics: 2 },
+  puzzle: { puzzle: 6, "puzzle-platformer": 6, "puzzle platformer": 6, "escape room": 12, mystery: 5, logic: 3, "match 3": 6, trivia: 5, brain: 3, "word game": 6, "hidden object": 12, solitaire: 12, jigsaw: 12, physics: 2 },
   horror: { horror: 8, "survival horror": 8, "psychological horror": 8, zombies: 3, jumpscare: 5, lovecraftian: 4 },
   survival: {
     survival: 10, crafting: 5, "open world survival craft": 10, "base building": 4,
@@ -358,7 +358,7 @@ const BUCKET_TAGS = {
   pokemon: { "creature collection": 8, "monster taming": 8, "creature collector": 8, pokemon: 12 },
   music: { music: 7, rhythm: 8, "rhythm game": 12, "music game": 12, musical: 5, karaoke: 8 },
   sports: {
-    sports: 9, "sports game": 11, esports: 4, football: 4, soccer: 4, basketball: 4, baseball: 4, hockey: 4, golf: 4,
+    sports: 9, "sports game": 11, esports: 4, football: 4, "football (soccer)": 8, soccer: 5, basketball: 4, baseball: 4, hockey: 4, golf: 4,
     tennis: 4, boxing: 4, wrestling: 4, skateboarding: 4, snowboarding: 4, "american football": 5,
     fishing: 4, hunting: 3,
   },
@@ -680,6 +680,7 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   // by matchSignature() for smart collections and explicit user overrides.
   const scores = {};
   const topEvidence = {};
+  const TOP_EVIDENCE_IGNORE = new Set(["action", "adventure"]);
   for (const bucket of GENRES) {
     scores[bucket.id] = 0;
     topEvidence[bucket.id] = 0;
@@ -720,7 +721,7 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
       contribution += biasBoost(bias, bucket.id, token);
       if (contribution > 0) {
         scores[bucket.id] += contribution;
-        if (contribution > topEvidence[bucket.id]) topEvidence[bucket.id] = contribution;
+        if (!TOP_EVIDENCE_IGNORE.has(token) && contribution > topEvidence[bucket.id]) topEvidence[bucket.id] = contribution;
       }
     }
   }
@@ -776,13 +777,18 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
       contribution += biasBoost(bias, bucket.id, token) * factor;
       if (contribution > 0) {
         scores[bucket.id] += contribution;
-        if (contribution > topEvidence[bucket.id]) topEvidence[bucket.id] = contribution;
+        if (!TOP_EVIDENCE_IGNORE.has(token) && contribution > topEvidence[bucket.id]) topEvidence[bucket.id] = contribution;
       }
     }
   });
+  // Combo/rule boosts change scores, not single-tag evidence: topEvidence is only for genuine
+  // individual tag/genre signals so a generic Action/Adventure combo cannot win a tie-break.
   const boostBucket = (id, points) => {
     scores[id] += points;
-    topEvidence[id] = Math.max(topEvidence[id], points);
+    // Combo boosts are not single-tag evidence for Action-Adventure (its generic Action/Adventure
+    // combos must not win tie-breaks against specific tags like Shooter/Sniper). Other rules keep
+    // their evidence nudge for close-call tie-breaks (e.g. prestige Story Rich, strategyCore).
+    if (id !== "actionadventure") topEvidence[id] = Math.max(topEvidence[id], points);
   };
   // Roguelike Deckbuilder requires BOTH roguelike and deckbuilding evidence (genre or tag).
   const comboList = [...genreList, ...tagList];
@@ -839,27 +845,41 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     boostBucket("party", horrorTop && !investigationTop5 ? 8 : 20);
   }
   // Co-op kitchen games are Party, not Strategy/Simulation.
-  if (tagList.includes("cooking") && ["multiplayer", "co-op", "local co-op", "online co-op", "4 player local"].some(token => tagList.includes(token))) {
-    boostBucket("party", 45);
+  if (tagList.includes("cooking") &&
+    ["multiplayer", "co-op", "local co-op", "online co-op", "4 player local", "party game", "local multiplayer"].some(token => {
+      const idx = tagIndex(token);
+      return idx >= 0 && idx < 8;
+    })) {
+    boostBucket("party", 12);
+    scores.simulation *= 0.4;
+    scores.roguelike *= 0.35;
   }
   // Comedy simulation multiplayer (Who's Your Daddy, Comedy Night) is Party, not Strategy.
   const simIdx = tagList.indexOf("simulation");
-  if ((tagList.includes("comedy") || tagList.includes("funny")) &&
-    ["party game", "minigames", "mini games", "social deduction", "pvp", "4 player local", "local multiplayer", "split screen"].some(token => tagList.includes(token)) &&
+  if ((tagList.includes("comedy") || tagList.includes("funny")) && !tagList.includes("pve") &&
+    ["party game", "minigames", "mini games", "social deduction", "pvp", "4 player local", "local multiplayer", "split screen", "board game"].some(token => {
+      const idx = tagIndex(token);
+      return idx >= 0 && idx < 8;
+    }) &&
     (genreList.includes("simulation") || (simIdx >= 0 && simIdx < 5) || tagList.includes("life sim") || tagList.includes("immersive sim")) &&
     !tagList.some(token => /platform/.test(token)) && !tagList.includes("fps") && !tagList.includes("shooter") && !socialHub) {
     boostBucket("party", 30);
   }
   // Physics/comedy puzzle games (Bad Rats Show) are Puzzle, not Strategy.
-  if (tagList.includes("puzzle") && (tagList.includes("physics") || (tagList.includes("memes") && tagIndex("memes") < 5)) &&
+  if (tagList.includes("puzzle") && !tagList.includes("medical sim") &&
+    (tagList.includes("physics") || (tagList.includes("memes") && tagIndex("memes") < 5)) &&
     (tagList.includes("comedy") || tagList.includes("funny") || tagList.includes("memes"))) {
     boostBucket("puzzle", 18);
   }
   // Explicit NSFW combos: mainstream games can carry Sexual Content/Nudity tags without being Adult.
   const adultSignal = tagList.includes("hentai") || tagList.includes("nsfw") || tagList.includes("eroge") || tagList.includes("adult");
-  const adultCombo = (tagList.includes("sexual content") && tagList.includes("nudity") &&
-    (adultSignal || tagList.includes("anime") || (tagIndex("visual novel") >= 0 && tagIndex("visual novel") < 5) ||
-      tagList.includes("dating sim") || tagList.includes("simulation") || genreList.includes("simulation"))) ||
+  const sexualTop = tagIndex("sexual content") >= 0 && tagIndex("sexual content") < 8;
+  const nudityTop = tagIndex("nudity") >= 0 && tagIndex("nudity") < 8;
+  const adultContext = adultSignal || (tagIndex("anime") >= 0 && tagIndex("anime") < 5) ||
+    (tagIndex("visual novel") >= 0 && tagIndex("visual novel") < 5) ||
+    (tagIndex("dating sim") >= 0 && tagIndex("dating sim") < 5) ||
+    tagList.includes("simulation") || genreList.includes("simulation");
+  const adultCombo = (sexualTop && nudityTop && adultContext) ||
     ((tagList.includes("hentai") || tagList.includes("nsfw") || tagList.includes("eroge")) &&
       (tagList.includes("nudity") || tagList.includes("visual novel") || tagList.includes("dating sim")));
   if (adultCombo) boostBucket("adult", 20);
@@ -871,6 +891,42 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     (tagList.includes("physics") || tagList.includes("destruction")) && (tagList.includes("funny") || tagList.includes("comedy")) &&
     !tagList.includes("puzzle") && !tagList.includes("cooking") && scores.adult < 15) {
     boostBucket("sandbox", 35);
+  }
+  // Sniper Elite / Zombie Army third-person sniper shooters stay Shooter across the franchise.
+  if (tagList.includes("sniper") && (tagList.includes("shooter") || tagList.includes("third-person shooter"))) {
+    boostBucket("shooter", 8);
+  }
+  // Football/soccer titles (Rocket League, EA SPORTS FC) stay Sports over Racing/Simulation.
+  if (["football (soccer)", "football soccer", "soccer", "football"].some(token => {
+    const idx = tagIndex(token);
+    return idx >= 0 && idx < 8;
+  }) && (tagList.includes("sports") || genreList.includes("sports")) &&
+    !tagList.includes("management") && !tagList.includes("sports management")) {
+    boostBucket("sports", 8);
+  }
+  // Football Manager-style management sims stay Simulation even with a Football (Soccer) sport tag.
+  if (tagList.includes("management") && tagList.includes("simulation")) scores.sports *= 0.5;
+  // Puzzle-first games with a generic Simulation label (jigsaws, pixel puzzles) stay Puzzle.
+  // Physics/medical comedy sims (Surgeon Simulator) and horror puzzle games keep their own bucket.
+  const puzzleNotSim = tagList.includes("puzzle") && !horrorSupported &&
+    !tagList.includes("physics") && !tagList.includes("medical sim");
+  if (puzzleNotSim) {
+    scores.simulation *= 0.5;
+    if (genreList.includes("simulation") || tagList.includes("simulation")) boostBucket("puzzle", 8);
+  }
+  // Open-world zombie/parkour games (Dying Light series) stay Open World.
+  if (tagIndex("open world") >= 0 && tagIndex("open world") < 5 && tagList.includes("zombies") &&
+    (tagList.includes("parkour") || tagList.includes("survival"))) {
+    boostBucket("openworld", 4);
+  }
+  if (tagList.includes("mmorpg") && tagList.includes("lovecraftian")) boostBucket("horror", 6);
+  // MMORPG tags keep RPG/Adventure over a stray Simulation label (MapleStory 2).
+  if (tagList.includes("mmorpg") && scores.rpg > 0) scores.simulation *= 0.5;
+  // Survival tag buried below the top 5 on a puzzle/arcade zombie game (OMG Zombies!) is noise.
+  if (tagList.includes("puzzle") && tagIndex("survival") >= 5) scores.survival *= 0.5;
+  // MMORPG narrative games (Secret World Legends) do not let a tail Story Rich tag override Horror/RPG.
+  if (tagIndex("mmorpg") >= 0 && tagIndex("mmorpg") < 5 && (tagIndex("story rich") < 0 || tagIndex("story rich") >= 5)) {
+    scores.story *= 0.5;
   }
   // Open-world games keep their world bucket over a secondary shooter/action label.
   if (tagIndex("open world") >= 0 && tagIndex("open world") < 5) boostBucket("openworld", 6);
@@ -888,7 +944,7 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   }
   // Psychological-horror-first hidden-object/anomaly games (Paragnosia) stay Horror over Puzzle/Simulation.
   if (tagIndex("psychological horror") === 0 && horrorSupported) {
-    scores.puzzle *= 0.7;
+    scores.puzzle *= 0.4;
     scores.simulation *= 0.7;
   }
   // Arcade/online racers with Racing in the top 3 tags keep Driving & Racing over Simulation.

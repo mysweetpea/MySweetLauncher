@@ -501,6 +501,28 @@ Applied the pasted feedback:
 - **LivingForest / SurrounDead Poly Construction** no longer classify Driving & Racing.
 - Tests: `tests/category-feedback.test.mjs` sim6 fixture block; 1089 unit (1088 pass / 1 skip).
 
+
+## Feedback round 4 — sim7 (2026-12-27)
+
+- **Party combo caps/guards:** cooking boost 45 → 12 and only when a party/co-op tag is in the top 8
+  (Cook, Serve, Delicious! and Ale & Tale Tavern → Simulation; Overcooked! 2 / PlateUp! stay Party
+  via simulation ×0.4 and roguelike ×0.35 damping). Comedy-sim boost requires a top-8 party signal
+  and skips PvE games (Battle Nations → Strategy; Who's Your Daddy-style PvP stays Party).
+- **Simulation vs Puzzle/MMO:** bare Simulation tag 12 → 7; cleaning/automobile sim tags keep
+  House Flipper and Car Mechanic Simulation; puzzle-first Simulation apps (jigsaws, pixel puzzles)
+  damp Simulation and boost Puzzle; MMORPG tags damp Simulation (MapleStory 2 → RPG).
+- **Sniper/Zombie Army family:** added Sniper tag weight in Shooter and a sniper + TPS/Shooter boost;
+  all six Sniper Elite / Zombie Army titles now Shooter. Boost evidence no longer counts generic
+  Action/Adventure or Action-Adventure combo boosts in tie-breaks.
+- **Adult false positives:** Sexual Content + Nudity must both be top-8 tags for the simulation
+  context gate; Anime context requires top-5 (Burger → Horror, Insanity Clicker Adult 23.96 → 8.4).
+- **Sports/Card:** Football (Soccer) tag now scores Sports properly, with management sims exempt
+  (Rocket League → Sports; Football Manager stays Simulation). Solitaire and Hidden Object weights
+  raised (Faerie Solitaire / A Shelter Full of Cats → Puzzle).
+- **Taste/edge fixes:** OMG Zombies! → Shooter (buried Survival tag damped); Dying Light and
+  Dying Light 2 → Open World; Secret World Legends → Horror; Hidden Object/Jigsaw consistency.
+- Tests: `tests/category-feedback.test.mjs` sim7 fixture block; 1094 unit (1093 pass / 1 skip).
+
 ## Related
 
 - `docs/launch-runners.md` — How to run step: `validateRunTarget` gating, `locateInstalledGame` defaults.
