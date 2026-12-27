@@ -517,9 +517,17 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
     (manualChips ? [...genreNames].find(label => !isKnownGenreLabel(label)) || "" : "");
 
   // Smart dynamic category: score the genre buckets against the metadata and pick ONE Playable row.
+  // tagNames hides tags that duplicate a genre chip, so include every raw vote tag (tagVotes keys)
+  // for scoring — otherwise e.g. a "Horror" tag hidden by an IGN "Horror" genre stops counting.
+  const scoringTags = useMemo(() => {
+    if (!tagVotes || typeof tagVotes !== "object") return [...tagNames];
+    const have = new Set([...tagNames].map(tag => tag.toLowerCase()));
+    const extra = Object.keys(tagVotes).filter(tag => !have.has(tag.toLowerCase()));
+    return [...tagNames, ...extra];
+  }, [tagNames, tagVotes]);
   const autoBucket = useMemo(
-    () => smartGenreBucket({ genres: [...genreNames], tags: [...tagNames], tagVotes, bias: readBucketLearning() }),
-    [genreNames, tagNames, tagVotes, learnRevision] // eslint-disable-line react-hooks/exhaustive-deps
+    () => smartGenreBucket({ genres: [...genreNames], tags: scoringTags, tagVotes, bias: readBucketLearning() }),
+    [genreNames, scoringTags, tagVotes, learnRevision] // eslint-disable-line react-hooks/exhaustive-deps
   );
   // Primary genre shown on Playable: explicit override > user-typed genre > auto bucket
   const overriddenGenre = bucketOverride ? GENRES.find(g => g.id === bucketOverride) : null;
@@ -539,12 +547,12 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
         mode,
         sub,
         genres: [...genreNames],
-        tags: [...tagNames],
+        tags: scoringTags,
         tagVotes,
         genreLabel: effectiveGenreLabel || undefined,
         bias: readBucketLearning(),
       }),
-    [stores, customStores, mode, sub, genreNames, tagNames, tagVotes, effectiveGenreLabel, learnRevision] // eslint-disable-line react-hooks/exhaustive-deps
+    [stores, customStores, mode, sub, genreNames, scoringTags, tagVotes, effectiveGenreLabel, learnRevision] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   useEffect(() => {

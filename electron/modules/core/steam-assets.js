@@ -17,7 +17,8 @@ const cache = new Map();
 const inFlight = new Map();
 
 function digitsOf(value) {
-  return /^\d{1,12}$/.test(String(value || "").trim()) ? String(value).trim() : "";
+  const raw = String(value || "").trim();
+  return /^\d{1,12}$/.test(raw) ? raw.replace(/^0+(?=\d)/, "") : "";
 }
 
 function assetUrl(format, asset, appid) {

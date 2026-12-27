@@ -20,7 +20,7 @@ export const PLACEHOLDER_STEAM_APPID = "480";
 
 /** Numeric Steam app id, or "" for empty / Spacewar placeholder (480 is never a real catalog title). */
 export function normalizeSteamAppid(value) {
-  const digits = String(value ?? "").replace(/\D/g, "");
+  const digits = String(value ?? "").replace(/\D/g, "").replace(/^0+(?=\d)/, "");
   return digits && digits !== PLACEHOLDER_STEAM_APPID ? digits : "";
 }
 

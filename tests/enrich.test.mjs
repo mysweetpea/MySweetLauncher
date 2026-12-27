@@ -2092,3 +2092,30 @@ test("auditSteamLinks repairs a wrong Steam link with the name-verified appid an
     delete globalThis.localStorage;
   }
 });
+
+test("buildEnrichment scores raw Steam tags even when a genre chip hides the same word", async () => {
+  const { buildEnrichment } = await import("../src/shell/enrich.mjs");
+  const game = { name: "Resident Evil 4 Remake", categories: [{ name: "Store: 📦Folder Scan📦" }], genres: [{ name: "Horror" }], tags: [], links: [] };
+  const howto = {
+    matched: true, name: "Resident Evil 4", appid: "2050650", mode: "singleplayer", sub: "",
+    genres: ["Action", "Adventure"],
+    tags: ["Horror", "Action", "Survival Horror", "Third-Person Shooter", "Singleplayer", "Story Rich", "Zombies", "Dark"],
+    tagVotes: { Horror: 760, Action: 711, "Survival Horror": 665, "Third-Person Shooter": 664, Singleplayer: 619, "Story Rich": 541, Zombies: 571, Dark: 358 },
+  };
+  const built = buildEnrichment(game, { howto, ign: { name: "Resident Evil 4 Remake", genres: ["Horror"] } }, null);
+  assert.ok(
+    (built.patch.categories || []).includes("Playable: 👤Singleplayer 👻Horror👻"),
+    `the hidden Horror tag still decides the bucket (${JSON.stringify(built.patch.categories)})`
+  );
+  assert.ok(!(built.patch.tags || []).some(tag => tag === "Horror"), "stored tags still drop genre duplicates");
+});
+
+test("buildEnrichment defaults an IGN-only match with genres to Singleplayer instead of dropping Playable", async () => {
+  const { buildEnrichment } = await import("../src/shell/enrich.mjs");
+  const game = { name: "God of War III Remastered", categories: [{ name: "Store: 📦Folder Scan📦" }], genres: [], tags: [], links: [] };
+  const built = buildEnrichment(game, { ign: { name: "God of War III Remastered", genres: ["Action"], features: [] } }, null);
+  assert.ok(
+    (built.patch.categories || []).includes("Playable: 👤Singleplayer 🧭Action-Adventure🧭"),
+    `IGN-only genre metadata still produces a Playable row (${JSON.stringify(built.patch.categories)})`
+  );
+});

@@ -785,11 +785,18 @@ export function buildEnrichment(game, { ign = null, howto = null, epic = null, d
   const ignGenres = uniqueByCase([...(ign?.genres || []), ...epicGenres]);
   const genres = uniqueByCase([...(steam?.genres || []), ...ignGenres]);
   const genreKeys = new Set(genres.map(g => g.toLowerCase()));
-  const tags = uniqueByCase([...(steam?.tags || []), ...epicTagNames(epic)]).filter(
+  // Chips/storage hide tags that duplicate a genre or mode word, but scoring must see the raw
+  // Steam crowd tags: filtering "Horror"/"Survival" out of the tags array made RE4 → Story Rich,
+  // R.E.P.O → Stealth and Palworld → Open World even though those tags are the strongest signal.
+  const rawTags = uniqueByCase([...(steam?.tags || []), ...epicTagNames(epic)]);
+  const tags = rawTags.filter(
     tag => !genreKeys.has(tag.toLowerCase()) && !MODE_WORDS.has(tag.toLowerCase())
   );
-  const hint = suggestFromMetadata({ genres, tags, features: ign?.features, categories: ign?.genres });
-  const mode = steam?.mode || hint.mode || "";
+  const hint = suggestFromMetadata({ genres, tags: rawTags, features: ign?.features, categories: ign?.genres });
+  const hasMetaEvidence = Boolean(steam || ign || epic) && (genres.length > 0 || rawTags.length > 0);
+  // IGN-only entries (e.g. a folder-scan console/PC title) carry genres but no play-style
+  // categories; default to singleplayer instead of dropping the Playable row entirely.
+  const mode = steam?.mode || hint.mode || (hasMetaEvidence ? "singleplayer" : "");
   const sub = steam?.sub || hint.sub || "";
   const tagVotes = steam && steam.tagVotes && typeof steam.tagVotes === "object" ? steam.tagVotes : null;
 
@@ -891,7 +898,7 @@ export function buildEnrichment(game, { ign = null, howto = null, epic = null, d
     const derivedMode = parsedPlayable ? parsedPlayable.mode : mode;
     const derivedSub = parsedPlayable ? parsedPlayable.sub : sub;
     const playable = derivedMode
-      ? smartPlayableCategory({ mode: derivedMode, sub: derivedSub, genres, tags, tagVotes, bias: null })
+      ? smartPlayableCategory({ mode: derivedMode, sub: derivedSub, genres, tags: rawTags, tagVotes, bias: null })
       : "";
     if (playable) {
       if (playableIndex < 0) {
@@ -962,21 +969,25 @@ export async function auditSteamLinks({ api, services = DEFAULT_SERVICES, now = 
       }
     })
   );
+  const steamAppidOf = url => {
+    const m = String(url || "").match(STEAM_LINK_ROW_RE);
+    return m ? normalizeSteamAppid(m[1]) : "";
+  };
   const appids = [];
   for (const game of details) {
     for (const link of game.links || []) {
-      const m = String(link.url || "").match(STEAM_LINK_ROW_RE);
-      if (m) appids.push(m[1]);
+      const appid = steamAppidOf(link.url);
+      if (appid) appids.push(appid);
     }
   }
   const names = appids.length && typeof lib.steamAppNames === "function" ? await lib.steamAppNames(appids) : {};
   const flaggedGames = [];
   for (const game of details) {
     const steamLinks = (game.links || [])
-      .map(link => ({ link, match: String(link.url || "").match(STEAM_LINK_ROW_RE) }))
-      .filter(entry => entry.match);
+      .map(link => ({ link, appid: steamAppidOf(link.url) }))
+      .filter(entry => entry.appid);
     const bad = steamLinks.filter(entry => {
-      const storeName = names && names[entry.match[1]];
+      const storeName = names && names[entry.appid];
       return storeName && steamNamesConflict(game.name, storeName);
     });
     if (bad.length) flaggedGames.push({ game, bad });
@@ -992,12 +1003,9 @@ export async function auditSteamLinks({ api, services = DEFAULT_SERVICES, now = 
     } catch {
       replacement = "";
     }
-    if (!replacement || bad.some(entry => entry.match[1] === replacement)) continue;
-    const badIds = new Set(bad.map(entry => entry.match[1]));
-    const cleaned = (game.links || []).filter(link => {
-      const m = String(link.url || "").match(STEAM_LINK_ROW_RE);
-      return !(m && badIds.has(m[1]));
-    });
+    if (!replacement || bad.some(entry => entry.appid === replacement)) continue;
+    const badIds = new Set(bad.map(entry => entry.appid));
+    const cleaned = (game.links || []).filter(link => !badIds.has(steamAppidOf(link.url)));
     if (!cleaned.some(link => STEAM_LINK_ROW_RE.test(String(link.url || "")))) {
       cleaned.push(steamStoreLink(replacement));
     }
