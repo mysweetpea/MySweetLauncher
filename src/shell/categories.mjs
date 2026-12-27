@@ -434,7 +434,8 @@ const TAG_CAP = 15;
 const TAIL_KEEP_TAGS = new Set([
   "minigames", "mini games", "social deduction", "party game", "escape room",
   "tower defense", "metroidvania", "roguelike deckbuilder",
-  "roguelike", "rogue-like", "roguelite", "rogue-lite", "deckbuilding",
+  "roguelike", "rogue-like", "roguelite", "rogue-lite",
+  "deckbuilding", "deck building", "deckbuilder", "deck builder", "card battler",
 ]);
 const SOULS_TAIL_FROM = 7; // inclusive: from the 8th tag on, Souls-like is tail (trusted as top-7)
 const PUZZLE_TAIL_FROM = 8; // inclusive: from the 9th tag on, plain Puzzle is tail (scores as top-8)
