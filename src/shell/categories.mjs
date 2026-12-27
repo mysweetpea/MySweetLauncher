@@ -216,7 +216,8 @@ const GENRE_HINTS = [
   [/story|visual novel|narrative/i, "story"],
   [/pokemon|pokémon/i, "pokemon"],
   [/music|rhythm/i, "music"],
-  [/sports|fishing|hunting|skateboarding|snowboarding/i, "sports"],
+  [/sports|hunting|skateboarding|snowboarding/i, "sports"],
+  [/fishing/i, "simulation"],
   [/party|mini.?games?/i, "party"],
   [/roguelike|roguelite|rogue-lite/i, "roguelike"],
   [/sandbox|building|design & illustration/i, "sandbox"],
@@ -331,6 +332,7 @@ const BUCKET_TAGS = {
     "resource management": 8, "city builder": 8, "colony sim": 8, automation: 6, "base-building": 4,
     building: 6, "medical sim": 12, "sports management": 8, idle: 12, clicker: 12, incremental: 12,
     physics: 2, "immersive sim": 3, cleaning: 10, "automobile sim": 12,
+    fishing: 5, "god game": 10,
   },
   adult: {
     hentai: 10, nsfw: 22, "sexual content": 6, adult: 16, eroge: 18, nudity: 3, mature: 1,
@@ -364,7 +366,7 @@ const BUCKET_TAGS = {
     sports: 9, "sports game": 11, esports: 4, football: 6, "football (soccer)": 8, soccer: 6,
     basketball: 8, baseball: 8, hockey: 8, golf: 8, tennis: 8, "american football": 8,
     boxing: 6, wrestling: 6, skateboarding: 6, snowboarding: 6, volleyball: 6, cycling: 6, bikes: 6,
-    bmx: 5, bowling: 4, skiing: 5, fishing: 4, hunting: 3,
+    bmx: 5, bowling: 4, skiing: 5, hunting: 3,
   },
   party: {
     "party game": 18, party: 12, minigames: 12, "mini games": 12, "social deduction": 8, saboteur: 5,
@@ -391,7 +393,7 @@ const BUCKET_GENRES = {
   actionadventure: { action: 1.2, adventure: 1.2, "action-adventure": 3 },
   rpg: { rpg: 8, "role-playing": 8 },
   strategy: { strategy: 5, "board game": 4 },
-  simulation: { simulation: 3 },
+  simulation: { simulation: 3, fishing: 4 },
   adult: {},
   software: {
     utilities: 20, software: 15, "animation & modeling": 15, "video production": 15, "web publishing": 12,
@@ -411,7 +413,7 @@ const BUCKET_GENRES = {
   music: { music: 8, rhythm: 8 },
   sports: {
     sports: 6, football: 6, soccer: 6, basketball: 6, baseball: 6, hockey: 6, golf: 6, tennis: 6,
-    boxing: 5, wrestling: 5, skateboarding: 4, snowboarding: 4, fishing: 5, hunting: 4,
+    boxing: 5, wrestling: 5, skateboarding: 4, snowboarding: 4, hunting: 4,
   },
   party: { party: 8, minigames: 9, "mini games": 9, "social deduction": 6, saboteur: 4 },
   sandbox: { sandbox: 8 },
@@ -942,8 +944,8 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   }
   // Open-world games keep their world bucket over a secondary shooter/action label.
   if (tagIndex("open world") >= 0 && tagIndex("open world") < 5) boostBucket("openworld", 6);
-  // Fishing/hunting sports stay Sports over the Simulation bucket unless horror is present (DREDGE).
-  if (tagList.includes("fishing") && !horrorSupported) boostBucket("sports", 25);
+  // Fishing games stay Simulation over the Sports bucket unless horror is present (DREDGE).
+  if (tagList.includes("fishing") && !horrorSupported) boostBucket("simulation", 25);
   // Action-adventure third-person games (G-Force, Control, Tomb Raider, Uncharted) belong with Action-Adventure.
   if (tagList.includes("action") && tagList.includes("adventure") && tagList.includes("third-person shooter") &&
     !(tagIndex("open world") >= 0 && tagIndex("open world") < 5) &&
@@ -1021,6 +1023,9 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   }
   // Open-world stealth games consistently keep Open World (Arkham / Assassin's Creed).
   if (tagList.includes("open world") && tagList.includes("stealth")) boostBucket("openworld", 10);
+  // A #1 Stealth tag is the game's defining identity (Dishonored 2, MGS Snake Eater); anchor it
+  // above the generic Action + Adventure stack without touching games where Stealth is buried.
+  if (tagIndex("stealth") === 0) boostBucket("stealth", 10);
   // The Ship-style first-person multiplayer stealth stays Stealth across Single Player/Tutorial.
   if (tagList.includes("stealth") && tagList.includes("first-person") && tagList.includes("fps") && tagList.includes("multiplayer")) {
     boostBucket("stealth", 10);
@@ -1048,7 +1053,8 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   if (strongShooter) {
     const openWorldTop5 = tagIndex("open world") >= 0 && tagIndex("open world") < 5;
     if (!openWorldTop5) scores.rpg *= 0.35;
-    scores.simulation *= 0.5;
+    // Fishing games carry Shooter tags as a mechanic (How to Fish) — keep their Simulation anchor.
+    if (!tagList.includes("fishing")) scores.simulation *= 0.5;
   }
   // Creature-collector RPGs (Pokemon-likes) are a distinct subgenre; Survival Palworld stays Survival.
   const creatureIdx = ["creature collector", "creature collection", "monster taming", "pokemon"].reduce(

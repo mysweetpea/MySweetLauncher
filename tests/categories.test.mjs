@@ -463,14 +463,14 @@ test("audit-driven bucket tuning: Souls-like, horror, stealth, Sandbox, fishing"
     }).id,
     "sandbox"
   );
-  // Angler-like: fishing is Sports; a horror fishing game (DREDGE) stays Horror
+  // Angler-like: fishing is Simulation; a horror fishing game (DREDGE) stays Horror
   assert.equal(
     smartGenreBucket({
       genres: ["Adventure", "Simulation", "Casual", "Sports", "Hunting", "Fishing"],
       tags: ["Fishing", "Multiplayer", "Simulation", "Nature", "Open World"],
       tagVotes: { Fishing: 327, Multiplayer: 308, Simulation: 307, Nature: 305, "Open World": 304 },
     }).id,
-    "sports"
+    "simulation"
   );
   const dredge = smartGenreBucket({
     genres: ["Adventure", "Horror", "Hunting", "Fishing"],
@@ -480,6 +480,38 @@ test("audit-driven bucket tuning: Souls-like, horror, stealth, Sandbox, fishing"
   assert.equal(dredge.id, "horror", "fishing tags must not steal a horror fishing game from Horror");
 });
 
+
+test("live library feedback: fishing/God Game → Simulation, #1 Stealth anchor", async () => {
+  const { smartGenreBucket } = await import("../src/shell/categories.mjs");
+  // How to Fish: Fishing moved from Sports to Simulation (Strong-shooter damping exempted).
+  const fish = smartGenreBucket({
+    genres: ["Indie", "Action", "Simulation", "Casual", "Fishing"],
+    tags: ["Multiplayer", "Online Co-Op", "Co-op", "Indie", "Fishing", "Shooter", "First-Person", "Physics", "Adventure", "FPS", "Nature", "Action"],
+    tagVotes: { Multiplayer: 476, "Online Co-Op": 412, "Co-op": 345, Indie: 324, Fishing: 322, Shooter: 281, "First-Person": 263, Physics: 251, Adventure: 232, FPS: 212, Nature: 192, Action: 189 },
+  });
+  assert.equal(fish.id, "simulation");
+  assert.ok(fish.margin > 0.2, `fishing should win comfortably (${fish.margin})`);
+  // SPORE-like: God Game tag anchors Simulation over Open World.
+  const spore = smartGenreBucket({
+    genres: ["Adventure", "Action", "Simulation", "Strategy", "Casual", "RPG"],
+    tags: ["God Game", "Open World", "Sandbox", "Colony Sim", "Simulation", "Exploration", "Space", "Casual", "Science", "Cute", "Funny", "Aliens"],
+    tagVotes: { "God Game": 1581, "Open World": 1539, Sandbox: 1506, "Colony Sim": 1471, Simulation: 1465, Exploration: 1459, Space: 1444, Casual: 1370, Science: 1369, Cute: 1364, Funny: 1347, Aliens: 1023 },
+  });
+  assert.equal(spore.id, "simulation");
+  // MGS Snake Eater-like: #1 Stealth anchors Stealth over generic Action + Adventure.
+  const mgs = smartGenreBucket({
+    genres: ["Adventure", "Action"],
+    tags: ["Stealth", "Action", "Story Rich", "Cinematic", "Cold War", "Remake", "Military", "Singleplayer", "Third-Person Shooter", "Action-Adventure", "Tactical", "Survival"],
+    tagVotes: { Stealth: 312, Action: 273, "Story Rich": 253, Cinematic: 249, "Cold War": 238, Remake: 212, Military: 209, Singleplayer: 207, "Third-Person Shooter": 193, "Action-Adventure": 190, Tactical: 181, Survival: 161 },
+  });
+  assert.equal(mgs.id, "stealth");
+  // 007 First Light-like: Stealth buried at #5 does not steal Action-Adventure.
+  const bond = smartGenreBucket({
+    genres: ["Adventure", "Action"],
+    tags: ["Action-Adventure", "Espionage", "Third-Person Shooter", "Singleplayer", "Stealth", "Story Rich", "Cinematic", "Combat", "Shooter", "Exploration"],
+  });
+  assert.equal(bond.id, "actionadventure");
+});
 
 test("Signature catalog is precision-only; automatic cards are broad GENRES buckets", async () => {
   const { SIGNATURES, matchSignature, smartGenreBucket, smartPlayableCategory, autoPrimaryGenre, isSignatureLabel } = await import("../src/shell/categories.mjs");

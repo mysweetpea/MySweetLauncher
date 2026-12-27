@@ -142,8 +142,8 @@ Audit result on the 79 installed entries (backup `mysweetlauncher.db.bak-audit-2
 (GoW III Remastered) added, Deadlock / THE FINALS / Fortnite moved to Competitive. Notable moves:
 Fraymakers → Fighting, Gang Beasts → Party, Tiny Glade + Happy Wheels → Sandbox, RE4 + ROUTINE →
 Horror, Palworld → Survival, 007 First Light → Story Rich, PRAGMATA + How to Fish → Shooter.
-Known edge: How to Fish's Steam crowd tags put Shooter/FPS above Fishing, so it lands in Shooter
-with Sports as runner-up — genre labels alone would not decide it.
+Known edge (superseded by round 8 below): How to Fish's Steam crowd tags put Shooter/FPS above
+Fishing, so it landed in Shooter then; after Fishing moved to Simulation it is Simulation.
 
 ### Dynamic enforcement (why the audit findings cannot silently return)
 
@@ -581,6 +581,22 @@ Applied the pasted feedback:
   stays uncategorised.
 - Tests: `tests/enrich.test.mjs` retry/clear cycle + `tests/categories.test.mjs` fallback guard;
   1095 unit (1094 pass / 1 skip).
+
+## Feedback round 8 — live installed library (2026-12-27)
+
+- **Fishing → Simulation:** `BUCKET_TAGS.simulation.fishing` 5 (removed from Sports),
+  `BUCKET_GENRES.simulation.fishing` 4, `GENRE_HINTS` fishing→simulation, fishing boost → Simulation,
+  and the strong-shooter Simulation damping exempted when `fishing` is present. How to Fish:
+  Sports 33.25 → Simulation 37.81 vs Shooter 18.89 (margin 0.50); Angler-like → Simulation;
+  DREDGE stays Horror (horror gate unchanged).
+- **God Game → Simulation:** `BUCKET_TAGS.simulation["god game"] = 10`. SPORE Complete:
+  Open World 19.74 vs Simulation 19.48 → Simulation 32.39 vs Open World 19.74 (margin 0.39).
+- **#1 Stealth anchor:** `if (tagIndex("stealth") === 0) boostBucket("stealth", 10)`.
+  MGS Snake Eater: Action-Adventure 25.51 → Stealth 26.35 (margin 0.03, close call);
+  Dishonored 2 → Stealth 31.76; 007 First Light (Stealth #5) and AC Black Flag Resynced
+  (Stealth #5) unchanged.
+- Tests: `tests/categories.test.mjs` live-library feedback fixtures + updated Angler expectation;
+  1096 unit (1095 pass / 1 skip).
 
 ## Related
 
