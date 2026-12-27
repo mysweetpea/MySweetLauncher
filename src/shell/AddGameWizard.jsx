@@ -532,10 +532,20 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
   // Primary genre shown on Playable: explicit override > user-typed genre > auto bucket
   const overriddenGenre = bucketOverride ? GENRES.find(g => g.id === bucketOverride) : null;
   const customOverride = bucketOverride && bucketOverride.startsWith("custom:") ? bucketOverride.slice(7) : "";
+  // Manual entries with only custom tags still get a Library card genre: first custom tag not in
+  // the stock suggestions when nothing scores or a custom genre was typed.
+  const customTagFallback =
+    manualChips && !customGenreLabel && !autoBucket && mode !== "multiplayer"
+      ? [...tagNames].find(
+          label =>
+            addedTags.some(tag => tag.toLowerCase() === label.toLowerCase()) &&
+            !TAG_SUGGESTIONS.some(stock => stock.toLowerCase() === label.toLowerCase())
+        ) || ""
+      : "";
   const effectiveGenreLabel =
     mode === "multiplayer"
       ? ""
-      : customOverride || (overriddenGenre ? overriddenGenre.label : "") || customGenreLabel || (autoBucket ? autoBucket.label : "");
+      : customOverride || (overriddenGenre ? overriddenGenre.label : "") || customGenreLabel || customTagFallback || (autoBucket ? autoBucket.label : "");
   const categories = useMemo(
     () =>
       buildSmartCategories({
@@ -619,7 +629,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
     }
   }
   // the "Auto" option resolves to the user's own genre when one is typed
-  const autoOptionLabel = customGenreLabel || autoBucketLabel;
+  const autoOptionLabel = customGenreLabel || customTagFallback || autoBucketLabel;
 
   const switchSource = next => {
     if (next === source) return;
@@ -798,8 +808,15 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
       return next;
     });
 
+  const removeFromSet = (setter, label) =>
+    setter(prev => {
+      const lower = label.toLowerCase();
+      const next = new Set([...prev].filter(value => value.toLowerCase() !== lower));
+      return next.size === prev.size ? prev : next;
+    });
+
   const addCustomTag = text => {
-    const raw = String(text || "").trim();
+    const raw = String(text || "").trim().replace(/\s+/g, " ");
     if (!raw) return;
     // typing a tag that is already listed (in any casing) just selects the listed one
     const existing = tagList.find(label => label.toLowerCase() === raw.toLowerCase());
@@ -811,6 +828,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
       next.add(tag);
       return next;
     });
+    removeFromSet(setGenreNames, tag);
   };
 
   const addCustomGenre = text => {
@@ -829,6 +847,17 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
       next.add(label);
       return next;
     });
+    removeFromSet(setTagNames, label);
+  };
+  const toggleGenreChip = label => {
+    const adding = !genreNames.has(label);
+    toggleIn(setGenreNames, label);
+    if (adding) removeFromSet(setTagNames, label);
+  };
+  const toggleTagChip = label => {
+    const adding = !tagNames.has(label);
+    toggleIn(setTagNames, label);
+    if (adding) removeFromSet(setGenreNames, label);
   };
 
   const refreshFolderFree = dir => {
@@ -1703,6 +1732,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
       genres: mode === "multiplayer" ? [] : [...genreNames],
       tags: [...tagNames],
       ...(tagVotes && typeof tagVotes === "object" && !Array.isArray(tagVotes) ? { tagVotes } : {}),
+      bucketManual: Boolean(bucketOverride),
       links: [
         ...(meta && meta.url ? [{ kind: "other", label: "IGN", url: meta.url }] : []),
         ...(meta && /^\d+$/.test(String(meta.steamAppId || "")) && String(meta.steamAppId) !== PLACEHOLDER_STEAM_APPID
@@ -2668,7 +2698,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
                     kind="genre"
                     chips={genreList}
                     isOn={label => genreNames.has(label)}
-                    onToggle={label => toggleIn(setGenreNames, label)}
+                    onToggle={toggleGenreChip}
                     onAdd={addCustomGenre}
                     emptyText="No genres came back with the metadata."
                   />
@@ -2683,7 +2713,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
                     kind="tag"
                     chips={tagList}
                     isOn={label => tagNames.has(label)}
-                    onToggle={label => toggleIn(setTagNames, label)}
+                    onToggle={toggleTagChip}
                     onAdd={addCustomTag}
                     emptyText="No tags came back with the metadata."
                   />
@@ -2803,7 +2833,14 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
                     prefix="wz"
                     value={bucketOverride}
                     autoLabel={autoOptionLabel}
-                    customLabels={addedGenres}
+                    customLabels={uniqueByCase([
+                      ...addedGenres,
+                      ...[...tagNames].filter(
+                        label =>
+                          addedTags.some(tag => tag.toLowerCase() === label.toLowerCase()) &&
+                          !TAG_SUGGESTIONS.some(stock => stock.toLowerCase() === label.toLowerCase())
+                      ),
+                    ])}
                     onChange={chooseBucket}
                   />
                 </div>
@@ -2839,7 +2876,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
                   )}
                     {!storeDefs.length && !modeDef && <span className="muted-text">None yet. Go back to pick how you play.</span>}
                   </div>
-                  <p className="wz-cat-caption">This is the card this game sits under in the Library hub.</p>
+                  <p className="wz-cat-caption">This is the card this game sits under in the Library hub. It uses the primary genre; other selected genres and tags refine matching.</p>
                 </div>
               </div>
 

@@ -79,6 +79,8 @@ function splitList(value) {
 
 function formFromGame(game) {
   const now = new Date();
+  const initialGenres = (game?.genres || []).map(g => g.name);
+  const genreLower = new Set(initialGenres.map(name => name.toLowerCase()));
   return {
     name: game?.name || "",
     status: game?.status?.name || "",
@@ -90,8 +92,8 @@ function formFromGame(game) {
     developer: game?.developer?.name || "",
     publisher: game?.publisher?.name || "",
     series: game?.series?.name || "",
-    genres: (game?.genres || []).map(g => g.name).join(", "),
-    tags: (game?.tags || []).map(t => t.name).join(", "),
+    genres: initialGenres.join(", "),
+    tags: (game?.tags || []).map(t => t.name).filter(name => !genreLower.has(name.toLowerCase())).join(", "),
     features: (game?.features || []).map(f => f.name).join(", "),
     source: game?.source || "",
     notes: game?.notes || "",
@@ -239,7 +241,7 @@ function CategoryPreview({ categories, testId, logos = {} }) {
           </span>
         ) : null}
       </div>
-      <p className="gf-cat-caption">This is the card this game sits under in the Library hub.</p>
+      <p className="gf-cat-caption">This is the card this game sits under in the Library hub. It uses the primary genre; other selected genres and tags refine matching.</p>
     </div>
   );
 }
@@ -269,6 +271,7 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
   // Custom genres typed in this edit session: they become the Playable genre part (same as the wizard).
   const [typedGenres, setTypedGenres] = useState([]);
   const typedGenresRef = useRef([]);
+  const [bucketManual, setBucketManual] = useState(() => Boolean(initial?.bucketManual));
   const [iconFailed, setIconFailed] = useState(false);
   const metaBusyRef = useRef(false);
   const unlockFieldsRef = useRef([]);
@@ -424,29 +427,55 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
   })();
   // a user-typed genre (not one of the GENRES buckets) stored as the Playable genre part stays editable
   const playableCustomLabel = playable && !playable.bucket ? playable.bucketLabel || "" : "";
+  const hasLabel = label => {
+    const lower = String(label || "").toLowerCase();
+    return (
+      genreNames.some(name => name.toLowerCase() === lower) ||
+      tagNames.some(name => name.toLowerCase() === lower)
+    );
+  };
   const hasGenre = label => genreNames.some(name => name.toLowerCase() === String(label || "").toLowerCase());
-  const storedCustomActive = playableCustomLabel && hasGenre(playableCustomLabel) ? playableCustomLabel : "";
+  const storedCustomActive = playableCustomLabel && hasLabel(playableCustomLabel) ? playableCustomLabel : "";
   const typedCustomActive =
-    typedGenres.find(label => !isBuiltinGenre(label) && hasGenre(label)) || "";
-  const customPrimaryLabel = typedCustomActive || storedCustomActive;
+    typedGenres.find(label => !isBuiltinGenre(label) && hasLabel(label)) || "";
+  const customGenreNames = genreNames.filter(label => !isBuiltinGenre(label));
+  const customPrimaryLabel = typedCustomActive || storedCustomActive || customGenreNames[0] || "";
   const autoBucket = smartGenreBucket({ genres: genreNames, tags: scoringTags, tagVotes: gameTagVotes });
-  const autoLabel = customPrimaryLabel || (autoBucket ? autoBucket.label : "");
+  // Manual entries with only custom tags still get a readable Library card genre: custom genres
+  // win, then the scored bucket, then the first custom tag that isn't a stock suggestion.
+  const customTagFallback =
+    tagNames.find(
+      label =>
+        !isBuiltinGenre(label) &&
+        !TAG_SUGGESTIONS.some(tag => tag.toLowerCase() === label.toLowerCase())
+    ) || "";
+  const customLabelFor = (genres, tags, storedCustom = playableCustomLabel) => {
+    const genreLower = new Set(genres.map(name => name.toLowerCase()));
+    const tagLower = new Set(tags.map(name => name.toLowerCase()));
+    const present = label => genreLower.has(label.toLowerCase()) || tagLower.has(label.toLowerCase());
+    const typed = typedGenresRef.current.find(label => !isBuiltinGenre(label) && present(label));
+    const stored = storedCustom && present(storedCustom) ? storedCustom : "";
+    const selectedGenre = genres.find(label => !isBuiltinGenre(label)) || "";
+    const custom = typed || stored || selectedGenre;
+    if (custom) return custom;
+    const bucket = smartGenreBucket({ genres, tags: scoreTagsFor(tags), tagVotes: gameTagVotes });
+    if (bucket) return bucket.label;
+    return (
+      tags.find(
+        label =>
+          !isBuiltinGenre(label) &&
+          !TAG_SUGGESTIONS.some(tag => tag.toLowerCase() === label.toLowerCase())
+      ) || ""
+    );
+  };
+  const autoLabel = customLabelFor(genreNames, tagNames, "") || (autoBucket ? autoBucket.label : "");
   const bucketValue = playable ? playable.bucket || (playableCustomLabel ? `custom:${playableCustomLabel}` : "") : "";
   const customGenreOptions = uniqueByCase([
     ...(playableCustomLabel ? [playableCustomLabel] : []),
-    ...typedGenres.filter(label => !isBuiltinGenre(label) && hasGenre(label)),
-  ]);
-  const customLabelFor = (genres, tags, storedCustom = playableCustomLabel) => {
-    const lower = new Set(genres.map(name => name.toLowerCase()));
-    const typed = typedGenresRef.current.find(
-      label => !isBuiltinGenre(label) && lower.has(label.toLowerCase())
-    );
-    const stored = storedCustom && lower.has(storedCustom.toLowerCase()) ? storedCustom : "";
-    const custom = typed || stored;
-    if (custom) return custom;
-    const bucket = smartGenreBucket({ genres, tags: scoreTagsFor(tags), tagVotes: gameTagVotes });
-    return bucket ? bucket.label : "";
-  };
+    ...typedGenres.filter(label => !isBuiltinGenre(label) && hasLabel(label)),
+    ...genreNames,
+    ...tagNames,
+  ].filter(label => label && !isBuiltinGenre(label)));
   const storeTiles = (() => {
     const tiles = STORES.map(store => ({
       key: store.id,
@@ -665,6 +694,7 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
     }
     if (applied.length) {
       setForm(next);
+      if (chosen.includes("categories")) setBucketManual(false);
       unlockFieldsRef.current = [...new Set([...(unlockFieldsRef.current || []), ...applied])];
     }
     if (review.howto && Array.isArray(review.howto.dlc) && review.howto.dlc.length) setDlcOptions(uniqueByCase(review.howto.dlc));
@@ -878,31 +908,42 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
       const nextGenres = key === "genres" ? nextList : prevGenres;
       const nextTags = key === "tags" ? nextList : prevTags;
       const cats = splitList(prev.categories);
+      // Genres and Tags are mutually exclusive vocabularies: the list the user just edited wins,
+      // so the same label never sits selected in both sections.
+      const mergedGenres = key === "genres" ? nextList : [...prevGenres];
+      const mergedTags = key === "tags" ? nextList : [...prevTags];
+      const finalGenres =
+        key === "genres"
+          ? mergedGenres
+          : mergedGenres.filter(name => !mergedTags.some(tag => tag.toLowerCase() === name.toLowerCase()));
+      const finalTags =
+        key === "tags"
+          ? mergedTags
+          : mergedTags.filter(tag => !mergedGenres.some(name => name.toLowerCase() === tag.toLowerCase()));
       const parsed = parsePlayableCategory(cats.find(name => /^\s*Playable\s*:/i.test(name)) || "");
       let nextCats = cats;
-      if (parsed) {
-        const autoBefore = customLabelFor(prevGenres, prevTags, playable && !playable.bucket ? playable.bucketLabel || "" : "");
-        const manual = Boolean(
-          parsed.bucketLabel && parsed.bucketLabel.toLowerCase() !== autoBefore.toLowerCase()
-        );
-        if (!manual) {
-          const nextAuto = customLabelFor(nextGenres, nextTags, "");
-          const customNext = nextAuto && !isBuiltinGenre(nextAuto) ? nextAuto : "";
-          const scoreNext = scoreTagsFor(nextTags);
-          const bucketNext = customNext ? null : smartGenreBucket({ genres: nextGenres, tags: scoreNext, tagVotes: gameTagVotes });
-          const nextPlayable = smartPlayableCategory({
-            mode: parsed.mode,
-            sub: parsed.sub,
-            genres: nextGenres,
-            tags: scoreNext,
-            tagVotes: gameTagVotes,
-            bucketId: customNext ? "" : (bucketNext ? bucketNext.id : ""),
-            genreLabel: customNext,
-          });
-          nextCats = withPlayableCategory(cats, nextPlayable);
-        }
+      if (parsed && !bucketManual) {
+        const nextAuto = customLabelFor(finalGenres, finalTags, "");
+        const customNext = nextAuto && !isBuiltinGenre(nextAuto) ? nextAuto : "";
+        const scoreNext = scoreTagsFor(finalTags);
+        const bucketNext = customNext ? null : smartGenreBucket({ genres: finalGenres, tags: scoreNext, tagVotes: gameTagVotes });
+        const nextPlayable = smartPlayableCategory({
+          mode: parsed.mode,
+          sub: parsed.sub,
+          genres: finalGenres,
+          tags: scoreNext,
+          tagVotes: gameTagVotes,
+          bucketId: customNext ? "" : (bucketNext ? bucketNext.id : ""),
+          genreLabel: customNext,
+        });
+        nextCats = withPlayableCategory(cats, nextPlayable);
       }
-      return { ...prev, [key]: nextList.join(", "), categories: nextCats.join(", ") };
+      return {
+        ...prev,
+        genres: finalGenres.join(", "),
+        tags: finalTags.join(", "),
+        categories: nextCats.join(", "),
+      };
     });
     if (error) setError("");
   };
@@ -924,7 +965,7 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
     });
   };
   const addChip = (key, text) => {
-    const label = text.trim();
+    const label = text.trim().replace(/\s+/g, " ");
     if (!label) return;
     if (key === "genres" && !isBuiltinGenre(label)) {
       // a new custom genre becomes the primary Playable genre (same as the wizard's "Add your own")
@@ -960,7 +1001,7 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
       tags: splitList(form.tags),
       ...(gameTagVotes ? { tagVotes: gameTagVotes } : {}),
       bucketId: modeId === "multiplayer" ? "" : (playable && playable.bucket) || "",
-      genreLabel: modeId === "multiplayer" ? "" : customPrimaryLabel || "",
+      genreLabel: modeId === "multiplayer" ? "" : customPrimaryLabel || customTagFallback || "",
     });
     updateCategories(list => withPlayableCategory(list, next));
   };
@@ -973,12 +1014,13 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
       tags: scoreTagsFor(splitList(form.tags)),
       tagVotes: gameTagVotes,
       bucketId: playable.bucket || undefined,
-      genreLabel: customPrimaryLabel || "",
+      genreLabel: customPrimaryLabel || customTagFallback || "",
     });
     updateCategories(list => withPlayableCategory(list, next));
   };
   const pickBucket = value => {
     if (!playable) return;
+    setBucketManual(Boolean(value));
     const custom = value.startsWith("custom:") ? value.slice(7) : "";
     const auto = customLabelFor(genreNames, tagNames, "");
     const next = smartPlayableCategory({
@@ -1121,6 +1163,7 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
       series: form.series,
       genres: splitList(form.genres),
       tags: splitList(form.tags),
+      bucketManual: Boolean(bucketManual),
       features: splitList(form.features),
       source: form.source,
       notes: form.notes,

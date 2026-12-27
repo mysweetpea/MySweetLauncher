@@ -206,3 +206,22 @@ test("tagVotes round-trip through getGame and are cleaned up on delete", t => {
   library.deleteGame(db, game.id);
   assert.equal(db.prepare("SELECT 1 FROM kv WHERE key = ?").get(`tagvotes:${game.id}`), undefined);
 });
+
+test("bucketManual persists and tags duplicating a genre label are dropped", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-genre-tag-"));
+  const db = openDatabase(path.join(dir, "test.db"));
+  t.after(() => {
+    try { db.close(); } catch {}
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const game = library.createGame(db, { name: "Manual Entry", genres: ["Party"], tags: ["Cartoony", "Party"] });
+  assert.deepEqual(library.getGame(db, game.id).tags.map(x => x.name), ["Cartoony"], "genre duplicate tag dropped on create");
+  library.updateGame(db, game.id, { bucketManual: true });
+  assert.equal(library.getGame(db, game.id).bucketManual, true);
+  library.updateGame(db, game.id, { bucketManual: false });
+  assert.equal(library.getGame(db, game.id).bucketManual, false);
+  library.updateGame(db, game.id, { genres: ["Shooter"] });
+  const saved = library.getGame(db, game.id);
+  assert.deepEqual(saved.genres.map(x => x.name), ["Shooter"]);
+  assert.deepEqual(saved.tags.map(x => x.name), ["Cartoony"]);
+});

@@ -392,6 +392,24 @@ function tagVotesKey(id) {
   return `tagvotes:${id}`;
 }
 
+function bucketManualKey(id) {
+  return `bucketmanual:${id}`;
+}
+
+/** Keep tags from duplicating a genre label (Genres win; both UI lists enforce this too). */
+function dropGenreDuplicateTags(db, gameId) {
+  db.prepare(
+    `DELETE FROM game_tags WHERE game_id = ?
+       AND tag_id IN (
+         SELECT gt.tag_id FROM game_tags gt
+         JOIN tags t ON t.id = gt.tag_id
+         JOIN game_genres gg ON gg.game_id = gt.game_id
+         JOIN genres gr ON gr.id = gg.genre_id
+         WHERE gt.game_id = ? AND t.name = gr.name COLLATE NOCASE
+       )`
+  ).run(gameId, gameId);
+}
+
 function readInput(input, partial) {
   const out = {};
   const has = key => Object.prototype.hasOwnProperty.call(input, key) && input[key] !== undefined;
@@ -433,6 +451,7 @@ function readInput(input, partial) {
   if (has("notes")) out.notes = text(input.notes, "Notes", NOTES_MAX);
   if (has("description")) out.description = text(input.description, "Description", DESCRIPTION_MAX);
   if (has("tagVotes")) out.tagVotes = parseTagVotes(input.tagVotes);
+  if (has("bucketManual")) out.bucketManual = flag(input.bucketManual) ? 1 : 0;
   if (has("version")) out.version = text(input.version, "Version", VERSION_MAX);
   if (has("dlc")) out.dlc = text(input.dlc, "DLC", DLC_MAX);
   if (has("source")) out.source = text(input.source, "Source", 200);
@@ -743,6 +762,7 @@ function getGame(db, id) {
       }
     : null;
 
+  const bucketManual = Boolean(db.prepare("SELECT value FROM kv WHERE key = ?").get(bucketManualKey(id)));
   let tagVotes = null;
   const tagVotesRow = db.prepare("SELECT value FROM kv WHERE key = ?").get(tagVotesKey(id));
   if (tagVotesRow) {
@@ -758,6 +778,7 @@ function getGame(db, id) {
     id: row.id,
     name: row.name,
     tagVotes,
+    bucketManual,
     sortName: row.sort_name,
     rating: row.rating === null ? null : Number(row.rating),
     favorite: !!row.favorite,
@@ -886,6 +907,10 @@ function createGame(db, input = {}) {
         JSON.stringify(out.tagVotes)
       );
     }
+    if (out.bucketManual) {
+      db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(bucketManualKey(id), "1");
+    }
+    dropGenreDuplicateTags(db, id);
     if (state) syncStateCategories(db, id, state);
     db.exec("COMMIT");
   } catch (error) {
@@ -1077,6 +1102,17 @@ function updateGame(db, id, patch = {}, options = {}) {
         db.prepare("DELETE FROM kv WHERE key = ?").run(tagVotesKey(id));
       }
     }
+    if (out.bucketManual !== undefined) {
+      if (out.bucketManual) {
+        db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(
+          bucketManualKey(id),
+          "1"
+        );
+      } else {
+        db.prepare("DELETE FROM kv WHERE key = ?").run(bucketManualKey(id));
+      }
+    }
+    dropGenreDuplicateTags(db, id);
     // a regular edit to the total is not a manual override: let imports sync it again
     if (out.playtimeSeconds !== undefined) db.prepare("DELETE FROM kv WHERE key = ?").run(playtimeLockKey(id));
     db.exec("COMMIT");
@@ -1128,6 +1164,7 @@ function deleteGame(db, id) {
     db.prepare("DELETE FROM kv WHERE key = ?").run(playtimeLockKey(id));
     db.prepare("DELETE FROM kv WHERE key = ?").run(manualEditKey(id));
     db.prepare("DELETE FROM kv WHERE key = ?").run(tagVotesKey(id));
+    db.prepare("DELETE FROM kv WHERE key = ?").run(bucketManualKey(id));
     pruneLookups(db);
   }
   return info.changes > 0;
@@ -1709,6 +1746,7 @@ function deleteMany(db, ids) {
       db.prepare("DELETE FROM kv WHERE key = ?").run(playtimeLockKey(id));
       db.prepare("DELETE FROM kv WHERE key = ?").run(manualEditKey(id));
       db.prepare("DELETE FROM kv WHERE key = ?").run(tagVotesKey(id));
+      db.prepare("DELETE FROM kv WHERE key = ?").run(bucketManualKey(id));
     }
     db.exec("COMMIT");
   } catch (error) {
