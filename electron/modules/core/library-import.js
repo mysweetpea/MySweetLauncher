@@ -1047,6 +1047,7 @@ const folderKey = value => String(value || "").trim().toLowerCase().replace(/\s+
  */
 function scanFolderCandidates({ db, roots = [], homedir = os.homedir(), env = process.env, onProgress = null }) {
   const normalizedRoots = [];
+  const normalizedInputs = [];
   const canonicalRoots = [];
   const skippedRoots = [];
   const dedupedRoots = [];
@@ -1065,18 +1066,20 @@ function scanFolderCandidates({ db, roots = [], homedir = os.homedir(), env = pr
     const canonical = canonicalPath(dir);
     const coveredIdx = canonicalRoots.findIndex(existing => inside(canonical, existing));
     if (coveredIdx !== -1) {
-      dedupedRoots.push({ path: dir, coveredBy: normalizedRoots[coveredIdx] });
+      dedupedRoots.push({ path: dir, input: raw, coveredBy: normalizedRoots[coveredIdx] });
       continue;
     }
     for (let i = canonicalRoots.length - 1; i >= 0; i -= 1) {
       if (inside(canonicalRoots[i], canonical)) {
-        dedupedRoots.push({ path: normalizedRoots[i], coveredBy: dir });
+        dedupedRoots.push({ path: normalizedRoots[i], input: normalizedInputs[i], coveredBy: dir });
         canonicalRoots.splice(i, 1);
         normalizedRoots.splice(i, 1);
+        normalizedInputs.splice(i, 1);
       }
     }
     canonicalRoots.push(canonical);
     normalizedRoots.push(dir);
+    normalizedInputs.push(raw);
   }
 
   // Steam records: installed Steam games (local manifests) + Steam-imported library entries
@@ -1154,7 +1157,7 @@ function scanFolderCandidates({ db, roots = [], homedir = os.homedir(), env = pr
         windows: /\.exe$/i.test(executables[0]?.path || ""),
         installed: true,
       };
-      onProgress?.({ root, rootIndex, roots: normalizedRoots.length, visited: budget.visited, folders: seenPaths.size });
+      reportVisit(budget.visited);
       const row = {
         root,
         rootName: path.basename(root),

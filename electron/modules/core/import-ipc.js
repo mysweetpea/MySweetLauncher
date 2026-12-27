@@ -118,7 +118,8 @@ function registerHandlers() {
         // window closed mid-scan
       }
     };
-    return scanFoldersInWorker(roots.slice(0, 30), onProgress);
+    if (roots.length > 30) throw new Error("Scan up to 30 folders at a time — remove a few and try again.");
+    return scanFoldersInWorker(roots, onProgress);
   });
   ipcMain.handle("msp:import:cancelScan", () => ({ ok: cancelActiveFolderScan() }));
   ipcMain.handle("msp:import:importFolder", async (event, payload) => {

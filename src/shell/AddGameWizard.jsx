@@ -1015,6 +1015,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
           current.homes = homes;
           current.picks = picks;
           setScanHomes(homes);
+          setScanHomesError(false);
           setScanPrefix(prev => ({ ...picks, ...prev }));
         })
         .catch(() => {
@@ -1037,9 +1038,14 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
   const cancelFolderScan = () => {
     setScanCancelling(true);
     try {
-      Promise.resolve(window.electron?.msp?.importLibraries?.cancelScan?.()).catch(() => {});
+      Promise.resolve(window.electron?.msp?.importLibraries?.cancelScan?.())
+        .then(result => {
+          if (!result || !result.ok) setScanCancelling(false);
+        })
+        .catch(() => setScanCancelling(false));
     } catch {
       // scan finishes on its own if the bridge is unavailable
+      setScanCancelling(false);
     }
   };
 
@@ -1081,7 +1087,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
       const deduped = Array.isArray(data && data.dedupedRoots) ? data.dedupedRoots : [];
       const dedupeWarnings = deduped.map(item => `${item.path}: already covered by ${item.coveredBy}`);
       if (deduped.length) {
-        const dropped = new Set(deduped.map(item => trimRoot(item.path)));
+        const dropped = new Set(deduped.map(item => trimRoot(item.input || item.path)));
         const kept = scanRoots.filter(root => !dropped.has(trimRoot(root)));
         rootsTouchedRef.current = true;
         setScanRoots(kept);
@@ -1552,7 +1558,7 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
           `Added ${Number(out.imported) || 0} game${Number(out.imported) === 1 ? "" : "s"}` +
             (Number(out.linked) ? ` · linked ${Number(out.linked)}` : "") +
             (failedCount ? ` · ${failedCount} failed` : "") +
-            (warnings.length || failedCount ? " — see the notes below." : ".")
+            ` — see the notes above${warnings.length > 8 ? ` (first 8 of ${warnings.length})` : ""}.`
         );
         onImported?.(out);
         window.dispatchEvent(new Event(LIBRARY_CHANGED_EVENT));
