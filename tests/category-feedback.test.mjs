@@ -118,7 +118,7 @@ test("feedback round 2: final edge locks (LEGO, co-op cooking, FPS Chess, Escape
 
 test("sim6 feedback fixes: simulation weight, horror/adult gates, top-20 tags, genre dilution", async () => {
   const { smartGenreBucket } = await import("../src/shell/categories.mjs");
-  const b = props => smartGenreBucket(props).id;
+  const b = props => smartGenreBucket(props)?.id ?? null;
   // EA SPORTS FC 26
   assert.equal(b({ genres: ["Simulation", "Sports"], tags: ["Football (Soccer)", "Multiplayer", "Controller", "Sports", "Simulation", "Singleplayer", "Local Co-Op", "Online Co-Op", "Competitive", "Realistic", "Family Friendly", "PvP", "eSports", "Local Multiplayer", "Modern", "Character Customization", "First-Person", "Economy", "Co-op", "Female Protagonist"] }), "sports");
   // Initial Drift Online

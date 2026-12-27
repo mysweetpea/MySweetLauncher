@@ -899,11 +899,6 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     scores.simulation *= 0.6;
     boostBucket("racing", 4);
   }
-  // Genre-stuffed apps (6+ store genres) with a stray Racing tag but no real driving tags are not racers.
-  if (genreCount >= 7 && tagList.includes("racing") &&
-    !["driving", "automobile sim", "racing sim", "motorsport", "combat racing"].some(token => tagIndex(token) >= 0 && tagIndex(token) < 5)) {
-    scores.racing *= 0.5;
-  }
   // Puzzle-platformers with a top-3 Puzzle-Platformer tag lean Platformers (LIMBO/INSIDE stay together).
   const ppIdx = Math.min(
     tagIndex("puzzle-platformer") >= 0 ? tagIndex("puzzle-platformer") : 99,
@@ -987,7 +982,7 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     scores.simulation *= 0.5;
   }
   if (adultOnly) boostBucket("adult", 50);
-  // Final guard: genre-stuffed apps with a stray Racing tag but no real driving tags never win Racing.
+  // Final guard: genre-stuffed apps (7+ store genres) with a stray Racing tag but no real driving tags never win Racing.
   if (genreCount >= 7 && tagList.includes("racing") &&
     !["driving", "automobile sim", "racing sim", "motorsport", "combat racing"].some(token => tagIndex(token) >= 0 && tagIndex(token) < 5)) {
     scores.racing *= 0.25;
