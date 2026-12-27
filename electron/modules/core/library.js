@@ -375,6 +375,23 @@ function syncStateCategories(db, gameId, state) {
 }
 
 /** Normalize the writable game fields. `partial` keeps only the keys provided. */
+function parseTagVotes(value) {
+  if (value === null) return null;
+  if (!value || typeof value !== "object" || Array.isArray(value)) fail("Tag votes must be an object");
+  const out = {};
+  for (const [rawName, rawCount] of Object.entries(value).slice(0, 200)) {
+    const name = String(rawName || "").trim().slice(0, 80);
+    const count = Number(rawCount);
+    if (!name || !Number.isFinite(count) || count <= 0) continue;
+    out[name] = Math.round(count);
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+function tagVotesKey(id) {
+  return `tagvotes:${id}`;
+}
+
 function readInput(input, partial) {
   const out = {};
   const has = key => Object.prototype.hasOwnProperty.call(input, key) && input[key] !== undefined;
@@ -415,6 +432,7 @@ function readInput(input, partial) {
   if (has("hidden")) out.hidden = flag(input.hidden);
   if (has("notes")) out.notes = text(input.notes, "Notes", NOTES_MAX);
   if (has("description")) out.description = text(input.description, "Description", DESCRIPTION_MAX);
+  if (has("tagVotes")) out.tagVotes = parseTagVotes(input.tagVotes);
   if (has("version")) out.version = text(input.version, "Version", VERSION_MAX);
   if (has("dlc")) out.dlc = text(input.dlc, "DLC", DLC_MAX);
   if (has("source")) out.source = text(input.source, "Source", 200);
@@ -725,9 +743,21 @@ function getGame(db, id) {
       }
     : null;
 
+  let tagVotes = null;
+  const tagVotesRow = db.prepare("SELECT value FROM kv WHERE key = ?").get(tagVotesKey(id));
+  if (tagVotesRow) {
+    try {
+      const parsedVotes = JSON.parse(tagVotesRow.value);
+      if (parsedVotes && typeof parsedVotes === "object" && !Array.isArray(parsedVotes)) tagVotes = parsedVotes;
+    } catch {
+      tagVotes = null;
+    }
+  }
+
   return {
     id: row.id,
     name: row.name,
+    tagVotes,
     sortName: row.sort_name,
     rating: row.rating === null ? null : Number(row.rating),
     favorite: !!row.favorite,
@@ -1031,6 +1061,16 @@ function updateGame(db, id, patch = {}, options = {}) {
     writeRelations(db, id, out);
     if (state) syncStateCategories(db, id, state);
     if (out.launchConfig !== undefined) writeLaunchConfig(db, id, out.launchConfig);
+    if (out.tagVotes !== undefined) {
+      if (out.tagVotes) {
+        db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(
+          tagVotesKey(id),
+          JSON.stringify(out.tagVotes)
+        );
+      } else {
+        db.prepare("DELETE FROM kv WHERE key = ?").run(tagVotesKey(id));
+      }
+    }
     // a regular edit to the total is not a manual override: let imports sync it again
     if (out.playtimeSeconds !== undefined) db.prepare("DELETE FROM kv WHERE key = ?").run(playtimeLockKey(id));
     db.exec("COMMIT");
@@ -1081,6 +1121,7 @@ function deleteGame(db, id) {
   if (info.changes > 0) {
     db.prepare("DELETE FROM kv WHERE key = ?").run(playtimeLockKey(id));
     db.prepare("DELETE FROM kv WHERE key = ?").run(manualEditKey(id));
+    db.prepare("DELETE FROM kv WHERE key = ?").run(tagVotesKey(id));
     pruneLookups(db);
   }
   return info.changes > 0;
@@ -1661,6 +1702,7 @@ function deleteMany(db, ids) {
       removed += Number(del.run(id).changes);
       db.prepare("DELETE FROM kv WHERE key = ?").run(playtimeLockKey(id));
       db.prepare("DELETE FROM kv WHERE key = ?").run(manualEditKey(id));
+      db.prepare("DELETE FROM kv WHERE key = ?").run(tagVotesKey(id));
     }
     db.exec("COMMIT");
   } catch (error) {

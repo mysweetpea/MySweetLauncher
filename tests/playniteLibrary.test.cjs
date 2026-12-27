@@ -185,3 +185,22 @@ test("explorer carries version + Steam appid for update indicators", t => {
   assert.equal(game.version, "v1.1.2");
   assert.equal(game.steamAppId, "4001890");
 });
+
+test("tagVotes round-trip through getGame and are cleaned up on delete", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-tagvotes-"));
+  const db = openDatabase(path.join(dir, "test.db"));
+  t.after(() => {
+    try { db.close(); } catch {}
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const game = library.createGame(db, { name: "Resident Evil 4 Remake" });
+  assert.equal(library.getGame(db, game.id).tagVotes, null);
+  library.updateGame(db, game.id, { tagVotes: { Horror: 760, Dark: 358.4, "Bogus": 0, "": 5 } });
+  assert.deepEqual(library.getGame(db, game.id).tagVotes, { Horror: 760, Dark: 358 });
+  library.updateGame(db, game.id, { tagVotes: null });
+  assert.equal(library.getGame(db, game.id).tagVotes, null);
+  library.updateGame(db, game.id, { tagVotes: { Horror: 760 } });
+  assert.equal(!!db.prepare("SELECT 1 FROM kv WHERE key = ?").get(`tagvotes:${game.id}`), true);
+  library.deleteGame(db, game.id);
+  assert.equal(db.prepare("SELECT 1 FROM kv WHERE key = ?").get(`tagvotes:${game.id}`), undefined);
+});

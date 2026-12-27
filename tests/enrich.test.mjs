@@ -2140,3 +2140,31 @@ test("buildEnrichment does not guess Singleplayer for a Steam howto with genres 
   assert.equal(epicAndIgn.mode, "", "Epic-backed IGN entry without mode evidence keeps mode unset");
   assert.ok(!(epicAndIgn.patch.categories || []).some(name => /^playable:/i.test(name)), "Epic/IGN entries without mode evidence are not guessed either");
 });
+
+test("a Steam-linked entry stays unset when the Steam lookup fails instead of defaulting Singleplayer", async () => {
+  const { buildEnrichment } = await import("../src/shell/enrich.mjs");
+  const game = {
+    name: "Some Steam Game",
+    categories: [{ name: "Store: 📦Folder Scan📦" }],
+    genres: [],
+    tags: [],
+    links: [{ kind: "store", label: "Steam", url: "https://store.steampowered.com/app/2050650" }],
+  };
+  const built = buildEnrichment(game, { ign: { name: "Some Steam Game", genres: ["Action"], features: [] } }, null);
+  assert.equal(built.mode, "");
+  assert.ok(!(built.patch.categories || []).some(name => /^playable:/i.test(name)));
+});
+
+test("buildEnrichment carries tagVotes on the patch when they changed", async () => {
+  const { buildEnrichment } = await import("../src/shell/enrich.mjs");
+  const game = { name: "Vote Game", categories: [{ name: "Store: 📦Folder Scan📦" }], genres: [], tags: [], links: [] };
+  const votes = { Horror: 760, Action: 700 };
+  const built = buildEnrichment(
+    game,
+    { howto: { matched: true, name: "Vote Game", appid: "123", mode: "singleplayer", sub: "", genres: ["Action"], tags: ["Horror", "Action"], tagVotes: votes } },
+    null
+  );
+  assert.deepEqual(built.patch.tagVotes, votes);
+  const same = buildEnrichment({ ...game, tagVotes: votes }, { howto: { matched: true, name: "Vote Game", appid: "123", mode: "singleplayer", sub: "", genres: ["Action"], tags: ["Horror", "Action"], tagVotes: votes } }, null);
+  assert.equal(same.patch.tagVotes, undefined);
+});

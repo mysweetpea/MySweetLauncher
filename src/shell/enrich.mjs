@@ -795,8 +795,13 @@ export function buildEnrichment(game, { ign = null, howto = null, epic = null, d
   const hint = suggestFromMetadata({ genres, tags: rawTags, features: ign?.features, categories: ign?.genres });
   // IGN-only entries (e.g. a folder-scan console/PC title) carry genres but no play-style
   // categories; default to singleplayer instead of dropping the Playable row entirely. Steam/Epic
-  // backed entries without a mode signal stay unset rather than guessing singleplayer.
-  const ignOnlyEvidence = Boolean(ign) && !steam && !epic && (genres.length > 0 || rawTags.length > 0);
+  // backed entries without a mode signal stay unset rather than guessing singleplayer, and a game
+  // already linked to a Steam appid is never treated as IGN-only just because a Steam lookup failed.
+  const hasSteamRef =
+    Boolean(steamAppidHint(game)) ||
+    (game.links || []).some(link => STEAM_LINK_ROW_RE.test(String(link?.url || "")));
+  const ignOnlyEvidence =
+    Boolean(ign) && !steam && !epic && !hasSteamRef && (genres.length > 0 || rawTags.length > 0);
   const mode = steam?.mode || hint.mode || (ignOnlyEvidence ? "singleplayer" : "");
   const sub = steam?.sub || hint.sub || "";
   const tagVotes = steam && steam.tagVotes && typeof steam.tagVotes === "object" ? steam.tagVotes : null;
@@ -850,6 +855,9 @@ export function buildEnrichment(game, { ign = null, howto = null, epic = null, d
   if (steam?.version && canSet(game.version || "", "version", steam.version)) {
     patch.version = steam.version;
     appliedNext.version = steam.version;
+  }
+  if (tagVotes && JSON.stringify(tagVotes) !== JSON.stringify(game.tagVotes || null)) {
+    patch.tagVotes = tagVotes;
   }
 
   const links = (game.links || []).map(l => ({ kind: l.kind, url: l.url, label: l.label }));
