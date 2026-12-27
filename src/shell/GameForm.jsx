@@ -77,6 +77,17 @@ function splitList(value) {
     .filter(Boolean);
 }
 
+function scoringTagsFor(tags, genres, tagVotes) {
+  if (!tagVotes) return tags;
+  const have = new Set(tags.map(tag => String(tag).toLowerCase()));
+  const genreLower = new Set(genres.map(genre => String(genre).toLowerCase()));
+  const extra = Object.keys(tagVotes).filter(tag => {
+    const lower = tag.toLowerCase();
+    return !have.has(lower) && (genreLower.has(lower) || MODE_WORDS.has(lower));
+  });
+  return [...tags, ...extra];
+}
+
 function initialBucketManual(game) {
   if (game?.bucketManual === true) return true;
   if (game?.bucketManual !== null) return false;
@@ -90,7 +101,11 @@ function initialBucketManual(game) {
   if (!playable || !playable.bucketLabel) return false;
   const genres = (game.genres || []).map(g => g.name);
   const tags = (game.tags || []).map(t => t.name);
-  const auto = smartGenreBucket({ genres, tags, tagVotes: game.tagVotes || null });
+  const auto = smartGenreBucket({
+    genres,
+    tags: scoringTagsFor(tags, genres, game.tagVotes || null),
+    tagVotes: game.tagVotes || null,
+  });
   if (auto && auto.label.toLowerCase() === playable.bucketLabel.toLowerCase()) return false;
   const selected = [...genres, ...tags].some(name => name.toLowerCase() === playable.bucketLabel.toLowerCase());
   return selected || Boolean(playable.bucket);
@@ -415,16 +430,7 @@ export default function GameForm({ open, initial, lookups, onClose, onSubmit, on
   // Saved Steam tag vote counts (persisted with enrichment) keep the auto bucket identical to the
   // wizard/enrichment result; re-include only raw vote tags hidden by the genre/mode filter, never
   // tags the owner unticked as chips.
-  const scoreTagsFor = tags => {
-    if (!gameTagVotes) return tags;
-    const have = new Set(tags.map(tag => String(tag).toLowerCase()));
-    const genreLower = new Set(genreNames.map(genre => String(genre).toLowerCase()));
-    const extra = Object.keys(gameTagVotes).filter(tag => {
-      const lower = tag.toLowerCase();
-      return !have.has(lower) && (genreLower.has(lower) || MODE_WORDS.has(lower));
-    });
-    return [...tags, ...extra];
-  };
+  const scoreTagsFor = tags => scoringTagsFor(tags, genreNames, gameTagVotes);
   const scoringTags = scoreTagsFor(tagNames);
   // Chips: the entry's own values first, then the standard genre buckets / tag suggestions.
   const genreChips = (() => {
