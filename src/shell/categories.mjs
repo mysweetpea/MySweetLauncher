@@ -886,7 +886,7 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
     scores.actionadventure *= 0.75;
   }
   // Psychological-horror-first hidden-object/anomaly games (Paragnosia) stay Horror over Puzzle/Simulation.
-  if (tagIndex("psychological horror") === 0) {
+  if (tagIndex("psychological horror") === 0 && horrorSupported) {
     scores.puzzle *= 0.7;
     scores.simulation *= 0.7;
   }
