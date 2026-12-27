@@ -522,7 +522,7 @@ test("live library feedback: fishing/God Game → Simulation, #1 Stealth anchor"
     genres: ["Action", "Simulation"],
     tags: ["Shooter", "FPS", "First-Person", "Action", "Adventure", "Multiplayer", "Fishing"],
   });
-  assert.notEqual(buriedFishingShooter.id, "simulation");
+  assert.equal(buriedFishingShooter.id, "shooter");
 });
 
 test("Signature catalog is precision-only; automatic cards are broad GENRES buckets", async () => {

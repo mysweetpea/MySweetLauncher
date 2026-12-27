@@ -946,8 +946,7 @@ export function smartGenreBucket({ genres = [], tags = [], tagVotes = null, bias
   if (tagIndex("open world") >= 0 && tagIndex("open world") < 5) boostBucket("openworld", 6);
   // Fishing games stay Simulation over the Sports bucket unless horror is present (DREDGE).
   // Rank-gated: a buried secondary fishing tag must not drag Open World/Survival games over.
-  const fishingRanked = tagIndex("fishing") >= 0 && tagIndex("fishing") < 5;
-  const fishingGame = fishingRanked && !horrorSupported;
+  const fishingGame = tagIndex("fishing") >= 0 && tagIndex("fishing") < 5 && !horrorSupported;
   if (fishingGame) boostBucket("simulation", 25);
   // Action-adventure third-person games (G-Force, Control, Tomb Raider, Uncharted) belong with Action-Adventure.
   if (tagList.includes("action") && tagList.includes("adventure") && tagList.includes("third-person shooter") &&
