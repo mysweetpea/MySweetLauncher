@@ -216,8 +216,13 @@ function saveArtwork(db, gameId, kind, bytes, ext, options = {}) {
     }
     throw error;
   }
-  library.setMedia(db, gameId, kind, file, options);
-  removeKindFiles(dir, kind, file);
+  try {
+    library.setMedia(db, gameId, kind, file, options);
+  } finally {
+    // Keep the new file first (already renamed into place), but never leave a stale sibling of
+    // another extension behind even when the media-row write fails.
+    removeKindFiles(dir, kind, file);
+  }
   return { kind, file };
 }
 

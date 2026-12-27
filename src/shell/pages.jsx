@@ -954,7 +954,11 @@ function BackupsCard() {
     setBusy(name);
     setError("");
     try {
-      await window.electron.msp.backups.restore(name);
+      const backups = window.electron?.msp?.backups;
+      if (!backups || typeof backups.restore !== "function") {
+        throw new Error("Database backups are unavailable in this window");
+      }
+      await backups.restore(name);
     } catch (err) {
       setError(err.message || String(err));
       setBusy("");

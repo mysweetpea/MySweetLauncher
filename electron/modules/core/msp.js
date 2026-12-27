@@ -95,15 +95,20 @@ function registerHandlers() {
     if (!mspDb.verifySnapshot(source)) {
       throw new Error("That backup file is damaged or from a newer launcher version and cannot be restored.");
     }
-    // Stage the replacement first: pruning pre-restore snapshots below must never delete the
-    // source chosen for this restore.
+    // Stage the replacement first; then require a safety snapshot of the live DB BEFORE pruning
+    // (the selected snapshot is excluded from pruning so an older chosen file survives).
     const staged = `${dbPath}.restore.tmp`;
     fs.copyFileSync(source, staged);
     try {
       mspDb.snapshotDatabase(db, path.join(backupsDir, `pre-restore-${mspDb.snapshotStamp()}.sqlite`));
-      mspDb.pruneBackups(backupsDir);
+      mspDb.pruneBackups(backupsDir, { keepNames: [safe] });
     } catch (error) {
-      console.error("[msp] pre-restore snapshot failed:", error.message);
+      try {
+        fs.rmSync(staged, { force: true });
+      } catch {
+        // ignore staged cleanup failure
+      }
+      throw new Error(`Could not save a safety snapshot of the current database: ${error.message}`);
     }
     // Move WAL/SHM sidecars aside; if anything fails, put the sidecars back and reopen the
     // existing database so the running process is never left db-less.
@@ -141,6 +146,17 @@ function registerHandlers() {
         db = mspDb.openDatabase(dbPath, { autoBackup: false });
       } catch (reopenError) {
         console.error("[msp] database reopen after failed restore failed:", reopenError.message);
+        try {
+          const { dialog } = require("electron");
+          dialog.showErrorBox(
+            "Restore failed",
+            "The database could not be reopened after a failed restore. Restart MySweetLauncher — your data files are intact."
+          );
+        } catch {
+          // dialog unavailable — exit below regardless
+        }
+        app.exit(1);
+        throw new Error(`Could not restore the backup and the database could not be reopened: ${error.message}`);
       }
       throw new Error(`Could not restore the backup: ${error.message}`);
     }

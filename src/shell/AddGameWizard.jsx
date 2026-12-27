@@ -446,6 +446,8 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
     setPickPhase("idle");
     pickGen.current += 1;
     setScanError("");
+    setScanCancelling(false);
+    setScanImportNotice("");
     rootsTouchedRef.current = false;
     setScanFree({});
     let savedRaw = null;

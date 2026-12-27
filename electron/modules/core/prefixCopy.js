@@ -9,7 +9,9 @@
  * Everything is async (fs.promises): copying a multi-GB prefix must never block the Electron main
  * thread — a folder-scan import can copy dozens of prefixes in one go. The first clone lands in a
  * sibling staging folder and is renamed into place, so a killed process never leaves a half-written
- * prefix that a later refresh would mistake for a real one.
+ * prefix that a later refresh would mistake for a real one. A cancelled CLONE discards its staging
+ * dir; a cancelled REFRESH (merge into an existing prefix) stops between files and can leave that
+ * prefix partially merged — callers surface it as a warning (error.partial = true).
  */
 
 const fs = require("node:fs");
@@ -132,7 +134,12 @@ async function copyGamePrefix({ source, prefixesDir, gameId, targetDir, isCancel
     checkCancelled(isCancelled);
     const from = path.join(src, "drive_c", dir);
     if (!fs.existsSync(from)) continue;
-    await mergeCopy(from, path.join(dst, "drive_c", dir), isCancelled);
+    try {
+      await mergeCopy(from, path.join(dst, "drive_c", dir), isCancelled);
+    } catch (error) {
+      if (error && error.code === "MSP_CANCELLED") error.partial = true;
+      throw error;
+    }
     copied = true;
   }
   for (const file of USER_FILES) {

@@ -155,12 +155,20 @@ function withDeadline(signal, ms = REQUEST_TIMEOUT_MS) {
   const deadline = AbortSignal.timeout(ms);
   if (!signal) return deadline;
   if (typeof AbortSignal.any === "function") return AbortSignal.any([signal, deadline]);
-  // Older runtimes: link both signals into one controller so the timeout still holds.
+  // Older runtimes: link both signals into one controller so the timeout still holds, forwarding
+  // each abort reason and dropping the caller listener once the deadline fires.
   const controller = new AbortController();
-  const abort = () => controller.abort();
-  if (signal.aborted) controller.abort();
-  else signal.addEventListener("abort", abort, { once: true });
-  deadline.addEventListener("abort", abort, { once: true });
+  const onSignalAbort = () => {
+    deadline.removeEventListener("abort", onDeadlineAbort);
+    controller.abort(signal.reason);
+  };
+  const onDeadlineAbort = () => {
+    signal.removeEventListener("abort", onSignalAbort);
+    controller.abort(deadline.reason);
+  };
+  if (signal.aborted) onSignalAbort();
+  else signal.addEventListener("abort", onSignalAbort, { once: true });
+  deadline.addEventListener("abort", onDeadlineAbort, { once: true });
   return controller.signal;
 }
 

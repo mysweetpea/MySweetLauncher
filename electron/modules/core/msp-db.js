@@ -683,8 +683,8 @@ function verifySnapshot(file) {
     probe = new DatabaseSync(file, { readOnly: true });
     const row = probe.prepare("PRAGMA quick_check").get();
     if (!row || Object.values(row)[0] !== "ok") return false;
-    const version = probe.prepare("PRAGMA user_version").get().user_version;
-    return Number(version) <= SCHEMA_VERSION;
+    const version = Number(probe.prepare("PRAGMA user_version").get().user_version);
+    return version >= 1 && version <= SCHEMA_VERSION;
   } catch {
     return false;
   } finally {
@@ -730,9 +730,11 @@ function listBackups(dbPath) {
   return { dir, items: items.sort((a, b) => b.mtime - a.mtime) };
 }
 
-function pruneBackups(backupsDir) {
+function pruneBackups(backupsDir, { keepNames = [] } = {}) {
+  const keepSet = new Set(keepNames);
   const byKind = new Map();
   for (const item of scanBackupFiles(backupsDir)) {
+    if (keepSet.has(item.name)) continue;
     const kind = snapshotKind(item.name);
     if (!byKind.has(kind)) byKind.set(kind, []);
     byKind.get(kind).push(item);

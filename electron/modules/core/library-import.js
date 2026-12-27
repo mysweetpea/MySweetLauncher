@@ -1249,8 +1249,9 @@ async function importFolderSelections({ db, library, selections = [], prefixesDi
     });
   }
   const summary = await importEntries({ db, entries, library, scannedSources: [], prefixesDir, onProgress, isCancelled });
-  const { copyFailures = [], ...rest } = summary;
-  return { ...rest, warnings: [...warnings, ...copyFailures] };
+  const { copyFailures = [], failed = [], ...rest } = summary;
+  const failedLines = (Array.isArray(failed) ? failed : []).map(item => `${item.name}: ${item.error}`);
+  return { ...rest, warnings: [...warnings, ...copyFailures, ...failedLines] };
 }
 
 /**
@@ -1919,6 +1920,7 @@ async function importEntries({ db, entries, library, scannedSources, prefixesDir
         }
       }
       if (error && error.code === "MSP_CANCELLED") {
+        if (error.partial) copyFailures.push(`${entry.name || entry.externalId}: ${error.message}`);
         cancelled = true;
         continue;
       }
