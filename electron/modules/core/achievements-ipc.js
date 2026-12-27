@@ -84,13 +84,16 @@ async function warmGameIcons(db, gameId) {
   }
 }
 
+/** Bound the refresh wait; the warm keeps running in the background after the budget expires. */
+const WARM_ICON_BUDGET_MS = 1400;
+
 async function warmGameIconsBounded(db, gameId) {
   let timer = null;
   try {
     await Promise.race([
       warmGameIcons(db, gameId),
       new Promise(resolve => {
-        timer = setTimeout(resolve, 1400);
+        timer = setTimeout(resolve, WARM_ICON_BUDGET_MS);
         timer.unref?.();
       }),
     ]);

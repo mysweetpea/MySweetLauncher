@@ -8,6 +8,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 
 const MAX_ICON_BYTES = 2 * 1024 * 1024;
+const MAX_CACHED_ICONS = 800;
 const ICON_CONCURRENCY = 16;
 const ICON_TIMEOUT_MS = 1200;
 
@@ -97,18 +98,38 @@ async function cacheIcon(icon, { cacheDir = "", timeoutMs = ICON_TIMEOUT_MS, fet
     const tmp = `${file}.tmp-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
     await fs.promises.writeFile(tmp, buffer);
     await fs.promises.rename(tmp, file);
-    pruneCache(cacheDir, file).catch(() => {});
+    schedulePrune(cacheDir, file);
     return dataUrl;
   } catch {
     return "";
   }
 }
 
+let pruneRunning = false;
+let pruneQueued = null;
+
+function schedulePrune(cacheDir, keepFile) {
+  pruneQueued = { cacheDir, keepFile };
+  if (pruneRunning) return;
+  pruneRunning = true;
+  (async () => {
+    try {
+      while (pruneQueued) {
+        const job = pruneQueued;
+        pruneQueued = null;
+        await pruneCache(job.cacheDir, job.keepFile);
+      }
+    } finally {
+      pruneRunning = false;
+    }
+  })().catch(() => {});
+}
+
 async function pruneCache(cacheDir, keepFile) {
   if (!cacheDir) return;
   try {
     const entries = await fs.promises.readdir(cacheDir);
-    if (entries.length <= 800) return;
+    if (entries.length <= MAX_CACHED_ICONS) return;
     const stats = [];
     for (const name of entries) {
       const file = path.join(cacheDir, name);
@@ -121,7 +142,7 @@ async function pruneCache(cacheDir, keepFile) {
       }
     }
     stats.sort((a, b) => a.mtime - b.mtime);
-    for (const item of stats.slice(0, Math.max(0, entries.length - 800))) {
+    for (const item of stats.slice(0, Math.max(0, entries.length - MAX_CACHED_ICONS))) {
       await fs.promises.unlink(item.file).catch(() => {});
     }
   } catch {
