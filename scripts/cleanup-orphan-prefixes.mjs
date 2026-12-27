@@ -16,9 +16,14 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 const gameData = require(path.join(repoRoot, "electron/modules/core/gameData.js"));
 const { readManifest } = require(path.join(repoRoot, "electron/modules/core/prefixCopy.js"));
 
-const dataDir = process.env.MSP_DATA_DIR || path.join(os.homedir(), ".local/share/MySweetLauncher");
+const xdgBase = process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share");
+const dataDir = process.env.MSP_DATA_DIR || path.join(xdgBase, "MySweetLauncher");
 const dbPath = path.join(dataDir, "mysweetlauncher.db");
 const prefixesDir = path.join(dataDir, "prefixes");
+if (!fs.existsSync(dbPath)) {
+  console.error(`No library database at ${dbPath}${process.env.MSP_DATA_DIR ? "" : " (set MSP_DATA_DIR if your data lives elsewhere)"}`);
+  process.exit(1);
+}
 const deleteMode = process.argv.includes("--delete");
 
 async function dirBytes(dir) {

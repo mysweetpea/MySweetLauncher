@@ -174,8 +174,8 @@ function rememberActiveCopy({ prefixesDir, gameId, launchConfig, source, copiedA
 /** Every prefix dir inside `prefixesDir` that a current library game still references. */
 function referencedDataDirs(db, prefixesDir) {
   const dirs = new Set();
-  const root = path.resolve(String(prefixesDir || ""));
-  if (!db || !root) return dirs;
+  if (!db || !prefixesDir) return dirs;
+  const root = path.resolve(String(prefixesDir));
   for (const row of db.prepare("SELECT game_id, prefix, prefix_sets FROM launch_configs").all()) {
     const gameRoot = path.join(root, String(row.game_id || ""));
     if (isInsideDir(root, gameRoot)) dirs.add(path.resolve(gameRoot));
@@ -188,8 +188,8 @@ function referencedDataDirs(db, prefixesDir) {
 
 /** Managed prefix folders under `prefixesDir` that no current game references (old copies). */
 function orphanDataDirs({ db, prefixesDir }) {
-  const root = path.resolve(String(prefixesDir || ""));
-  if (!db || !root) return [];
+  if (!db || !prefixesDir) return [];
+  const root = path.resolve(String(prefixesDir));
   const referenced = referencedDataDirs(db, root);
   let entries = [];
   try {
@@ -209,7 +209,8 @@ function orphanDataDirs({ db, prefixesDir }) {
  * delete/re-import cycles don't accumulate duplicate copies.
  */
 async function copyOrReusePrefix({ db, prefixesDir, gameId, targetDir, source, isCancelled = null }) {
-  const root = path.resolve(String(prefixesDir || ""));
+  if (!prefixesDir || !source) throw new Error("A source prefix and a prefixes directory are required");
+  const root = path.resolve(String(prefixesDir));
   const gameRoot = targetDir ? path.resolve(String(targetDir)) : path.join(root, String(gameId || ""));
   let reusedFrom = "";
   if (!fs.existsSync(path.join(gameRoot, "pfx", "drive_c"))) {
