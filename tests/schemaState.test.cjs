@@ -92,4 +92,8 @@ test("schema gate: no appid bypasses, ready without rows downgrades, legacy atte
   result = schema.gate(k, { gameId: "g2", appid: "123", hasOfficialSchema: false, now: now + schema.SCHEMA_FALLBACK_MS + 2000 });
   assert.equal(result.defer, false);
   assert.equal(result.reason, "fallback-timeout");
+  assert.equal(result.state.state, "fallback");
+  const failed = schema.recordFailure(k, "g2", { appid: "123", error: "offline", now: now + schema.SCHEMA_FALLBACK_MS + 3000 });
+  assert.equal(failed.state, "fallback");
+  assert.equal(failed.attempts, 2);
 });
