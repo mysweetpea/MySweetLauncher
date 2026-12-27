@@ -377,3 +377,29 @@ test("buildSmartCategories accepts several stores, one Store: category each", as
   const fallback = cats.buildSmartCategories({ stores: [], store: "steam", mode: "singleplayer" });
   assert.equal(fallback.filter(c => c.startsWith("Store:")).length, 1);
 });
+
+test("new built-in buckets: Music, Sports, Party, Roguelike", async () => {
+  const { smartGenreBucket, smartPlayableCategory, isBuiltinGenre, autoPrimaryGenre } = await import("../src/shell/categories.mjs");
+  assert.equal(smartGenreBucket({ genres: ["Music"], tags: ["Music"] }).id, "music");
+  assert.equal(smartGenreBucket({ genres: ["Party"], tags: [] }).id, "party");
+  assert.equal(smartGenreBucket({ genres: ["Sports"], tags: ["Football", "Soccer"] }).id, "sports");
+  assert.equal(smartGenreBucket({ genres: ["Action", "Roguelike"], tags: ["Roguelike", "Roguelite"] }).id, "roguelike");
+  // management games with a sports label stay in Strategy & Management
+  assert.equal(
+    smartGenreBucket({ genres: ["Strategy", "Simulation", "Sports"], tags: ["Management", "Sports", "Football", "Simulation"] }).id,
+    "strategy"
+  );
+  // Hades-like: buried Story Rich and mid roguelike tags still lose to Hack and Slash
+  assert.equal(
+    smartGenreBucket({
+      genres: ["Action", "Indie", "RPG"],
+      tags: ["Action Roguelike", "Rogue-lite", "Hack and Slash", "Indie", "Mythology", "Action", "Rogue-like", "Singleplayer", "Great Soundtrack", "Story Rich"],
+    }).id,
+    "hackslash"
+  );
+  assert.equal(isBuiltinGenre("Music"), true);
+  assert.equal(isBuiltinGenre("Visual Novel"), false);
+  assert.equal(smartPlayableCategory({ mode: "singleplayer", genres: ["Music"], tags: [] }), "Playable: 👤Singleplayer 🎵Music🎵");
+  assert.equal(autoPrimaryGenre({ genres: ["Music"], tags: [] }).label, "Music");
+  assert.equal(autoPrimaryGenre({ genres: [], tags: [], customLabel: "Visual Novel" }).label, "Visual Novel");
+});

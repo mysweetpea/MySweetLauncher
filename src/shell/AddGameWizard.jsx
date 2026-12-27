@@ -2782,7 +2782,8 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
 
               <div className="wz-reviewrow">
                 <span className="wz-group-label">Categories</span>
-                <div className="wz-catchips" data-testid="wz-cat-preview">
+                <div className="wz-cat-block">
+                  <div className="wz-catchips" data-testid="wz-cat-preview">
                   {storeDefs.map(def => (
                     <span className="wz-catchip" data-testid="wz-cat-store" key={def.id}>
                       <em>Store</em>
@@ -2807,7 +2808,9 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
                       )}
                     </span>
                   )}
-                  {!storeDefs.length && !modeDef && <span className="muted-text">None yet. Go back to pick how you play.</span>}
+                    {!storeDefs.length && !modeDef && <span className="muted-text">None yet. Go back to pick how you play.</span>}
+                  </div>
+                  <p className="wz-cat-caption">This is the card this game sits under in the Library hub.</p>
                 </div>
               </div>
 

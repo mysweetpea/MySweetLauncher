@@ -2,6 +2,7 @@ import {
   Bird,
   Car,
   Clapperboard,
+  Dices,
   Compass,
   Crosshair,
   Crown,
@@ -12,7 +13,9 @@ import {
   Handshake,
   Layers,
   Map as MapIcon,
+  Music,
   Package,
+  PartyPopper,
   Puzzle,
   Skull,
   Sofa,
@@ -22,6 +25,7 @@ import {
   Swords,
   Tag,
   Tent,
+  Trophy,
   User,
   Users,
   VenetianMask,
@@ -47,6 +51,10 @@ const BUCKET_ICONS = {
   adventure: MapIcon,
   racing: Car,
   pokemon: Sparkles,
+  music: Music,
+  sports: Trophy,
+  party: PartyPopper,
+  roguelike: Dices,
 };
 
 const MODE_ICONS = { singleplayer: User, multiplayer: Users, local: Handshake };
@@ -59,7 +67,6 @@ const GENRE_ALIASES = {
   "role-playing (rpg)": "actionadventure",
   indie: "adventure",
   simulation: "strategy",
-  sports: "racing",
 };
 
 /** Lucide glyph for a curated genre bucket id or a genre label (Steam / IGN). */

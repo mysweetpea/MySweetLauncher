@@ -126,3 +126,39 @@ test("migration v14 drops an orphaned legacy multiplayer category without spawni
   const left = db.prepare("SELECT name FROM categories WHERE name LIKE 'Playable:%' COLLATE NOCASE").all().map(r => r.name);
   assert.deepEqual(left, [], "the orphan row is gone and no genre-free row was created for it");
 });
+
+test("rebucket-categories fills a genre-less Playable category and --all re-derives current buckets", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-rebucket-all-"));
+  const dbPath = path.join(dir, "test.db");
+  const db = openDatabase(dbPath);
+  t.after(cleanup(db, dir));
+  const osu = library.createGame(db, {
+    name: "osu!",
+    genres: ["Music"],
+    tags: ["Music"],
+    categories: ["Playable: 👤Singleplayer"],
+  });
+  const wrong = library.createGame(db, {
+    name: "Rhythm Quest",
+    genres: ["Music"],
+    tags: ["Rhythm", "Music"],
+    categories: ["Playable: 👤Singleplayer 🎯Shooter🎯"],
+  });
+
+  // dry run reports the change and writes nothing
+  const preview = execFileSync(process.execPath, [script, dbPath, "--all", "--dry-run"], { encoding: "utf8" });
+  assert.match(preview, /dry run/);
+  assert.match(preview, /osu!: Playable: 👤Singleplayer\s+->\s+Playable: 👤Singleplayer 🎵Music🎵/);
+  assert.match(preview, /Rhythm Quest: Playable: 👤Singleplayer 🎯Shooter🎯\s+->\s+Playable: 👤Singleplayer 🎵Music🎵/);
+  assert.deepEqual(categoriesOf(db, osu.id).map(row => row.name), ["Playable: 👤Singleplayer"]);
+  assert.deepEqual(categoriesOf(db, wrong.id).map(row => row.name), ["Playable: 👤Singleplayer 🎯Shooter🎯"]);
+
+  // default pass fills the genre-less row but leaves a current bucket alone
+  execFileSync(process.execPath, [script, dbPath], { encoding: "utf8" });
+  assert.deepEqual(categoriesOf(db, osu.id).map(row => row.name), ["Playable: 👤Singleplayer 🎵Music🎵"]);
+  assert.deepEqual(categoriesOf(db, wrong.id).map(row => row.name), ["Playable: 👤Singleplayer 🎯Shooter🎯"]);
+
+  // --all re-derives the stale bucket
+  execFileSync(process.execPath, [script, dbPath, "--all"], { encoding: "utf8" });
+  assert.deepEqual(categoriesOf(db, wrong.id).map(row => row.name), ["Playable: 👤Singleplayer 🎵Music🎵"]);
+});

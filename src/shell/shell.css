@@ -9609,3 +9609,15 @@ html[data-reduce-motion="true"] .sc-card .set-hotkey-btn:hover:not(:disabled):no
   background-color: color-mix(in srgb, var(--bg) 42%, transparent);
   background-image: none;
 }
+
+/* Edit game live Library-card preview (mirrors the wizard Review chips) */
+.gf-cat-preview {
+  display: flex; flex-direction: column; gap: 8px; margin-top: 4px; padding: 12px;
+  border-radius: 12px; border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+}
+.gf-cat-preview-title { font-size: 11.5px; font-weight: 650; color: color-mix(in srgb, var(--text) 64%, transparent); }
+.gf-cat-caption, .wz-cat-caption {
+  margin: 0; font-size: 12px; line-height: 1.45; color: color-mix(in srgb, var(--text) 56%, transparent);
+}
+.wz-cat-block { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

@@ -66,6 +66,10 @@ export const GENRES = [
   { id: "adventure", label: "Adventure", icon: "🗺️" },
   { id: "racing", label: "Driving & Racing", icon: "🏎️" },
   { id: "pokemon", label: "Pokemon", icon: "🌀" },
+  { id: "music", label: "Music", icon: "🎵" },
+  { id: "sports", label: "Sports", icon: "⚽" },
+  { id: "party", label: "Party", icon: "🎉" },
+  { id: "roguelike", label: "Roguelike", icon: "🎲" },
 ];
 
 const byId = (list, id) => list.find(item => item.id === id) || null;
@@ -86,6 +90,23 @@ export function genreIcon(label) {
   const key = String(label || "").trim().toLowerCase();
   const def = GENRES.find(g => g.id === key || g.label.toLowerCase() === key);
   return def ? def.icon : "🎮";
+}
+
+/** Is this label (or id) one of the built-in GENRES buckets? */
+export function isBuiltinGenre(label) {
+  const key = String(label || "").trim().toLowerCase();
+  return Boolean(key) && GENRES.some(g => g.id === key || g.label.toLowerCase() === key);
+}
+
+/**
+ * The primary genre label the automatic picker resolves for a game: an explicit custom genre
+ * (typed by the user) wins, otherwise the best-scoring built-in bucket, otherwise "".
+ */
+export function autoPrimaryGenre({ genres = [], tags = [], tagVotes = null, customLabel = "", bias = null } = {}) {
+  const custom = String(customLabel || "").trim();
+  if (custom) return { id: `custom:${custom}`, label: custom, icon: genreIcon(custom), custom: true };
+  const bucket = smartGenreBucket({ genres, tags, tagVotes, bias });
+  return bucket ? { id: bucket.id, label: bucket.label, icon: bucket.icon, custom: false, bucket } : null;
 }
 
 /**
@@ -283,6 +304,16 @@ const BUCKET_TAGS = {
   adventure: { "point-and-click": 8, "point & click": 8, adventure: 1, "walking simulator": 4, exploration: 1.5 },
   racing: { racing: 9, driving: 6, motorsport: 8, automobile: 6, rally: 8, formula: 6, "racing sim": 8 },
   pokemon: { "creature collection": 8, "monster taming": 8, "creature collector": 8, pokemon: 12 },
+  music: { music: 7, rhythm: 8, "rhythm game": 12, "music game": 12, musical: 5, karaoke: 8 },
+  sports: {
+    sports: 7, "sports game": 9, football: 4, soccer: 4, basketball: 4, baseball: 4, hockey: 4, golf: 4,
+    tennis: 4, boxing: 4, wrestling: 4, skateboarding: 4, snowboarding: 4, "american football": 5,
+  },
+  party: { "party game": 10, party: 7, minigames: 9, "mini games": 9, "social deduction": 7, saboteur: 4 },
+  roguelike: {
+    roguelike: 5, roguelite: 5, "rogue-lite": 5, "rogue-like": 5, "action roguelike": 3,
+    "roguelike deckbuilder": 2, permadeath: 4, "dungeon crawler": 3,
+  },
 };
 const BUCKET_GENRES = {
   shooter: { shooter: 9 },
@@ -300,6 +331,13 @@ const BUCKET_GENRES = {
   racing: { racing: 9, driving: 6 },
   deckbuilders: { "card game": 4 },
   pokemon: { pokemon: 12 },
+  music: { music: 8, rhythm: 8 },
+  sports: {
+    sports: 7, football: 5, soccer: 5, basketball: 5, baseball: 5, hockey: 5, golf: 5, tennis: 5,
+    boxing: 5, wrestling: 5, skateboarding: 4, snowboarding: 4,
+  },
+  party: { party: 8, minigames: 9, "mini games": 9, "social deduction": 6, saboteur: 4 },
+  roguelike: { roguelike: 6, roguelite: 6, "rogue-lite": 6, "rogue-like": 6, "action roguelike": 3, "roguelike deckbuilder": 2 },
 };
 
 /** Fallback regexes for tags/genres that are not in the curated tables (new Steam tags keep working). */
@@ -321,6 +359,14 @@ const BUCKET_RULES = {
   adventure: [/adventure/i, /point.?and.?click/i],
   racing: [/racing/i, /driving/i, /motorsport/i, /automobile/i, /\brally\b/i, /formula/i],
   pokemon: [/pokemon|pokémon/i, /creature.?collection/i, /monster.?taming/i, /creature.?collect/i],
+  music: [/^music$/i, /music\s*(?:game|based)/i, /\brhythm\b/i, /karaoke/i],
+  sports: [
+    /^sports?$/i,
+    /sports?\s*game/i,
+    /\b(football|soccer|basketball|baseball|hockey|golf|tennis|boxing|wrestling|skateboarding|snowboarding)\b/i,
+  ],
+  party: [/^party$/i, /party\s*game/i, /mini[- ]?games?/i, /social deduction/i, /saboteur/i],
+  roguelike: [/roguelike/i, /roguelite/i, /rogue[- ]?lite/i, /rogue[- ]?like/i, /permadeath/i],
 };
 
 const normToken = value => String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
