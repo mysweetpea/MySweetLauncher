@@ -302,7 +302,7 @@ function HubGrid({ entries, inlineKey, inlineNode, className = "hub-grid", ...re
     const center = gridRect.left + offset + track / 2 - panelRect.left;
     const caret = Math.max(26, Math.min(panelRect.width - 26, center));
     panel.style.setProperty("--inline-caret", `${caret}px`);
-  }, [at, offset, track, cols, extra, gap, inlineKey, inlineNode]);
+  }, [at, offset, track, cols, extra, gap, inlineKey]);
   const children = [];
   entries.forEach((entry, index) => {
     children.push(<Fragment key={entry.key}>{entry.node}</Fragment>);
@@ -314,7 +314,7 @@ function HubGrid({ entries, inlineKey, inlineNode, className = "hub-grid", ...re
     <div
       ref={ref}
       className={className}
-      style={{ "--hub-grid-extra": `${extra}px`, "--inline-offset": `${offset}px`, "--hub-track": `${track}px` }}
+      style={{ "--hub-grid-extra": `${extra}px`, "--inline-offset": `${offset}px` }}
       {...rest}
     >
       {children}
