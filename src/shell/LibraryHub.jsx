@@ -19,7 +19,7 @@ import { cardKeyDown, cardShortcuts } from "./cardKeys.mjs";
 import { COLLECTION_CYCLE_DEFAULT_SEC, COLLECTION_CYCLE_MIN_SEC, COLLECTION_CYCLE_MS, HOME_HERO_CYCLE_MS } from "./artCycle.mjs";
 import { HUB_ZOOM, COVER_ZOOM, COVER_TILE_SCALE, COVER_TILE_GAP } from "./libraryZoom.mjs";
 import { useSetting } from "./useSetting.js";
-import { TILE_CAPTION_HEIGHT, tileColumns, tileWindow } from "./tileWindow.mjs";
+import { TILE_CAPTION_HEIGHT, inlineTrayPlacement, tileColumns, tileWindow } from "./tileWindow.mjs";
 import StoreBanner from "./StoreBanner.jsx";
 import { NEW_MARKS_EVENT, markCollectionSeen, newCountFor, readNewMarks } from "./newMarks.mjs";
 import SmartCollectionModal from "./SmartCollectionModal.jsx";
@@ -297,10 +297,15 @@ function HubGrid({ entries, inlineKey, inlineNode, className = "hub-grid", ...re
     const panel = el.querySelector(".hub-inline-view");
     if (!panel) return;
     const gridRect = el.getBoundingClientRect();
-    const panelRect = panel.getBoundingClientRect();
-    if (!panelRect.width) return;
-    const center = gridRect.left + offset + track / 2 - panelRect.left;
-    const caret = Math.max(26, Math.min(panelRect.width - 26, center));
+    const panelWidth = panel.offsetWidth;
+    if (!panelWidth) return;
+    const { marginLeft, caret } = inlineTrayPlacement({
+      offset,
+      panelWidth,
+      gridWidth: gridRect.width,
+      track,
+    });
+    panel.style.marginLeft = `${marginLeft}px`;
     panel.style.setProperty("--inline-caret", `${caret}px`);
   }, [at, offset, track]);
   useLayoutEffect(() => {
@@ -312,6 +317,7 @@ function HubGrid({ entries, inlineKey, inlineNode, className = "hub-grid", ...re
     if (!panel || typeof ResizeObserver !== "function") return undefined;
     const observer = new ResizeObserver(placeCaret);
     observer.observe(panel);
+    observer.observe(el);
     return () => observer.disconnect();
   }, [placeCaret, inlineKey]);
   const children = [];
@@ -325,7 +331,7 @@ function HubGrid({ entries, inlineKey, inlineNode, className = "hub-grid", ...re
     <div
       ref={ref}
       className={className}
-      style={{ "--hub-grid-extra": `${extra}px`, "--inline-offset": `${offset}px` }}
+      style={{ "--hub-grid-extra": `${extra}px` }}
       {...rest}
     >
       {children}

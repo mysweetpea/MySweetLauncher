@@ -48,3 +48,24 @@ export function tileWindow({ count, columns, pitch, rowGap = 0, gridTop, scrollT
   }
   return out;
 }
+
+
+/**
+ * Horizontal placement of the inline collection tray: sit directly under its card, but when that
+ * would overflow the grid, snap to the grid's left edge (no orphan gap under the left cards) and
+ * keep the caret pointing at the source card's centre, clamped inside the tray.
+ */
+export function inlineTrayPlacement({ offset, panelWidth, gridWidth, track, caretInset = 26 }) {
+  let marginLeft;
+  if (offset + panelWidth <= gridWidth + 0.5) {
+    marginLeft = Math.max(0, offset);
+  } else if (offset >= panelWidth) {
+    // left-aligned would not even reach the card; stay under it instead
+    marginLeft = Math.max(0, gridWidth - panelWidth);
+  } else {
+    // snap left so the row has no orphan gap on the left
+    marginLeft = 0;
+  }
+  const caret = Math.max(caretInset, Math.min(panelWidth - caretInset, offset + track / 2 - marginLeft));
+  return { marginLeft, caret };
+}

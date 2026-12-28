@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GRID_OVERSCAN_ROWS, tileColumns, tileWindow } from "../src/shell/tileWindow.mjs";
+import { GRID_OVERSCAN_ROWS, inlineTrayPlacement, tileColumns, tileWindow } from "../src/shell/tileWindow.mjs";
 
 const PITCH = 422;
 const ROW_GAP = 20;
@@ -69,4 +69,22 @@ test("tileWindow: a fully skipped grid keeps the exact height of a rendered one"
   const skippedH = skipped.padTop + skipped.padBottom;
   assert.equal(skippedH, renderedH, "a skipped grid is not one row gap taller than a rendered one");
   assert.ok(skipped.padTop >= 0 && skipped.padBottom >= 0);
+});
+
+
+test("inlineTrayPlacement: fits under card, snaps left on overflow, stays near a far-right card", () => {
+  const fitting = inlineTrayPlacement({ offset: 298, panelWidth: 490, gridWidth: 1357, track: 280 });
+  assert.deepEqual(fitting, { marginLeft: 298, caret: 140 });
+  // wide tray in a 3-column row: left-align removes the left gap, caret stays on Simulation
+  const leftSnap = inlineTrayPlacement({ offset: 716, panelWidth: 1072, gridWidth: 1357, track: 340 });
+  assert.equal(leftSnap.marginLeft, 0);
+  assert.equal(leftSnap.caret, 886);
+  // left-aligned tray still overlaps a mid-row card: snaps left, caret clamps inside
+  const clamped = inlineTrayPlacement({ offset: 896, panelWidth: 952, gridWidth: 1831, track: 276 });
+  assert.equal(clamped.marginLeft, 0);
+  assert.equal(clamped.caret, 926);
+  // far-right card does not overlap a left-aligned tray: stay under the card
+  const farRight = inlineTrayPlacement({ offset: 1470, panelWidth: 400, gridWidth: 1831, track: 276 });
+  assert.equal(farRight.marginLeft, 1431);
+  assert.equal(farRight.caret, 177);
 });
