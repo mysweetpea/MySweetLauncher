@@ -19,7 +19,7 @@ import { cardKeyDown, cardShortcuts } from "./cardKeys.mjs";
 import { COLLECTION_CYCLE_DEFAULT_SEC, COLLECTION_CYCLE_MIN_SEC, COLLECTION_CYCLE_MS, HOME_HERO_CYCLE_MS } from "./artCycle.mjs";
 import { HUB_ZOOM, COVER_ZOOM, COVER_TILE_SCALE, COVER_TILE_GAP } from "./libraryZoom.mjs";
 import { useSetting } from "./useSetting.js";
-import { TILE_CAPTION_HEIGHT, inlineTrayPlacement, tileColumns, tileWindow } from "./tileWindow.mjs";
+import { INLINE_TILE_CAPTION_HEIGHT, TILE_CAPTION_HEIGHT, inlineTrayPlacement, tileColumns, tileWindow } from "./tileWindow.mjs";
 import StoreBanner from "./StoreBanner.jsx";
 import { NEW_MARKS_EVENT, markCollectionSeen, newCountFor, readNewMarks } from "./newMarks.mjs";
 import SmartCollectionModal from "./SmartCollectionModal.jsx";
@@ -344,7 +344,7 @@ function HubGrid({ entries, inlineKey, inlineNode, className = "hub-grid", ...re
  * height with padding). 600+ tiles → ~40 nodes, so scrolling stays smooth on weak machines too.
  * Rows are uniform (auto-fill tracks), so the window is pure maths on the .hub-scroll scroller.
  */
-function useTileWindow(gridRef, count, zoom) {
+function useTileWindow(gridRef, count, zoom, captionHeight = TILE_CAPTION_HEIGHT) {
   const [win, setWin] = useState({ start: 0, end: 0, padTop: 0, padBottom: 0 });
   useLayoutEffect(() => {
     const grid = gridRef.current;
@@ -361,7 +361,7 @@ function useTileWindow(gridRef, count, zoom) {
       const columns = tileColumns(width, track, colGap);
       // Row pitch from the CSS constants (art 2:3 + the caption block) — deterministic, so the
       // padding, the scroll height and the window maths can never disagree across re-measures.
-      const pitch = track * 1.5 + TILE_CAPTION_HEIGHT + rowGap;
+      const pitch = track * 1.5 + captionHeight + rowGap;
       const gridTop = grid.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
       const next = tileWindow({
         count,
@@ -395,14 +395,14 @@ function useTileWindow(gridRef, count, zoom) {
       window.removeEventListener("resize", schedule);
       if (observer) observer.disconnect();
     };
-  }, [gridRef, count, zoom]);
+  }, [gridRef, count, zoom, captionHeight]);
   return win;
 }
 
-function GameGrid({ games, selection, onTileClick, onMenu, zoom, updates, dragFor }) {
+function GameGrid({ games, selection, onTileClick, onMenu, zoom, updates, dragFor, inline = false }) {
   const gridRef = useRef(null);
   const listIds = useMemo(() => games.map(game => game.id), [games]);
-  const win = useTileWindow(gridRef, games.length, zoom);
+  const win = useTileWindow(gridRef, games.length, zoom, inline ? INLINE_TILE_CAPTION_HEIGHT : TILE_CAPTION_HEIGHT);
   // Stable tile dispatchers: read the latest props through a ref so the memoised tiles never re-render
   // just because the parent created fresh closures.
   const live = useRef({});
@@ -742,6 +742,10 @@ export default function LibraryHub({
     view && view.kind === "collection"
       ? collectionByKey(hub, view.key) || stores.find(item => item.key === view.key) || null
       : null;
+  let viewMode = "home";
+  if (ql) viewMode = "search";
+  else if (view && view.kind === "smart") viewMode = "smart";
+  else if (collection) viewMode = "collection";
 
   // A view whose smart collection or store disappeared (deleted elsewhere, renamed, data reload)
   // must return to the hub instead of rendering the home body with the Library header hidden.
@@ -854,6 +858,15 @@ export default function LibraryHub({
   );
   const orderedStores = arrange("store", stores);
   const { multiplayer: multiCards, singleplayer: singleCards, local: localCards, completed: completedCards, abandoned: abandonedCards } = rows;
+  // The spotlight only applies while hub-home is actually rendering the tray for a card that exists
+  // in one of the rendered rows (empty smart collections are filtered out of smartCards).
+  const inlineOpen =
+    viewMode === "home" &&
+    Boolean(peekKey) &&
+    (peekKey === "all" ||
+      smartCards.some(card => card.key === peekKey) ||
+      orderedStores.some(item => item.key === peekKey) ||
+      Object.values(rows).some(list => (list || []).some(card => card.key === peekKey)));
 
   // "N new" badges: games added/imported since the user last opened each collection
   const [newMarks, setNewMarks] = useState(() => readNewMarks());
@@ -1049,6 +1062,7 @@ export default function LibraryHub({
             zoom={zoom}
             updates={updates}
             dragFor={(game, visibleIds) => tileDragProps(scope, game.id, ids, visibleIds)}
+            inline
           />
         ) : (
           <p className="hub-none" data-testid={emptyTestId}>{emptyText}</p>
@@ -1323,12 +1337,18 @@ export default function LibraryHub({
       data-testid="hub-inline-view"
       style={{ "--inline-width": `min(var(--inline-max), calc(${inlineNaturalWidth}px + var(--inline-chrome)))` }}
     >
+      <span className="hub-inline-beam" aria-hidden="true" />
       {renderCollectionView(inlineTarget, {
         inline: true,
         orderedGames: inlineTarget.kind === "smart" ? orderedInlineSmart : orderedInlineCollection,
       })}
     </div>
   ) : null;
+  useEffect(() => {
+    if (!inlineOpen) return undefined;
+    document.body.classList.add("has-inline-view");
+    return () => document.body.classList.remove("has-inline-view");
+  }, [inlineOpen]);
   useEffect(() => {
     if (!peekKey) return undefined;
     const raf = requestAnimationFrame(() => {
@@ -1350,7 +1370,7 @@ export default function LibraryHub({
   let testId = "hub";
   let body;
 
-  if (ql) {
+  if (viewMode === "search") {
     testId = "hub-search";
     body = (
       <div className="hub-view">
@@ -1371,10 +1391,10 @@ export default function LibraryHub({
         )}
       </div>
     );
-  } else if (view && view.kind === "smart") {
+  } else if (viewMode === "smart") {
     testId = "hub-smart-view";
     body = renderCollectionView(view, { orderedGames: orderedSmartGames });
-  } else if (collection) {
+  } else if (viewMode === "collection") {
     testId = "hub-collection";
     body = renderCollectionView(view, { orderedGames: orderedCollectionGames });
   } else {
@@ -1587,7 +1607,7 @@ export default function LibraryHub({
       ),
     };
     body = (
-      <div className="hub" style={{ "--hub-tile": `${hubZoom}px` }}>
+      <div className={"hub" + (inlineOpen ? " has-inline" : "")} style={{ "--hub-tile": `${hubZoom}px` }}>
         <div className="hub-hero-wrap">
           <HomeHero
             shots={heroShots}

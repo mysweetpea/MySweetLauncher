@@ -9636,18 +9636,20 @@ html[data-reduce-motion="true"] .sc-card .set-hotkey-btn:hover:not(:disabled):no
   width: var(--inline-width, var(--inline-max));
   max-width: var(--inline-max);
   min-width: 0;
-  padding: 16px 20px 12px;
+  padding: 16px 20px 16px;
   border-radius: 22px;
-  border: 1px solid color-mix(in srgb, var(--accent) 19%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
   background:
-    radial-gradient(120% 150% at 0% 0%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 52%),
+    radial-gradient(620px 240px at var(--inline-caret, 50%) 0%, color-mix(in srgb, var(--accent) 15%, transparent), transparent 72%),
+    radial-gradient(120% 150% at 0% 0%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 52%),
     radial-gradient(75% 140% at 100% 0%, color-mix(in srgb, var(--accent) 5%, transparent), transparent 58%),
-    radial-gradient(90% 120% at 100% 100%, color-mix(in srgb, var(--text) 4%, transparent), transparent 62%),
-    color-mix(in srgb, var(--surface) 91%, transparent);
+    radial-gradient(90% 120% at 100% 100%, color-mix(in srgb, var(--text) 5%, transparent), transparent 62%),
+    color-mix(in srgb, var(--surface) 94%, transparent);
   box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--text) 9%, transparent),
-    0 24px 48px -34px var(--sh-deep),
-    0 0 0 1px color-mix(in srgb, var(--accent) 5%, transparent);
+    inset 0 1px 0 color-mix(in srgb, var(--accent) 24%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--accent) 10%, transparent),
+    0 34px 64px -32px var(--sh-deep),
+    0 0 64px -26px color-mix(in srgb, var(--accent) 40%, transparent);
   backdrop-filter: blur(14px) saturate(1.08);
   animation: hubInlineIn 400ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
@@ -9662,16 +9664,16 @@ html[data-reduce-motion="true"] .sc-card .set-hotkey-btn:hover:not(:disabled):no
 .hub-inline-view::after {
   content: "";
   position: absolute;
-  top: -7px;
+  top: -9px;
   left: var(--inline-caret, 50%);
-  width: 12px;
-  height: 12px;
+  width: 16px;
+  height: 16px;
   transform: translateX(-50%) rotate(45deg);
   border-top-left-radius: 3px;
-  background: color-mix(in srgb, var(--surface) 92%, var(--accent) 8%);
-  border-left: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
-  border-top: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
-  box-shadow: -2px -2px 8px -4px color-mix(in srgb, var(--accent) 50%, transparent);
+  background: color-mix(in srgb, var(--surface) 88%, var(--accent) 12%);
+  border-left: 1.5px solid color-mix(in srgb, var(--accent) 80%, transparent);
+  border-top: 1.5px solid color-mix(in srgb, var(--accent) 80%, transparent);
+  box-shadow: -2px -2px 12px -2px color-mix(in srgb, var(--accent) 65%, transparent), 0 0 18px -4px color-mix(in srgb, var(--accent) 55%, transparent);
   pointer-events: none;
 }
 .hub-hero-wrap > .hub-inline-view { --inline-caret: 50%; }
@@ -9696,4 +9698,150 @@ html[data-reduce-motion="true"] .hub-inline-view { animation: none; }
 }
 @media (max-width: 900px) {
   .hub-inline-view { --inline-chrome: 26px; padding: 12px 12px 8px; border-radius: 18px; }
+}
+
+/* ---- Inline collection spotlight + clean tray (design B) ----
+   One collection is expanded inline: the rest of the hub recedes, the active card lifts with a
+   stronger ring, a beam bridges the gap into a brighter tray, and the tray's tile captions drop
+   the genre subline + empty playtime rows. Dimmed sibling cards peek back on hover. */
+.topbar { transition: opacity 320ms cubic-bezier(.22, 1, .36, 1), filter 320ms cubic-bezier(.22, 1, .36, 1); }
+body.has-inline-view .topbar {
+  opacity: .58;
+  filter: saturate(.8);
+}
+body.has-inline-view .topbar:hover,
+body.has-inline-view .topbar:focus-within { opacity: 1; filter: none; }
+
+.hub .hub-sec,
+.hub .hub-hero-wrap,
+.hub .hub-footnote,
+.hub .hub-sec-head {
+  transition: opacity 320ms cubic-bezier(.22, 1, .36, 1), filter 320ms cubic-bezier(.22, 1, .36, 1);
+}
+/* Base transitions live on the selectors (not the toggled state) so closing the tray animates back. */
+.hub .hub-grid > .bstk:not(.bstk-new),
+.hub .hub-grid > .hub-store-item { transition: opacity 320ms cubic-bezier(.22, 1, .36, 1), filter 320ms cubic-bezier(.22, 1, .36, 1); }
+.hub .hub-grid > .bstk-new {
+  transition: opacity 320ms cubic-bezier(.22, 1, .36, 1), filter 320ms cubic-bezier(.22, 1, .36, 1),
+    border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+/* Sections have a fill-mode hubRise animation that pins opacity — dim them with filter instead. */
+.hub.has-inline .hub-sec:not(:has(.hub-inline-view)) { filter: saturate(.58) brightness(.52); }
+.hub.has-inline .hub-hero-wrap:not(:has(.hub-inline-view)) { opacity: .4; filter: saturate(.58); }
+.hub.has-inline .hub-footnote { opacity: .4; }
+.hub.has-inline .hub-sec:not(:has(.hub-inline-view)):hover,
+.hub.has-inline .hub-sec:not(:has(.hub-inline-view)):focus-within { filter: none; }
+.hub.has-inline .hub-hero-wrap:not(:has(.hub-inline-view)):hover,
+.hub.has-inline .hub-hero-wrap:not(:has(.hub-inline-view)):focus-within { opacity: 1; filter: none; }
+.hub.has-inline .hub-sec:has(.hub-inline-view) .hub-sec-head { opacity: .46; }
+.hub.has-inline .hub-sec:has(.hub-inline-view) .hub-sec-head:hover,
+.hub.has-inline .hub-sec:has(.hub-inline-view) .hub-sec-head:focus-within { opacity: 1; }
+
+.hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .bstk:not(.is-expanded),
+.hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .bstk-new,
+.hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .hub-store-item:not(:has(.is-expanded)) {
+  opacity: .4;
+  filter: saturate(.58);
+}
+.hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .bstk:not(.is-expanded):hover,
+.hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .bstk:not(.is-expanded):focus-visible,
+.hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .bstk-new:hover,
+.hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .bstk-new:focus-visible,
+.hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .hub-store-item:not(:has(.is-expanded)):hover,
+.hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .hub-store-item:not(:has(.is-expanded)):focus-within {
+  opacity: 1;
+  filter: none;
+}
+
+/* active card: lifted, brighter art, stronger accent ring */
+.hub.has-inline .bstk.is-expanded .bstk-layer.l0,
+.hub.has-inline .bstb.is-expanded,
+.hub.has-inline .hub-hero[aria-expanded="true"] {
+  transform: translateY(-2px) scale(1.012);
+  border-color: color-mix(in srgb, var(--accent) 74%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent),
+    0 0 46px -8px color-mix(in srgb, var(--accent) 52%, transparent),
+    0 24px 42px -22px var(--sh-deep);
+}
+.hub.has-inline .bstk.is-expanded .bstk-layer.l0 img { filter: saturate(1) brightness(1.04); }
+/* the full-width hero only lifts — scaling it would overflow the hub scroller horizontally */
+.hub.has-inline .hub-hero[aria-expanded="true"] { transform: translateY(-2px); }
+.hub.has-inline .hub-hero[aria-expanded="true"]:active { transform: translateY(0) scale(.997); }
+/* keep the press-down feedback while the card is expanded */
+.hub.has-inline .bstk.is-expanded:active .bstk-layer.l0 { transform: translateY(1px) scale(.994); }
+.hub.has-inline .bstb.is-expanded:active { transform: translateY(1px) scale(.994); }
+
+/* the base .hub-inline-view rule owns the tray surface; these are its connector geometry vars */
+.hub-inline-view {
+  --inline-caret: 50%;
+  --inline-beam-top: -22px;
+  --inline-beam-h: 22px;
+}
+.hub-hero-wrap > .hub-inline-view { --inline-beam-top: -18px; --inline-beam-h: 18px; }
+.hub-inline-beam {
+  position: absolute;
+  left: var(--inline-caret, 50%);
+  top: var(--inline-beam-top, -22px);
+  width: 3px;
+  height: var(--inline-beam-h, 22px);
+  transform: translateX(-50%);
+  border-radius: 2px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 22%, transparent), color-mix(in srgb, var(--accent) 95%, transparent));
+  box-shadow: 0 0 20px 3px color-mix(in srgb, var(--accent) 60%, transparent);
+  pointer-events: none;
+  z-index: 2;
+}
+.hub-inline-beam::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -8px;
+  width: 220px;
+  height: 92px;
+  transform: translateX(-50%);
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(50% 82% at 50% 80%, color-mix(in srgb, var(--accent) 40%, transparent), transparent 72%);
+  filter: blur(6px);
+}
+
+/* tray tiles: drop the genre/play-style subline for a cleaner caption, no empty-playtime rows,
+   and reveal the reorder handle only on hover/focus */
+.hub-inline-view .hub-tile-sub { display: none; }
+.hub-inline-view .hub-tile-played.is-empty { display: none; }
+.hub-inline-view .hub-tile-meta:has(.hub-tile-played.is-empty) .hub-tile-metasep { display: none; }
+/* keep the meta row's 23px reserved so every inline tile has the same 63px caption block (window math) */
+.hub-inline-view .hub-tile-meta:has(.hub-tile-played.is-empty):not(:has(.hub-tile-status)) { visibility: hidden; }
+.hub-inline-view .hub-tiles .pnl-tile {
+  contain-intrinsic-block-size: auto calc(var(--pnl-tile, 112px) * var(--tile-scale, 1.25) * 1.5 + 63px);
+}
+.hub-inline-view .hub-tile-art img { filter: saturate(1) brightness(1.02); }
+.hub-inline-view .hub-tile:hover .hub-tile-art img { filter: saturate(1) brightness(1.06); }
+.hub-inline-view .hub-tile-grip {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .18s ease, border-color .15s ease, background .15s ease, color .15s ease;
+}
+.hub-inline-view .hub-tile-cell:hover .hub-tile-grip,
+.hub-inline-view .hub-tile-cell:focus-within .hub-tile-grip { opacity: 1; pointer-events: auto; }
+@media (hover: none) {
+  .hub-inline-view .hub-tile-grip { opacity: 1; pointer-events: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topbar,
+  .hub .hub-sec,
+  .hub .hub-hero-wrap,
+  .hub .hub-footnote,
+  .hub .hub-sec-head,
+  .hub .hub-grid > .bstk:not(.bstk-new),
+  .hub .hub-grid > .bstk-new,
+  .hub .hub-grid > .hub-store-item,
+  .hub-inline-view .hub-tile-grip,
+  body.has-inline-view .topbar,
+  .hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .bstk:not(.is-expanded),
+  .hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .bstk-new,
+  .hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .hub-store-item:not(:has(.is-expanded)) { transition: none; }
 }

@@ -155,6 +155,38 @@ async function main() {
     assert.ok(inlineFit.sameRow, "inline box fits its game tiles on one row");
     assert.ok(inlineFit.below, "inline view appears below the collection card row");
     assert.ok(inlineFit.cols > 1, "store grid is multi-column (guard for the dynamic-width assertion)");
+    await page.waitForFunction(() => {
+      const hero = document.querySelector(".hub-hero-wrap");
+      const panel = document.querySelector('[data-testid="hub-inline-view"]');
+      if (!hero || !panel) return false;
+      const opacity = parseFloat(getComputedStyle(hero).opacity);
+      return opacity < 0.999 && hero.getAnimations().every(animation => animation.playState !== "running");
+    }, null, { timeout: 3000 });
+    const spotlight = await page.evaluate(() => {
+      const hub = document.querySelector(".hub.has-inline");
+      const panel = document.querySelector('[data-testid="hub-inline-view"]');
+      const hero = document.querySelector(".hub-hero-wrap");
+      const card = document.querySelector('[data-testid="hub-col-store:Steam"]');
+      const tile = panel && panel.querySelector(".pnl-tile");
+      const sub = tile && tile.querySelector(".hub-tile-sub");
+      const beam = panel && panel.querySelector(".hub-inline-beam");
+      const b = beam ? beam.getBoundingClientRect() : null;
+      const c = card ? card.getBoundingClientRect() : null;
+      return {
+        hub: !!hub,
+        body: document.body.classList.contains("has-inline-view"),
+        heroOpacity: hero ? parseFloat(getComputedStyle(hero).opacity) : NaN,
+        heroFilter: hero ? getComputedStyle(hero).filter : "",
+        subDisplay: sub ? getComputedStyle(sub).display : "missing",
+        beamAligned: Boolean(b && c && Math.abs((b.left + b.width / 2) - (c.left + c.width / 2)) < 3),
+      };
+    });
+    assert.ok(spotlight.hub, "inline open adds the has-inline class to the hub");
+    assert.ok(spotlight.body, "inline open adds the body spotlight class");
+    assert.ok(Math.abs(spotlight.heroOpacity - 0.4) < 0.02, "the hub hero recedes while a collection is expanded inline");
+    assert.match(spotlight.heroFilter, /saturate\(\s*0?\.\d+\s*\)/, "dimmed hub content is desaturated too");
+    assert.equal(spotlight.subDisplay, "none", "inline tiles drop the genre subline for a cleaner caption");
+    assert.ok(spotlight.beamAligned, "the connector beam aligns with the expanded collection card");
     const afterPaint = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await page.keyboard.press("Escape");
     await afterPaint();
@@ -164,6 +196,8 @@ async function main() {
     assert.equal(await page.locator('[data-testid="hub-inline-view"]').count(), 1, "blank click does not close the inline view");
     await storeCard.click();
     await page.waitForFunction(() => !document.querySelector('[data-testid="hub-inline-view"]'), null, { timeout: 5000 });
+    await page.waitForFunction(() => !document.body.classList.contains("has-inline-view"), null, { timeout: 3000 });
+    assert.equal(await page.locator(".hub.has-inline").count(), 0, "closing the inline view removes the hub spotlight class");
 
     // RMB opens the collection page.
     await storeCard.click({ button: "right" });

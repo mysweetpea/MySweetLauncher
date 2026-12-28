@@ -12,6 +12,9 @@ export const GRID_OVERSCAN_ROWS = 2;
 /** Caption block under a 2:3 cover: name 9+31 + sub 3+16 + meta 6+17. Keep in step with the
  * contain-intrinsic-block-size in shell.css (.hub-tiles .pnl-tile). */
 export const TILE_CAPTION_HEIGHT = 82;
+/** Inline tray caption: the genre subline is hidden and the meta row stays reserved (visibility
+ * hidden when empty), so name 9+31 + meta 6+17 = 63. Keep in step with the inline intrinsic-size rule. */
+export const INLINE_TILE_CAPTION_HEIGHT = 63;
 
 export function tileColumns(width, track, colGap) {
   if (!(width > 0) || !(track > 0)) return 1;
