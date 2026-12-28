@@ -17,7 +17,7 @@ import { ArtCross, ArtFan, useArtCycle, useArtWarm } from "./ArtCycle.jsx";
 import BannerStack from "./BannerStack.jsx";
 import { cardKeyDown, cardShortcuts } from "./cardKeys.mjs";
 import { COLLECTION_CYCLE_DEFAULT_SEC, COLLECTION_CYCLE_MIN_SEC, COLLECTION_CYCLE_MS, HOME_HERO_CYCLE_MS } from "./artCycle.mjs";
-import { HUB_ZOOM } from "./libraryZoom.mjs";
+import { HUB_ZOOM, COVER_ZOOM, COVER_TILE_SCALE, COVER_TILE_GAP } from "./libraryZoom.mjs";
 import { useSetting } from "./useSetting.js";
 import { TILE_CAPTION_HEIGHT, tileColumns, tileWindow } from "./tileWindow.mjs";
 import StoreBanner from "./StoreBanner.jsx";
@@ -389,7 +389,7 @@ function GameGrid({ games, selection, onTileClick, onMenu, zoom, updates, dragFo
     <div
       className="hub-tiles"
       ref={gridRef}
-      style={{ "--pnl-tile": `${zoom}px`, paddingTop: win.padTop, paddingBottom: win.padBottom }}
+      style={{ "--pnl-tile": `${zoom}px`, "--tile-scale": COVER_TILE_SCALE, "--tile-gap": `${COVER_TILE_GAP}px`, paddingTop: win.padTop, paddingBottom: win.padBottom }}
     >
       {games.slice(win.start, win.end).map((game, offset) => {
         const index = win.start + offset;
@@ -1284,15 +1284,15 @@ export default function LibraryHub({
   const inlineGames = inlineTarget
     ? (inlineTarget.kind === "smart" ? orderedInlineSmart : orderedInlineCollection)
     : [];
-  const inlineTileWidth = (Number(zoom) || 112) * 1.25;
-  const inlineNaturalWidth = Math.max(1, inlineGames.length) * inlineTileWidth + Math.max(0, inlineGames.length - 1) * 14 + 44;
+  const inlineTileWidth = (Number(zoom) || COVER_ZOOM.fallback) * COVER_TILE_SCALE;
+  const inlineNaturalWidth = Math.max(1, inlineGames.length) * inlineTileWidth + Math.max(0, inlineGames.length - 1) * COVER_TILE_GAP;
   const inlineNode = inlineTarget ? (
     <div
       className="hub-inline-view"
       role="region"
       aria-label={inlineTitle ? `${inlineTitle} games` : "Collection games"}
       data-testid="hub-inline-view"
-      style={{ "--inline-width": `min(calc(100% + var(--hub-grid-extra, 0px)), ${inlineNaturalWidth}px)` }}
+      style={{ "--inline-width": `min(calc(100% + var(--hub-grid-extra, 0px)), calc(${inlineNaturalWidth}px + var(--inline-chrome, 42px)))` }}
     >
       {renderCollectionView(inlineTarget, {
         inline: true,

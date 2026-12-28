@@ -136,8 +136,9 @@ async function main() {
       const c = card.getBoundingClientRect();
       const cols = getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length;
       const tiles = [...panel.querySelectorAll(".pnl-tile")].map(tile => tile.getBoundingClientRect());
+      const expectedLeft = Math.min(c.left, g.right - p.width);
       return {
-        dx: Math.abs(p.left - g.left),
+        dx: Math.abs(p.left - expectedLeft),
         fitsGrid: p.right <= g.right + 1,
         shrinks: p.width < g.width - 40,
         below: p.top >= c.bottom,

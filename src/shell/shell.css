@@ -6167,14 +6167,14 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
 .pnl-page.sec-games .pnl-split > .pnd { grid-column: 1; }
 
 /* ---- collection tiles ---- */
-.hub-tiles { display: grid; grid-template-columns: repeat(auto-fill, min(100%, calc(var(--pnl-tile, 112px) * 1.25))); column-gap: 14px; row-gap: 20px; padding: 2px 2px 10px; }
+.hub-tiles { display: grid; grid-template-columns: repeat(auto-fill, min(100%, calc(var(--pnl-tile, 112px) * var(--tile-scale, 1.25)))); column-gap: var(--tile-gap, 14px); row-gap: 20px; padding: 2px 2px 10px; }
 .hub-tiles .pnl-tile {
   position: relative; display: flex; flex-direction: column; align-items: stretch; aspect-ratio: auto; padding: 0;
   border: 0; border-radius: 0; overflow: visible; background: transparent; box-shadow: none; text-align: left; font: inherit; color: inherit; cursor: pointer;
   /* Off-screen tiles keep their grid slot but skip layout, paint and layers — the scroll cost of
      a 600+ tile view. contain-intrinsic-block-size matches the rendered tile (art 2:3 + the caption
      block; TILE_CAPTION_HEIGHT in tileWindow.mjs must equal the px offset here). */
-  content-visibility: auto; contain-intrinsic-block-size: auto calc(var(--pnl-tile, 112px) * 1.25 * 1.5 + 82px);
+  content-visibility: auto; contain-intrinsic-block-size: auto calc(var(--pnl-tile, 112px) * var(--tile-scale, 1.25) * 1.5 + 82px);
   /* content-visibility clips paint to the tile box: 20 px of padded headroom above the art (negative
      margin keeps layout, width stays the grid track) lets the hover lift and the art shadow breathe. */
   padding: 20px 0 0; margin: -20px 0 0;
@@ -9626,12 +9626,14 @@ html[data-reduce-motion="true"] .sc-card .set-hotkey-btn:hover:not(:disabled):no
 /* ---- Inline collection view: full-width glass tray holding only the game tiles ---- */
 .hub-hero-wrap { display: flex; flex-direction: column; min-width: 0; }
 .hub-inline-view {
+  --inline-max: calc(100% + var(--hub-grid-extra, 0px));
+  --inline-chrome: 42px;
   grid-column: 1 / -1;
   justify-self: start;
   position: relative;
-  width: var(--inline-width, calc(100% + var(--hub-grid-extra, 0px)));
-  max-width: calc(100% + var(--hub-grid-extra, 0px));
-  margin-left: min(var(--inline-offset, 0px), calc(100% + var(--hub-grid-extra, 0px) - var(--inline-width, 100%)));
+  width: var(--inline-width, var(--inline-max));
+  max-width: var(--inline-max);
+  margin-left: min(var(--inline-offset, 0px), calc(var(--inline-max) - var(--inline-width, var(--inline-max))));
   min-width: 0;
   padding: 16px 20px 12px;
   border-radius: 22px;
@@ -9676,5 +9678,5 @@ html[data-reduce-motion="true"] .hub-inline-view { animation: none; }
   .hub-inline-view { animation: none; }
 }
 @media (max-width: 900px) {
-  .hub-inline-view { padding: 12px 12px 8px; border-radius: 18px; }
+  .hub-inline-view { --inline-chrome: 26px; padding: 12px 12px 8px; border-radius: 18px; }
 }
