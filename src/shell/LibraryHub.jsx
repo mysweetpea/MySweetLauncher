@@ -746,6 +746,43 @@ export default function LibraryHub({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  // Right-click target (collection card key -> the same view object the full page uses).
+  let inlineTarget = null;
+  if (peekKey === "all") {
+    inlineTarget = { kind: "collection", key: "all" };
+  } else if (peekKey && peekKey.startsWith("smart:")) {
+    inlineTarget = { kind: "smart", id: peekKey.slice("smart:".length) };
+  } else if (peekKey) {
+    inlineTarget = { kind: "collection", key: peekKey };
+  }
+  const inlineSmart = inlineTarget && inlineTarget.kind === "smart"
+    ? smartViews.find(item => item.id === inlineTarget.id) || null
+    : null;
+  const inlineCollection = useMemo(
+    () =>
+      inlineTarget && inlineTarget.kind === "collection"
+        ? collectionByKey(hub, inlineTarget.key) || stores.find(item => item.key === inlineTarget.key) || null
+        : null,
+    [inlineTarget && inlineTarget.kind, inlineTarget && inlineTarget.key, hub, stores] // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const smartScope = activeSmart ? smartOrderScope(activeSmart.id) : "";
+  const orderedSmartGames = useMemo(
+    () => (activeSmart ? orderGames(activeSmart.games, gameOrder[smartScope]) : []),
+    [activeSmart, gameOrder, smartScope]
+  );
+  const orderedCollectionGames = useMemo(
+    () => (collection ? orderGames(collection.games, gameOrder[collection.key]) : []),
+    [collection, gameOrder]
+  );
+  const inlineSmartScope = inlineSmart ? smartOrderScope(inlineSmart.id) : "";
+  const orderedInlineSmart = useMemo(
+    () => (inlineSmart ? orderGames(inlineSmart.games, gameOrder[inlineSmartScope]) : []),
+    [inlineSmart, gameOrder, inlineSmartScope]
+  );
+  const orderedInlineCollection = useMemo(
+    () => (inlineCollection ? orderGames(inlineCollection.games, gameOrder[inlineCollection.key]) : []),
+    [inlineCollection, gameOrder]
+  );
   // hub-home banner: installed games' backdrop art, one at a time, crossfading on a slow cadence
   const heroShots = useMemo(
     () =>
@@ -959,7 +996,7 @@ export default function LibraryHub({
   );
 
   /** The inside-collection view, shared by the full page and the right-click inline expansion. */
-  const renderCollectionView = (targetView, { inline = false, onClose } = {}) => {
+  const renderCollectionView = (targetView, { inline = false, onClose, orderedGames } = {}) => {
     const close = inline ? onClose : () => onView(null);
     const viewBack = inline ? (
       <button type="button" className="hub-back" data-testid="hub-inline-close" onClick={close}>
@@ -983,7 +1020,7 @@ export default function LibraryHub({
         );
       }
       const scope = smartOrderScope(smartItem.id);
-      const games = orderGames(smartItem.games, gameOrder[scope]);
+      const games = orderedGames || orderGames(smartItem.games, gameOrder[scope]);
       const smartBytes = formatBytes(smartItem.games.reduce((sum, game) => sum + (game.sizeBytes || 0), 0));
       return (
         <div className="hub-view">
@@ -1050,7 +1087,7 @@ export default function LibraryHub({
         </div>
       );
     }
-    const games = orderGames(coll.games, gameOrder[coll.key]);
+    const games = orderedGames || orderGames(coll.games, gameOrder[coll.key]);
     let icon;
     let iconClass = "";
     if (coll.key === "all") {
@@ -1208,16 +1245,19 @@ export default function LibraryHub({
     );
   };
 
-  const inlineTarget = !peekKey
-    ? null
-    : peekKey === "all"
-      ? { kind: "collection", key: "all" }
-      : peekKey.startsWith("smart:")
-        ? { kind: "smart", id: peekKey.slice("smart:".length) }
-        : { kind: "collection", key: peekKey };
+  const inlineTitle = inlineTarget && inlineTarget.kind === "smart" ? inlineSmart && inlineSmart.name : inlineCollection && inlineCollection.title;
   const inlineNode = inlineTarget ? (
-    <div className="hub-inline-view" data-testid="hub-inline-view">
-      {renderCollectionView(inlineTarget, { inline: true, onClose: () => setPeekKey(null) })}
+    <div
+      className="hub-inline-view"
+      role="region"
+      aria-label={inlineTitle ? `${inlineTitle} games` : "Collection games"}
+      data-testid="hub-inline-view"
+    >
+      {renderCollectionView(inlineTarget, {
+        inline: true,
+        onClose: () => setPeekKey(null),
+        orderedGames: inlineTarget.kind === "smart" ? orderedInlineSmart : orderedInlineCollection,
+      })}
     </div>
   ) : null;
   useEffect(() => {
@@ -1264,10 +1304,10 @@ export default function LibraryHub({
     );
   } else if (view && view.kind === "smart") {
     testId = "hub-smart-view";
-    body = renderCollectionView(view);
+    body = renderCollectionView(view, { orderedGames: orderedSmartGames });
   } else if (collection) {
     testId = "hub-collection";
-    body = renderCollectionView(view);
+    body = renderCollectionView(view, { orderedGames: orderedCollectionGames });
   } else {
     const total = hub.all.games.length;
     const ownedTotal = hub.games.length;
