@@ -14,8 +14,12 @@
  */
 const hyprland = require("./hyprland-hotkey");
 
-const CLIENT_WAIT_MS = 900;
+const CLIENT_WAIT_MS = 1500;
 const CLIENT_POLL_MS = 45;
+const EVAL_ATTEMPTS = 3;
+const EVAL_RETRY_MS = 120;
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 let moveToken = 0;
 let focusToken = 0;
@@ -61,7 +65,7 @@ function waitForOverlayClient(title) {
         const client = parseOverlayClient(await runHyprctl(["-j", "clients"]), title);
         if (client) return client;
         if (Date.now() >= deadline || gen !== generation) return null;
-        await new Promise(resolve => setTimeout(resolve, CLIENT_POLL_MS));
+        await sleep(CLIENT_POLL_MS);
       }
     } finally {
       if (clientWaits.get(title)?.promise === poll) clientWaits.delete(title);
@@ -104,9 +108,18 @@ async function moveOverlay(x, y, title) {
   if (!client || token !== moveToken || !isNativeWayland(client)) return false;
   const key = `${title}:${client.address}:${px}:${py}`;
   if (key === lastMoveKey) return true;
-  const ok = await hyprEval(moveScript(client, px, py));
-  if (ok) lastMoveKey = key;
-  return ok;
+  // A fullscreen game launch can make Hyprland briefly drop a hyprctl eval; retry before giving
+  // up so the toast does not stay in the compositor's default centre spot.
+  for (let attempt = 0; attempt < EVAL_ATTEMPTS; attempt += 1) {
+    if (token !== moveToken) return false;
+    const ok = await hyprEval(moveScript(client, px, py));
+    if (ok) {
+      lastMoveKey = key;
+      return true;
+    }
+    if (attempt < EVAL_ATTEMPTS - 1) await sleep(EVAL_RETRY_MS);
+  }
+  return false;
 }
 
 /** Ask Hyprland to focus the overlay window with `title` — Electron focus() is ignored over fullscreen. */
@@ -115,7 +128,12 @@ async function focusOverlay(title) {
   const token = ++focusToken;
   const client = await waitForOverlayClient(title);
   if (!client || token !== focusToken || !isNativeWayland(client)) return false;
-  return hyprEval(focusScript(client));
+  for (let attempt = 0; attempt < EVAL_ATTEMPTS; attempt += 1) {
+    if (token !== focusToken) return false;
+    if (await hyprEval(focusScript(client))) return true;
+    if (attempt < EVAL_ATTEMPTS - 1) await sleep(EVAL_RETRY_MS);
+  }
+  return false;
 }
 
 /** Cancel pending moves/focuses and drop the short-lived dedupe when the surface is torn down. */

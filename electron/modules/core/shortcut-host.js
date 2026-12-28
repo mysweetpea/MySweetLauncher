@@ -20,6 +20,7 @@ const hyprland = require("./hyprland-hotkey");
 const HYPRLAND_WATCH_MS = 150;
 const HYPRLAND_BURST_MS = 250;
 const HYPRLAND_REASSERT_MS = 10000;
+const HYPRLAND_RETRY_MS = 2500; // startup hyprctl can time out under load; keep retrying the bridge
 const HOTKEY_RETRY_MS = 5000; // a failed chord retries, but not on every unrelated settings write
 
 // Mirror of src/shell/hotkeys.mjs formatAccelerator — the main process is CommonJS.
@@ -125,6 +126,7 @@ function createShortcutHost(options) {
   let hyprTriggerSize = 0;
   let hyprBurst = null;
   let hyprTimer = null;
+  let hyprRetryTimer = null;
 
   function label() {
     return formatAccelerator(state.accelerator, defaultAccelerator);
@@ -167,6 +169,23 @@ function createShortcutHost(options) {
     hyprTimer = null;
   }
 
+  function clearHyprRetry() {
+    if (!hyprRetryTimer) return;
+    clearTimeout(hyprRetryTimer);
+    hyprRetryTimer = null;
+  }
+
+  function scheduleHyprSetup() {
+    if (hyprReady || hyprRetryTimer || shuttingDown || !hyprland.available()) return;
+    hyprRetryTimer = setTimeout(() => {
+      hyprRetryTimer = null;
+      if (shuttingDown) return;
+      if (setupHyprland()) apply();
+      else scheduleHyprSetup();
+    }, HYPRLAND_RETRY_MS);
+    if (typeof hyprRetryTimer.unref === "function") hyprRetryTimer.unref();
+  }
+
   async function ensureHyprBind() {
     if (!hyprReady || !hyprChord) return { ok: true, error: "" };
     const chord = hyprChord;
@@ -198,7 +217,8 @@ function createShortcutHost(options) {
   }
 
   function setupHyprland() {
-    if (hyprReady || !hyprland.available()) return;
+    if (hyprReady) return true;
+    if (!hyprland.available()) return false;
     const dir = app.getPath("userData");
     const triggerFile = path.join(dir, triggerFileName);
     const recordFile = path.join(dir, recordFileName);
@@ -206,10 +226,11 @@ function createShortcutHost(options) {
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(triggerFile, "");
     } catch {
-      return;
+      return false;
     }
-    // hyprctl missing or Hyprland not answering: keep the globalShortcut path only
-    if (!hyprland.readBinds()) return;
+    // hyprctl missing or Hyprland not answering yet: retry rather than settling on the inert
+    // Wayland globalShortcut portal for the whole session.
+    if (!hyprland.readBinds()) return false;
     hyprTriggerFile = triggerFile;
     hyprRecordFile = recordFile;
     hyprTriggerSize = 0;
@@ -233,6 +254,8 @@ function createShortcutHost(options) {
       fireTrigger();
     });
     hyprReady = true;
+    clearHyprRetry();
+    return true;
   }
 
   /** Bind (or release) the chord in Hyprland; null when Hyprland is not in play. */
@@ -298,6 +321,7 @@ function createShortcutHost(options) {
     const previous = registered;
     let ok = true;
     let error = "";
+    const hyprSession = hyprland.available();
     if (hyprReady) {
       // the Hyprland bind is the only shortcut path there; Electron's Wayland registration is inert
       // and would double-trigger if the portal ever started dispatching the chord
@@ -309,6 +333,18 @@ function createShortcutHost(options) {
         }
         registered = "";
       }
+    } else if (hyprSession) {
+      // Never fall back to Electron's inert Wayland portal while Hyprland is present: hold the
+      // state as pending and let the bridge setup retry until hyprctl answers.
+      if (previous) {
+        try {
+          globalShortcut.unregister(previous);
+        } catch {
+          // already gone
+        }
+      }
+      registered = "";
+      scheduleHyprSetup();
     } else if (!enabled) {
       if (previous) {
         try {
@@ -356,6 +392,12 @@ function createShortcutHost(options) {
         ok = bridged.ok;
         error = bridged.error || "";
       }
+    } else if (hyprSession) {
+      backend = "hyprland";
+      if (enabled) {
+        ok = false;
+        error = "Waiting for Hyprland to accept the shortcut";
+      }
     }
     state = { accelerator, enabled, ok, error, backend };
     notifyChange();
@@ -384,6 +426,7 @@ function createShortcutHost(options) {
 
   function shutdown() {
     shuttingDown = true;
+    clearHyprRetry();
     try {
       if (registered) globalShortcut.unregister(registered);
     } catch {
@@ -410,6 +453,7 @@ function createShortcutHost(options) {
     if (initialized) return;
     initialized = true;
     setupHyprland();
+    if (!hyprReady) scheduleHyprSetup();
     if (stateChannel) ipcMain.handle(stateChannel, () => state);
     ipcMain.on("settings-updated", updated => handleSettingsUpdate(updated));
     if (app.isReady()) apply();

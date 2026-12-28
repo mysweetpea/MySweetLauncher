@@ -21,18 +21,22 @@ const dataDir = path.join(work, "data");
 const binDir = path.join(work, "bin");
 const bindLog = path.join(work, "hyprctl.log");
 const bindsFile = path.join(work, "binds.json");
+const failOnceFile = path.join(work, "fail-once");
 mkdirSync(configDir, { recursive: true });
 mkdirSync(dataDir, { recursive: true });
 mkdirSync(binDir, { recursive: true });
 writeFileSync(bindsFile, "[]");
+writeFileSync(failOnceFile, "1"); // make the first startup read fail: the bridge must retry, not silently fall back
 
-// stub hyprctl: -j binds prints the binds file, eval logs the Lua and answers "ok"
+// stub hyprctl: -j binds fails once, then prints the binds file; eval logs the Lua and answers "ok"
 writeFileSync(
   path.join(binDir, "hyprctl"),
   `#!/bin/sh
 printf '%s\\n' "$*" >> "${bindLog}"
 case "$1" in
-  -j) cat "${bindsFile}" ;;
+  -j)
+    if [ -f "${failOnceFile}" ]; then rm -f "${failOnceFile}"; printf 'error: busy\\n'; exit 1; fi
+    cat "${bindsFile}" ;;
   *) printf 'ok\\n' ;;
 esac
 `
@@ -95,10 +99,15 @@ async function main() {
     await page.waitForSelector('[data-testid="pnl-page"]', { timeout: 60000 });
     await sleep(500);
 
-    // 1. startup: the chord is bound in Hyprland, the record names it, the trigger file exists
-    const state = await page.evaluate(() => window.electron.msp.overlay.hotkeyState());
-    assert.equal(state.backend, "hyprland", "the Hyprland bridge owns the shortcut");
-    assert.equal(state.ok, true, `bound without error (${state.error})`);
+    // 1. startup: the first hyprctl read fails, the bridge retries, then binds the chord, records it
+    // and creates the trigger file (never settling on the inert Wayland globalShortcut portal)
+    const state = await waitFor(
+      () => page.evaluate(() => window.electron.msp.overlay.hotkeyState()),
+      value => value && value.backend === "hyprland" && value.ok === true,
+      12000
+    );
+    assert.equal(state.backend, "hyprland", "the Hyprland bridge owns the shortcut after a retry");
+    assert.equal(state.ok, true, `bound without error after the startup retry (${state.error})`);
     const bind = lastBind("CTRL + ALT + O");
     assert.ok(
       bind.includes('hl.bind("CTRL + ALT + O"') && bind.includes("dont_inhibit = true"),
@@ -109,7 +118,11 @@ async function main() {
     assert.equal(existsSync(triggerFile), true);
 
     // the playtime pause shortcut rides the same bridge with its own chord + trigger file
-    const playtimeState = await page.evaluate(() => window.electron.msp.playtime.hotkeyState());
+    const playtimeState = await waitFor(
+      () => page.evaluate(() => window.electron.msp.playtime.hotkeyState()),
+      value => value && value.backend === "hyprland" && value.ok === true,
+      12000
+    );
     assert.equal(playtimeState.backend, "hyprland", "the Hyprland bridge owns the playtime shortcut");
     assert.equal(playtimeState.ok, true, `playtime chord bound (${playtimeState.error})`);
     assert.equal(playtimeState.accelerator, "CommandOrControl+Alt+P");

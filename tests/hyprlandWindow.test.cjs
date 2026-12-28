@@ -81,6 +81,33 @@ test("move and focus wait for a mapped native client and dedupe repeated moves",
   }
 });
 
+test("moveOverlay retries a transient hyprctl eval failure", async () => {
+  const hyprland = require("../electron/modules/core/hyprland-hotkey.js");
+  const saved = {
+    available: hyprland.available,
+    runHyprctlAsync: hyprland.runHyprctlAsync,
+    evalLuaAsync: hyprland.evalLuaAsync,
+  };
+  let evals = 0;
+  hyprland.available = () => true;
+  hyprland.runHyprctlAsync = async () =>
+    JSON.stringify([{ title: "Toast", address: "0xretry", xwayland: false, mapped: true }]);
+  hyprland.evalLuaAsync = async () => {
+    evals += 1;
+    return evals === 1 ? { ok: false, error: "busy" } : { ok: true, error: "" };
+  };
+  try {
+    win.reset();
+    assert.equal(await win.moveOverlay(10, 20, "Toast"), true);
+    assert.equal(evals, 2, "a failed move is retried until hyprctl accepts it");
+  } finally {
+    win.reset();
+    hyprland.available = saved.available;
+    hyprland.runHyprctlAsync = saved.runHyprctlAsync;
+    hyprland.evalLuaAsync = saved.evalLuaAsync;
+  }
+});
+
 test("move and focus scripts address the client and round coordinates", () => {
   const client = { address: "0xabc123", xwayland: false };
   assert.equal(

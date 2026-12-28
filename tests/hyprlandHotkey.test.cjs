@@ -69,6 +69,34 @@ test("install and remove drive hyprctl eval and report its verdict", () => {
   assert.equal(hypr.readBinds(dead), null);
 });
 
+test("hyprctl falls back to sbin paths when PATH lookup fails", () => {
+  const calls = [];
+  const exec = (bin, args) => {
+    calls.push(bin);
+    if (bin === "hyprctl") {
+      const error = new Error("ENOENT");
+      error.code = "ENOENT";
+      throw error;
+    }
+    return "ok\n";
+  };
+  assert.deepEqual(hypr.install("CTRL + ALT + O", "cmd", exec), { ok: true, error: "" });
+  assert.equal(calls[0], "hyprctl");
+  assert.equal(calls[1], "/usr/sbin/hyprctl", "fallback finds hyprctl outside a desktop PATH");
+});
+
+test("readBinds falls back to sbin hyprctl too", () => {
+  const exec = bin => {
+    if (bin === "hyprctl") {
+      const error = new Error("ENOENT");
+      error.code = "ENOENT";
+      throw error;
+    }
+    return '[{"modmask":12,"key":"O","dispatcher":"HL.Dispatcher(exec_cmd)"}]';
+  };
+  assert.equal(hypr.chordTaken("CTRL + ALT + O", hypr.readBinds(exec)), true);
+});
+
 test("async helpers share the sync verdicts and survive a dead hyprctl", async () => {
   const okExec = (_bin, args, _opts, cb) =>
     cb(null, args[0] === "-j" ? '[{"modmask":12,"key":"K","dispatcher":"HL.Dispatcher(exec_cmd)"}]' : "ok\n");

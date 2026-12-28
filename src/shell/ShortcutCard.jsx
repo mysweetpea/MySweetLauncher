@@ -58,6 +58,22 @@ export default function ShortcutCard({
     };
   }, [current, enabled, hotkeySetting, enabledSetting]);
 
+  // The Hyprland bridge may still be connecting when Settings mounts; poll briefly so the card
+  // switches from the pending error to active as soon as the retry succeeds.
+  useEffect(() => {
+    if (!state || state.ok !== false || off || !String(state.error || "").startsWith("Waiting for Hyprland")) {
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      Promise.resolve(readRef.current?.())
+        .then(result => {
+          if (result && typeof result === "object") setState(result);
+        })
+        .catch(() => {});
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, [state, off]);
+
   // recording ends when the switch is turned off or the user clicks elsewhere
   useEffect(() => {
     if (off) setRecording(false);

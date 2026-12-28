@@ -15,7 +15,10 @@
  */
 const { execFile, execFileSync } = require("node:child_process");
 
-const HYPRCTL_TIMEOUT_MS = 2000;
+const HYPRCTL_TIMEOUT_MS = 3000;
+// `hyprctl` lives in /usr/sbin on most distros, which is not on the PATH a desktop launcher
+// inherits. Try PATH first (keeps the stub binary used by tests), then the usual sbin dirs.
+const HYPRCTL_FALLBACKS = ["/usr/sbin/hyprctl", "/usr/bin/hyprctl", "/usr/local/bin/hyprctl", "/usr/local/sbin/hyprctl"];
 
 // Hyprland modifier bits (see src/keybinds/Resolver.cpp): SHIFT 1, CTRL 4, ALT 8, SUPER 64.
 const MOD_BITS = { SHIFT: 1, CTRL: 4, ALT: 8, SUPER: 64 };
@@ -157,16 +160,26 @@ function unbindScript(chord) {
   return `hl.unbind(${luaString(chord)})`;
 }
 
+function hyprctlCandidates() {
+  return ["hyprctl", ...HYPRCTL_FALLBACKS];
+}
+
 function runHyprctl(args, exec = execFileSync) {
-  try {
-    return exec("hyprctl", args, {
-      encoding: "utf8",
-      timeout: HYPRCTL_TIMEOUT_MS,
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-  } catch {
-    return null;
+  for (const bin of hyprctlCandidates()) {
+    try {
+      return exec(bin, args, {
+        encoding: "utf8",
+        timeout: HYPRCTL_TIMEOUT_MS,
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+    } catch (error) {
+      // Only a missing/unexecutable binary is worth trying a different path for; a timeout or
+      // Hyprland error means the compositor answered badly and is handled by the caller's retry.
+      if (error && (error.code === "ENOENT" || error.code === "EACCES")) continue;
+      return null;
+    }
   }
+  return null;
 }
 
 function parseBinds(out) {
@@ -204,20 +217,40 @@ function remove(chord, exec = execFileSync) {
 }
 
 // Async twins for the periodic re-assert timer: a compositor that stalls must not block the
-// Electron main loop for the 2 s timeout. (The synchronous calls stay on the user-action path:
+// Electron main loop for the 3 s timeout. (The synchronous calls stay on the user-action path:
 // the settings change and startup already wait on the state they produce.)
 function runHyprctlAsync(args, exec = execFile) {
+  const candidates = hyprctlCandidates();
   return new Promise(resolve => {
-    try {
-      exec(
-        "hyprctl",
-        args,
-        { encoding: "utf8", timeout: HYPRCTL_TIMEOUT_MS, stdio: ["ignore", "pipe", "ignore"] },
-        (error, stdout) => resolve(error ? null : stdout)
-      );
-    } catch {
-      resolve(null);
-    }
+    let index = 0;
+    const attempt = () => {
+      if (index >= candidates.length) {
+        resolve(null);
+        return;
+      }
+      const bin = candidates[index++];
+      try {
+        exec(
+          bin,
+          args,
+          { encoding: "utf8", timeout: HYPRCTL_TIMEOUT_MS, stdio: ["ignore", "pipe", "ignore"] },
+          (error, stdout) => {
+            if (!error) {
+              resolve(stdout);
+              return;
+            }
+            if (error.code === "ENOENT" || error.code === "EACCES") {
+              attempt();
+              return;
+            }
+            resolve(null);
+          }
+        );
+      } catch {
+        attempt();
+      }
+    };
+    attempt();
   });
 }
 
