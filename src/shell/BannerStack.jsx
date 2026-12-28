@@ -29,6 +29,8 @@ export default function BannerStack({
   drag,
   keepOrder = false,
   cycleMs = COLLECTION_CYCLE_MS,
+  expanded = false,
+  onExpand,
 }) {
   const [held, setHeld] = useState(false);
   // A saved game order in the collection wins (front = the user's first game); otherwise newest first.
@@ -53,7 +55,14 @@ export default function BannerStack({
       type="button"
       className="bstk"
       data-testid={testId}
+      aria-expanded={expanded}
       onClick={onOpen}
+      onContextMenu={event => {
+        if (!onExpand) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onExpand();
+      }}
       onMouseEnter={() => setHeld(true)}
       onMouseLeave={() => setHeld(false)}
       onFocus={() => setHeld(true)}

@@ -9621,3 +9621,49 @@ html[data-reduce-motion="true"] .sc-card .set-hotkey-btn:hover:not(:disabled):no
   margin: 0; font-size: 12px; line-height: 1.45; color: color-mix(in srgb, var(--text) 56%, transparent);
 }
 .wz-cat-block { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+
+
+/* ---- Right-click collection preview: games expand below the card row ---- */
+.hub-peek {
+  position: relative;
+  padding: 12px 14px 10px;
+  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent),
+    0 20px 38px -28px var(--sh-deep);
+  animation: hubPeekIn .26s cubic-bezier(.2, .8, .2, 1) backwards;
+}
+@keyframes hubPeekIn {
+  from { opacity: 0; transform: translateY(-7px); }
+  to { opacity: 1; transform: none; }
+}
+.hub-peek-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 0 4px 6px;
+}
+.hub-peek-title { display: flex; align-items: baseline; gap: 9px; min-width: 0; }
+.hub-peek-title > span:first-child {
+  font-size: 14px; font-weight: 700; letter-spacing: -.012em;
+  color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hub-peek-count { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.hub-peek-close {
+  flex: none; display: grid; place-items: center; width: 28px; height: 28px;
+  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+  border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer;
+  transition: color .18s ease, background-color .18s ease, border-color .18s ease;
+}
+.hub-peek-close:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  border-color: color-mix(in srgb, var(--text) 22%, transparent);
+}
+.hub-peek-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hub-peek .hub-tiles { padding-top: 2px; padding-bottom: 2px; }
+.hub-peek-empty { margin: 0; padding: 10px 4px 8px; font-size: 12.5px; color: var(--muted); }
+html[data-reduce-motion="true"] .hub-peek { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .hub-peek { animation: none; }
+}

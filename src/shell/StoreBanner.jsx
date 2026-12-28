@@ -7,7 +7,7 @@ import { formatBytes } from "./smartCollections.mjs";
  * A Store collection as a brand banner: the store's official logo (Simple Icons path, same logo the
  * add-game wizard uses) over a wash tinted in its brand colour, so a store never borrows a game's art.
  */
-export default function StoreBanner({ title, games = [], bytes, installedCount, onOpen, testId, newCount = 0, drag }) {
+export default function StoreBanner({ title, games = [], bytes, installedCount, onOpen, testId, newCount = 0, drag, expanded = false, onExpand }) {
   // a user-defined store keeps its own artwork; built-in names always resolve to their own logo
   const { id, image } = storeMarkOf(title);
   const imgClass = image ? " is-img" : "";
@@ -17,7 +17,21 @@ export default function StoreBanner({ title, games = [], bytes, installedCount, 
       ? `${installedCount} installed · ${games.length} owned`
       : `${games.length} game${games.length === 1 ? "" : "s"}`;
   return (
-    <button type="button" className="bstb" data-store={id} data-testid={testId} onClick={onOpen} {...(drag || {})}>
+    <button
+      type="button"
+      className="bstb"
+      data-store={id}
+      data-testid={testId}
+      aria-expanded={expanded}
+      onClick={onOpen}
+      onContextMenu={event => {
+        if (!onExpand) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onExpand();
+      }}
+      {...(drag || {})}
+    >
       <span className="bstb-wash" aria-hidden="true" />
       <StoreLogo id={id} image={image} size={132} className={"bstb-watermark" + imgClass} />
       <span className="bstb-mark" aria-hidden="true">

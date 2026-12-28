@@ -107,6 +107,16 @@ async function main() {
     assert.ok(metaFit.fits, `store card meta fits inside the card (wraps instead of clipping): ${JSON.stringify(metaFit.over)}`);
     assert.deepEqual(metaFit.truncated, [], "store meta labels are not ellipsized at the default zoom");
 
+    // RMB expands the collection's games below without entering the view; RMB again collapses.
+    await storeCard.click({ button: "right" });
+    await page.waitForSelector('[data-testid="hub-peek"]', { timeout: 5000 });
+    assert.equal(await page.locator('[data-testid="hub-store-tools"]').count(), 0, "right-click does not enter the collection");
+    assert.equal(await page.locator(`[data-testid="hub-peek"] [data-testid="pnl-tile-${installedId}"]`).count(), 1, "peek lists the installed game");
+    assert.equal(await page.locator(`[data-testid="hub-peek"] [data-testid="pnl-tile-${ownedId}"]`).count(), 1, "peek lists the owned game");
+    assert.match(await page.locator('[data-testid="hub-peek"]').innerText(), /2 games/);
+    await storeCard.click({ button: "right" });
+    await page.waitForFunction(() => !document.querySelector('[data-testid="hub-peek"]'), null, { timeout: 5000 });
+
     await storeCard.click();
     await page.waitForSelector('[data-testid="hub-group-installed"]', { timeout: 10000 });
     assert.match(await page.locator('[data-testid="hub-group-installed"]').innerText(), /1/);

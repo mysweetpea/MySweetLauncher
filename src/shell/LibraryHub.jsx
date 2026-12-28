@@ -12,6 +12,7 @@ import {
   Plus,
   Search,
   Sparkles,
+  X,
 } from "lucide-react";
 import { ArtCross, ArtFan, useArtCycle, useArtWarm } from "./ArtCycle.jsx";
 import BannerStack from "./BannerStack.jsx";
@@ -248,6 +249,58 @@ const HubTile = memo(
     prev.handlers === next.handlers
 );
 
+/** Right-click preview under a collection card: its games appear without entering the view. */
+function CollectionPeek({ title, games, zoom, selection, onTileClick, onMenu, updates, onClose }) {
+  const peekZoom = Math.max(96, Math.min(Number(zoom) || 112, 148));
+  const noop = () => {};
+  const panelRef = useRef(null);
+  useEffect(() => {
+    const el = panelRef.current;
+    const scroller = el ? el.closest(".hub-scroll") : null;
+    if (!el || !scroller) return;
+    // A card in the first row of a tall grid would otherwise expand off-screen below the row.
+    const rect = el.getBoundingClientRect();
+    const bounds = scroller.getBoundingClientRect();
+    if (rect.top > bounds.bottom - 64) {
+      const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+    }
+  }, []);
+  return (
+    <div ref={panelRef} className="hub-peek" data-testid="hub-peek" role="region" aria-label={`${title} games`}>
+      <div className="hub-peek-head">
+        <div className="hub-peek-title">
+          <span>{title}</span>
+          <span className="hub-peek-count">
+            {games.length} game{games.length === 1 ? "" : "s"}
+          </span>
+        </div>
+        <button
+          type="button"
+          className="hub-peek-close"
+          data-testid="hub-peek-close"
+          aria-label="Close collection preview"
+          onClick={onClose}
+        >
+          <X size={15} aria-hidden="true" />
+        </button>
+      </div>
+      {games.length ? (
+        <GameGrid
+          games={games}
+          selection={selection || new Set()}
+          onTileClick={onTileClick || noop}
+          onMenu={onMenu || noop}
+          zoom={peekZoom}
+          updates={updates}
+        />
+      ) : (
+        <p className="hub-peek-empty">No games in this collection yet.</p>
+      )}
+    </div>
+  );
+}
+
 /**
  * Windowed tile grid: only the rows around the viewport are rendered (the grid keeps its scroll
  * height with padding). 600+ tiles → ~40 nodes, so scrolling stays smooth on weak machines too.
@@ -437,7 +490,7 @@ const EMPTY_ROWS = { multiplayer: [], singleplayer: [], local: [], completed: []
  * through them on a slow cadence (hover / focus holds it). Its own component so the cycle tick and
  * hover state never re-render the rest of the hub; the next backdrop is decoded ahead.
  */
-function HomeHero({ shots = [], total, ownedTotal, bytes, onOpen }) {
+function HomeHero({ shots = [], total, ownedTotal, bytes, onOpen, onContextMenu, expanded = false }) {
   const [held, setHeld] = useState(false);
   const index = useArtCycle(shots.length, HOME_HERO_CYCLE_MS, shots[0] || "", held);
   const nextShot = useMemo(() => (shots.length < 2 ? [] : [shots[(index + 1) % shots.length]]), [index, shots]);
@@ -447,7 +500,9 @@ function HomeHero({ shots = [], total, ownedTotal, bytes, onOpen }) {
       type="button"
       className="hub-hero"
       data-testid="hub-hero"
+      aria-expanded={expanded}
       onClick={onOpen}
+      onContextMenu={onContextMenu}
       onMouseEnter={() => setHeld(true)}
       onMouseLeave={() => setHeld(false)}
       onFocus={() => setHeld(true)}
@@ -485,8 +540,31 @@ function HomeHero({ shots = [], total, ownedTotal, bytes, onOpen }) {
 }
 
 /** One play-style row on the hub home: Multiplayer, Singleplayer or Local — a heading and its cards. */
-function PlayStyleSection({ id, title, hint, cards, onView, grip, sectionProps, newCounts, dragFor, gameOrder, hasSavedOrder, cycleMs }) {
+function PlayStyleSection({
+  id,
+  title,
+  hint,
+  cards,
+  onView,
+  grip,
+  sectionProps,
+  newCounts,
+  dragFor,
+  gameOrder,
+  hasSavedOrder,
+  cycleMs,
+  expandedKey,
+  onToggleExpand,
+  renderPeek,
+}) {
   if (!cards.length) return null;
+  const expanded = cards.find(item => item.key === expandedKey) || null;
+  const expandedSaved = expanded ? hasSavedOrder(expanded.key) : false;
+  const expandedGames = expanded
+    ? expandedSaved
+      ? orderGames(expanded.games, gameOrder[expanded.key])
+      : expanded.games
+    : [];
   return (
     <section className="hub-sec hub-sec-row" data-sec={id} {...sectionProps}>
       <div className="hub-sec-head">
@@ -510,12 +588,15 @@ function PlayStyleSection({ id, title, hint, cards, onView, grip, sectionProps, 
               cycleMs={cycleMs}
               bytes={item.bytes}
               newCount={(newCounts && newCounts.get(item.key)) || 0}
+              expanded={expandedKey === item.key}
+              onExpand={() => onToggleExpand(item.key)}
               onOpen={() => onView({ kind: "collection", key: item.key })}
               drag={dragFor ? dragFor(item) : undefined}
             />
           );
         })}
       </div>
+      {expanded ? renderPeek(expanded.key, expanded.title, expandedGames) : null}
     </section>
   );
 }
@@ -664,6 +745,30 @@ export default function LibraryHub({
       ? 0
       : Math.max(COLLECTION_CYCLE_MIN_SEC, Number(collectionCycleSec) || COLLECTION_CYCLE_DEFAULT_SEC) * 1000;
   const hasSavedOrder = key => Array.isArray(gameOrder[key]) && gameOrder[key].length > 0;
+  // Right-click a collection card: its games expand in a peek panel below the row; LMB still enters.
+  const [peekKey, setPeekKey] = useState(null);
+  const togglePeek = key => setPeekKey(prev => (prev === key ? null : key));
+  const renderPeek = (key, title, games) =>
+    key === peekKey ? (
+      <CollectionPeek
+        key={key}
+        title={title}
+        games={games}
+        zoom={zoom}
+        selection={selection}
+        onTileClick={onTileClick}
+        onMenu={onMenu}
+        updates={updates}
+        onClose={() => setPeekKey(null)}
+      />
+    ) : null;
+  useEffect(() => {
+    const onKey = event => {
+      if (event.key === "Escape") setPeekKey(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   // hub-home banner: installed games' backdrop art, one at a time, crossfading on a slow cadence
   const heroShots = useMemo(
     () =>
@@ -706,6 +811,8 @@ export default function LibraryHub({
   );
   const orderedStores = arrange("store", stores);
   const { multiplayer: multiCards, singleplayer: singleCards, local: localCards, completed: completedCards, abandoned: abandonedCards } = rows;
+  const expandedSmart = smartCards.find(smart => smart.key === peekKey) || null;
+  const expandedStore = orderedStores.find(item => item.key === peekKey) || null;
 
   // "N new" badges: games added/imported since the user last opened each collection
   const [newMarks, setNewMarks] = useState(() => readNewMarks());
@@ -728,6 +835,7 @@ export default function LibraryHub({
   }, [smartViews, rows, stores, newMarks]);
   // Opening a collection clears its own badge only — the same game in another collection stays marked there.
   function openView(next) {
+    setPeekKey(null);
     const clear = (key, games) => {
       if (key && Array.isArray(games)) markCollectionSeen(key, games.map(game => game.id));
     };
@@ -1164,6 +1272,8 @@ export default function LibraryHub({
                   keepOrder={saved}
                   cycleMs={collectionCycleMs}
                   newCount={newCounts.get(`smart:${smart.id}`) || 0}
+                  expanded={peekKey === smart.key}
+                  onExpand={() => togglePeek(smart.key)}
                   onOpen={() => openView({ kind: "smart", id: smart.id })}
                   drag={cardDragProps("smart", smart.key, smartCards)}
                 />
@@ -1177,6 +1287,15 @@ export default function LibraryHub({
               <span className="bstk-newsub">Games that match your rules</span>
             </button>
           </div>
+          {expandedSmart
+            ? renderPeek(
+                expandedSmart.key,
+                expandedSmart.name,
+                hasSavedOrder(expandedSmart.key)
+                  ? orderGames(expandedSmart.games, gameOrder[expandedSmart.key])
+                  : expandedSmart.games
+              )
+            : null}
         </section>
       ),
       multiplayer: (
@@ -1193,6 +1312,9 @@ export default function LibraryHub({
           gameOrder={gameOrder}
           hasSavedOrder={hasSavedOrder}
           cycleMs={collectionCycleMs}
+          expandedKey={peekKey}
+          onToggleExpand={togglePeek}
+          renderPeek={renderPeek}
         />
       ),
       singleplayer: (
@@ -1209,6 +1331,9 @@ export default function LibraryHub({
           gameOrder={gameOrder}
           hasSavedOrder={hasSavedOrder}
           cycleMs={collectionCycleMs}
+          expandedKey={peekKey}
+          onToggleExpand={togglePeek}
+          renderPeek={renderPeek}
         />
       ),
       local: (
@@ -1225,6 +1350,9 @@ export default function LibraryHub({
           gameOrder={gameOrder}
           hasSavedOrder={hasSavedOrder}
           cycleMs={collectionCycleMs}
+          expandedKey={peekKey}
+          onToggleExpand={togglePeek}
+          renderPeek={renderPeek}
         />
       ),
       completed: (
@@ -1241,6 +1369,9 @@ export default function LibraryHub({
           gameOrder={gameOrder}
           hasSavedOrder={hasSavedOrder}
           cycleMs={collectionCycleMs}
+          expandedKey={peekKey}
+          onToggleExpand={togglePeek}
+          renderPeek={renderPeek}
         />
       ),
       abandoned: (
@@ -1257,6 +1388,9 @@ export default function LibraryHub({
           gameOrder={gameOrder}
           hasSavedOrder={hasSavedOrder}
           cycleMs={collectionCycleMs}
+          expandedKey={peekKey}
+          onToggleExpand={togglePeek}
+          renderPeek={renderPeek}
         />
       ),
       store: (
@@ -1278,6 +1412,8 @@ export default function LibraryHub({
                       bytes={item.bytes}
                       installedCount={item.installedCount}
                       newCount={newCounts.get(item.key) || 0}
+                      expanded={peekKey === item.key}
+                      onExpand={() => togglePeek(item.key)}
                       onOpen={() => openView({ kind: "collection", key: item.key })}
                       drag={cardDragProps("store", item.key, orderedStores)}
                     />
@@ -1303,6 +1439,7 @@ export default function LibraryHub({
                 <span className="bstk-newsub">Your own store, name and image</span>
               </button>
             </div>
+            {expandedStore ? renderPeek(expandedStore.key, expandedStore.title, expandedStore.games) : null}
           </section>
       ),
     };
@@ -1313,8 +1450,15 @@ export default function LibraryHub({
           total={total}
           ownedTotal={ownedTotal}
           bytes={formatBytes(hub.totalBytes)}
+          expanded={peekKey === "all"}
           onOpen={() => openView({ kind: "collection", key: "all" })}
+          onContextMenu={event => {
+            event.preventDefault();
+            event.stopPropagation();
+            togglePeek("all");
+          }}
         />
+        {renderPeek("all", "All games", hub.all.games)}
 
         {rowOrder.map(id => (sectionById[id] ? <Fragment key={id}>{sectionById[id]}</Fragment> : null))}
 
@@ -1333,6 +1477,7 @@ export default function LibraryHub({
       data-testid={testId}
       onClick={event => {
         if (event.target.closest("button, a, input, select, textarea")) return;
+        setPeekKey(null);
         onBlankClick?.();
       }}
     >
