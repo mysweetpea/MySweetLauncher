@@ -23,6 +23,7 @@ export default function StoreBanner({ title, games = [], bytes, installedCount, 
       data-store={id}
       data-testid={testId}
       aria-expanded={expanded}
+      aria-keyshortcuts="Enter"
       onClick={onExpand}
       onContextMenu={event => {
         if (!onOpen) return;
@@ -31,6 +32,15 @@ export default function StoreBanner({ title, games = [], bytes, installedCount, 
         onOpen();
       }}
       {...(drag || {})}
+      onKeyDown={event => {
+        if (event.key === "Enter" && !event.shiftKey && onOpen) {
+          event.preventDefault();
+          event.stopPropagation();
+          onOpen();
+          return;
+        }
+        if (drag && drag.onKeyDown) drag.onKeyDown(event);
+      }}
     >
       <span className="bstb-wash" aria-hidden="true" />
       <StoreLogo id={id} image={image} size={132} className={"bstb-watermark" + imgClass} />
@@ -58,7 +68,7 @@ export default function StoreBanner({ title, games = [], bytes, installedCount, 
         </span>
       ) : null}
       <span className="bstb-open" aria-hidden="true">
-        Open <ArrowRight size={11} />
+        Games <ArrowRight size={11} />
       </span>
     </button>
   );

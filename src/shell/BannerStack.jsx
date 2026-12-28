@@ -56,6 +56,7 @@ export default function BannerStack({
       className={"bstk" + (expanded ? " is-expanded" : "")}
       data-testid={testId}
       aria-expanded={expanded}
+      aria-keyshortcuts="Enter"
       onClick={onExpand}
       onContextMenu={event => {
         if (!onOpen) return;
@@ -68,6 +69,15 @@ export default function BannerStack({
       onFocus={() => setHeld(true)}
       onBlur={() => setHeld(false)}
       {...(drag || {})}
+      onKeyDown={event => {
+        if (event.key === "Enter" && !event.shiftKey && onOpen) {
+          event.preventDefault();
+          event.stopPropagation();
+          onOpen();
+          return;
+        }
+        if (drag && drag.onKeyDown) drag.onKeyDown(event);
+      }}
     >
       <span className="bstk-deck" aria-hidden="true">
         {total > 2 ? layer(at(2), "l2") : null}
@@ -104,7 +114,7 @@ export default function BannerStack({
         </span>
       ) : null}
       <span className="bstk-open" aria-hidden="true">
-        Open <ArrowRight size={11} />
+        Games <ArrowRight size={11} />
       </span>
     </button>
   );

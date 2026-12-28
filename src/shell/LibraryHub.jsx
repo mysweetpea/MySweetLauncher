@@ -498,8 +498,17 @@ function HomeHero({ shots = [], total, ownedTotal, bytes, onOpen, onExpand, expa
       className="hub-hero"
       data-testid="hub-hero"
       aria-expanded={expanded}
+      aria-keyshortcuts="Enter"
       onClick={onExpand}
+      onKeyDown={event => {
+        if (event.key === "Enter" && !event.shiftKey && onOpen) {
+          event.preventDefault();
+          event.stopPropagation();
+          onOpen();
+        }
+      }}
       onContextMenu={event => {
+        if (!onOpen) return;
         event.preventDefault();
         event.stopPropagation();
         onOpen();
@@ -532,7 +541,7 @@ function HomeHero({ shots = [], total, ownedTotal, bytes, onOpen, onExpand, expa
           ) : null}
         </span>
         <span className="hub-hero-go">
-          {ownedTotal > total ? "View installed" : "View all titles"}{" "}
+          {ownedTotal > total ? "Show installed" : "Show all games"}{" "}
           <ArrowRight size={13} aria-hidden="true" />
         </span>
       </span>
