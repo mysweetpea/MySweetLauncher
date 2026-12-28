@@ -5915,20 +5915,29 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
 .bstk-layer {
   position: absolute; border-radius: 16px; overflow: hidden; background: var(--surface-2);
   border: 1px solid color-mix(in srgb, var(--text) 13%, transparent); box-shadow: 0 14px 26px -16px var(--sh-mid);
-  transition: transform .42s cubic-bezier(.22, .8, .22, 1), border-color .25s ease, box-shadow .3s ease, filter .3s ease;
-  will-change: transform;
+  transition: transform .42s cubic-bezier(.22, .8, .22, 1), border-color .25s ease, box-shadow .3s ease;
 }
 .bstk-layer img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 30%; display: block; }
 .bstk-layer.l2 {
-  left: 24px; right: 24px; top: -20px; bottom: 20px; z-index: 1; filter: brightness(.54) saturate(.84);
+  left: 24px; right: 24px; top: -20px; bottom: 20px; z-index: 1;
   border-color: color-mix(in srgb, var(--text) 17%, transparent);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 16%, transparent), 0 14px 26px -16px var(--sh-mid);
 }
 .bstk-layer.l1 {
-  left: 12px; right: 12px; top: -10px; bottom: 10px; z-index: 2; filter: brightness(.7) saturate(.92);
+  left: 12px; right: 12px; top: -10px; bottom: 10px; z-index: 2;
   border-color: color-mix(in srgb, var(--text) 20%, transparent);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 20%, transparent), 0 14px 26px -16px var(--sh-mid);
 }
+/* Deck depth uses a plain scrim, not CSS filter: filtered composited layers can stay unpainted
+   (blank artwork) until something invalidates them. */
+.bstk-layer.l1::before, .bstk-layer.l2::before {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: var(--bg); transition: opacity .3s ease;
+}
+.bstk-layer.l1::before { opacity: .28; }
+.bstk-layer.l2::before { opacity: .5; }
+.bstk:hover .bstk-layer.l1::before, .bstk:focus-visible .bstk-layer.l1::before { opacity: .16; }
+.bstk:hover .bstk-layer.l2::before, .bstk:focus-visible .bstk-layer.l2::before { opacity: .34; }
 .bstk-layer.l0 { left: 0; right: 0; top: 0; bottom: 0; z-index: 3; }
 .bstk-layer.l0::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
@@ -5939,8 +5948,8 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
   transform: translateY(6px); border-color: color-mix(in srgb, var(--accent) 60%, transparent);
   box-shadow: 0 24px 40px -18px var(--sh-deep), 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
 }
-.bstk:hover .bstk-layer.l1, .bstk:focus-visible .bstk-layer.l1 { transform: translate(-6px, -6px) rotate(-1.4deg) scale(1.006); filter: brightness(.82) saturate(.95); }
-.bstk:hover .bstk-layer.l2, .bstk:focus-visible .bstk-layer.l2 { transform: translate(6px, -13px) rotate(1.4deg) scale(1.01); filter: brightness(.66) saturate(.9); }
+.bstk:hover .bstk-layer.l1, .bstk:focus-visible .bstk-layer.l1 { transform: translate(-6px, -6px) rotate(-1.4deg) scale(1.006); }
+.bstk:hover .bstk-layer.l2, .bstk:focus-visible .bstk-layer.l2 { transform: translate(6px, -13px) rotate(1.4deg) scale(1.01); }
 .bstk:focus-visible .bstk-layer.l0 { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .bstk-info { position: absolute; left: 18px; right: 18px; bottom: 13px; z-index: 4; display: flex; flex-direction: column; gap: 3px; pointer-events: none; }
@@ -6238,7 +6247,7 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
 
 @media (prefers-reduced-motion: reduce) {
   .hub-sec, .hub-sec .hub-grid > *, .hub-view, .hub-tiles .pnl-tile, .hub-tile-go, .sc-backdrop, .sc-modal, .art-in { animation: none; }
-  .bstk-layer, .bstk-layer img, .bstb, .bstb-mark, .bstb-watermark, .hub-hero, .hub-hero-fan, .hub-hero-fan .fan-slot, .hub-cv-fan .fan-slot,
+  .bstk-layer, .bstk-layer img, .bstk-layer.l1::before, .bstk-layer.l2::before, .bstb, .bstb-mark, .bstb-watermark, .hub-hero, .hub-hero-fan, .hub-hero-fan .fan-slot, .hub-cv-fan .fan-slot,
   .hub-tile-art, .hub-tile-art img { transition: none; }
   .bstk:hover .bstk-layer.l0, .bstk:hover .bstk-layer.l1, .bstk:hover .bstk-layer.l2,
   .bstk:focus-visible .bstk-layer.l0, .bstk:focus-visible .bstk-layer.l1, .bstk:focus-visible .bstk-layer.l2,
@@ -6846,12 +6855,10 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
 .hub-grid > * { min-width: 0; }
 
 .bstk-layer { border-radius: 16px; box-shadow: 0 18px 34px -24px var(--sh-deep), var(--edge); }
-.bstk-layer.l0 img { filter: saturate(.93) brightness(.92); transition: filter .35s ease; }
 .bstk-layer.l0::after {
   background: linear-gradient(180deg, transparent 14%, color-mix(in srgb, var(--bg) 30%, transparent) 44%,
     color-mix(in srgb, var(--bg) 90%, transparent) 74%, var(--bg) 98%);
 }
-.bstk:hover .bstk-layer.l0 img, .bstk:focus-visible .bstk-layer.l0 img { filter: saturate(1) brightness(1); }
 .bstk-name { font-size: 20px; }
 .bstk-meta { color: color-mix(in srgb, var(--text) 90%, transparent); }
 .bstk-rules { font-size: 11.5px; color: color-mix(in srgb, var(--text) 78%, transparent); }
@@ -7141,7 +7148,7 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
 @media (prefers-reduced-motion: reduce) {
   .modal-backdrop, .modal-backdrop > .modal, .wz-modal .wz-result, .wz-modal .wz-metacard, .art-in { animation: none; }
   .wz-result, .wz-metacard, .hub-hero, .hub-hero::after, .hub-hero-fan, .hub-hero-fan .fan-slot, .hub-cv-fan .fan-slot, .hub-hero-go,
-  .bstk-layer, .bstk-layer img, .bstk-new, .bstk-new:hover, .bstk-plus, .bstb, .bstb-watermark, .bstb-mark,
+  .bstk-layer, .bstk-layer img, .bstk-layer.l1::before, .bstk-layer.l2::before, .bstk-new, .bstk-new:hover, .bstk-plus, .bstb, .bstb-watermark, .bstb-mark,
   .hub-tile-art, .hub-tile-art img, .hub-chip, .hub-back, .wz-result-go, .wz-store-addbtn { transition: none; }
   .hub-hero:hover, .hub-hero:active, .hub-hero:hover .hub-hero-fan,
   .hub-hero:hover .hub-hero-go,
@@ -8074,6 +8081,7 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
    game on a timer (.art-in crossfades over .art-prev, the outgoing picture).
    ============================================================ */
 .art-in { animation: artIn .85s var(--ease-out) backwards; }
+.art-wait { opacity: 0; }
 @keyframes artIn {
   from { opacity: 0; transform: scale(1.04); }
   to { opacity: 1; transform: none; }

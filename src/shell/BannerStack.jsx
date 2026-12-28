@@ -44,7 +44,7 @@ export default function BannerStack({
   const layer = (game, cls) => {
     const src = artOf(game);
     let content = null;
-    if (src) content = <ArtCross src={src} />;
+    if (src) content = <ArtCross src={src} loading="eager" />;
     else if (cls === "l0") content = <span className="bstk-blank">{game ? game.name.slice(0, 1) : ""}</span>;
     return (
       <span className={`bstk-layer ${cls}`} key={cls}>

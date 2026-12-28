@@ -19,25 +19,28 @@ export function reduceMotion() {
  */
 export function ArtCross({ src, loading = "lazy", fetchPriority }) {
   const [pair, setPair] = useState({ cur: src, prev: "" });
+  const [readyCur, setReadyCur] = useState("");
   if (pair.cur !== src) setPair({ cur: src, prev: pair.cur });
+  const curReady = readyCur === pair.cur;
   useEffect(() => {
-    if (!pair.prev) return undefined;
+    if (!pair.prev || !curReady) return undefined;
     const timer = setTimeout(() => setPair(now => (now.prev ? { cur: now.cur, prev: "" } : now)), ART_FADE_MS);
     return () => clearTimeout(timer);
-  }, [pair]);
+  }, [pair, curReady]);
   if (!src) return null;
   return (
     <>
       {pair.prev ? <img className="art-prev" src={pair.prev} alt="" draggable="false" decoding="async" /> : null}
       <img
         key={pair.cur}
-        className={pair.prev ? "art-cur art-in" : "art-cur"}
+        className={"art-cur" + (pair.prev ? (curReady ? " art-in" : " art-wait") : "")}
         src={pair.cur}
         alt=""
         loading={loading}
         fetchPriority={fetchPriority}
         decoding="async"
         draggable="false"
+        onLoad={() => setReadyCur(pair.cur)}
       />
     </>
   );
