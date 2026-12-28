@@ -69,6 +69,27 @@ test("install and remove drive hyprctl eval and report its verdict", () => {
   assert.equal(hypr.readBinds(dead), null);
 });
 
+test("available finds a live Hyprland socket when the env signature is missing", async () => {
+  const { mkdtempSync, mkdirSync, rmSync } = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const net = require("node:net");
+  const tmp = mkdtempSync(path.join(os.tmpdir(), "msp-hypr-"));
+  const dir = path.join(tmp, "hypr", "test-signature");
+  mkdirSync(dir, { recursive: true });
+  const socketPath = path.join(dir, ".socket.sock");
+  const server = net.createServer();
+  await new Promise(resolve => server.listen(socketPath, resolve));
+  try {
+    assert.equal(hypr.available({ XDG_RUNTIME_DIR: tmp }), true, "session discovered from the socket dir");
+    assert.equal(hypr.available({ HYPRLAND_INSTANCE_SIGNATURE: "x", XDG_RUNTIME_DIR: tmp }), true);
+    assert.equal(hypr.available({}), false);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test("hyprctl falls back to sbin paths when PATH lookup fails", () => {
   const calls = [];
   const exec = (bin, args) => {

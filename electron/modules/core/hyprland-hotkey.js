@@ -14,6 +14,8 @@
  * runtime binds when its config reloads, so the host re-asserts the bind when it disappears.
  */
 const { execFile, execFileSync } = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
 
 const HYPRCTL_TIMEOUT_MS = 3000;
 // `hyprctl` lives in /usr/sbin on most distros, which is not on the PATH a desktop launcher
@@ -73,9 +75,49 @@ const PUNCTUATION = {
   "\\": "backslash",
 };
 
-/** True when this process runs under a Hyprland session (the env Hyprland exports to children). */
+// A packaged/desktop-launched app can miss HYPRLAND_INSTANCE_SIGNATURE even in a Hyprland session.
+// Find the live instance socket under XDG_RUNTIME_DIR/hypr when the env var is absent.
+function findHyprlandSignature(runtimeDir) {
+  if (!runtimeDir) return "";
+  const base = path.join(runtimeDir, "hypr");
+  try {
+    const candidates = fs
+      .readdirSync(base, { withFileTypes: true })
+      .filter(entry => entry.isDirectory())
+      .map(entry => {
+        const dir = path.join(base, entry.name);
+        try {
+          const stat = fs.statSync(path.join(dir, ".socket.sock"));
+          return stat.isSocket() ? { name: entry.name, mtime: stat.mtimeMs } : null;
+        } catch {
+          return null;
+        }
+      })
+      .filter(Boolean)
+      .sort((a, b) => b.mtime - a.mtime);
+    return candidates[0] ? candidates[0].name : "";
+  } catch {
+    return "";
+  }
+}
+
+function hyprlandSession(env = process.env) {
+  if (process.platform !== "linux" || !env) return null;
+  const runtime = env.XDG_RUNTIME_DIR;
+  if (!runtime) return null;
+  const signature = String(env.HYPRLAND_INSTANCE_SIGNATURE || "").trim() || findHyprlandSignature(runtime);
+  if (!signature) return null;
+  return { HYPRLAND_INSTANCE_SIGNATURE: signature, XDG_RUNTIME_DIR: runtime };
+}
+
+/** True when this process runs under a Hyprland session (env or live runtime socket). */
 function available(env = process.env) {
-  return process.platform === "linux" && Boolean(env && env.HYPRLAND_INSTANCE_SIGNATURE && env.XDG_RUNTIME_DIR);
+  return Boolean(hyprlandSession(env));
+}
+
+function hyprctlEnv() {
+  const session = hyprlandSession(process.env);
+  return session ? { ...process.env, ...session } : process.env;
 }
 
 function hyprKeyName(token) {
@@ -171,6 +213,7 @@ function runHyprctl(args, exec = execFileSync) {
         encoding: "utf8",
         timeout: HYPRCTL_TIMEOUT_MS,
         stdio: ["ignore", "pipe", "ignore"],
+        env: hyprctlEnv(),
       });
     } catch (error) {
       // Only a missing/unexecutable binary is worth trying a different path for; a timeout or
@@ -233,7 +276,7 @@ function runHyprctlAsync(args, exec = execFile) {
         exec(
           bin,
           args,
-          { encoding: "utf8", timeout: HYPRCTL_TIMEOUT_MS, stdio: ["ignore", "pipe", "ignore"] },
+          { encoding: "utf8", timeout: HYPRCTL_TIMEOUT_MS, stdio: ["ignore", "pipe", "ignore"], env: hyprctlEnv() },
           (error, stdout) => {
             if (!error) {
               resolve(stdout);
