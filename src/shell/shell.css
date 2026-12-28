@@ -9625,16 +9625,15 @@ html[data-reduce-motion="true"] .sc-card .set-hotkey-btn:hover:not(:disabled):no
 
 /* ---- Inline collection view: full-width glass tray holding only the game tiles ---- */
 .hub-hero-wrap { display: flex; flex-direction: column; min-width: 0; }
+/* margin-left + --inline-caret are measured in LibraryHub (snap left on overflow). */
 .hub-inline-view {
   --inline-max: calc(100% + var(--hub-grid-extra, 0px));
   --inline-chrome: 42px;
-  --inline-margin: min(var(--inline-offset, 0px), calc(var(--inline-max) - var(--inline-width, var(--inline-max))));
   grid-column: 1 / -1;
   justify-self: start;
   position: relative;
   width: var(--inline-width, var(--inline-max));
   max-width: var(--inline-max);
-  margin-left: var(--inline-margin);
   min-width: 0;
   padding: 16px 20px 12px;
   border-radius: 22px;
