@@ -261,9 +261,10 @@ function CollectionPeek({ title, games, zoom, selection, onTileClick, onMenu, up
     // A card in the first row of a tall grid would otherwise expand off-screen below the row.
     const rect = el.getBoundingClientRect();
     const bounds = scroller.getBoundingClientRect();
-    if (rect.top > bounds.bottom - 64) {
+    if (rect.bottom > bounds.bottom) {
       const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      el.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+      const tall = rect.height > bounds.height - 32;
+      el.scrollIntoView({ block: tall ? "start" : "nearest", behavior: reduce ? "auto" : "smooth" });
     }
   }, []);
   return (
@@ -556,15 +557,11 @@ function PlayStyleSection({
   expandedKey,
   onToggleExpand,
   renderPeek,
+  peekGames,
 }) {
   if (!cards.length) return null;
   const expanded = cards.find(item => item.key === expandedKey) || null;
-  const expandedSaved = expanded ? hasSavedOrder(expanded.key) : false;
-  const expandedGames = expanded
-    ? expandedSaved
-      ? orderGames(expanded.games, gameOrder[expanded.key])
-      : expanded.games
-    : [];
+  const expandedGames = expanded ? peekGames(expanded.key, expanded.games) : [];
   return (
     <section className="hub-sec hub-sec-row" data-sec={id} {...sectionProps}>
       <div className="hub-sec-head">
@@ -745,6 +742,7 @@ export default function LibraryHub({
       ? 0
       : Math.max(COLLECTION_CYCLE_MIN_SEC, Number(collectionCycleSec) || COLLECTION_CYCLE_DEFAULT_SEC) * 1000;
   const hasSavedOrder = key => Array.isArray(gameOrder[key]) && gameOrder[key].length > 0;
+  const peekGames = (key, games) => (hasSavedOrder(key) ? orderGames(games, gameOrder[key]) : games);
   // Right-click a collection card: its games expand in a peek panel below the row; LMB still enters.
   const [peekKey, setPeekKey] = useState(null);
   const togglePeek = key => setPeekKey(prev => (prev === key ? null : key));
@@ -1288,13 +1286,7 @@ export default function LibraryHub({
             </button>
           </div>
           {expandedSmart
-            ? renderPeek(
-                expandedSmart.key,
-                expandedSmart.name,
-                hasSavedOrder(expandedSmart.key)
-                  ? orderGames(expandedSmart.games, gameOrder[expandedSmart.key])
-                  : expandedSmart.games
-              )
+            ? renderPeek(expandedSmart.key, expandedSmart.name, peekGames(expandedSmart.key, expandedSmart.games))
             : null}
         </section>
       ),
@@ -1315,6 +1307,7 @@ export default function LibraryHub({
           expandedKey={peekKey}
           onToggleExpand={togglePeek}
           renderPeek={renderPeek}
+          peekGames={peekGames}
         />
       ),
       singleplayer: (
@@ -1334,6 +1327,7 @@ export default function LibraryHub({
           expandedKey={peekKey}
           onToggleExpand={togglePeek}
           renderPeek={renderPeek}
+          peekGames={peekGames}
         />
       ),
       local: (
@@ -1353,6 +1347,7 @@ export default function LibraryHub({
           expandedKey={peekKey}
           onToggleExpand={togglePeek}
           renderPeek={renderPeek}
+          peekGames={peekGames}
         />
       ),
       completed: (
@@ -1372,6 +1367,7 @@ export default function LibraryHub({
           expandedKey={peekKey}
           onToggleExpand={togglePeek}
           renderPeek={renderPeek}
+          peekGames={peekGames}
         />
       ),
       abandoned: (
@@ -1391,6 +1387,7 @@ export default function LibraryHub({
           expandedKey={peekKey}
           onToggleExpand={togglePeek}
           renderPeek={renderPeek}
+          peekGames={peekGames}
         />
       ),
       store: (
@@ -1439,7 +1436,9 @@ export default function LibraryHub({
                 <span className="bstk-newsub">Your own store, name and image</span>
               </button>
             </div>
-            {expandedStore ? renderPeek(expandedStore.key, expandedStore.title, expandedStore.games) : null}
+            {expandedStore
+              ? renderPeek(expandedStore.key, expandedStore.title, peekGames(expandedStore.key, expandedStore.games))
+              : null}
           </section>
       ),
     };
@@ -1458,7 +1457,7 @@ export default function LibraryHub({
             togglePeek("all");
           }}
         />
-        {renderPeek("all", "All games", hub.all.games)}
+        {renderPeek("all", hub.all.title, peekGames("all", hub.all.games))}
 
         {rowOrder.map(id => (sectionById[id] ? <Fragment key={id}>{sectionById[id]}</Fragment> : null))}
 
