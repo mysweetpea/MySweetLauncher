@@ -104,6 +104,14 @@ async function main() {
     }
     await page.locator('[data-testid="pnl-sec-emulation"]').click();
   };
+  const openConsole = async key => {
+    await page.click(`[data-testid="emu-open-${key}"]`);
+    await page.waitForSelector('[data-testid="emu-console-panel"]', { timeout: 8000 });
+  };
+  const closeConsole = async () => {
+    await page.click('[data-testid="emu-console-close"]');
+    await page.waitForSelector('[data-testid="emu-console-panel"]', { state: "detached", timeout: 5000 });
+  };
 
   // ---------- Emulation page
   await gotoEmulation();
@@ -137,6 +145,16 @@ async function main() {
   ]) {
     assert.ok(perPlatform.includes(name), `per-platform summary has ${name}: ${perPlatform}`);
   }
+
+  // ---------- console sheet: opening a console lists its games with a Play action
+  await openConsole("ps1");
+  await page.waitForFunction(
+    () => document.querySelector('[data-testid="emu-console-panel"]')?.textContent.includes("Stub Adventure"),
+    null,
+    { timeout: 8000 }
+  );
+  assert.equal(await page.locator('[data-testid="emu-console-panel"] [data-testid="emu-game"]').count(), 1);
+  await closeConsole();
 
   // ---------- library has the ROM games with console platforms
   await page.locator(".topbar .nav-item", { hasText: "Library" }).first().click();
@@ -199,6 +217,30 @@ async function main() {
   assert.ok(stubArgs[1].endsWith("Stub Adventure (USA).cue"), `rom path passed: ${stubArgs[1]}`);
   await page.click('[data-testid="detail-back"]');
   await page.waitForSelector('[data-testid="library-page"]', { timeout: 8000 });
+
+  // ---------- console sheet Play also launches through the saved profile
+  await gotoEmulation();
+  await page.waitForSelector('[data-testid="emu-row-ps1"]', { timeout: 10000 });
+  await openConsole("ps1");
+  await page.waitForSelector('[data-testid="emu-console-panel"] [data-testid="emu-game-play"]:not([disabled])', { timeout: 8000 });
+  await page.click('[data-testid="emu-console-panel"] [data-testid="emu-game-play"]');
+  await page.waitForSelector('[data-testid="emu-panel-note"]', { timeout: 12000 });
+  assert.match(await text('[data-testid="emu-panel-note"]'), /Started Stub Adventure/);
+  const panelArgs = fs.readFileSync(stubOut, "utf8").trim().split("\n");
+  assert.equal(panelArgs[0], "-batch");
+  assert.ok(panelArgs[1].endsWith("Stub Adventure (USA).cue"), `panel launch passes the ROM: ${panelArgs[1]}`);
+  // The stub emulator sleeps 1s; wait until the launch session closes before the next test launches.
+  let sessionClosed = false;
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const sessions = await page.evaluate(() => window.electron.msp.launch.state());
+    if (Array.isArray(sessions) && sessions.length === 0) {
+      sessionClosed = true;
+      break;
+    }
+    await page.waitForTimeout(200);
+  }
+  assert.ok(sessionClosed, "console sheet launch session closed");
+  await closeConsole();
 
   // ---------- missing emulator → honest setup instructions
   await gotoEmulation();

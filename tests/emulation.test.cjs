@@ -117,6 +117,29 @@ test("scanRoms finds games across consoles and maps platforms", async () => {
   assert.ok(!scan.scannedSources.includes("rom:ps4"));
 });
 
+test("suggestRomRoots finds console-bearing roots and consoleGames lists games with missing state", async t => {
+  if (process.platform === "win32") return t.skip("directory symlinks need Developer Mode on Windows");
+  const root = makeRoms();
+  const home = tmp("msp-home-");
+  // suggestRomRoots checks the root's own children, so point a candidate directly at the fixture via symlink
+  fs.symlinkSync(root, path.join(home, "roms"), "dir");
+  const suggested = emulation.suggestRomRoots({ homedir: home });
+  assert.ok(suggested.includes(path.join(home, "roms")), "suggests the home ROM root");
+
+  const db = openDatabase(path.join(tmp("msp-db-"), "test.db"));
+  const scan = await emulation.scanRoms({ roots: [root] });
+  await importer.importEntries({ db, entries: scan.entries, library, scannedSources: scan.scannedSources });
+  const ps1 = emulation.consoleGames(db, "ps1");
+  assert.equal(ps1.length, 1);
+  assert.equal(ps1[0].name, "Rayman Stub");
+  assert.equal(ps1[0].missing, false);
+  assert.equal(ps1[0].installed, true);
+  assert.equal(ps1[0].cover, false);
+  db.prepare("UPDATE external_entries SET installed = 0 WHERE source = 'rom:ps1'").run();
+  assert.equal(emulation.consoleGames(db, "ps1")[0].missing, true);
+  assert.throws(() => emulation.consoleGames(db, "not-a-console"), /Unknown console/);
+});
+
 test("scanRoms cleanRomName strips tags, metadata and underscores", async () => {
   assert.equal(emulation.cleanRomName("Pokemon Sword [0100ABF008968000][v0] (9.53 GB).nsp"), "Pokemon Sword");
   assert.equal(emulation.cleanRomName("Spore Hero (USA) (En,Fr,Es).rvz"), "Spore Hero");

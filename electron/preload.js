@@ -209,6 +209,7 @@ contextBridge.exposeInMainWorld("electron", {
     },
     emulation: {
       state: () => ipcRenderer.invoke("msp:emulation:state"),
+      consoleGames: platform => ipcRenderer.invoke("msp:emulation:consoleGames", platform),
       autodetect: () => ipcRenderer.invoke("msp:emulation:autodetect"),
       saveProfile: (platform, fields) => ipcRenderer.invoke("msp:emulation:saveProfile", platform, fields),
       scan: payload => ipcRenderer.invoke("msp:emulation:scan", payload),

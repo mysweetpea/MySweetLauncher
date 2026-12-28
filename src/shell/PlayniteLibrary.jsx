@@ -39,7 +39,7 @@ import { compareBuilds } from "./gameDetail.mjs";
 
 const SECTIONS = [
   { id: "games", label: "Games", to: "/library", placeholder: "Search games…" },
-  { id: "emulation", label: "Emulation", to: "/library/emulation", placeholder: "Search consoles & emulators…" },
+  { id: "emulation", label: "Emulation", to: "/library/emulation", placeholder: "Search consoles…" },
   { id: "recomp", label: "Recomps", to: "/library/recomp", placeholder: "Search recomp games…" },
   { id: "layers", label: "Translation layers", to: "/library/layers", placeholder: "Search translation layers…" },
 ];

@@ -339,14 +339,8 @@ async function scanRoms({ roots = [], homedir = os.homedir(), onProgress } = {})
     for (const child of children) {
       if (!child.isDirectory()) continue;
       const dir = path.join(root, child.name);
-      const lower = child.name.toLowerCase();
-      const family = FAMILY_FOLDERS[lower];
-      let keys = family || null;
-      if (!keys) {
-        const match = Object.keys(PLATFORMS).find(key => PLATFORMS[key].folders.includes(lower));
-        if (!match) continue;
-        keys = [match];
-      }
+      const keys = consoleKeysForFolder(child.name);
+      if (!keys.length) continue;
 
       // console folder: use its games/ subfolder when present, otherwise the folder itself
       const gamesDir = isDir(path.join(dir, "games")) ? path.join(dir, "games") : dir;
@@ -482,6 +476,108 @@ function emulationContext(db, gameId) {
   };
 }
 
+/** Console keys for a ROM folder name (shared by scanning and root suggestions). */
+function consoleKeysForFolder(name) {
+  const lower = String(name || "").toLowerCase();
+  if (FAMILY_FOLDERS[lower]) return FAMILY_FOLDERS[lower];
+  const match = Object.keys(PLATFORMS).find(key => PLATFORMS[key].folders.includes(lower));
+  return match ? [match] : [];
+}
+
+function looksLikeRomRoot(dir) {
+  let children = [];
+  try {
+    children = fs.readdirSync(dir, { withFileTypes: true }).filter(entry => entry.isDirectory());
+  } catch {
+    return false;
+  }
+  return children.some(entry => consoleKeysForFolder(entry.name).length > 0);
+}
+
+let suggestionCache = { key: "", at: 0, value: [] };
+
+/** Existing dirs on this machine that look like a ROM root (one folder per console). */
+function suggestRomRoots({ homedir = os.homedir() } = {}) {
+  // Mount probing is synchronous; cache briefly so page state round-trips don't re-walk /mnt.
+  // ponytail: 30s cache, invalidate sooner only if fresh mounts need to appear instantly.
+  const now = Date.now();
+  if (suggestionCache.key === homedir && now - suggestionCache.at < 30000) return suggestionCache.value;
+  const candidates = [
+    "~/roms",
+    "~/Roms",
+    "~/Rom",
+    "~/Emulation",
+    "~/Emulation/roms",
+    "~/Emulators/roms",
+    "/mnt/roms",
+    "/mnt/games/roms",
+  ].map(dir => expandHome(dir, homedir));
+  // Discover mount-style roots like /mnt/cloudstorage/roms without hardcoding one machine's layout.
+  const user = path.basename(homedir);
+  for (const base of ["/mnt", `/media/${user}`, `/run/media/${user}`]) {
+    let mounts = [];
+    try {
+      mounts = fs.readdirSync(base, { withFileTypes: true }).filter(entry => entry.isDirectory());
+    } catch {
+      continue;
+    }
+    for (const mount of mounts) {
+      const dir = path.join(base, mount.name);
+      candidates.push(dir);
+      candidates.push(path.join(dir, "roms"));
+    }
+  }
+  const seen = new Set();
+  const out = [];
+  for (const dir of candidates) {
+    let real;
+    try {
+      real = fs.realpathSync(dir);
+      if (!isDir(real)) continue;
+    } catch {
+      continue;
+    }
+    const key = process.platform === "darwin" || process.platform === "win32" ? real.toLowerCase() : real;
+    if (seen.has(key)) continue;
+    if (!looksLikeRomRoot(real)) continue;
+    seen.add(key);
+    out.push(dir);
+  }
+  suggestionCache = { key: homedir, at: now, value: out };
+  return out;
+}
+
+/** ROM games for one console, ordered by name, with cover availability for the shelf panel. */
+function consoleGames(db, platform) {
+  if (!Object.hasOwn(PLATFORMS, platform)) throw new Error(`Unknown console: ${platform}`);
+  return db
+    .prepare(
+      `SELECT g.id, g.name, MAX(g.playtime_seconds) AS playtimeSeconds, MAX(g.play_count) AS playCount,
+              MAX(g.updated_at) AS updatedAt,
+              MAX(CASE WHEN COALESCE(e.installed, 1) = 1 THEN 1 ELSE 0 END) AS installed,
+              EXISTS(SELECT 1 FROM media m WHERE m.game_id = g.id AND m.kind = 'cover') AS cover
+       FROM external_entries e
+       JOIN games g ON g.id = e.game_id
+       WHERE e.source = ?
+       GROUP BY g.id
+       ORDER BY g.name COLLATE NOCASE`
+    )
+    .all(`rom:${platform}`)
+    .map(row => {
+      const installed = Number(row.installed ?? 1) === 1;
+      return {
+        id: row.id,
+        name: row.name,
+        playtimeSeconds: Number(row.playtimeSeconds || 0),
+        playCount: Number(row.playCount || 0),
+        updatedAt: row.updatedAt,
+        cover: Number(row.cover) === 1,
+        installed,
+        missing: !installed,
+      };
+    });
+}
+
 /** Folder for "Open saves": first existing profile save dir, else the ROM install folder. */
 function saveDirToOpen(db, platform, homedir = os.homedir()) {
   const profile = db.prepare("SELECT * FROM emulator_profiles WHERE platform = ?").get(platform);
@@ -509,6 +605,9 @@ module.exports = {
   upsertProfile,
   autoDetectProfiles,
   emulationContext,
+  consoleGames,
+  consoleKeysForFolder,
+  suggestRomRoots,
   saveDirToOpen,
   defaultSaveDirs,
 };
