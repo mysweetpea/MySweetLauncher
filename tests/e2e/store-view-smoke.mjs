@@ -112,12 +112,12 @@ async function main() {
     await page.waitForSelector('[data-testid="hub-inline-view"]', { timeout: 5000 });
     assert.equal(await page.locator('[data-testid="hub-hero"]').count(), 1, "hub stays mounted behind the inline view");
     const inline = page.locator('[data-testid="hub-inline-view"]');
-    assert.match(await inline.innerText(), /Steam/, "inline view shows the collection header");
-    assert.equal(await inline.locator('[data-testid="hub-store-tools"]').count(), 1, "inline view includes the inside store tools");
+    assert.equal(await inline.locator('[data-testid="hub-chips"]').count(), 0, "inline view has no chips row");
+    assert.equal(await inline.locator('[data-testid="hub-store-tools"]').count(), 0, "inline view has no tools row");
+    assert.equal(await inline.locator('[data-testid="hub-view-title"], [data-testid="hub-inline-close"]').count(), 0, "inline view has no header or close bar");
+    assert.equal(await inline.locator(".hub-tiles").count(), 1, "inline view is just the game tiles grid");
     await page.waitForSelector(`[data-testid="hub-inline-view"] [data-testid="pnl-tile-${installedId}"]`, { timeout: 5000 });
     await page.waitForSelector(`[data-testid="hub-inline-view"] [data-testid="pnl-tile-${ownedId}"]`, { timeout: 5000 });
-    assert.equal(await inline.locator('[data-testid="hub-group-installed"]').count(), 1, "inline view splits installed games");
-    assert.equal(await inline.locator('[data-testid="hub-group-owned"]').count(), 1, "inline view splits owned games");
     const inlineFit = await page.evaluate(() => {
       const panel = document.querySelector('[data-testid="hub-inline-view"]');
       const grid = panel && panel.closest(".hub-grid");

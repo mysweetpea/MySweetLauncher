@@ -12,7 +12,6 @@ import {
   Plus,
   Search,
   Sparkles,
-  X,
 } from "lucide-react";
 import { ArtCross, ArtFan, useArtCycle, useArtWarm } from "./ArtCycle.jsx";
 import BannerStack from "./BannerStack.jsx";
@@ -996,15 +995,50 @@ export default function LibraryHub({
   );
 
   /** The inside-collection view, shared by the full page and the right-click inline expansion. */
-  const renderCollectionView = (targetView, { inline = false, onClose, orderedGames } = {}) => {
-    const close = inline ? onClose : () => onView(null);
-    const viewBack = inline ? (
-      <button type="button" className="hub-back" data-testid="hub-inline-close" onClick={close}>
-        <X size={14} aria-hidden="true" /> Close collection
-      </button>
-    ) : (
-      backButton
-    );
+  const renderCollectionView = (targetView, { inline = false, orderedGames } = {}) => {
+    if (inline) {
+      if (targetView && targetView.kind === "smart") {
+        const smartItem = smartViews.find(item => item.id === targetView.id) || null;
+        if (!smartItem) return null;
+        const scope = smartOrderScope(smartItem.id);
+        const games = orderedGames ?? orderGames(smartItem.games, gameOrder[scope]);
+        const ids = games.map(game => game.id);
+        return games.length ? (
+          <GameGrid
+            games={games}
+            selection={selection}
+            onTileClick={onTileClick}
+            onMenu={onMenu}
+            zoom={zoom}
+            updates={updates}
+            dragFor={(game, visibleIds) => tileDragProps(scope, game.id, ids, visibleIds)}
+          />
+        ) : (
+          <p className="hub-none" data-testid="hub-smart-empty">No games in this collection yet.</p>
+        );
+      }
+      const inlineColl = targetView && targetView.kind === "collection"
+        ? collectionByKey(hub, targetView.key) || stores.find(item => item.key === targetView.key) || null
+        : null;
+      if (!inlineColl) return null;
+      const games = orderedGames ?? orderGames(inlineColl.games, gameOrder[inlineColl.key]);
+      const ids = games.map(game => game.id);
+      return games.length ? (
+        <GameGrid
+          games={games}
+          selection={selection}
+          onTileClick={onTileClick}
+          onMenu={onMenu}
+          zoom={zoom}
+          updates={updates}
+          dragFor={(game, visibleIds) => tileDragProps(inlineColl.key, game.id, ids, visibleIds)}
+        />
+      ) : (
+        <p className="hub-none" data-testid="hub-collection-empty">No games in this collection yet.</p>
+      );
+    }
+    const close = () => onView(null);
+    const viewBack = backButton;
     if (targetView && targetView.kind === "smart") {
       const smartItem = smartViews.find(item => item.id === targetView.id) || null;
       if (!smartItem) {
@@ -1255,7 +1289,6 @@ export default function LibraryHub({
     >
       {renderCollectionView(inlineTarget, {
         inline: true,
-        onClose: () => setPeekKey(null),
         orderedGames: inlineTarget.kind === "smart" ? orderedInlineSmart : orderedInlineCollection,
       })}
     </div>
