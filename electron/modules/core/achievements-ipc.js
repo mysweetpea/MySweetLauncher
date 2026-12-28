@@ -717,6 +717,28 @@ function summaryOf(games) {
   };
 }
 
+function recentUnlocks(db, limit = 12) {
+  return db
+    .prepare(
+      `SELECT a.game_id, g.name AS game_name, a.api_name, a.name, a.icon_unlocked, a.icon_locked, a.unlocked_at, a.rarity, a.rarity_label, a.trophy_type
+       FROM achievements a JOIN games g ON g.id = a.game_id
+       WHERE a.unlocked_at IS NOT NULL AND a.filtered = 0
+       ORDER BY a.unlocked_at DESC LIMIT ?`
+    )
+    .all(limit)
+    .map(row => ({
+      gameId: row.game_id,
+      gameName: row.game_name,
+      apiName: row.api_name,
+      name: row.name || row.api_name,
+      icon: row.icon_unlocked || row.icon_locked || "",
+      unlockedAt: row.unlocked_at,
+      rarity: row.rarity,
+      rarityLabel: row.rarity_label || "",
+      trophyType: row.trophy_type || "",
+    }));
+}
+
 function state() {
   if (Date.now() - planAt > PLAN_TTL_MS) buildPlan();
   const db = msp.getDb();
@@ -784,25 +806,7 @@ function state() {
     if (a.lastUnlockedAt && b.lastUnlockedAt && a.lastUnlockedAt !== b.lastUnlockedAt) return a.lastUnlockedAt < b.lastUnlockedAt ? 1 : -1;
     return a.name.localeCompare(b.name);
   });
-  const recent = db
-    .prepare(
-      `SELECT a.game_id, g.name AS game_name, a.api_name, a.name, a.icon_unlocked, a.icon_locked, a.unlocked_at, a.rarity, a.rarity_label, a.trophy_type
-       FROM achievements a JOIN games g ON g.id = a.game_id
-       WHERE a.unlocked_at IS NOT NULL AND a.filtered = 0
-       ORDER BY a.unlocked_at DESC LIMIT 12`
-    )
-    .all()
-    .map(row => ({
-      gameId: row.game_id,
-      gameName: row.game_name,
-      apiName: row.api_name,
-      name: row.name || row.api_name,
-      icon: row.icon_unlocked || row.icon_locked || "",
-      unlockedAt: row.unlocked_at,
-      rarity: row.rarity,
-      rarityLabel: row.rarity_label || "",
-      trophyType: row.trophy_type || "",
-    }));
+  const recent = recentUnlocks(db);
   return {
     games,
     recent,
@@ -811,6 +815,56 @@ function state() {
     settings: notifySettings(),
     autoRefreshDisabled: autoRefreshEnvDisabled(),
     watcher: { running: Boolean(timer), intervalMs: TICK_MS, lastPlanAt: planAt },
+  };
+}
+
+/** Data for the overlay menu: running sessions plus the current game's achievements. */
+function overlayMenuData() {
+  const db = msp.getDb();
+  let sessions = [];
+  try {
+    const launch = require("./launch-ipc");
+    sessions = (launch.state() || []).map(session => ({ ...session }));
+  } catch (error) {
+    console.error("[overlay] menu sessions failed:", error?.message ?? String(error));
+  }
+  let current = null;
+  const active = sessions.filter(session => !session.pending);
+  const latest = (active.length ? active : sessions)
+    .slice()
+    .sort((a, b) => (Date.parse(b.startedAt) || 0) - (Date.parse(a.startedAt) || 0))[0];
+  if (latest) {
+    try {
+      const detail = gameDetail(latest.gameId);
+      const completion = detail.completion;
+      current = {
+        gameId: latest.gameId,
+        name: detail.name,
+        counts: { total: completion.total || 0, unlocked: completion.unlocked || 0 },
+        items: detail.items
+          .filter(item => !item.filtered)
+          .map(item => {
+            const unlocked = Boolean(item.unlockedAt);
+            return {
+              apiName: item.apiName,
+              name: item.name,
+              hidden: Boolean(item.hidden),
+              icon: unlocked ? item.iconUnlocked || item.iconLocked || "" : item.iconLocked || item.iconUnlocked || "",
+              unlockedAt: item.unlockedAt || null,
+              rarity: item.rarity,
+              rarityLabel: item.rarityLabel || "",
+            };
+          }),
+      };
+    } catch (error) {
+      current = null;
+      console.error("[overlay] menu game achievements failed:", error?.message ?? String(error));
+    }
+  }
+  return {
+    sessions,
+    current,
+    recent: recentUnlocks(db),
   };
 }
 
@@ -1078,6 +1132,7 @@ async function refreshAll() {
 function registerHandlers() {
   overlay.initOverlayHost({ fallbackNotification: showDesktopUnlock });
   ipcMain.handle("msp:achievements:state", () => state());
+  ipcMain.handle("overlay:menu-data", () => overlayMenuData());
   ipcMain.handle("msp:achievements:game", (_event, gameId) => gameDetail(gameId));
   ipcMain.handle("msp:achievements:refresh", (_event, payload = {}) => refresh(payload.gameId, payload.appid));
   ipcMain.handle("msp:achievements:rescan", () => tick({ force: true }));

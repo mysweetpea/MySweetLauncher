@@ -18,6 +18,7 @@ const { registerTrustedInternalWebContents } = require("./security");
 const { markOverlayWindow, isOverlayWindow } = require("./window-identity");
 const { createShortcutHost } = require("./shortcut-host");
 const { OVERLAY_HOTKEY: DEFAULT_OVERLAY_HOTKEY } = require("./hotkey-defaults");
+const hyprlandWindow = require("./hyprland-window");
 
 const TOAST_W = 430;
 // The toast window is sized by the page to the exact pixel height of the cards currently on screen
@@ -34,10 +35,14 @@ const HYPRLAND_TRIGGER_FILE = "overlay-hotkey.trigger";
 const HYPRLAND_RECORD_FILE = "overlay-hotkey.json";
 const OVERLAY_IPC_CHANNELS = [
   "overlay:menu-action",
-  "get-running-game-sessions",
-  "stop-game",
-  "msp:achievements:state",
+  "overlay:menu-data",
+  "msp:launch:state",
+  "msp:launch:stop",
 ];
+// Distinct titles let Hyprland (and hyprland-window) tell the toast window from the menu window;
+// both are loaded from the same bundled page, so the title is set again on overlay:init.
+const TOAST_TITLE = "MySweetLauncher Overlay";
+const MENU_TITLE = "MySweetLauncher Overlay Menu";
 let rendererOpenAt = 0;
 
 let initialized = false;
@@ -122,6 +127,25 @@ function toastBounds(height = 1) {
   return toastPlacement(width, height, display.bounds);
 }
 
+/**
+ * Native Wayland ignores BrowserWindow x/y, so Hyprland places a new toast window in the middle
+ * of the screen. Ask the compositor to move it onto the configured corner once it is mapped.
+ */
+let toastTarget = null;
+
+function moveToastOnHyprland(target) {
+  if (!target || !overlayWin || overlayWin.isDestroyed() || windowMode !== "toast") return;
+  hyprlandWindow.moveOverlay(target.x, target.y, TOAST_TITLE).catch(() => {});
+}
+
+function ensureToastTarget() {
+  if (toastTarget) return toastTarget;
+  const current = overlayWin.getBounds();
+  const display = screen.getDisplayMatching(current);
+  toastTarget = toastPlacement(Math.min(TOAST_W, display.bounds.width), Math.max(1, current.height), display.bounds);
+  return toastTarget;
+}
+
 /** Re-anchor the toast window after the page reports a new content height (window hugs the cards). */
 function resizeToast(height) {
   if (!overlayWin || overlayWin.isDestroyed() || windowMode !== "toast") return;
@@ -130,9 +154,11 @@ function resizeToast(height) {
   const display = screen.getDisplayMatching(current);
   const width = Math.min(TOAST_W, display.bounds.width);
   const next = toastPlacement(width, h, display.bounds);
-  if (next.x !== current.x || next.y !== current.y || next.width !== current.width || next.height !== current.height) {
-    overlayWin.setBounds(next);
-  }
+  const changed =
+    next.x !== current.x || next.y !== current.y || next.width !== current.width || next.height !== current.height;
+  if (changed) overlayWin.setBounds(next);
+  toastTarget = h > 1 ? next : null;
+  if (h > 1 && changed && overlayWin.isVisible()) moveToastOnHyprland(next);
   if (h <= 1 && overlayWin.isVisible()) overlayWin.hide();
 }
 
@@ -183,6 +209,8 @@ function teardown({ keepPending = true } = {}) {
   const win = overlayWin;
   overlayWin = null;
   windowMode = null;
+  toastTarget = null;
+  hyprlandWindow.reset();
   readyPromise = null;
   for (const entry of activeToasts) clearTimeout(entry.timer);
   activeToasts = [];
@@ -216,6 +244,7 @@ function createWindow(mode) {
   const isMenu = mode === "menu";
   const win = new BrowserWindow({
     ...(isMenu ? menuBounds() : toastBounds()),
+    title: isMenu ? MENU_TITLE : TOAST_TITLE,
     frame: false,
     transparent: true,
     backgroundColor: "#00000000",
@@ -267,7 +296,7 @@ function createWindow(mode) {
   readyPromise = win.loadFile(path.join(__dirname, "overlay-page.html")).then(() => {
     // toast mode initialises once per surface; later cards animate inside the same window
     if (!win.isDestroyed() && windowMode === "toast" && mode === "toast") {
-      win.webContents.send("overlay:init", { mode: "toast", corner: prefs.corner });
+      win.webContents.send("overlay:init", { mode: "toast", corner: prefs.corner, title: TOAST_TITLE });
     }
     return win;
   });
@@ -366,7 +395,10 @@ async function pumpToasts() {
         activeToasts.push(entry);
         entry.timer = setTimeout(() => expireToast(entry.id), prefs.durationMs);
         shown = true;
-        if (!overlayWin.isVisible()) overlayWin.showInactive();
+        if (!overlayWin.isVisible()) {
+          overlayWin.showInactive();
+          moveToastOnHyprland(ensureToastTarget());
+        }
         if (activeToasts.length < prefs.maxStack && pendingToasts.length > 0) {
           await new Promise(resolve => setTimeout(resolve, STAGGER_MS));
         }
@@ -459,13 +491,15 @@ async function openMenu() {
       }, MENU_READY_TIMEOUT_MS);
       menuReadyWaiter = { resolve, timer };
     });
-    win.webContents.send("overlay:init", { mode: "menu", hotkeyLabel: hintedHotkeyLabel() });
+    win.webContents.send("overlay:init", { mode: "menu", hotkeyLabel: hintedHotkeyLabel(), title: MENU_TITLE });
     const ok = await ready;
     if (!ok || !menuOpen || !overlayWin || overlayWin.isDestroyed()) throw new Error("Overlay menu did not become ready");
     overlayWin.setIgnoreMouseEvents(false);
     overlayWin.show();
     overlayWin.focus();
     overlayWin.webContents.focus();
+    // A fullscreen game keeps Hyprland's focus, which leaves the visible menu unclickable.
+    hyprlandWindow.focusOverlay(MENU_TITLE).catch(() => {});
     return { ok: true };
   } catch (error) {
     console.error("[overlay] menu failed:", error && error.message ? error.message : String(error));

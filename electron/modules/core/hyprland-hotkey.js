@@ -249,7 +249,9 @@ module.exports = {
   readBinds,
   install,
   remove,
+  runHyprctlAsync,
   readBindsAsync,
   installAsync,
   removeAsync,
+  evalLuaAsync,
 };

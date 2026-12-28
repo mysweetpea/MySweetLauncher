@@ -297,14 +297,14 @@ async function play(_event, gameId) {
     entry.startedMs = ms;
     entry.pending = false;
     startHeartbeat(entry);
-    broadcast({ gameId, running: true, pid: entry.pid, startedAt: new Date(ms).toISOString(), pending: false, paused: false });
+    broadcast({ gameId, name: entry.name || "", running: true, pid: entry.pid, startedAt: new Date(ms).toISOString(), pending: false, paused: false });
   };
 
   const finishEntry = (code, signal) => {
     if (entry.finished) return;
     entry.finished = true;
     releaseEntry(entry, db);
-    broadcast({ gameId, running: false, pid: entry.pid, code, signal });
+    broadcast({ gameId, name: entry.name || "", running: false, pid: entry.pid, code, signal });
     runGameScript(game.scripts?.postExit, { wait: false, game, plan });
     afterCloseWindow();
   };
@@ -387,7 +387,7 @@ async function play(_event, gameId) {
     }, HANDOFF_POLL_MS);
   }
 
-  broadcast({ gameId, running: true, pid: entry.pid, startedAt, pending: Boolean(entry.pending), paused: false });
+  broadcast({ gameId, name: entry.name || "", running: true, pid: entry.pid, startedAt, pending: Boolean(entry.pending), paused: false });
   runGameScript(game.scripts?.postLaunch, { wait: false, game, plan });
   afterLaunchWindow();
   return { gameId, pid: entry.pid, startedAt, runner: plan.runner };
@@ -531,6 +531,7 @@ function state() {
   const now = Date.now();
   return [...running.values()].map(entry => ({
     gameId: entry.gameId,
+    name: entry.name || "",
     pid: entry.pid,
     startedAt: new Date(entry.startedMs).toISOString(),
     seconds: sessionSeconds(entry, now),
@@ -565,6 +566,7 @@ function togglePlaytimePause() {
   for (const entry of changed) {
     broadcast({
       gameId: entry.gameId,
+      name: entry.name || "",
       running: true,
       pid: entry.pid,
       startedAt: new Date(entry.startedMs).toISOString(),

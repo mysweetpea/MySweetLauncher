@@ -147,10 +147,7 @@ export function InAppToasts() {
             <ToastIcon icon={payload.icon} kind={payload.kind} tone={payload.tone} />
             <div className="ia-body">
               <div className="ia-eyebrow">
-                <span className="ia-eyebrow-main">
-                  <i aria-hidden="true" />
-                  {eyebrowText}
-                </span>
+                <span className="ia-eyebrow-main">{eyebrowText}</span>
                 {rarityText ? <span className="ia-rarity">{rarityText}</span> : null}
               </div>
               <div className="ia-name">{payload.name || fallbackName}</div>

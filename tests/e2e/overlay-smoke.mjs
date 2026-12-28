@@ -4,7 +4,7 @@
  * Run: node tests/e2e/overlay-smoke.mjs
  */
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,6 +13,10 @@ import { _electron as electron } from "playwright";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const configDir = mkdtempSync(path.join(tmpdir(), "msp-e2e-overlay-config-"));
 const dataDir = mkdtempSync(path.join(tmpdir(), "msp-e2e-overlay-data-"));
+const stubsDir = mkdtempSync(path.join(tmpdir(), "msp-e2e-overlay-stubs-"));
+const sleepStub = path.join(stubsDir, "sleep.sh");
+writeFileSync(sleepStub, "#!/bin/sh\nsleep 60\n");
+chmodSync(sleepStub, 0o755);
 const env = {
   ...process.env,
   MSP_DISABLE_ONBOARDING: "1",
@@ -24,6 +28,17 @@ const env = {
 delete env.ELECTRON_RUN_AS_NODE;
 const errors = [];
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function waitFor(read, predicate, timeout = 8000, label = "condition") {
+  const started = Date.now();
+  let value;
+  for (;;) {
+    value = await read();
+    if (predicate(value)) return value;
+    if (Date.now() - started > timeout) throw new Error(`waitFor timed out: ${label} (last: ${JSON.stringify(value)})`);
+    await sleep(100);
+  }
+}
 
 const overlayState = app =>
   app.evaluate(({ BrowserWindow }) =>
@@ -81,6 +96,20 @@ async function main() {
     const page = await app.firstWindow({ timeout: 90000 });
     attachPageErrors(page);
     await page.waitForSelector('[data-testid="pnl-page"]', { timeout: 60000 });
+    // The in-app toast path depends on the launcher actually holding focus (the WM may take a
+    // beat to activate a freshly mapped window).
+    for (let i = 0; i < 50; i += 1) {
+      const mainFocused = await app.evaluate(({ BrowserWindow }) =>
+        Boolean(BrowserWindow.getAllWindows().find(win => win.mspMainWindow)?.isFocused())
+      );
+      if (mainFocused) break;
+      await sleep(100);
+    }
+    assert.equal(
+      await app.evaluate(({ BrowserWindow }) => Boolean(BrowserWindow.getAllWindows().find(win => win.mspMainWindow)?.isFocused())),
+      true,
+      "launcher window takes focus before the in-app toast check"
+    );
     assert.deepEqual(await overlayState(app), [], "no overlay window exists at idle");
     assert.equal(
       await app.evaluate(({ globalShortcut }) => globalShortcut.isRegistered("CommandOrControl+Alt+O")),
@@ -253,6 +282,101 @@ async function main() {
     }
     assert.equal(mainVisible, true, "Open launcher shows the main window");
 
+    // With a game running the menu centers on that game: its session, its achievement ledger
+    // (not the library-wide recent list), and a Stop button that actually ends the session.
+    const running = await page.evaluate(
+      stub =>
+        window.electron.msp.library.create({
+          name: "Overlay Sprint",
+          platform: "PC",
+          launchConfig: { runner: "native", executable: stub, args: "", workingDir: "", env: {}, prefix: "" },
+          trackingMode: "folder",
+        }),
+      sleepStub
+    );
+    assert.ok(running && running.id, "running fixture game created");
+    await page.evaluate(async gameId => {
+      await window.electron.msp.achievements.save({
+        gameId,
+        achievement: { apiName: "ACH_FIRST", name: "First Light", description: "Fixture unlock" },
+      });
+      await window.electron.msp.achievements.save({
+        gameId,
+        achievement: { apiName: "ACH_SECOND", name: "Second Wind", description: "Still locked" },
+      });
+      await window.electron.msp.achievements.unlock({
+        gameId,
+        apiName: "ACH_FIRST",
+        unlocked: true,
+        time: Math.floor(Date.now() / 1000),
+      });
+    }, running.id);
+    await page.evaluate(id => window.electron.msp.launch.play(id), running.id);
+    await waitFor(
+      () => page.evaluate(() => window.electron.msp.launch.state()),
+      stateList => stateList.some(item => item.gameId === running.id && !item.pending),
+      8000,
+      "fixture game running"
+    );
+    await page.evaluate(() => window.electron.msp.overlay.toggle());
+    menuWin = await waitFor(
+      () => overlayState(app).then(list => list.find(win => win.visible)),
+      Boolean,
+      6000,
+      "menu overlay opens while a game is running"
+    );
+    const runningText = await waitFor(
+      () => overlayText(app),
+      text => /Achievements/.test(text) && /Overlay Sprint/.test(text),
+      4000,
+      "running-game menu text"
+    );
+    assert.match(runningText, /Now playing/);
+    assert.match(runningText, /Overlay Sprint/);
+    assert.match(runningText, /Stop game/);
+    assert.match(runningText, /Achievements/);
+    assert.match(runningText, /First Light/);
+    assert.match(runningText, /Second Wind/);
+    assert.match(runningText, /1 \/ 2/, "menu reports the current game's progress");
+    const progressState = await app.evaluate(async ({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows().find(item => item.mspOverlay && !item.isDestroyed());
+      if (!win) return null;
+      return JSON.parse(
+        await win.webContents.executeJavaScript(
+          'JSON.stringify({ hidden: document.getElementById("ach-progress").hidden, transform: document.getElementById("ach-progress-fill").style.transform, now: document.getElementById("ach-progress").getAttribute("aria-valuenow") })'
+        )
+      );
+    });
+    assert.equal(progressState && progressState.hidden, false, "progress bar is shown for the running game");
+    assert.match(progressState.transform, /scaleX\(0\.5\)/, "progress fill is half way (1 of 2)");
+    assert.equal(progressState.now, "50");
+    assert.doesNotMatch(runningText, /Recent achievements/, "running game replaces the library-wide recent list");
+    assert.doesNotMatch(runningText, /Overlay Quest/, "another game's unlock is not shown for the running game");
+    const stopped = await app.evaluate(async ({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows().find(item => item.mspOverlay && !item.isDestroyed());
+      if (!win) return false;
+      return win.webContents.executeJavaScript(
+        '(() => { const button = document.querySelector("[data-testid=overlay-stop-0]"); if (!button) return false; button.click(); return true; })()'
+      );
+    });
+    assert.equal(stopped, true, "Stop button is reachable in the overlay menu");
+    await waitFor(
+      () => page.evaluate(() => window.electron.msp.launch.state()),
+      stateList => !stateList.some(item => item.gameId === running.id),
+      8000,
+      "Stop ends the running session"
+    );
+    const stoppedText = await waitFor(
+      () => overlayText(app),
+      text => /No game running/.test(text),
+      4000,
+      "menu returns to the idle state after stopping"
+    );
+    assert.match(stoppedText, /No game running/, "menu returns to the idle state after stopping");
+    assert.match(stoppedText, /Recent achievements/, "idle menu falls back to recent achievements");
+    await page.evaluate(() => window.electron.msp.overlay.toggle());
+    assert.equal(await waitOverlayCount(app, 0, 4000).then(list => list.length), 0, "menu closes after the running-game check");
+
     // The same chord typed into the focused launcher opens the menu (main-process global
     // shortcut covers games; this covers the launcher window on desktops where X grabs are absent).
     const waitMenuOpen = async () => {
@@ -301,6 +425,7 @@ async function main() {
     await app.close().catch(() => {});
     rmSync(configDir, { recursive: true, force: true });
     rmSync(dataDir, { recursive: true, force: true });
+    rmSync(stubsDir, { recursive: true, force: true });
   }
 }
 

@@ -36,7 +36,7 @@ renderer (src/shell, React)  ──►  window.electron  ──►  preload (ele
 | `msp:playnite:import` | `backupPath` | `ImportSummary` | `{ total, imported, skipped, failed, failures[], warnings[] }`. Existing game ids are skipped (idempotent). Emits `msp:playnite:progress` events `{processed,total,imported}` while running. |
 | `msp:launch:play` | `gameId` | `{ gameId, pid, startedAt, runner }` | Builds the launch plan, spawns detached, opens a `play_sessions` row. Errors: `MSP_LAUNCH` (no executable, missing file, not runnable, umu-run/Proton/wine missing, command not found), "Game is already running". |
 | `msp:launch:stop` | `gameId` | `{ stopped: boolean }` | Kills the whole process tree (snapshot + `MSP_LAUNCH_TOKEN` sweep), SIGTERM → 5 s → SIGKILL. Session finalizes on exit. |
-| `msp:launch:state` | — | `[{ gameId, pid, startedAt, seconds, pending }]` | Snapshot of running games. Broadcasts `msp:launch:state` (`pending: true` = steam/xdg-open handoff waiting for the game process; session opens on detection) `{ gameId, running, pid, startedAt? / code? signal? }` on start/exit. |
+| `msp:launch:state` | — | `[{ gameId, name, pid, startedAt, seconds, pending, paused }]` | Snapshot of running games. Broadcasts `msp:launch:state` (`pending: true` = steam/xdg-open handoff waiting for the game process; session opens on detection) `{ gameId, name, running, pid, startedAt? / code? signal?, pending?, paused?, seconds? }` on start/exit/pause. |
 | `msp:launch:pickExecutable` / `msp:launch:pickDirectory` | — | `string \| null` | Native file/folder pickers for the launch options dialog. |
 | `msp:import:scan` | `{ source, roots? }` (`steam` \| `heroic` \| `folders`) | `Preview` | Dry run, writes nothing: `{ source, roots, total, newCount, linkedCount, existingCount, missingCount, newNames[], linkedNames[], missingNames[], warnings[] }`. `folders` needs a non-empty `roots` array. |
 | `msp:import:run` | `{ source, roots? }` | `ImportSummary` | `{ source, total, imported, linked, existing, missing, missingInstalls, warnings[] }`. Idempotent; vanished entries are flagged `installed = 0`. |
@@ -113,12 +113,12 @@ confinement):
 |---|---|---|
 | `msp:overlay:toggle` | main window -> main | Toggle the menu (also exposed as `window.electron.msp.overlay.toggle()`). |
 | `msp:overlay:open` | main window -> main | Open the menu idempotently (`window.electron.msp.overlay.open()`); duplicate OS-shortcut toggles within 400 ms are ignored. |
-| `overlay:toast` / `overlay:init` / `overlay:prefs` / `overlay:toast-remove` | main -> overlay | Renderer updates only: add `{ id, name, game, icon, kind, tone, ms }`, set mode/corner, remove a card. |
+| `overlay:toast` / `overlay:init` / `overlay:prefs` / `overlay:toast-remove` | main -> overlay | Renderer updates only: add `{ id, name, game, icon, kind, tone, ms }`, set mode/corner/title, remove a card. The menu window uses its own title (`MySweetLauncher Overlay Menu`) so Hyprland can tell it apart from toast surfaces. |
 | `overlay:toast-ready` / `overlay:toast-failed` / `overlay:menu-ready` | overlay -> main | Renderer acknowledgements; ack timeout (1.5 s) triggers the desktop fallback. |
 | `overlay:menu-action` | overlay -> main | `"close"` or `"open-launcher"`. |
-| `get-running-game-sessions` | overlay -> main | Existing play-session snapshot (`canStop` mirrors the in-app Stop gate). |
-| `stop-game` | overlay -> main | Existing stop handler; the overlay passes `{ force: true }` only for stoppable sessions. |
-| `msp:achievements:state` | overlay -> main | Existing achievements state, used for the Recent achievements list. |
+| `overlay:menu-data` | overlay -> main | `{ sessions, current, recent }`: running sessions, the most recent active game's achievement ledger (unlocked-first sort, filtered rows dropped) with `counts` progress, and recent library unlocks for the idle state. |
+| `msp:launch:state` | overlay -> main | Same running-session snapshot the launcher uses; the menu polls it to keep paused/pending states and playtime live. |
+| `msp:launch:stop` | overlay -> main | Same stop handler as the in-app Stop button. |
 
 `getMainWindow()` / `getDialogOwner()` (`electron/modules/core/window-identity.js`) skip the
 `mspOverlay`-marked window so menus, dialogs, protocol focus and updates always target the

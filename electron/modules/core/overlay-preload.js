@@ -12,7 +12,7 @@ contextBridge.exposeInMainWorld("mspOverlay", {
   toastFailed: (id, message) => ipcRenderer.send("overlay:toast-failed", { id, message: String(message || "") }),
   menuReady: () => ipcRenderer.send("overlay:menu-ready"),
   menuAction: (action, payload) => ipcRenderer.invoke("overlay:menu-action", action, payload),
-  runningSessions: () => ipcRenderer.invoke("get-running-game-sessions"),
-  stopGame: (game, sessionId, options) => ipcRenderer.invoke("stop-game", game, sessionId, options || {}),
-  achievementsState: () => ipcRenderer.invoke("msp:achievements:state"),
+  menuData: () => ipcRenderer.invoke("overlay:menu-data"),
+  launchState: () => ipcRenderer.invoke("msp:launch:state"),
+  stopGame: gameId => ipcRenderer.invoke("msp:launch:stop", gameId),
 });
