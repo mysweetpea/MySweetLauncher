@@ -291,9 +291,9 @@ function HubGrid({ entries, inlineKey, inlineNode, className = "hub-grid", ...re
   const at = inlineNode && inlineKey ? entries.findIndex(entry => entry.key === inlineKey) : -1;
   const insertAfter = at >= 0 ? Math.min(entries.length - 1, Math.ceil((at + 1) / cols) * cols - 1) : -1;
   const offset = at >= 0 ? Math.round((at % cols) * (track + gap)) : 0;
-  useLayoutEffect(() => {
+  const placeCaret = useCallback(() => {
     const el = ref.current;
-    if (!el || at < 0 || !inlineNode) return;
+    if (!el || at < 0) return;
     const panel = el.querySelector(".hub-inline-view");
     if (!panel) return;
     const gridRect = el.getBoundingClientRect();
@@ -302,7 +302,18 @@ function HubGrid({ entries, inlineKey, inlineNode, className = "hub-grid", ...re
     const center = gridRect.left + offset + track / 2 - panelRect.left;
     const caret = Math.max(26, Math.min(panelRect.width - 26, center));
     panel.style.setProperty("--inline-caret", `${caret}px`);
-  }, [at, offset, track, cols, extra, gap, inlineKey]);
+  }, [at, offset, track]);
+  useLayoutEffect(() => {
+    placeCaret();
+  }, [placeCaret, cols, extra, gap, inlineKey]);
+  useEffect(() => {
+    const el = ref.current;
+    const panel = el && el.querySelector(".hub-inline-view");
+    if (!panel || typeof ResizeObserver !== "function") return undefined;
+    const observer = new ResizeObserver(placeCaret);
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [placeCaret, inlineKey]);
   const children = [];
   entries.forEach((entry, index) => {
     children.push(<Fragment key={entry.key}>{entry.node}</Fragment>);
