@@ -251,7 +251,7 @@ const HubTile = memo(
 
 /** Column count + unused right space of a CSS grid (positions the full-width inline view). */
 function useGridColumns(ref) {
-  const [grid, setGrid] = useState({ cols: 1, extra: 0 });
+  const [grid, setGrid] = useState({ cols: 1, extra: 0, track: 0, gap: 18 });
   const measure = useCallback(() => {
     const el = ref.current;
     if (!el) return;
@@ -262,7 +262,12 @@ function useGridColumns(ref) {
     const gap = parseFloat(style.columnGap) || 0;
     const used = tracks.reduce((sum, value) => sum + value, 0) + gap * Math.max(0, tracks.length - 1);
     const extra = Math.max(0, Math.round(el.clientWidth - used));
-    setGrid(prev => (prev.cols === count && prev.extra === extra ? prev : { cols: count, extra }));
+    const track = tracks[0] || 0;
+    setGrid(prev =>
+      prev.cols === count && prev.extra === extra && prev.track === track && prev.gap === gap
+        ? prev
+        : { cols: count, extra, track, gap }
+    );
   }, [ref]);
   useLayoutEffect(measure);
   useEffect(() => {
@@ -282,9 +287,10 @@ function useGridColumns(ref) {
 /** Grid wrapper that can slot a full-width inline panel directly below a chosen card's row. */
 function HubGrid({ entries, inlineKey, inlineNode, className = "hub-grid", ...rest }) {
   const ref = useRef(null);
-  const { cols, extra } = useGridColumns(ref);
+  const { cols, extra, track, gap } = useGridColumns(ref);
   const at = inlineNode && inlineKey ? entries.findIndex(entry => entry.key === inlineKey) : -1;
   const insertAfter = at >= 0 ? Math.min(entries.length - 1, Math.ceil((at + 1) / cols) * cols - 1) : -1;
+  const offset = at >= 0 ? Math.round((at % cols) * (track + gap)) : 0;
   const children = [];
   entries.forEach((entry, index) => {
     children.push(<Fragment key={entry.key}>{entry.node}</Fragment>);
@@ -293,7 +299,12 @@ function HubGrid({ entries, inlineKey, inlineNode, className = "hub-grid", ...re
     }
   });
   return (
-    <div ref={ref} className={className} style={{ "--hub-grid-extra": `${extra}px` }} {...rest}>
+    <div
+      ref={ref}
+      className={className}
+      style={{ "--hub-grid-extra": `${extra}px`, "--inline-offset": `${offset}px` }}
+      {...rest}
+    >
       {children}
     </div>
   );
@@ -1270,12 +1281,18 @@ export default function LibraryHub({
   };
 
   const inlineTitle = inlineTarget && inlineTarget.kind === "smart" ? inlineSmart && inlineSmart.name : inlineCollection && inlineCollection.title;
+  const inlineGames = inlineTarget
+    ? (inlineTarget.kind === "smart" ? orderedInlineSmart : orderedInlineCollection)
+    : [];
+  const inlineTileWidth = (Number(zoom) || 112) * 1.25;
+  const inlineNaturalWidth = Math.max(1, inlineGames.length) * inlineTileWidth + Math.max(0, inlineGames.length - 1) * 14 + 44;
   const inlineNode = inlineTarget ? (
     <div
       className="hub-inline-view"
       role="region"
       aria-label={inlineTitle ? `${inlineTitle} games` : "Collection games"}
       data-testid="hub-inline-view"
+      style={{ "--inline-width": `min(calc(100% + var(--hub-grid-extra, 0px)), ${inlineNaturalWidth}px)` }}
     >
       {renderCollectionView(inlineTarget, {
         inline: true,

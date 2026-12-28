@@ -9629,7 +9629,9 @@ html[data-reduce-motion="true"] .sc-card .set-hotkey-btn:hover:not(:disabled):no
   grid-column: 1 / -1;
   justify-self: start;
   position: relative;
-  width: calc(100% + var(--hub-grid-extra, 0px));
+  width: var(--inline-width, calc(100% + var(--hub-grid-extra, 0px)));
+  max-width: calc(100% + var(--hub-grid-extra, 0px));
+  margin-left: min(var(--inline-offset, 0px), calc(100% + var(--hub-grid-extra, 0px) - var(--inline-width, 100%)));
   min-width: 0;
   padding: 16px 20px 12px;
   border-radius: 22px;
@@ -9654,7 +9656,7 @@ html[data-reduce-motion="true"] .sc-card .set-hotkey-btn:hover:not(:disabled):no
   background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 58%, transparent), transparent);
   pointer-events: none;
 }
-.hub-inline-view .hub-tiles { padding: 4px 2px 4px; }
+.hub-inline-view .hub-tiles { padding: 4px 0; }
 .hub-hero-wrap > .hub-inline-view { margin-top: 16px; }
 .bstk.is-expanded .bstk-open { display: none; }
 .bstk.is-expanded .bstk-layer.l0,

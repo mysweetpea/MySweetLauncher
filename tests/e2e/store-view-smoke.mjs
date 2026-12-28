@@ -135,12 +135,22 @@ async function main() {
       const g = grid.getBoundingClientRect();
       const c = card.getBoundingClientRect();
       const cols = getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length;
-      return { dx: Math.abs(p.left - g.left), dw: Math.abs(p.width - g.width), below: p.top >= c.bottom, cols };
+      const tiles = [...panel.querySelectorAll(".pnl-tile")].map(tile => tile.getBoundingClientRect());
+      return {
+        dx: Math.abs(p.left - g.left),
+        fitsGrid: p.right <= g.right + 1,
+        shrinks: p.width < g.width - 40,
+        below: p.top >= c.bottom,
+        cols,
+        sameRow: tiles.length < 2 || Math.abs(tiles[0].top - tiles[1].top) < 2,
+      };
     });
     assert.ok(inlineFit, "inline view sits in the card grid");
-    assert.ok(inlineFit.dx < 2 && inlineFit.dw < 2, `inline view spans the full row width (dx ${inlineFit.dx}, dw ${inlineFit.dw})`);
+    assert.ok(inlineFit.dx < 2 && inlineFit.fitsGrid, "inline view stays aligned to the grid");
+    assert.ok(inlineFit.shrinks, "inline box is dynamically sized to its tiles");
+    assert.ok(inlineFit.sameRow, "inline box fits its game tiles on one row");
     assert.ok(inlineFit.below, "inline view appears below the collection card row");
-    assert.ok(inlineFit.cols > 1, "store grid is multi-column (guard for the full-width assertion)");
+    assert.ok(inlineFit.cols > 1, "store grid is multi-column (guard for the dynamic-width assertion)");
     const afterPaint = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await page.keyboard.press("Escape");
     await afterPaint();
