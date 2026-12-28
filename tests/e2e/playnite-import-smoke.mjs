@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
+import { openLibraryTools } from "./select.mjs";
 
 const require = createRequire(import.meta.url);
 const { writeLiteDb } = require("../helpers/litedb-v7-writer.cjs");
@@ -160,6 +161,7 @@ async function main() {
   await page.waitForSelector('[data-testid="library-empty"]', { timeout: 15000 });
 
   // ---- dry run
+  await openLibraryTools(page);
   await page.click('[data-testid="lib-import"]');
   await page.waitForSelector('[data-testid="playnite-import"]', { timeout: 5000 });
   await page.fill('[data-testid="pi-path"]', backupDir);
@@ -230,6 +232,7 @@ async function main() {
   );
 
   // ---- re-import is idempotent
+  await openLibraryTools(page);
   await page.click('[data-testid="lib-import"]');
   await page.waitForSelector('[data-testid="playnite-import"]', { timeout: 5000 });
   await page.click('[data-testid="pi-scan"]');

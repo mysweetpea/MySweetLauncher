@@ -38,7 +38,7 @@ Discover detail page.
 
 | Plugin | Port |
 |---|---|
-| **31 GameHoverDetails** | Library grid/list hover card (`#lib-hover`, fixed-position, pointer-events none): cover, platform, status, rating, playtime, play count, last played, release date, favourite/missing flags. |
+| **31 GameHoverDetails** | Library grid hover card (`#lib-hover`, in-card bottom overlay, pointer-events none): name, status/platform/playtime/rating/favourite/source chips, released date, last played/missing flags. |
 | **36 MindGame — Find a game to play** | Library header "Pick for me" → modal: pool from the current library view, filter Unplayed/Played/Anything + favourites only, random pick, "Pick another", "Open details". |
 | **37 Year In Review** (SparrowBrain) | Home page card: `library.yearReview(db, year)` aggregates `play_sessions` (total time, games played, active days, monthly histogram, top 5), achievements unlocked that year and games added; year navigation (2026 ← →). |
 | **39 Installation Status Updater** | Library header "Check installed files" → `library.verifyInstallations(db)`: re-checks every file-based launch executable (not Steam/emulator/command-runner entries, whose executables may live on PATH) and every imported `install_path`, updates `external_entries.installed`, and reports `Checked N launch paths · M missing: … · K import status flags updated`. |

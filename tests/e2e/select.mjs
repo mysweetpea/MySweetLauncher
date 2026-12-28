@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
 
+/** Open the classic library's Tools popover, where imports and utilities live. */
+export async function openLibraryTools(page) {
+  const trigger = page.locator('[data-testid="lib-tools"]');
+  await trigger.waitFor({ state: "visible", timeout: 5000 });
+  if ((await trigger.getAttribute("aria-expanded")) !== "true") await trigger.click();
+  await page.waitForSelector('[data-testid="lib-tools-menu"]', { state: "visible", timeout: 5000 });
+}
+
 /** Pick an option from the custom Select listbox (click trigger, assert one match, click, wait close). */
 export async function pickSelect(page, testid, label) {
   await page.click(`[data-testid="${testid}"]`);

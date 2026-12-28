@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
+import { openLibraryTools } from "./select.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const workDir = fs.mkdtempSync(path.join(tmpdir(), "msp-e2e-import-"));
@@ -131,6 +132,7 @@ async function main() {
   assert.equal((await cards()).length, 0, "nothing imported before user action");
 
   // ---------- open the import modal
+  await openLibraryTools(page);
   await page.click('[data-testid="lib-import-libraries"]');
   await page.waitForSelector('[data-testid="library-import"]', { timeout: 5000 });
 
@@ -177,6 +179,7 @@ async function main() {
   );
 
   // ---------- rescan is idempotent
+  await openLibraryTools(page);
   await page.click('[data-testid="lib-import-libraries"]');
   await page.waitForSelector('[data-testid="library-import"]', { timeout: 5000 });
   await page.click('[data-testid="steam-scan"]');
@@ -212,6 +215,7 @@ async function main() {
 
   // restore the executable → rescan clears the flag, no duplicate
   writeFile(path.join(drmfree, "Command Game", "run.sh"), "#!/usr/bin/env bash\nsleep 0.5\n", 0o755);
+  await openLibraryTools(page);
   await page.click('[data-testid="lib-import-libraries"]');
   await page.waitForSelector('[data-testid="library-import"]', { timeout: 5000 });
   await page.click('[data-testid="folders-scan"]');

@@ -16,6 +16,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { _electron as electron } from "playwright";
+import { openLibraryTools } from "./select.mjs";
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const workDir = fs.mkdtempSync(path.join(tmpdir(), "msp-e2e-plugins-"));
@@ -156,10 +157,11 @@ async function main() {
   await page.waitForSelector('[data-testid="game-card"]', { timeout: 15000 });
   await page.hover('[data-testid="game-card"]');
   await page.waitForSelector('[data-testid="lib-hover"]', { timeout: 5000 });
-  assert.match(await text('[data-testid="lib-hover"]'), /Hollow Knight/);
+  assert.match(await text('[data-testid="lib-hover"]'), /PC/, "hover card shows the platform chip");
   await page.mouse.move(5, 5);
   await page.waitForSelector('[data-testid="lib-hover"]', { state: "detached", timeout: 5000 });
 
+  await openLibraryTools(page);
   await page.click('[data-testid="lib-mindgame"]');
   await page.waitForSelector('[data-testid="mindgame-modal"]', { timeout: 5000 });
   await page.click('[data-testid="mg-pick"]');
@@ -167,6 +169,7 @@ async function main() {
   assert.ok((await text('[data-testid="mg-name"]')).length > 0);
   await page.click('[data-testid="mg-close"]');
 
+  await openLibraryTools(page);
   await page.click('[data-testid="lib-verify"]');
   await page.waitForSelector('[data-testid="lib-verify-result"]', { timeout: 10000 });
   assert.match(await text('[data-testid="lib-verify-result"]'), /Checked 0 launch paths/);

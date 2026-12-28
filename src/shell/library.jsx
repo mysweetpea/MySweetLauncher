@@ -1,5 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  CheckSquare,
+  Clock,
+  Copy,
+  Dices,
+  Download,
+  Ellipsis,
+  Filter,
+  Layers,
+  LayoutGrid,
+  List,
+  Plus,
+  Search,
+  ShieldCheck,
+  SlidersHorizontal,
+  Star,
+  Upload,
+} from "lucide-react";
 import { useSetting } from "./useSetting.js";
 import GameForm, { cleanError } from "./GameForm.jsx";
 import PlayniteImport from "./PlayniteImport.jsx";
@@ -20,6 +41,48 @@ import { formatPlaytime } from "./playtimeFormat.mjs";
 
 const api = () => window.electron.msp.library;
 const launchApi = () => window.electron.msp.launch;
+
+const isNeutralSettings = settings => {
+  if (!settings || typeof settings !== "object") return true;
+  return Object.values(settings).every(value => {
+    if (value == null || value === false || value === "") return true;
+    if (Array.isArray(value)) return value.length === 0;
+    if (typeof value === "object") return isNeutralSettings(value);
+    return false;
+  });
+};
+
+const isAllPreset = preset =>
+  Boolean(preset) &&
+  isNeutralSettings(preset.settings) &&
+  String(preset.name || "").trim().toLowerCase() === "all";
+
+const presetLabel = name => {
+  const lower = String(name || "").trim().toLowerCase();
+  if (lower === "singleplayer") return "Singleplayer";
+  if (lower === "multiplayer") return "Multiplayer";
+  return name;
+};
+
+const LIST_COL_NUMBERS = { name: 160, playtime: 92, other: 116, gap: 14 };
+const LIST_COL_WIDTHS = { cover: "var(--lib-list-cover)", name: "minmax(0, 1fr)", playtime: `${LIST_COL_NUMBERS.playtime}px`, other: `${LIST_COL_NUMBERS.other}px` };
+
+function formatDateLabel(value) {
+  if (!value) return "";
+  const text = String(value);
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (parts) {
+    const year = Number(parts[1]);
+    const month = Number(parts[2]) - 1;
+    const day = Number(parts[3]);
+    const date = new Date(year, month, day);
+    if (date.getFullYear() !== year || date.getMonth() !== month || date.getDate() !== day) return text;
+    return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  }
+  const date = new Date(text);
+  if (Number.isNaN(date.getTime())) return text;
+  return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+}
 
 const SORTS = [
   { id: "name", label: "Name" },
@@ -75,7 +138,7 @@ export function CoverPlaceholder({ name }) {
   );
 }
 
-function Cover({ game, className }) {
+function Cover({ game, className, children }) {
   return (
     <div className={"lib-cover" + (className ? ` ${className}` : "")}>
       {game.cover ? (
@@ -88,6 +151,7 @@ function Cover({ game, className }) {
       ) : (
         <CoverPlaceholder name={game.name} />
       )}
+      {children}
     </div>
   );
 }
@@ -95,7 +159,7 @@ function Cover({ game, className }) {
 function SelectFilter({ testId, label, value, onChange, options }) {
   return (
     <Select
-      className="lib-filter"
+      className={"lib-filter lib-filter-select" + (value ? " is-active" : "")}
       aria-label={label}
       data-testid={testId}
       value={value}
@@ -137,6 +201,7 @@ export function LibraryPage() {
   const [verifyResult, setVerifyResult] = useState(null);
   const [hover, setHover] = useState(null);
   const [presets, setPresets] = useState([]);
+  const allPreset = presets.find(isAllPreset);
   const [presetId, setPresetId] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [selectMode, setSelectMode] = useState(false);
@@ -146,6 +211,45 @@ export function LibraryPage() {
   const [recompOpen, setRecompOpen] = useState(false);
   const [coverSize, setCoverSize] = useSetting("mspCoverSize", "medium");
   const [hideNames, setHideNames] = useSetting("mspHideNames", false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [displayOpen, setDisplayOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const toolsRef = useRef(null);
+  const displayRef = useRef(null);
+  const filtersRef = useRef(null);
+
+  useEffect(() => {
+    if (!toolsOpen && !displayOpen && !filtersOpen) return undefined;
+    const onPointer = event => {
+      if (event.target.closest && event.target.closest(".msp-select-menu")) return;
+      if (toolsOpen && toolsRef.current && !toolsRef.current.contains(event.target)) setToolsOpen(false);
+      if (displayOpen && displayRef.current && !displayRef.current.contains(event.target)) setDisplayOpen(false);
+      if (filtersOpen && filtersRef.current && !filtersRef.current.contains(event.target)) setFiltersOpen(false);
+    };
+    const onKey = event => {
+      if (event.key !== "Escape") return;
+      if (document.querySelector(".msp-select-menu")) return;
+      const focusTrigger = ref => ref.current?.querySelector("button")?.focus();
+      if (toolsOpen) {
+        focusTrigger(toolsRef);
+        setToolsOpen(false);
+      }
+      if (displayOpen) {
+        focusTrigger(displayRef);
+        setDisplayOpen(false);
+      }
+      if (filtersOpen) {
+        focusTrigger(filtersRef);
+        setFiltersOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointer, true);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer, true);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, [toolsOpen, displayOpen, filtersOpen]);
 
   useEffect(() => {
     const timer = setTimeout(() => setQ(search), 150);
@@ -155,16 +259,38 @@ export function LibraryPage() {
   useEffect(() => {
     api()
       .presets()
-      .then(setPresets)
+      .then(list => {
+        setPresets(list);
+        const all = list.find(isAllPreset);
+        if (all) {
+          setPresetId(String(all.id));
+          setSort(all.sort || "name");
+          setDir(all.dir === "desc" ? "desc" : "asc");
+        }
+      })
       .catch(() => {});
   }, []);
 
+  const activeFacetCount = [platformId, genreId, tagId, categoryId, showHidden ? "hidden" : ""].filter(Boolean).length;
+
+  const applyPresetSort = preset => {
+    setSort(preset.sort || "name");
+    setDir(preset.dir === "desc" ? "desc" : "asc");
+  };
+
   const applyPreset = preset => {
-    setPresetId(preset ? String(preset.id) : "");
-    if (preset) {
-      setSort(preset.sort || "name");
-      setDir(preset.dir === "desc" ? "desc" : "asc");
+    if (!preset) return;
+    if (!isAllPreset(preset) && presetId === String(preset.id)) {
+      if (allPreset) {
+        setPresetId(String(allPreset.id));
+        applyPresetSort(allPreset);
+      } else {
+        setPresetId("");
+      }
+      return;
     }
+    setPresetId(String(preset.id));
+    applyPresetSort(preset);
   };
 
   const toggleSelected = id => {
@@ -230,7 +356,29 @@ export function LibraryPage() {
     refresh();
   }, [refresh]);
 
-  const anyFilter = Boolean(q || statusId || platformId || genreId || tagId || categoryId || presetId || showHidden);
+  const [listFieldFlags, setListFieldFlags] = useState({ platform: false, status: false, rating: false });
+  useEffect(() => {
+    setListFieldFlags(prev => {
+      const next = {
+        platform: prev.platform || games.some(game => Boolean(game.platform?.name)),
+        status: prev.status || games.some(game => Boolean(game.status?.name)),
+        rating: prev.rating || games.some(game => game.rating != null),
+      };
+      return next.platform === prev.platform && next.status === prev.status && next.rating === prev.rating ? prev : next;
+    });
+  }, [games]);
+  const listColumns = [{ id: "name", label: "Game" }];
+  if (listFieldFlags.platform) listColumns.push({ id: "platform", label: "Platform" });
+  if (listFieldFlags.status) listColumns.push({ id: "status", label: "Status" });
+  if (listFieldFlags.rating) listColumns.push({ id: "rating", label: "Rating" });
+  listColumns.push({ id: "playtime", label: "Playtime" }, { id: "released", label: "Released" });
+  const listTemplate = [LIST_COL_WIDTHS.cover, ...listColumns.map(column => LIST_COL_WIDTHS[column.id] || LIST_COL_WIDTHS.other)].join(" ");
+  const listFixedWidth =
+    listColumns.reduce((sum, column) => sum + (LIST_COL_NUMBERS[column.id] ?? LIST_COL_NUMBERS.other), 0) +
+    listColumns.length * LIST_COL_NUMBERS.gap;
+  const listMinStyle = `calc(var(--lib-list-cover) + ${listFixedWidth}px)`;
+
+  const anyFilter = Boolean(q || statusId || platformId || genreId || tagId || categoryId || (presetId && String(allPreset?.id) !== presetId) || showHidden);
   const clearFilters = () => {
     setSearch("");
     setQ("");
@@ -239,13 +387,19 @@ export function LibraryPage() {
     setGenreId("");
     setTagId("");
     setCategoryId("");
-    setPresetId("");
     setShowHidden(false);
+    const wasAllPreset = Boolean(allPreset) && String(allPreset.id) === presetId;
+    setPresetId(allPreset ? String(allPreset.id) : "");
+    if (allPreset && !wasAllPreset) applyPresetSort(allPreset);
   };
 
   const changeSort = id => {
     setSort(id);
     setDir(DESC_FIRST.has(id) ? "desc" : "asc");
+  };
+
+  const changeDir = () => {
+    setDir(dir === "asc" ? "desc" : "asc");
   };
 
   const verifyInstall = async () => {
@@ -269,72 +423,165 @@ export function LibraryPage() {
   };
 
   return (
-    <article className="page page-wide" data-testid="library-page">
-      <div className="lib-head">
-        <div>
-          <div className="page-eyebrow">Your library</div>
-          <h1 className="page-title">Library</h1>
+    <article className="page page-wide lib-page" data-testid="library-page">
+      <header className="lib-head">
+        <div className="lib-title-row">
+          <h1 className="lib-title">Library</h1>
+          <span className="lib-count" data-testid="lib-count">
+            {loaded ? `${games.length.toLocaleString()} ${games.length === 1 ? "game" : "games"}` : "…"}
+          </span>
         </div>
         <div className="lib-head-actions">
-          <button className="btn" data-testid="lib-import-libraries" onClick={() => setImportingLibs(true)}>
-            Import libraries
-          </button>
-          <button className="btn" data-testid="lib-import" onClick={() => setImporting(true)}>
-            Import from Playnite
-          </button>
-          <button className="btn" data-testid="lib-mindgame" onClick={() => setMindOpen(true)}>
-            Pick for me
-          </button>
-          <button className="btn" data-testid="lib-verify" onClick={verifyInstall} disabled={verifying}>
-            {verifying ? "Checking…" : "Check installed files"}
-          </button>
+          <label className="lib-search-wrap">
+            <Search size={14} aria-hidden="true" />
+            <input
+              className="lib-search"
+              type="search"
+              placeholder="Search library…"
+              aria-label="Search library"
+              data-testid="lib-search"
+              value={search}
+              onChange={event => setSearch(event.target.value)}
+            />
+          </label>
+          <div className="lib-view-toggle" role="group" aria-label="View">
+            <button
+              type="button"
+              className={"lib-icon-btn" + (view === "grid" ? " is-active" : "")}
+              data-testid="lib-view-grid"
+              aria-label="Grid view"
+              title="Grid view"
+              aria-pressed={view === "grid"}
+              onClick={() => setView("grid")}
+            >
+              <LayoutGrid size={15} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className={"lib-icon-btn" + (view === "list" ? " is-active" : "")}
+              data-testid="lib-view-list"
+              aria-label="List view"
+              title="List view"
+              aria-pressed={view === "list"}
+              onClick={() => setView("list")}
+            >
+              <List size={15} aria-hidden="true" />
+            </button>
+          </div>
           <button
-            className={"btn" + (selectMode ? " active" : "")}
+            type="button"
+            className={"lib-icon-btn" + (selectMode ? " is-active" : "")}
             data-testid="lib-select"
+            aria-label={selectMode ? "Stop selecting games" : "Select games"}
+            title={selectMode ? "Stop selecting" : "Select games"}
+            aria-pressed={selectMode}
             onClick={() => {
               setSelectMode(!selectMode);
               setSelected(new Set());
               setBulkMsg("");
             }}
           >
-            Select
+            <CheckSquare size={15} aria-hidden="true" />
           </button>
-          <button className="btn" data-testid="lib-recomp" onClick={() => setRecompOpen(true)}>
-            Recomps
-          </button>
-          <button
-            className="btn"
-            data-testid="lib-duplicates"
-            onClick={() =>
-              api()
-                .duplicates()
-                .then(setDups)
-                .catch(e => setError(cleanError(e)))
-            }
-          >
-            Duplicates
-          </button>
-          <button className="btn btn-primary" data-testid="lib-add" onClick={() => setAdding(true)}>
-            Add game
-          </button>
-        </div>
-      </div>
-
-      {presets.length > 0 && (
-        <div className="lib-presets" data-testid="lib-presets">
-          {presets.map(preset => (
+          <div className="lib-menu-wrap" ref={toolsRef}>
             <button
-              key={preset.id}
               type="button"
-              className={"btn btn-sm lib-preset" + (presetId === String(preset.id) ? " active" : "")}
-              data-testid={`lib-preset-${preset.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
-              onClick={() => applyPreset(presetId === String(preset.id) ? null : preset)}
+              className={"lib-icon-btn" + (toolsOpen ? " is-active" : "")}
+              data-testid="lib-tools"
+              aria-label="Library tools"
+              title="Library tools"
+              aria-haspopup="dialog"
+              aria-expanded={toolsOpen}
+              onClick={() => {
+                setDisplayOpen(false);
+                setFiltersOpen(false);
+                setToolsOpen(open => !open);
+              }}
             >
-              {preset.name}
+              <Ellipsis size={16} aria-hidden="true" />
             </button>
-          ))}
+            {toolsOpen && (
+              <div className="lib-pop lib-tools-menu" role="dialog" aria-label="Library tools" data-testid="lib-tools-menu">
+                <button
+                  type="button"
+                  className="lib-menu-item"
+                  data-testid="lib-mindgame"
+                  onClick={() => {
+                    setToolsOpen(false);
+                    setMindOpen(true);
+                  }}
+                >
+                  <Dices size={14} aria-hidden="true" /> Pick for me
+                </button>
+                <button
+                  type="button"
+                  className="lib-menu-item"
+                  data-testid="lib-verify"
+                  disabled={verifying}
+                  onClick={() => {
+                    setToolsOpen(false);
+                    verifyInstall();
+                  }}
+                >
+                  <ShieldCheck size={14} aria-hidden="true" /> {verifying ? "Checking files…" : "Check installed files"}
+                </button>
+                <div className="lib-menu-sep" role="separator" />
+                <button
+                  type="button"
+                  className="lib-menu-item"
+                  data-testid="lib-import-libraries"
+                  onClick={() => {
+                    setToolsOpen(false);
+                    setImportingLibs(true);
+                  }}
+                >
+                  <Download size={14} aria-hidden="true" /> Import libraries
+                </button>
+                <button
+                  type="button"
+                  className="lib-menu-item"
+                  data-testid="lib-import"
+                  onClick={() => {
+                    setToolsOpen(false);
+                    setImporting(true);
+                  }}
+                >
+                  <Upload size={14} aria-hidden="true" /> Import from Playnite
+                </button>
+                <div className="lib-menu-sep" role="separator" />
+                <button
+                  type="button"
+                  className="lib-menu-item"
+                  data-testid="lib-recomp"
+                  onClick={() => {
+                    setToolsOpen(false);
+                    setRecompOpen(true);
+                  }}
+                >
+                  <Layers size={14} aria-hidden="true" /> Recomps
+                </button>
+                <button
+                  type="button"
+                  className="lib-menu-item"
+                  data-testid="lib-duplicates"
+                  onClick={() => {
+                    setToolsOpen(false);
+                    api()
+                      .duplicates()
+                      .then(setDups)
+                      .catch(e => setError(cleanError(e)));
+                  }}
+                >
+                  <Copy size={14} aria-hidden="true" /> Duplicates
+                </button>
+              </div>
+            )}
+          </div>
+          <button className="btn btn-primary lib-add-btn" data-testid="lib-add" onClick={() => setAdding(true)}>
+            <Plus size={15} aria-hidden="true" /> Add game
+          </button>
         </div>
-      )}
+      </header>
 
       {selectMode && (
         <div className="lib-bulkbar" data-testid="lib-bulk">
@@ -425,122 +672,163 @@ export function LibraryPage() {
       )}
 
       <div className="lib-toolbar">
-        <input
-          className="lib-search"
-          type="search"
-          placeholder="Search library…"
-          aria-label="Search library"
-          data-testid="lib-search"
-          value={search}
-          onChange={event => setSearch(event.target.value)}
-        />
-        <Select
-          className="lib-filter"
-          aria-label="Sort by"
-          data-testid="lib-sort"
-          value={sort}
-          onChange={event => changeSort(event.target.value)}
-        >
-          {SORTS.map(option => (
-            <option key={option.id} value={option.id}>
-              Sort: {option.label}
-            </option>
-          ))}
-        </Select>
-        <button
-          type="button"
-          className="btn btn-sm"
-          data-testid="lib-dir"
-          aria-label="Sort direction"
-          onClick={() => setDir(dir === "asc" ? "desc" : "asc")}
-        >
-          {dir === "asc" ? "↑ Asc" : "↓ Desc"}
-        </button>
-        <SelectFilter
-          testId="lib-filter-status"
-          label="Status"
-          value={statusId}
-          onChange={setStatusId}
-          options={lookups?.completionStatuses || []}
-        />
-        <SelectFilter
-          testId="lib-filter-platform"
-          label="Platform"
-          value={platformId}
-          onChange={setPlatformId}
-          options={lookups?.platforms || []}
-        />
-        <SelectFilter
-          testId="lib-filter-genre"
-          label="Genre"
-          value={genreId}
-          onChange={setGenreId}
-          options={lookups?.genres || []}
-        />
-        <SelectFilter
-          testId="lib-filter-tag"
-          label="Tag"
-          value={tagId}
-          onChange={setTagId}
-          options={lookups?.tags || []}
-        />
-        <SelectFilter
-          testId="lib-filter-category"
-          label="Category"
-          value={categoryId}
-          onChange={setCategoryId}
-          options={lookups?.categories || []}
-        />
-        <label className="lib-check">
-          <input
-            type="checkbox"
-            data-testid="lib-show-hidden"
-            checked={showHidden}
-            onChange={event => setShowHidden(event.target.checked)}
+        {presets.length > 0 && (
+          <div className="lib-presets" data-testid="lib-presets">
+            {presets.map(preset => (
+              <button
+                key={preset.id}
+                type="button"
+                className={"lib-preset" + (presetId === String(preset.id) ? " active" : "")}
+                data-testid={`lib-preset-${preset.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
+                onClick={() => applyPreset(preset)}
+              >
+                {presetLabel(preset.name)}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="lib-toolbar-main">
+          <div className="lib-sort-group">
+            <Select
+              className="lib-filter lib-sort-select"
+              aria-label="Sort by"
+              data-testid="lib-sort"
+              value={sort}
+              onChange={event => changeSort(event.target.value)}
+            >
+              {SORTS.map(option => (
+                <option key={option.id} value={option.id}>
+                  Sort: {option.label}
+                </option>
+              ))}
+            </Select>
+            <button
+              type="button"
+              className="lib-filter lib-dir-btn"
+              data-testid="lib-dir"
+              aria-label={dir === "asc" ? "Sort ascending, click to sort descending" : "Sort descending, click to sort ascending"}
+              title={dir === "asc" ? "Sort descending" : "Sort ascending"}
+              onClick={changeDir}
+            >
+              {dir === "asc" ? <ArrowUp size={13} aria-hidden="true" /> : <ArrowDown size={13} aria-hidden="true" />}
+            </button>
+          </div>
+          <SelectFilter
+            testId="lib-filter-status"
+            label="Status"
+            value={statusId}
+            onChange={setStatusId}
+            options={lookups?.completionStatuses || []}
           />
-          Show hidden
-        </label>
-        <div className="lib-view-toggle" role="group" aria-label="View">
-          <button
-            type="button"
-            className={"btn btn-sm" + (view === "grid" ? " active" : "")}
-            data-testid="lib-view-grid"
-            onClick={() => setView("grid")}
-          >
-            Grid
-          </button>
-          <button
-            type="button"
-            className={"btn btn-sm" + (view === "list" ? " active" : "")}
-            data-testid="lib-view-list"
-            onClick={() => setView("list")}
-          >
-            List
-          </button>
+          <div className="lib-menu-wrap" ref={filtersRef}>
+            <button
+              type="button"
+              className={"lib-filter lib-filters-btn" + (activeFacetCount || filtersOpen ? " is-active" : "")}
+              data-testid="lib-filters"
+              aria-label={activeFacetCount ? `Filters (${activeFacetCount} active)` : "Filters"}
+              title="Filters"
+              aria-haspopup="dialog"
+              aria-expanded={filtersOpen}
+              onClick={() => {
+                setToolsOpen(false);
+                setDisplayOpen(false);
+                setFiltersOpen(open => !open);
+              }}
+            >
+              <Filter size={13} aria-hidden="true" /> Filters
+              {activeFacetCount > 0 && <span className="lib-filter-count">{activeFacetCount}</span>}
+            </button>
+            {filtersOpen && (
+              <div className="lib-pop lib-filters-pop" role="dialog" aria-label="Filters">
+                <SelectFilter
+                  testId="lib-filter-platform"
+                  label="Platform"
+                  value={platformId}
+                  onChange={setPlatformId}
+                  options={lookups?.platforms || []}
+                />
+                <SelectFilter
+                  testId="lib-filter-genre"
+                  label="Genre"
+                  value={genreId}
+                  onChange={setGenreId}
+                  options={lookups?.genres || []}
+                />
+                <SelectFilter
+                  testId="lib-filter-tag"
+                  label="Tag"
+                  value={tagId}
+                  onChange={setTagId}
+                  options={lookups?.tags || []}
+                />
+                <SelectFilter
+                  testId="lib-filter-category"
+                  label="Category"
+                  value={categoryId}
+                  onChange={setCategoryId}
+                  options={lookups?.categories || []}
+                />
+                <label className="lib-pop-check">
+                  <input
+                    type="checkbox"
+                    data-testid="lib-show-hidden"
+                    checked={showHidden}
+                    onChange={event => setShowHidden(event.target.checked)}
+                  />
+                  Show hidden games
+                </label>
+              </div>
+            )}
+          </div>
+          <div className="lib-menu-wrap" ref={displayRef}>
+            <button
+              type="button"
+              className={"lib-filter lib-display-btn" + (displayOpen || hideNames || coverSize !== "medium" ? " is-active" : "")}
+              data-testid="lib-display"
+              aria-label="Layout options"
+              title="Layout options"
+              aria-haspopup="dialog"
+              aria-expanded={displayOpen}
+              onClick={() => {
+                setToolsOpen(false);
+                setFiltersOpen(false);
+                setDisplayOpen(open => !open);
+              }}
+            >
+              <SlidersHorizontal size={13} aria-hidden="true" /> Layout
+            </button>
+            {displayOpen && (
+              <div className="lib-pop lib-display-pop" role="dialog" aria-label="Layout options">
+                <div className="lib-pop-head">Cover size</div>
+                <Select
+                  className="lib-filter lib-display-select"
+                  aria-label="Cover size"
+                  data-testid="lib-cover-size"
+                  value={coverSize}
+                  onChange={event => setCoverSize(event.target.value)}
+                >
+                  <option value="small">Small</option>
+                  <option value="medium">Medium</option>
+                  <option value="large">Large</option>
+                </Select>
+                <label className="lib-pop-check">
+                  <input
+                    type="checkbox"
+                    data-testid="lib-hide-names"
+                    checked={Boolean(hideNames)}
+                    onChange={event => setHideNames(event.target.checked)}
+                  />
+                  Hide game names
+                </label>
+              </div>
+            )}
+          </div>
+          {anyFilter && (
+            <button type="button" className="lib-clear-link" data-testid="lib-clear-active" onClick={clearFilters}>
+              Clear
+            </button>
+          )}
         </div>
-        <Select
-          className="lib-filter"
-          aria-label="Cover size"
-          data-testid="lib-cover-size"
-          value={coverSize}
-          onChange={event => setCoverSize(event.target.value)}
-        >
-          <option value="small">Covers: small</option>
-          <option value="medium">Covers: medium</option>
-          <option value="large">Covers: large</option>
-        </Select>
-        <label className="lib-check">
-          <input
-            type="checkbox"
-            data-testid="lib-hide-names"
-            checked={Boolean(hideNames)}
-            onChange={event => setHideNames(event.target.checked)}
-          />
-          Hide names
-        </label>
-        <span className="lib-count" data-testid="lib-count">
-          {loaded ? `${games.length} ${games.length === 1 ? "game" : "games"}` : "…"}
-        </span>
       </div>
 
       {error && (
@@ -581,118 +869,157 @@ export function LibraryPage() {
           className={`lib-grid size-${coverSize}${hideNames ? " hide-names" : ""}${selectMode ? " selecting" : ""}`}
           data-testid="lib-grid"
         >
-          {games.map(game => (
-            <button
-              key={game.id}
-              type="button"
-              className={"lib-card" + (selected.has(game.id) ? " selected" : "")}
-              data-testid="game-card"
-              onClick={() => (selectMode ? toggleSelected(game.id) : navigate(`/library/${game.id}`))}
-              onMouseEnter={event => {
-                const rect = event.currentTarget.getBoundingClientRect();
-                setHover({ game, x: Math.min(rect.right + 10, window.innerWidth - 272), y: Math.max(8, Math.min(rect.top, window.innerHeight - 230)) });
-              }}
-              onMouseLeave={() => setHover(null)}
-            >
-              <Cover game={game} />
-              {selectMode && (
-                <span className="lib-sel-mark" data-testid="card-sel-mark">
-                  {selected.has(game.id) ? "✓" : ""}
-                </span>
-              )}
-              <div className="lib-card-body">
-                <div className="lib-card-name">{game.name}</div>
-                <div className="lib-card-meta">
-                  {running[game.id] && (
-                    <span className="lib-running" data-testid="card-running">
-                      ● Running
-                    </span>
-                  )}
-                  {game.missing && (
-                    <span className="lib-missing" data-testid="card-missing">
-                      Missing
-                    </span>
-                  )}
-                  {game.platform?.name && <span>{game.platform.name}</span>}
-                  {game.status?.name && <span className="lib-badge">{game.status.name}</span>}
-                </div>
-                <div className="lib-card-sub">
-                  {game.rating != null ? `${game.rating} / 5` : "Unrated"} ·{" "}
-                  {formatPlaytime(game.playtimeSeconds)}
-                </div>
-              </div>
-            </button>
-          ))}
-        </div>
-      ) : (
-        <div className="lib-list" data-testid="lib-list">
-          {games.map(game => (
-            <button
-              key={game.id}
-              type="button"
-              className="lib-row"
-              data-testid="game-row"
-              onClick={() => (selectMode ? toggleSelected(game.id) : navigate(`/library/${game.id}`))}
-              onMouseEnter={event => {
-                const rect = event.currentTarget.getBoundingClientRect();
-                setHover({ game, x: Math.min(rect.right - 280, window.innerWidth - 272), y: Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - 230)) });
-              }}
-              onMouseLeave={() => setHover(null)}
-            >
-              <Cover game={game} className="small" />
-              <span className="lib-row-name">
-                {game.name}
+          {games.map(game => {
+            const play = game.playtimeSeconds > 0 ? formatPlaytime(game.playtimeSeconds) : "";
+            const year = /^(\d{4})/.exec(game.releaseDate || "")?.[1] || "";
+            const hasMeta = Boolean(game.status?.name || year || play || game.rating != null);
+            const hasHoverInfo = Boolean(
+              game.status?.name || game.platform?.name || play || game.rating != null || game.favorite ||
+                game.source || game.releaseDate || game.lastPlayedAt || game.missing
+            );
+            return (
+              <button
+                key={game.id}
+                type="button"
+                className={"lib-card" + (selected.has(game.id) ? " selected" : "")}
+                data-testid="game-card"
+                onClick={() => (selectMode ? toggleSelected(game.id) : navigate(`/library/${game.id}`))}
+                onMouseEnter={() => {
+                  if (!selectMode) setHover(game.id);
+                }}
+                onMouseLeave={() => setHover(current => (current === game.id ? null : current))}
+              >
+              <Cover game={game}>
                 {running[game.id] && (
-                  <span className="lib-running" data-testid="row-running">
-                    {" "}
-                    ● Running
+                  <span className="lib-card-flag lib-card-flag-running" data-testid="card-running">
+                    <span className="lib-flag-dot" aria-hidden="true" /> Running
                   </span>
                 )}
                 {game.missing && (
-                  <span className="lib-missing" data-testid="row-missing">
-                    {" "}
+                  <span className="lib-card-flag lib-card-flag-missing" data-testid="card-missing">
                     Missing
                   </span>
                 )}
+                {selectMode && (
+                  <span className="lib-sel-mark" data-testid="card-sel-mark">
+                    {selected.has(game.id) ? <Check size={12} strokeWidth={3} aria-hidden="true" /> : null}
+                  </span>
+                )}
+                {!selectMode && hover === game.id && hasHoverInfo && (
+                  <div className="lib-hover" data-testid="lib-hover" aria-hidden="true">
+                    <div className="lib-hover-chips">
+                      {game.status?.name && <span className="lib-hover-chip">{game.status.name}</span>}
+                      {game.platform?.name && <span className="lib-hover-chip">{game.platform.name}</span>}
+                      {play && (
+                        <span className="lib-hover-chip">
+                          <Clock size={10} aria-hidden="true" /> {play}
+                        </span>
+                      )}
+                      {game.rating != null && (
+                        <span className="lib-hover-chip">
+                          <Star size={10} aria-hidden="true" /> {game.rating}/5
+                        </span>
+                      )}
+                      {game.favorite && (
+                        <span className="lib-hover-chip lib-hover-chip-fav">
+                          <Star size={10} aria-hidden="true" /> Favourite
+                        </span>
+                      )}
+                      {game.source && <span className="lib-hover-chip">{game.source}</span>}
+                    </div>
+                    {(game.releaseDate || game.lastPlayedAt || game.missing) && (
+                      <div className="lib-hover-facts">
+                        {game.releaseDate && (
+                          <span className="lib-hover-fact">Released {formatDateLabel(game.releaseDate)}</span>
+                        )}
+                        {game.lastPlayedAt && (
+                          <span className="lib-hover-fact">
+                            <Clock size={11} aria-hidden="true" /> Last played {formatDateLabel(game.lastPlayedAt)}
+                          </span>
+                        )}
+                        {game.missing && <span className="lib-hover-fact">Files missing</span>}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </Cover>
+                <div className="lib-card-body">
+                  <div className="lib-card-name">{game.name}</div>
+                  {hasMeta && (
+                    <div className="lib-card-meta">
+                      {game.status?.name && <span className="lib-card-status">{game.status.name}</span>}
+                      {year && <span className="lib-card-year">{year}</span>}
+                      {play && (
+                        <span className="lib-card-playtime">
+                          <Clock size={11} aria-hidden="true" /> {play}
+                        </span>
+                      )}
+                      {game.rating != null && (
+                        <span className="lib-card-rating">
+                          <Star size={11} aria-hidden="true" /> {game.rating}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="lib-list" data-testid="lib-list">
+          <div className="lib-list-head" style={{ gridTemplateColumns: listTemplate, minWidth: listMinStyle }}>
+            <span />
+            {listColumns.map(column => (
+              <span key={column.id} className={column.id === "playtime" || column.id === "released" ? "is-num" : ""}>
+                {column.label}
               </span>
-              <span className="lib-row-cell">{game.platform?.name || "—"}</span>
-              <span className="lib-row-cell">{game.status?.name || "—"}</span>
-              <span className="lib-row-cell">
-                {game.rating != null ? `${game.rating}/5` : "—"}
-              </span>
-              <span className="lib-row-cell">{formatPlaytime(game.playtimeSeconds)}</span>
-              <span className="lib-row-cell">{game.releaseDate || "—"}</span>
+            ))}
+          </div>
+          {games.map(game => (
+            <button
+              key={game.id}
+              type="button"
+              className={"lib-row" + (selected.has(game.id) ? " selected" : "")}
+              style={{ gridTemplateColumns: listTemplate, minWidth: listMinStyle }}
+              data-testid="game-row"
+              onClick={() => (selectMode ? toggleSelected(game.id) : navigate(`/library/${game.id}`))}
+            >
+              <Cover game={game} className="small" />
+              {listColumns.map(column => {
+                if (column.id === "name") {
+                  return (
+                    <span key="name" className="lib-row-name">
+                      <span className="lib-row-name-text">{game.name}</span>
+                      {running[game.id] && (
+                        <span className="lib-running" data-testid="row-running">
+                          {" "}
+                          ● Running
+                        </span>
+                      )}
+                      {game.missing && (
+                        <span className="lib-missing" data-testid="row-missing">
+                          {" "}
+                          Missing
+                        </span>
+                      )}
+                    </span>
+                  );
+                }
+                if (column.id === "platform") return <span key="platform" className="lib-row-cell">{game.platform?.name || ""}</span>;
+                if (column.id === "status") return <span key="status" className="lib-row-cell">{game.status?.name || ""}</span>;
+                if (column.id === "rating") return <span key="rating" className="lib-row-cell">{game.rating != null ? `${game.rating}/5` : ""}</span>;
+                if (column.id === "playtime") {
+                  return (
+                    <span key="playtime" className="lib-row-cell is-num">
+                      {game.playtimeSeconds > 0 ? formatPlaytime(game.playtimeSeconds) : ""}
+                    </span>
+                  );
+                }
+                return <span key="released" className="lib-row-cell is-num">{formatDateLabel(game.releaseDate)}</span>;
+              })}
             </button>
           ))}
-        </div>
-      )}
-
-      {hover && (
-        <div className="lib-hover" data-testid="lib-hover" style={{ left: hover.x, top: hover.y }}>
-          <div className="lib-hover-cover">
-            {hover.game.cover ? (
-              <img src={`msp-artwork://art/${hover.game.id}/cover?v=${encodeURIComponent(hover.game.updatedAt || "")}`} alt="" />
-            ) : (
-              <span>{hover.game.name.slice(0, 1)}</span>
-            )}
-          </div>
-          <div className="lib-hover-body">
-            <div className="lib-hover-name">{hover.game.name}</div>
-            <div className="muted-text lib-hover-line" data-testid="lib-hover-meta">
-              {hover.game.platform?.name || "—"}
-              {hover.game.status?.name ? ` · ${hover.game.status.name}` : ""}
-              {hover.game.rating != null ? ` · ${hover.game.rating}/5` : ""}
-            </div>
-            <div className="muted-text lib-hover-line">
-              {formatPlaytime(hover.game.playtimeSeconds)} · {hover.game.playCount || 0}× played
-              {hover.game.lastPlayedAt ? ` · last ${String(hover.game.lastPlayedAt).slice(0, 10)}` : ""}
-            </div>
-            <div className="muted-text lib-hover-line">
-              {hover.game.releaseDate || "—"}
-              {hover.game.favorite ? " · ★ favourite" : ""}
-              {hover.game.missing ? " · ⚠ missing" : ""}
-            </div>
-          </div>
         </div>
       )}
 

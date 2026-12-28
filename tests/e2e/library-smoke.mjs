@@ -151,7 +151,7 @@ async function main() {
   // sort by name asc / desc
   await pick(page, "lib-sort", "Sort: Name");
   await waitCards(page, 2);
-  assert.match(await page.textContent('[data-testid="lib-dir"]'), /Asc/);
+  assert.strictEqual(await page.getAttribute('[data-testid="lib-dir"]', "aria-label"), "Sort ascending, click to sort descending", "ascending sort button should expose current state and action");
   assert.deepEqual(await cardNames(page), ["Celeste", "Hollow Knight"]);
   await page.click('[data-testid="lib-dir"]');
   await page.waitForFunction(
@@ -175,6 +175,24 @@ async function main() {
   );
   await page.click('[data-testid="lib-view-grid"]');
   await waitCards(page, 2);
+
+  // Filters + Layout popovers: open, toggle, close on outside click / Escape
+  await page.click('[data-testid="lib-filters"]');
+  await page.waitForSelector(".lib-filters-pop", { timeout: 3000 });
+  await page.click('[data-testid="lib-show-hidden"]');
+  await page.waitForSelector('[data-testid="lib-clear-active"]', { timeout: 3000 });
+  await page.mouse.click(8, 8);
+  await page.waitForSelector(".lib-filters-pop", { state: "detached", timeout: 3000 });
+  await page.click('[data-testid="lib-clear-active"]');
+  await page.waitForSelector('[data-testid="lib-clear-active"]', { state: "detached", timeout: 3000 });
+  await page.click('[data-testid="lib-display"]');
+  await page.waitForSelector(".lib-display-pop", { timeout: 3000 });
+  await page.click('[data-testid="lib-hide-names"]');
+  await page.waitForFunction(() => document.querySelector(".lib-grid")?.classList.contains("hide-names"), null, { timeout: 3000 });
+  await page.click('[data-testid="lib-hide-names"]');
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(".lib-display-pop", { state: "detached", timeout: 3000 });
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-testid")), "lib-display");
 
   // detail page renders fields + honest placeholder
   await page.locator('[data-testid="game-card"]', { hasText: "Hollow Knight" }).click();
