@@ -328,7 +328,7 @@ function useTileWindow(gridRef, count, zoom) {
       const colGap = parseFloat(style.columnGap) || 0;
       const rowGap = parseFloat(style.rowGap) || 0;
       const width = grid.clientWidth;
-      const track = Math.min(width, Math.max(1, zoom * 1.25));
+      const track = Math.min(width, Math.max(1, zoom * COVER_TILE_SCALE));
       const columns = tileColumns(width, track, colGap);
       // Row pitch from the CSS constants (art 2:3 + the caption block) — deterministic, so the
       // padding, the scroll height and the window maths can never disagree across re-measures.
@@ -1292,7 +1292,7 @@ export default function LibraryHub({
       role="region"
       aria-label={inlineTitle ? `${inlineTitle} games` : "Collection games"}
       data-testid="hub-inline-view"
-      style={{ "--inline-width": `min(calc(100% + var(--hub-grid-extra, 0px)), calc(${inlineNaturalWidth}px + var(--inline-chrome, 42px)))` }}
+      style={{ "--inline-width": `min(var(--inline-max), calc(${inlineNaturalWidth}px + var(--inline-chrome)))` }}
     >
       {renderCollectionView(inlineTarget, {
         inline: true,

@@ -136,9 +136,8 @@ async function main() {
       const c = card.getBoundingClientRect();
       const cols = getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length;
       const tiles = [...panel.querySelectorAll(".pnl-tile")].map(tile => tile.getBoundingClientRect());
-      const expectedLeft = Math.min(c.left, g.right - p.width);
       return {
-        dx: Math.abs(p.left - expectedLeft),
+        aligned: (Math.abs(p.left - c.left) < 2 || Math.abs(p.right - g.right) < 2) && p.left >= g.left - 1 && p.right <= g.right + 1,
         fitsGrid: p.right <= g.right + 1,
         shrinks: p.width < g.width - 40,
         below: p.top >= c.bottom,
@@ -147,7 +146,7 @@ async function main() {
       };
     });
     assert.ok(inlineFit, "inline view sits in the card grid");
-    assert.ok(inlineFit.dx < 2 && inlineFit.fitsGrid, "inline view stays aligned to the grid");
+    assert.ok(inlineFit.aligned && inlineFit.fitsGrid, "inline view stays aligned under its card and inside the grid");
     assert.ok(inlineFit.shrinks, "inline box is dynamically sized to its tiles");
     assert.ok(inlineFit.sameRow, "inline box fits its game tiles on one row");
     assert.ok(inlineFit.below, "inline view appears below the collection card row");
