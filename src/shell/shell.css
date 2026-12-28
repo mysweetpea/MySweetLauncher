@@ -9628,12 +9628,13 @@ html[data-reduce-motion="true"] .sc-card .set-hotkey-btn:hover:not(:disabled):no
 .hub-inline-view {
   --inline-max: calc(100% + var(--hub-grid-extra, 0px));
   --inline-chrome: 42px;
+  --inline-margin: min(var(--inline-offset, 0px), calc(var(--inline-max) - var(--inline-width, var(--inline-max))));
   grid-column: 1 / -1;
   justify-self: start;
   position: relative;
   width: var(--inline-width, var(--inline-max));
   max-width: var(--inline-max);
-  margin-left: min(var(--inline-offset, 0px), calc(var(--inline-max) - var(--inline-width, var(--inline-max))));
+  margin-left: var(--inline-margin);
   min-width: 0;
   padding: 16px 20px 12px;
   border-radius: 22px;
@@ -9658,6 +9659,22 @@ html[data-reduce-motion="true"] .sc-card .set-hotkey-btn:hover:not(:disabled):no
   background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 58%, transparent), transparent);
   pointer-events: none;
 }
+.hub-inline-view::after {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: var(--inline-caret, 50%);
+  width: 12px;
+  height: 12px;
+  transform: translateX(-50%) rotate(45deg);
+  border-top-left-radius: 3px;
+  background: color-mix(in srgb, var(--surface) 92%, var(--accent) 8%);
+  border-left: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+  box-shadow: -2px -2px 8px -4px color-mix(in srgb, var(--accent) 50%, transparent);
+  pointer-events: none;
+}
+.hub-hero-wrap > .hub-inline-view { --inline-caret: 50%; }
 .hub-inline-view .hub-tiles { padding: 4px 0; }
 .hub-hero-wrap > .hub-inline-view { margin-top: 16px; }
 .bstk.is-expanded .bstk-open { display: none; }

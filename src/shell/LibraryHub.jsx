@@ -291,6 +291,18 @@ function HubGrid({ entries, inlineKey, inlineNode, className = "hub-grid", ...re
   const at = inlineNode && inlineKey ? entries.findIndex(entry => entry.key === inlineKey) : -1;
   const insertAfter = at >= 0 ? Math.min(entries.length - 1, Math.ceil((at + 1) / cols) * cols - 1) : -1;
   const offset = at >= 0 ? Math.round((at % cols) * (track + gap)) : 0;
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || at < 0 || !inlineNode) return;
+    const panel = el.querySelector(".hub-inline-view");
+    if (!panel) return;
+    const gridRect = el.getBoundingClientRect();
+    const panelRect = panel.getBoundingClientRect();
+    if (!panelRect.width) return;
+    const center = gridRect.left + offset + track / 2 - panelRect.left;
+    const caret = Math.max(26, Math.min(panelRect.width - 26, center));
+    panel.style.setProperty("--inline-caret", `${caret}px`);
+  }, [at, offset, track, cols, extra, gap, inlineKey, inlineNode]);
   const children = [];
   entries.forEach((entry, index) => {
     children.push(<Fragment key={entry.key}>{entry.node}</Fragment>);
@@ -302,7 +314,7 @@ function HubGrid({ entries, inlineKey, inlineNode, className = "hub-grid", ...re
     <div
       ref={ref}
       className={className}
-      style={{ "--hub-grid-extra": `${extra}px`, "--inline-offset": `${offset}px` }}
+      style={{ "--hub-grid-extra": `${extra}px`, "--inline-offset": `${offset}px`, "--hub-track": `${track}px` }}
       {...rest}
     >
       {children}
