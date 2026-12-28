@@ -748,9 +748,7 @@ export default function LibraryHub({
   }, []);
   // Right-click target (collection card key -> the same view object the full page uses).
   let inlineTarget = null;
-  if (peekKey === "all") {
-    inlineTarget = { kind: "collection", key: "all" };
-  } else if (peekKey && peekKey.startsWith("smart:")) {
+  if (peekKey && peekKey.startsWith("smart:")) {
     inlineTarget = { kind: "smart", id: peekKey.slice("smart:".length) };
   } else if (peekKey) {
     inlineTarget = { kind: "collection", key: peekKey };
@@ -758,12 +756,14 @@ export default function LibraryHub({
   const inlineSmart = inlineTarget && inlineTarget.kind === "smart"
     ? smartViews.find(item => item.id === inlineTarget.id) || null
     : null;
+  const inlineKind = inlineTarget ? inlineTarget.kind : "";
+  const inlineKey = inlineTarget ? inlineTarget.key : null;
   const inlineCollection = useMemo(
     () =>
-      inlineTarget && inlineTarget.kind === "collection"
-        ? collectionByKey(hub, inlineTarget.key) || stores.find(item => item.key === inlineTarget.key) || null
+      inlineKind === "collection"
+        ? collectionByKey(hub, inlineKey) || stores.find(item => item.key === inlineKey) || null
         : null,
-    [inlineTarget && inlineTarget.kind, inlineTarget && inlineTarget.key, hub, stores] // eslint-disable-line react-hooks/exhaustive-deps
+    [inlineKind, inlineKey, hub, stores]
   );
   const smartScope = activeSmart ? smartOrderScope(activeSmart.id) : "";
   const orderedSmartGames = useMemo(
@@ -1020,7 +1020,7 @@ export default function LibraryHub({
         );
       }
       const scope = smartOrderScope(smartItem.id);
-      const games = orderedGames || orderGames(smartItem.games, gameOrder[scope]);
+      const games = orderedGames ?? orderGames(smartItem.games, gameOrder[scope]);
       const smartBytes = formatBytes(smartItem.games.reduce((sum, game) => sum + (game.sizeBytes || 0), 0));
       return (
         <div className="hub-view">
@@ -1087,7 +1087,7 @@ export default function LibraryHub({
         </div>
       );
     }
-    const games = orderedGames || orderGames(coll.games, gameOrder[coll.key]);
+    const games = orderedGames ?? orderGames(coll.games, gameOrder[coll.key]);
     let icon;
     let iconClass = "";
     if (coll.key === "all") {
