@@ -1,4 +1,4 @@
-import { ArrowRight, HardDrive, LayoutGrid } from "lucide-react";
+import { HardDrive, LayoutGrid } from "lucide-react";
 import { storeMarkOf } from "./customStores.mjs";
 import { StoreLogo } from "./wizardIcons.jsx";
 import { formatBytes } from "./smartCollections.mjs";
@@ -61,9 +61,6 @@ export default function StoreBanner({ title, games = [], bytes, installedCount, 
           {newCount} new
         </span>
       ) : null}
-      <span className="bstb-open" aria-hidden="true">
-        Games <ArrowRight size={11} />
-      </span>
       {onOpen ? <RightClickHint /> : null}
     </button>
   );

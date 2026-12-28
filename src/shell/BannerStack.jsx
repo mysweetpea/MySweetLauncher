@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ArrowRight, HardDrive, LayoutGrid, Sparkles } from "lucide-react";
+import { HardDrive, LayoutGrid, Sparkles } from "lucide-react";
 import { ArtCross, useArtCycle } from "./ArtCycle.jsx";
 import { COLLECTION_CYCLE_MS, artOrder } from "./artCycle.mjs";
 import { artworkUrl, formatBytes } from "./smartCollections.mjs";
@@ -9,8 +9,8 @@ import RightClickHint from "./RightClickHint.jsx";
 /**
  * A collection as a small deck of 16:9 banners (the "Banner stack"): its newest game sits in
  * front, the next two peek out above it. Every 2.5 minutes the deck turns to the next game in the
- * collection (newest first); hover or focus holds it still. Hover also spreads the deck and
- * shows the Open pill.
+ * collection (newest first); hover or focus holds it still. Hover also spreads the deck and shows
+ * the glyph-only right-click hint in the card corner.
  */
 function artOf(game) {
   if (!game) return "";
@@ -107,9 +107,6 @@ export default function BannerStack({
           {newCount} new
         </span>
       ) : null}
-      <span className="bstk-open" aria-hidden="true">
-        Games <ArrowRight size={11} />
-      </span>
       {onOpen ? <RightClickHint /> : null}
     </button>
   );

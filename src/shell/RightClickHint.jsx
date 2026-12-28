@@ -1,6 +1,7 @@
 /**
- * Right-click hint for collection cards: a tiny mouse glyph with the right button lit, shown
- * beside/under the Games pill on hover. Deliberately glyph-only — no label.
+ * Right-click hint for collection cards: a tiny mouse glyph with the right button lit, shown in
+ * the card's top-right corner on hover (shifted left when an edit pencil shares the corner).
+ * Deliberately glyph-only — no label, no Games pill.
  */
 export default function RightClickHint() {
   return (

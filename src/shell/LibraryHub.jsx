@@ -758,7 +758,8 @@ export default function LibraryHub({
   const handleSave = async input => {
     const saved = await onSaveSmart(input);
     setModal(null);
-    if (saved && saved.id) openView({ kind: "smart", id: saved.id });
+    // Creating a new smart collection opens it; editing from a hub card stays on the hub.
+    if (saved && saved.id && !input.id) openView({ kind: "smart", id: saved.id });
   };
 
   const handleDelete = async id => {
@@ -1189,6 +1190,7 @@ export default function LibraryHub({
       icon = <CategoryIcon icon={coll.icon} size={20} />;
     }
     const isStore = coll.key.startsWith("store:");
+    const customStore = isStore ? customStoreByLabel(coll.title) : null;
     const meta = isStore
       ? `${coll.installedCount || 0} installed · ${coll.games.length} owned`
       : `${coll.games.length} game${coll.games.length === 1 ? "" : "s"}${
@@ -1312,6 +1314,18 @@ export default function LibraryHub({
           iconClass={iconClass}
           title={coll.title}
           meta={meta}
+          action={
+            customStore ? (
+              <button
+                type="button"
+                className="btn btn-sm hub-edit"
+                data-testid="hub-edit-store"
+                onClick={() => setStoreDialog({ store: customStore })}
+              >
+                <Pencil size={13} aria-hidden="true" /> Edit store
+              </button>
+            ) : undefined
+          }
         />
         <Chips
           items={[...allChips, ...smartChips, ...rowChips, ...looseChips, ...storeChips]}
@@ -1417,20 +1431,31 @@ export default function LibraryHub({
                 return {
                   key: smart.key,
                   node: (
-                    <BannerStack
-                      testId={`hub-smart-${smart.id}`}
-                      title={smart.name}
-                      smart
-                      rules={smart.rulesText}
-                      games={games}
-                      keepOrder={saved}
-                      cycleMs={collectionCycleMs}
-                      newCount={newCounts.get(`smart:${smart.id}`) || 0}
-                      expanded={peekKey === smart.key}
-                      onExpand={() => togglePeek(smart.key)}
-                      onOpen={() => openView({ kind: "smart", id: smart.id })}
-                      drag={cardDragProps("smart", smart.key, smartCards)}
-                    />
+                    <div className="hub-smart-item">
+                      <BannerStack
+                        testId={`hub-smart-${smart.id}`}
+                        title={smart.name}
+                        smart
+                        rules={smart.rulesText}
+                        games={games}
+                        keepOrder={saved}
+                        cycleMs={collectionCycleMs}
+                        newCount={newCounts.get(`smart:${smart.id}`) || 0}
+                        expanded={peekKey === smart.key}
+                        onExpand={() => togglePeek(smart.key)}
+                        onOpen={() => openView({ kind: "smart", id: smart.id })}
+                        drag={cardDragProps("smart", smart.key, smartCards)}
+                      />
+                      <button
+                        type="button"
+                        className="hub-card-edit"
+                        aria-label={`Edit ${smart.name} smart collection`}
+                        data-testid={`hub-smart-edit-${smart.id}`}
+                        onClick={() => setModal({ smart })}
+                      >
+                        <Pencil size={13} aria-hidden="true" />
+                      </button>
+                    </div>
                   ),
                 };
               }),
@@ -1577,7 +1602,7 @@ export default function LibraryHub({
                         {custom && (
                           <button
                             type="button"
-                            className="hub-store-edit"
+                            className="hub-card-edit"
                             aria-label={`Edit ${item.title} store`}
                             data-testid={`hub-store-edit-${item.key}`}
                             onClick={() => setStoreDialog({ store: custom })}

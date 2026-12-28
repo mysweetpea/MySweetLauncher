@@ -5995,15 +5995,6 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
 .bstk-meta svg { flex: none; color: var(--ice); }
 .bstk-sep { width: 1px; height: 10px; flex: none; background: color-mix(in srgb, var(--text) 30%, transparent); }
 .bstk-rules { font-size: 11px; color: color-mix(in srgb, var(--text) 74%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px var(--sh-mid); }
-.bstk-open {
-  position: absolute; top: 32px; right: 14px; z-index: 5; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px 0 9px;
-  border-radius: 999px; border: 1px solid color-mix(in srgb, var(--text) 22%, transparent);
-  background: color-mix(in srgb, var(--bg) 62%, transparent); color: var(--text); font-size: 11px; font-weight: 650;
-  box-shadow: 0 6px 14px var(--sh-soft);
-  opacity: 0; transform: translateY(-4px); pointer-events: none; backdrop-filter: blur(6px);
-  transition: opacity .2s ease, transform .26s cubic-bezier(.2, .8, .2, 1), background .2s ease, color .2s ease;
-}
-.bstk:hover .bstk-open, .bstk:focus-visible .bstk-open { opacity: 1; transform: none; background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 
 .bstk-new {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 0 18px;
@@ -6085,15 +6076,6 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
    ellipsizing at the default zoom; the size item stays on one line */
 .bstb-meta-item:first-child > span { white-space: normal; overflow-wrap: anywhere; }
 .bstb-meta svg { flex: none; color: var(--ice); }
-.bstb-open {
-  position: absolute; top: 12px; right: 12px; z-index: 5; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px 0 9px;
-  border-radius: 999px; border: 1px solid color-mix(in srgb, var(--text) 22%, transparent);
-  background: color-mix(in srgb, var(--bg) 62%, transparent); color: var(--text); font-size: 11px; font-weight: 650;
-  box-shadow: 0 6px 14px var(--sh-soft);
-  opacity: 0; transform: translateY(-4px); pointer-events: none; backdrop-filter: blur(6px);
-  transition: opacity .2s ease, transform .26s cubic-bezier(.2, .8, .2, 1), background .2s ease, color .2s ease;
-}
-.bstb:hover .bstb-open, .bstb:focus-visible .bstb-open { opacity: 1; transform: none; background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 
 .hub-footnote { display: flex; align-items: center; gap: 7px; font-size: 11px; color: var(--faint); }
 .hub-footnote svg { flex: none; color: var(--ice); opacity: .85; }
@@ -6645,22 +6627,22 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
    Custom stores round 2: store editor dialog, hub store row add/edit,
    Folder Scan store tint, wizard builder edit + web-search panel
    ============================================================ */
-.hub-store-item { position: relative; display: flex; min-width: 0; }
-.hub-store-item > .bstb { width: 100%; }
-.hub-store-edit {
-  position: absolute; top: 12px; right: 12px; z-index: 2; width: 30px; height: 30px;
+.hub-smart-item, .hub-store-item { position: relative; display: flex; min-width: 0; }
+.hub-smart-item > .bstk, .hub-store-item > .bstb { width: 100%; }
+.hub-card-edit {
+  position: absolute; top: 12px; right: 12px; z-index: 6; width: 30px; height: 30px;
   display: inline-grid; place-items: center; border-radius: 10px; cursor: pointer;
   color: var(--text); background: color-mix(in srgb, var(--surface) 78%, transparent);
   border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
   opacity: .8;
   transition: opacity .18s ease, border-color .16s ease, color .16s ease, background .16s ease;
 }
-/* the custom-store pencil takes the corner: no Open pill on those banners */
-.hub-store-item:has(.hub-store-edit) .bstb-open { display: none; }
-.hub-store-item:hover .hub-store-edit,
-.hub-store-item:focus-within .hub-store-edit { opacity: 1; }
-.hub-store-edit:hover { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
-.hub-store-edit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hub-store-item:hover .hub-card-edit, .hub-store-item:focus-within .hub-card-edit,
+.hub-smart-item:hover .hub-card-edit, .hub-smart-item:focus-within .hub-card-edit { opacity: 1; }
+/* smart cards reserve 24px on top for the deck peek: keep the pencil inside the front card */
+.hub-smart-item > .hub-card-edit { top: 36px; }
+.hub-card-edit:hover { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+.hub-card-edit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .st-ed-modal { width: min(560px, 100%); }
 .st-ed-head { display: flex; align-items: center; gap: 12px; }
@@ -6732,8 +6714,8 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
 @keyframes wzIconIn { from { opacity: 0; transform: scale(.84); } to { opacity: 1; transform: none; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .hub-store-edit, .st-ed-search, .st-ed-delbox, .st-ed-preview img, .msp-editor .wz-newstore-prev img { animation: none; transition: none; }
-  .hub-store-edit, .hub-store-edit:hover { transform: none; }
+  .hub-card-edit, .st-ed-search, .st-ed-delbox, .st-ed-preview img, .msp-editor .wz-newstore-prev img { animation: none; transition: none; }
+  .hub-card-edit, .hub-card-edit:hover { transform: none; }
 }
 
 /* Artwork picker: per-tile enlarge button + full-size preview lightbox */
@@ -6833,7 +6815,10 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
 .bstk-fresh { top: 32px; right: 12px; }
 .bstb-fresh { top: 12px; right: 12px; }
 /* custom-store cards keep the pencil in the top-right corner: the badge sits left of it */
-.hub-store-item:has(.hub-store-edit) .bstb-fresh { right: 52px; }
+.hub-store-item:has(.hub-card-edit) .bstb-fresh,
+.hub-smart-item:has(.hub-card-edit) .bstk-fresh { right: 52px; }
+/* smart pencils sit at top 36; keep the new badge's centre level with them */
+.hub-smart-item:has(.hub-card-edit) .bstk-fresh { top: 39px; }
 .bstk:hover .bstk-fresh, .bstk:focus-visible .bstk-fresh,
 .bstb:hover .bstb-fresh, .bstb:focus-visible .bstb-fresh { opacity: 0; }
 @keyframes hubFreshIn { from { opacity: 0; transform: translateY(-4px) scale(.9); } to { opacity: 1; transform: none; } }
@@ -9679,7 +9664,6 @@ html[data-reduce-motion="true"] .sc-card .set-hotkey-btn:hover:not(:disabled):no
 .hub-hero-wrap > .hub-inline-view { --inline-caret: 50%; }
 .hub-inline-view .hub-tiles { padding: 4px 0; }
 .hub-hero-wrap > .hub-inline-view { margin-top: 16px; }
-.bstk.is-expanded .bstk-open { display: none; }
 .bstk.is-expanded .bstk-layer.l0,
 .bstb.is-expanded {
   border-color: color-mix(in srgb, var(--accent) 62%, transparent);
@@ -9720,6 +9704,7 @@ body.has-inline-view .topbar:focus-within { opacity: 1; filter: none; }
 }
 /* Base transitions live on the selectors (not the toggled state) so closing the tray animates back. */
 .hub .hub-grid > .bstk:not(.bstk-new),
+.hub .hub-grid > .hub-smart-item,
 .hub .hub-grid > .hub-store-item { transition: opacity 320ms cubic-bezier(.22, 1, .36, 1), filter 320ms cubic-bezier(.22, 1, .36, 1); }
 .hub .hub-grid > .bstk-new {
   transition: opacity 320ms cubic-bezier(.22, 1, .36, 1), filter 320ms cubic-bezier(.22, 1, .36, 1),
@@ -9740,6 +9725,7 @@ body.has-inline-view .topbar:focus-within { opacity: 1; filter: none; }
 
 .hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .bstk:not(.is-expanded),
 .hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .bstk-new,
+.hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .hub-smart-item:not(:has(.is-expanded)),
 .hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .hub-store-item:not(:has(.is-expanded)) {
   opacity: .4;
   filter: saturate(.58);
@@ -9748,6 +9734,8 @@ body.has-inline-view .topbar:focus-within { opacity: 1; filter: none; }
 .hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .bstk:not(.is-expanded):focus-visible,
 .hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .bstk-new:hover,
 .hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .bstk-new:focus-visible,
+.hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .hub-smart-item:not(:has(.is-expanded)):hover,
+.hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .hub-smart-item:not(:has(.is-expanded)):focus-within,
 .hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .hub-store-item:not(:has(.is-expanded)):hover,
 .hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .hub-store-item:not(:has(.is-expanded)):focus-within {
   opacity: 1;
@@ -9838,11 +9826,13 @@ body.has-inline-view .topbar:focus-within { opacity: 1; filter: none; }
   .hub .hub-sec-head,
   .hub .hub-grid > .bstk:not(.bstk-new),
   .hub .hub-grid > .bstk-new,
+  .hub .hub-grid > .hub-smart-item,
   .hub .hub-grid > .hub-store-item,
   .hub-inline-view .hub-tile-grip,
   body.has-inline-view .topbar,
   .hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .bstk:not(.is-expanded),
   .hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .bstk-new,
+  .hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .hub-smart-item:not(:has(.is-expanded)),
   .hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .hub-store-item:not(:has(.is-expanded)) { transition: none; }
 }
 
@@ -9857,9 +9847,13 @@ body.has-inline-view .topbar:focus-within { opacity: 1; filter: none; }
   transition: opacity .2s ease, transform .26s cubic-bezier(.2, .8, .2, 1);
 }
 .card-rmb svg { width: 13px; height: 16px; display: block; }
-.bstk .card-rmb { top: 64px; right: 14px; }
-.bstb .card-rmb { top: 44px; right: 12px; }
+.bstk .card-rmb { top: 32px; right: 14px; }
+.bstb .card-rmb { top: 12px; right: 12px; }
+/* cards with an edit pencil in the corner drop the hint just to its left. Smart cards reserve 24px
+   for the deck peek and the pencil sits at top 36; store cards lift 3px on hover, so 17 keeps the
+   hint level with the pencil on screen. */
+.hub-smart-item:has(.hub-card-edit) .card-rmb { top: 38px; right: 50px; }
+.hub-store-item:has(.hub-card-edit) .card-rmb { top: 17px; right: 50px; }
 .bstk:hover .card-rmb, .bstk:focus-visible .card-rmb,
 .bstb:hover .card-rmb, .bstb:focus-visible .card-rmb { opacity: 1; transform: none; }
-.bstk.is-expanded .card-rmb, .bstb.is-expanded .card-rmb,
-.hub-store-item:has(.hub-store-edit) .card-rmb { display: none; }
+.bstk.is-expanded .card-rmb, .bstb.is-expanded .card-rmb { display: none; }
