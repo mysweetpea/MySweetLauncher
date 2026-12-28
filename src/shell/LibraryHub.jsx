@@ -76,8 +76,6 @@ function namesOf(games) {
 
 /** Play time is missing: the tile still says so instead of leaving the meta row blank. */
 const EMPTY_PLAYTIME = "No playtime recorded";
-/** Shorter empty-playtime label for the narrow collection shelf cards. */
-const EMPTY_PLAYTIME_COMPACT = "No playtime";
 
 /** Tile meta line: the completion status when set (period only in the tooltip) + play time. */
 function tileStatus(game) {
@@ -175,10 +173,6 @@ function useReorderDrag(store, setStore, persist) {
 
 /** Tiles that play the entrance stagger (the rest render at once — 600 animations at once was the cost). */
 const GRID_ANIMATED_TILES = 24;
-/** Shared by the drawer's CSS grid-row transition and the unmount timer after close. */
-const PEEK_REVEAL_MS = 340;
-/** Rows rendered per page in a collection preview; more load as the list is scrolled. */
-const PEEK_PAGE = 24;
 
 const sameUpdate = (a, b) => a === b || (Boolean(a) && Boolean(b) && a.buildId === b.buildId && a.version === b.version);
 
@@ -255,235 +249,52 @@ const HubTile = memo(
     prev.handlers === next.handlers
 );
 
-/** Horizontal shelf inside a right-click preview attached directly under its collection card. */
-function CollectionPeek({ title, games = [], onTileClick, onMenu, onClose }) {
-  const noop = () => {};
-  const [limit, setLimit] = useState(PEEK_PAGE);
-  const [slider, setSlider] = useState({ left: 0, max: 0, visible: 0 });
-  const [partialKey, setPartialKey] = useState("");
-  const listRef = useRef(null);
-  const trackRef = useRef(null);
-  const rafRef = useRef(0);
-  const dragCleanupRef = useRef(null);
-  useEffect(() => () => {
-    if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    if (dragCleanupRef.current) dragCleanupRef.current();
-  }, []);
-  const ids = games.map(game => game.id);
-  const shown = games.slice(0, limit);
-  const syncSlider = el => {
-    const max = Math.max(0, el.scrollWidth - el.clientWidth);
-    const visible = el.clientWidth;
-    const left = Math.min(el.scrollLeft, max);
-    setSlider(prev => (prev.left === left && prev.max === max && prev.visible === visible ? prev : { left, max, visible }));
-    // Hide labels on cards clipped by either shelf edge so only a clean cover peeks in.
-    const box = el.getBoundingClientRect();
-    const from = box.left;
-    const to = box.right;
-    const cut = [];
-    [...el.children].forEach((child, index) => {
-      const rect = child.getBoundingClientRect();
-      const clippedLeft = rect.left < from - 1;
-      const clippedRight = rect.right > to + 1;
-      if ((clippedLeft || clippedRight) && rect.right > from && rect.left < to) cut.push(index);
-    });
-    const nextKey = cut.join(",");
-    setPartialKey(prev => (prev === nextKey ? prev : nextKey));
-  };
-  const partial = new Set(partialKey ? partialKey.split(",").map(Number) : []);
-  useEffect(() => {
-    const el = listRef.current;
-    if (!el) return undefined;
-    syncSlider(el);
-    if (typeof ResizeObserver !== "function") return undefined;
-    const observer = new ResizeObserver(() => syncSlider(el));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [games, limit]); // eslint-disable-line react-hooks/exhaustive-deps
-  const onScroll = event => {
-    const el = event.currentTarget;
-    if (!rafRef.current) {
-      rafRef.current = requestAnimationFrame(() => {
-        rafRef.current = 0;
-        syncSlider(el);
-      });
-    }
-    if (limit < games.length && el.scrollLeft + el.clientWidth >= el.scrollWidth - 80) {
-      setLimit(value => Math.min(games.length, value + PEEK_PAGE));
-    }
-  };
-  const onKeyDown = event => {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-    const el = listRef.current;
+/** Column count + unused right space of a CSS grid (positions the full-width inline view). */
+function useGridColumns(ref) {
+  const [grid, setGrid] = useState({ cols: 1, extra: 0 });
+  const measure = useCallback(() => {
+    const el = ref.current;
     if (!el) return;
-    event.preventDefault();
-    el.scrollLeft += (event.key === "ArrowRight" ? 1 : -1) * (event.shiftKey ? 330 : 110);
-  };
-  const onThumbDown = event => {
-    event.preventDefault();
-    event.stopPropagation();
-    const list = listRef.current;
-    const track = trackRef.current;
-    if (!list || !track) return;
-    const max = list.scrollWidth - list.clientWidth;
-    if (max <= 0) return;
-    const startX = event.clientX;
-    const startLeft = list.scrollLeft;
-    const usable = Math.max(1, track.clientWidth - event.currentTarget.getBoundingClientRect().width);
-    const move = moveEvent => {
-      list.scrollLeft = startLeft + ((moveEvent.clientX - startX) / usable) * max;
+    const style = getComputedStyle(el);
+    const template = style.gridTemplateColumns;
+    const tracks = template && template !== "none" ? template.split(" ").filter(Boolean).map(value => parseFloat(value) || 0) : [];
+    const count = Math.max(1, tracks.length);
+    const gap = parseFloat(style.columnGap) || 0;
+    const used = tracks.reduce((sum, value) => sum + value, 0) + gap * Math.max(0, tracks.length - 1);
+    const extra = Math.max(0, Math.round(el.clientWidth - used));
+    setGrid(prev => (prev.cols === count && prev.extra === extra ? prev : { cols: count, extra }));
+  }, [ref]);
+  useLayoutEffect(measure);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    observer?.observe(el);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
     };
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-      dragCleanupRef.current = null;
-    };
-    if (dragCleanupRef.current) dragCleanupRef.current();
-    dragCleanupRef.current = up;
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
-  };
-  const onTrackDown = event => {
-    if (event.target !== event.currentTarget) return;
-    const list = listRef.current;
-    if (!list) return;
-    const max = list.scrollWidth - list.clientWidth;
-    if (max <= 0) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    const fraction = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-    list.scrollLeft = fraction * max;
-  };
-  const atEnd = slider.max <= 1 || slider.left >= slider.max - 2;
-  const thumbPct = slider.max > 0 ? Math.max(18, (slider.visible / (slider.visible + slider.max)) * 100) : 100;
-  const thumbLeft = slider.max > 0 ? (slider.left / slider.max) * (100 - thumbPct) : 0;
-  return (
-    <div className="hub-peek" data-testid="hub-peek" role="region" aria-label={`${title} games`}>
-      <div className="hub-peek-head">
-        <span className="hub-peek-count">
-          {games.length} game{games.length === 1 ? "" : "s"}
-        </span>
-        <button
-          type="button"
-          className="hub-peek-close"
-          data-testid="hub-peek-close"
-          aria-label="Close collection preview"
-          onClick={onClose}
-        >
-          <X size={14} aria-hidden="true" />
-        </button>
-      </div>
-      {games.length ? (
-        <>
-          <div className={"hub-peek-shelf" + (atEnd ? " is-end" : "")}>
-            <div className="hub-peek-list" ref={listRef} onScroll={onScroll}>
-              {shown.map((game, index) => {
-                const played = playtimeLabel(game);
-                const status = tileStatus(game);
-                return (
-                  <button
-                    key={game.id}
-                    type="button"
-                    className={"hub-peek-game" + (partial.has(index) ? " is-partial" : "")}
-                    data-testid={`peek-game-${game.id}`}
-                    style={{ "--i": Math.min(index, 8) }}
-                    title={game.name}
-                    onClick={event => (onTileClick || noop)(event, game, ids)}
-                    onContextMenu={event => (onMenu || noop)(event, game, ids)}
-                  >
-                    <span className="hub-peek-cover">
-                      {game.cover ? (
-                        <img src={coverUrl(game)} alt="" loading="lazy" decoding="async" />
-                      ) : (
-                        <span className="pnl-tile-letter">{game.name.slice(0, 1)}</span>
-                      )}
-                    </span>
-                    <span className="hub-peek-info">
-                      <span className="hub-peek-name">{game.name}</span>
-                      <span className="hub-peek-meta">
-                        {status.label ? (
-                          <span className="hub-peek-status" data-testid={`peek-status-${game.id}`}>
-                            <i className="gd-statusdot hub-peek-dot" data-status={game.status} aria-hidden="true" />
-                            {status.label}
-                          </span>
-                        ) : null}
-                        <span
-                          className={"hub-peek-played" + (played ? "" : " is-empty")}
-                          title={played ? `${played} played` : EMPTY_PLAYTIME_COMPACT}
-                        >
-                          <Clock size={10} aria-hidden="true" />
-                          <span>{played || EMPTY_PLAYTIME_COMPACT}</span>
-                        </span>
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          {slider.max > 1 ? (
-            <div className="hub-peek-slider" data-testid="hub-peek-slider">
-              <div
-                className="hub-peek-track"
-                ref={trackRef}
-                role="scrollbar"
-                aria-label="Scroll games"
-                aria-orientation="horizontal"
-                aria-valuemin={0}
-                aria-valuemax={slider.max}
-                aria-valuenow={slider.left}
-                tabIndex={0}
-                onPointerDown={onTrackDown}
-                onKeyDown={onKeyDown}
-              >
-                <span
-                  className="hub-peek-thumb"
-                  style={{ width: `${thumbPct}%`, left: `${thumbLeft}%` }}
-                  onPointerDown={onThumbDown}
-                />
-              </div>
-            </div>
-          ) : null}
-        </>
-      ) : (
-        <p className="hub-peek-empty">No games yet.</p>
-      )}
-    </div>
-  );
+  }, [measure]);
+  return grid;
 }
 
-/**
- * Accordion slot under a collection card: grid-template-rows 0fr ↔ 1fr grows/shrinks the row
- * smoothly (transitions-dev accordion pattern), keeping the last panel mounted for the close.
- */
-function PeekSlot({ open, children }) {
-  const [held, setHeld] = useState(false);
-  const lastRef = useRef(null);
-  const timerRef = useRef(null);
-  useEffect(() => {
-    clearTimeout(timerRef.current);
-    if (open) {
-      lastRef.current = children;
-      setHeld(true);
-      return undefined;
+/** Grid wrapper that can slot a full-width inline panel directly below a chosen card's row. */
+function HubGrid({ entries, inlineKey, inlineNode, className = "hub-grid", ...rest }) {
+  const ref = useRef(null);
+  const { cols, extra } = useGridColumns(ref);
+  const at = inlineNode && inlineKey ? entries.findIndex(entry => entry.key === inlineKey) : -1;
+  const insertAfter = at >= 0 ? Math.min(entries.length - 1, Math.ceil((at + 1) / cols) * cols - 1) : -1;
+  const children = [];
+  entries.forEach((entry, index) => {
+    children.push(<Fragment key={entry.key}>{entry.node}</Fragment>);
+    if (index === insertAfter) {
+      children.push(<Fragment key="hub-inline-collection">{inlineNode}</Fragment>);
     }
-    if (held) {
-      timerRef.current = setTimeout(() => setHeld(false), PEEK_REVEAL_MS);
-    }
-    return () => clearTimeout(timerRef.current);
-  }, [open, held, children]);
-  useEffect(() => () => clearTimeout(timerRef.current), []);
-  const body = open ? children : held ? lastRef.current : null;
+  });
   return (
-    <div
-      className="hub-peek-slot"
-      style={{ "--peek-reveal": `${PEEK_REVEAL_MS}ms` }}
-      data-open={open ? "true" : "false"}
-      aria-hidden={open ? undefined : "true"}
-      inert={open ? undefined : true}
-    >
-      <div className="hub-peek-clip">{body}</div>
+    <div ref={ref} className={className} style={{ "--hub-grid-extra": `${extra}px` }} {...rest}>
+      {children}
     </div>
   );
 }
@@ -742,9 +553,33 @@ function PlayStyleSection({
   cycleMs,
   expandedKey,
   onToggleExpand,
-  renderPeek,
+  inlineNode,
 }) {
   if (!cards.length) return null;
+  const entries = cards.map(item => {
+    // the card wears the collection's own order: its first game fronts the artwork
+    const saved = hasSavedOrder(item.key);
+    const games = saved ? orderGames(item.games, gameOrder[item.key]) : item.games;
+    return {
+      key: item.key,
+      node: (
+        <BannerStack
+          testId={`hub-col-${item.key}`}
+          title={item.title}
+          rules={namesOf(games)}
+          games={games}
+          keepOrder={saved}
+          cycleMs={cycleMs}
+          bytes={item.bytes}
+          newCount={(newCounts && newCounts.get(item.key)) || 0}
+          expanded={expandedKey === item.key}
+          onExpand={() => onToggleExpand(item.key)}
+          onOpen={() => onView({ kind: "collection", key: item.key })}
+          drag={dragFor ? dragFor(item) : undefined}
+        />
+      ),
+    };
+  });
   return (
     <section className="hub-sec hub-sec-row" data-sec={id} {...sectionProps}>
       <div className="hub-sec-head">
@@ -752,35 +587,7 @@ function PlayStyleSection({
         <span>{hint}</span>
         {grip}
       </div>
-      <div className="hub-grid">
-        {cards.map(item => {
-          // the card wears the collection's own order: its first game fronts the artwork
-          const saved = hasSavedOrder(item.key);
-          const games = saved ? orderGames(item.games, gameOrder[item.key]) : item.games;
-          const expanded = expandedKey === item.key;
-          return (
-            <div className="hub-col" key={item.key}>
-              <BannerStack
-                testId={`hub-col-${item.key}`}
-                title={item.title}
-                rules={namesOf(games)}
-                games={games}
-                keepOrder={saved}
-                cycleMs={cycleMs}
-                bytes={item.bytes}
-                newCount={(newCounts && newCounts.get(item.key)) || 0}
-                expanded={expanded}
-                onExpand={() => onToggleExpand(item.key)}
-                onOpen={() => onView({ kind: "collection", key: item.key })}
-                drag={dragFor ? dragFor(item) : undefined}
-              />
-              <PeekSlot open={expanded}>
-                {expanded ? renderPeek(item.key, item.title, games) : null}
-              </PeekSlot>
-            </div>
-          );
-        })}
-      </div>
+      <HubGrid entries={entries} inlineKey={expandedKey} inlineNode={inlineNode} />
     </section>
   );
 }
@@ -929,20 +736,9 @@ export default function LibraryHub({
       ? 0
       : Math.max(COLLECTION_CYCLE_MIN_SEC, Number(collectionCycleSec) || COLLECTION_CYCLE_DEFAULT_SEC) * 1000;
   const hasSavedOrder = key => Array.isArray(gameOrder[key]) && gameOrder[key].length > 0;
-  const peekGames = (key, games) => (hasSavedOrder(key) ? orderGames(games, gameOrder[key]) : games);
-  // Right-click a collection card: its games expand in a peek panel below the row; LMB still enters.
+  // Right-click a collection card: expand the real collection view inline under its row.
   const [peekKey, setPeekKey] = useState(null);
   const togglePeek = key => setPeekKey(prev => (prev === key ? null : key));
-  const renderPeek = (key, title, games) => (
-    <CollectionPeek
-      key={key}
-      title={title}
-      games={games}
-      onTileClick={onTileClick}
-      onMenu={onMenu}
-      onClose={() => setPeekKey(null)}
-    />
-  );
   useEffect(() => {
     const onKey = event => {
       if (event.key === "Escape") setPeekKey(null);
@@ -957,17 +753,6 @@ export default function LibraryHub({
         .map(game => (game.background ? artworkUrl(game, "background") : game.cover ? artworkUrl(game, "cover") : ""))
         .filter(Boolean),
     [hub.all.games]
-  );
-  // Ordered copies for the collection / smart views: memoised so the hero fan's decode-ahead memo
-  // sees a stable array between renders.
-  const smartScope = activeSmart ? smartOrderScope(activeSmart.id) : "";
-  const smartGames = useMemo(
-    () => (activeSmart ? orderGames(activeSmart.games, gameOrder[smartScope]) : []),
-    [activeSmart, gameOrder, smartScope]
-  );
-  const collectionGames = useMemo(
-    () => (collection ? orderGames(collection.games, gameOrder[collection.key]) : []),
-    [collection, gameOrder]
   );
   const tileReorder = useReorderDrag(gameOrder, setGameOrder, writeCollectionOrder);
   const tileDragProps = (scope, id, ids, nudgeIds) => tileReorder.props(scope, id, ids, nudgeIds);
@@ -1173,73 +958,61 @@ export default function LibraryHub({
     </button>
   );
 
-  let testId = "hub";
-  let body;
-
-  if (ql) {
-    testId = "hub-search";
-    body = (
-      <div className="hub-view">
-        <CollectionHero
-          art={artOfList(searchGames)}
-          games={searchGames}
-          icon={<Search size={20} aria-hidden="true" />}
-          iconClass="is-neutral"
-          title={`Results for “${q}”`}
-          meta={`${searchGames.length} game${searchGames.length === 1 ? "" : "s"}`}
-        />
-        {searchGames.length ? (
-          <GameGrid games={searchGames} selection={selection} onTileClick={onTileClick} onMenu={onMenu} zoom={zoom} updates={updates} />
-        ) : (
-          <p className="hub-none" data-testid="hub-search-none">
-            No game matches “{q}”.
-          </p>
-        )}
-      </div>
+  /** The inside-collection view, shared by the full page and the right-click inline expansion. */
+  const renderCollectionView = (targetView, { inline = false, onClose } = {}) => {
+    const close = inline ? onClose : () => onView(null);
+    const viewBack = inline ? (
+      <button type="button" className="hub-back" data-testid="hub-inline-close" onClick={close}>
+        <X size={14} aria-hidden="true" /> Close collection
+      </button>
+    ) : (
+      backButton
     );
-  } else if (view && view.kind === "smart") {
-    testId = "hub-smart-view";
-    if (!activeSmart) {
-      body = (
+    if (targetView && targetView.kind === "smart") {
+      const smartItem = smartViews.find(item => item.id === targetView.id) || null;
+      if (!smartItem) {
+        return (
+          <div className="hub-view">
+            <p className="hub-none" data-testid="hub-smart-missing">
+              That smart collection no longer exists.{" "}
+              <button type="button" className="btn btn-sm" onClick={close}>
+                Back to collections
+              </button>
+            </p>
+          </div>
+        );
+      }
+      const scope = smartOrderScope(smartItem.id);
+      const games = orderGames(smartItem.games, gameOrder[scope]);
+      const smartBytes = formatBytes(smartItem.games.reduce((sum, game) => sum + (game.sizeBytes || 0), 0));
+      return (
         <div className="hub-view">
-          <p className="hub-none" data-testid="hub-smart-missing">
-            That smart collection no longer exists.{" "}
-            <button type="button" className="btn btn-sm" onClick={() => onView(null)}>
-              Back to collections
-            </button>
-          </p>
-        </div>
-      );
-    } else {
-      const smartBytes = formatBytes(activeSmart.games.reduce((sum, game) => sum + (game.sizeBytes || 0), 0));
-      body = (
-        <div className="hub-view">
-          <div className="hub-backrow">{backButton}</div>
+          <div className="hub-backrow">{viewBack}</div>
           <CollectionHero
-            art={artOfList(smartGames)}
-            games={smartGames}
-            keepOrder={hasSavedOrder(smartScope)}
+            art={artOfList(games)}
+            games={games}
+            keepOrder={hasSavedOrder(scope)}
             cycleMs={collectionCycleMs}
             icon={<Sparkles size={20} aria-hidden="true" />}
             iconClass="is-smart"
-            title={activeSmart.name}
-            meta={`${activeSmart.games.length} game${activeSmart.games.length === 1 ? "" : "s"}${smartBytes ? ` · ${smartBytes}` : ""}`}
+            title={smartItem.name}
+            meta={`${smartItem.games.length} game${smartItem.games.length === 1 ? "" : "s"}${smartBytes ? ` · ${smartBytes}` : ""}`}
             action={
               <button
                 type="button"
                 className="btn btn-sm hub-edit"
                 data-testid="hub-edit-rules"
-                onClick={() => setModal({ smart: activeSmart })}
+                onClick={() => setModal({ smart: smartItem })}
               >
                 <Pencil size={13} aria-hidden="true" /> Edit rules
               </button>
             }
           />
-          <Chips items={[...allChips, ...smartChips]} activeKey={`smart:${activeSmart.id}`} onPick={openView} />
+          <Chips items={[...allChips, ...smartChips]} activeKey={`smart:${smartItem.id}`} onPick={openView} />
           <div className="hub-rulechips" data-testid="hub-rule-chips">
             <span className="hub-rulelabel">Rules</span>
-            {activeSmart.rules.map((rule, index) => {
-              const connector = smartRuleJoinLabel(rule, index, activeSmart.match);
+            {smartItem.rules.map((rule, index) => {
+              const connector = smartRuleJoinLabel(rule, index, smartItem.match);
               return (
                 <span className="hub-rule" key={index}>
                   {connector ? <span className="hub-rule-join">{connector}</span> : null}
@@ -1249,15 +1022,15 @@ export default function LibraryHub({
               );
             })}
           </div>
-          {activeSmart.games.length ? (
+          {smartItem.games.length ? (
             <GameGrid
-              games={smartGames}
+              games={games}
               selection={selection}
               onTileClick={onTileClick}
               onMenu={onMenu}
               zoom={zoom}
               updates={updates}
-              dragFor={(game, ids) => tileDragProps(smartScope, game.id, ids)}
+              dragFor={(game, ids) => tileDragProps(scope, game.id, ids)}
             />
           ) : (
             <p className="hub-none" data-testid="hub-smart-empty">
@@ -1267,18 +1040,27 @@ export default function LibraryHub({
         </div>
       );
     }
-  } else if (collection) {
-    testId = "hub-collection";
+    const coll = targetView && targetView.kind === "collection"
+      ? collectionByKey(hub, targetView.key) || stores.find(item => item.key === targetView.key) || null
+      : null;
+    if (!coll) {
+      return (
+        <div className="hub-view">
+          <p className="hub-none">That collection no longer exists.</p>
+        </div>
+      );
+    }
+    const games = orderGames(coll.games, gameOrder[coll.key]);
     let icon;
     let iconClass = "";
-    if (collection.key === "all") {
+    if (coll.key === "all") {
       icon = <LayoutGrid size={20} aria-hidden="true" />;
       iconClass = "is-neutral";
-    } else if (String(collection.key).startsWith("uncat")) {
+    } else if (String(coll.key).startsWith("uncat")) {
       icon = <Layers size={20} aria-hidden="true" />;
       iconClass = "is-neutral";
-    } else if (collection.key.startsWith("store:")) {
-      const { id: storeId, image: storeImage } = storeMarkOf(collection.title);
+    } else if (coll.key.startsWith("store:")) {
+      const { id: storeId, image: storeImage } = storeMarkOf(coll.title);
       icon = (
         <StoreLogo
           id={storeId}
@@ -1289,20 +1071,20 @@ export default function LibraryHub({
       );
       iconClass = "is-store";
     } else {
-      icon = <CategoryIcon icon={collection.icon} size={20} />;
+      icon = <CategoryIcon icon={coll.icon} size={20} />;
     }
-    const isStore = collection.key.startsWith("store:");
+    const isStore = coll.key.startsWith("store:");
     const meta = isStore
-      ? `${collection.installedCount || 0} installed · ${collection.games.length} owned`
-      : `${collection.games.length} game${collection.games.length === 1 ? "" : "s"}${
-          formatBytes(collection.bytes) ? ` · ${formatBytes(collection.bytes)}` : ""
+      ? `${coll.installedCount || 0} installed · ${coll.games.length} owned`
+      : `${coll.games.length} game${coll.games.length === 1 ? "" : "s"}${
+          formatBytes(coll.bytes) ? ` · ${formatBytes(coll.bytes)}` : ""
         }`;
     const storeSearch = isStore ? activeStoreQuery.trim() : "";
-    const storeGames = storeSearch ? filterGames(collectionGames, storeSearch) : collectionGames;
+    const storeGames = storeSearch ? filterGames(games, storeSearch) : games;
     const storeSearchEmpty = Boolean(storeSearch) && !storeGames.length;
     const storeInstalled = isStore ? storeGames.filter(game => game.installed !== false) : [];
     const storeOwned = isStore ? storeGames.filter(game => game.installed === false) : [];
-    const collectionIds = collectionGames.map(game => game.id);
+    const collectionIds = games.map(game => game.id);
     const gridProps = {
       selection,
       onTileClick,
@@ -1311,11 +1093,11 @@ export default function LibraryHub({
       updates,
       // always reorder against the FULL collection order: the split store grids pass only their
       // own subset and saving that would drop the other group's saved order
-      dragFor: (game, visibleIds) => tileDragProps(collection.key, game.id, collectionIds, visibleIds),
+      dragFor: (game, visibleIds) => tileDragProps(coll.key, game.id, collectionIds, visibleIds),
     };
     const pickStoreFilter = next => (onStoreFilterChange ? onStoreFilterChange(next) : setLocalFilter(next));
     let collectionBody;
-    if (!collectionGames.length) {
+    if (!games.length) {
       collectionBody = (
         <p className="hub-none" data-testid="hub-collection-empty">
           No games in this collection yet.
@@ -1329,16 +1111,16 @@ export default function LibraryHub({
               <Search size={15} aria-hidden="true" />
               <input
                 type="search"
-                placeholder={`Search ${collection.title}…`}
+                placeholder={`Search ${coll.title}…`}
                 value={activeStoreQuery}
                 onChange={event => pickStoreQuery(event.target.value)}
                 data-testid="hub-store-search"
-                aria-label={`Search ${collection.title}`}
+                aria-label={`Search ${coll.title}`}
               />
             </label>
             {storeSearch ? (
               <span className="hub-store-count" data-testid="hub-store-search-count">
-                {storeGames.length} of {collectionGames.length}
+                {storeGames.length} of {games.length}
               </span>
             ) : null}
             <div className="hub-seg" role="tablist" aria-label="Installed filter" data-testid="hub-store-filter">
@@ -1373,7 +1155,7 @@ export default function LibraryHub({
             ) : activeStoreFilter === "installed" && !storeSearchEmpty ? (
               <p className="hub-none" data-testid="hub-store-installed-empty">
                 {storeSearch
-                  ? `No installed ${collection.title} game matches “${storeSearch}”.`
+                  ? `No installed ${coll.title} game matches “${storeSearch}”.`
                   : "No installed games from this store yet."}
               </p>
             ) : null)}
@@ -1389,43 +1171,103 @@ export default function LibraryHub({
             ) : activeStoreFilter === "notinstalled" && !storeSearchEmpty ? (
               <p className="hub-none" data-testid="hub-store-owned-empty">
                 {storeSearch
-                  ? `No not-installed ${collection.title} game matches “${storeSearch}”.`
+                  ? `No not-installed ${coll.title} game matches “${storeSearch}”.`
                   : "No owned games waiting to be installed."}
               </p>
             ) : null)}
           {storeSearchEmpty ? (
             <p className="hub-none" data-testid="hub-store-search-none">
-              No {collection.title} game matches “{storeSearch}”.
+              No {coll.title} game matches “{storeSearch}”.
             </p>
           ) : null}
         </>
       );
     } else {
-      collectionBody = (
-        <GameGrid {...gridProps} games={collectionGames} />
-      );
+      collectionBody = <GameGrid {...gridProps} games={games} />;
     }
-    body = (
+    return (
       <div className="hub-view">
-        <div className="hub-backrow">{backButton}</div>
+        <div className="hub-backrow">{viewBack}</div>
         <CollectionHero
-          art={artOfList(collectionGames)}
-          games={collectionGames}
-          keepOrder={hasSavedOrder(collection.key)}
+          art={artOfList(games)}
+          games={games}
+          keepOrder={hasSavedOrder(coll.key)}
           cycleMs={collectionCycleMs}
           icon={icon}
           iconClass={iconClass}
-          title={collection.title}
+          title={coll.title}
           meta={meta}
         />
         <Chips
-            items={[...allChips, ...smartChips, ...rowChips, ...looseChips, ...storeChips]}
-            activeKey={collection.key}
-            onPick={openView}
-          />
+          items={[...allChips, ...smartChips, ...rowChips, ...looseChips, ...storeChips]}
+          activeKey={coll.key}
+          onPick={openView}
+        />
         {collectionBody}
       </div>
     );
+  };
+
+  const inlineTarget = !peekKey
+    ? null
+    : peekKey === "all"
+      ? { kind: "collection", key: "all" }
+      : peekKey.startsWith("smart:")
+        ? { kind: "smart", id: peekKey.slice("smart:".length) }
+        : { kind: "collection", key: peekKey };
+  const inlineNode = inlineTarget ? (
+    <div className="hub-inline-view" data-testid="hub-inline-view">
+      {renderCollectionView(inlineTarget, { inline: true, onClose: () => setPeekKey(null) })}
+    </div>
+  ) : null;
+  useEffect(() => {
+    if (!peekKey) return undefined;
+    const raf = requestAnimationFrame(() => {
+      const scroller = scrollRef.current;
+      const panel = scroller?.querySelector(".hub-inline-view");
+      if (!scroller || !panel) return;
+      const origin = panel.previousElementSibling || panel;
+      const rect = panel.getBoundingClientRect();
+      const originRect = origin.getBoundingClientRect();
+      const bounds = scroller.getBoundingClientRect();
+      if (rect.bottom > bounds.bottom || originRect.top < bounds.top) {
+        const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        origin.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [peekKey]);
+
+  let testId = "hub";
+  let body;
+
+  if (ql) {
+    testId = "hub-search";
+    body = (
+      <div className="hub-view">
+        <CollectionHero
+          art={artOfList(searchGames)}
+          games={searchGames}
+          icon={<Search size={20} aria-hidden="true" />}
+          iconClass="is-neutral"
+          title={`Results for “${q}”`}
+          meta={`${searchGames.length} game${searchGames.length === 1 ? "" : "s"}`}
+        />
+        {searchGames.length ? (
+          <GameGrid games={searchGames} selection={selection} onTileClick={onTileClick} onMenu={onMenu} zoom={zoom} updates={updates} />
+        ) : (
+          <p className="hub-none" data-testid="hub-search-none">
+            No game matches “{q}”.
+          </p>
+        )}
+      </div>
+    );
+  } else if (view && view.kind === "smart") {
+    testId = "hub-smart-view";
+    body = renderCollectionView(view);
+  } else if (collection) {
+    testId = "hub-collection";
+    body = renderCollectionView(view);
   } else {
     const total = hub.all.games.length;
     const ownedTotal = hub.games.length;
@@ -1436,41 +1278,47 @@ export default function LibraryHub({
             <h2>Smart collections</h2>
             {rowGrip("smart", "Smart collections")}
           </div>
-          <div className="hub-grid">
-            {smartCards.map(smart => {
-              const saved = smart.key && hasSavedOrder(smart.key);
-              const games = saved ? orderGames(smart.games, gameOrder[smart.key]) : smart.games;
-              const expanded = peekKey === smart.key;
-              return (
-                <div className="hub-col" key={smart.key}>
-                  <BannerStack
-                    testId={`hub-smart-${smart.id}`}
-                    title={smart.name}
-                    smart
-                    rules={smart.rulesText}
-                    games={games}
-                    keepOrder={saved}
-                    cycleMs={collectionCycleMs}
-                    newCount={newCounts.get(`smart:${smart.id}`) || 0}
-                    expanded={expanded}
-                    onExpand={() => togglePeek(smart.key)}
-                    onOpen={() => openView({ kind: "smart", id: smart.id })}
-                    drag={cardDragProps("smart", smart.key, smartCards)}
-                  />
-                  <PeekSlot open={expanded}>
-                    {expanded ? renderPeek(smart.key, smart.name, games) : null}
-                  </PeekSlot>
-                </div>
-              );
-            })}
-            <button type="button" className="bstk bstk-new" data-testid="hub-new-smart" onClick={() => setModal({ smart: null })}>
-              <span className="bstk-plus" aria-hidden="true">
-                <Plus size={17} />
-              </span>
-              <b>New smart collection</b>
-              <span className="bstk-newsub">Games that match your rules</span>
-            </button>
-          </div>
+          <HubGrid
+            inlineKey={peekKey}
+            inlineNode={inlineNode}
+            entries={[
+              ...smartCards.map(smart => {
+                const saved = smart.key && hasSavedOrder(smart.key);
+                const games = saved ? orderGames(smart.games, gameOrder[smart.key]) : smart.games;
+                return {
+                  key: smart.key,
+                  node: (
+                    <BannerStack
+                      testId={`hub-smart-${smart.id}`}
+                      title={smart.name}
+                      smart
+                      rules={smart.rulesText}
+                      games={games}
+                      keepOrder={saved}
+                      cycleMs={collectionCycleMs}
+                      newCount={newCounts.get(`smart:${smart.id}`) || 0}
+                      expanded={peekKey === smart.key}
+                      onExpand={() => togglePeek(smart.key)}
+                      onOpen={() => openView({ kind: "smart", id: smart.id })}
+                      drag={cardDragProps("smart", smart.key, smartCards)}
+                    />
+                  ),
+                };
+              }),
+              {
+                key: "__new-smart",
+                node: (
+                  <button type="button" className="bstk bstk-new" data-testid="hub-new-smart" onClick={() => setModal({ smart: null })}>
+                    <span className="bstk-plus" aria-hidden="true">
+                      <Plus size={17} />
+                    </span>
+                    <b>New smart collection</b>
+                    <span className="bstk-newsub">Games that match your rules</span>
+                  </button>
+                ),
+              },
+            ]}
+          />
         </section>
       ),
       multiplayer: (
@@ -1489,7 +1337,7 @@ export default function LibraryHub({
           cycleMs={collectionCycleMs}
           expandedKey={peekKey}
           onToggleExpand={togglePeek}
-          renderPeek={renderPeek}
+          inlineNode={inlineNode}
         />
       ),
       singleplayer: (
@@ -1508,7 +1356,7 @@ export default function LibraryHub({
           cycleMs={collectionCycleMs}
           expandedKey={peekKey}
           onToggleExpand={togglePeek}
-          renderPeek={renderPeek}
+          inlineNode={inlineNode}
         />
       ),
       local: (
@@ -1527,7 +1375,7 @@ export default function LibraryHub({
           cycleMs={collectionCycleMs}
           expandedKey={peekKey}
           onToggleExpand={togglePeek}
-          renderPeek={renderPeek}
+          inlineNode={inlineNode}
         />
       ),
       completed: (
@@ -1546,7 +1394,7 @@ export default function LibraryHub({
           cycleMs={collectionCycleMs}
           expandedKey={peekKey}
           onToggleExpand={togglePeek}
-          renderPeek={renderPeek}
+          inlineNode={inlineNode}
         />
       ),
       abandoned: (
@@ -1565,7 +1413,7 @@ export default function LibraryHub({
           cycleMs={collectionCycleMs}
           expandedKey={peekKey}
           onToggleExpand={togglePeek}
-          renderPeek={renderPeek}
+          inlineNode={inlineNode}
         />
       ),
       store: (
@@ -1575,49 +1423,57 @@ export default function LibraryHub({
               <span>Where the games came from</span>
               {rowGrip("store", "Store")}
             </div>
-            <div className="hub-grid">
-              {orderedStores.map(item => {
-                const custom = customStoreByLabel(item.title);
-                const expanded = peekKey === item.key;
-                return (
-                  <div className="hub-store-item hub-col" key={item.key}>
-                    <StoreBanner
-                      testId={`hub-col-${item.key}`}
-                      title={item.title}
-                      games={item.games}
-                      bytes={item.bytes}
-                      installedCount={item.installedCount}
-                      newCount={newCounts.get(item.key) || 0}
-                      expanded={expanded}
-                      onExpand={() => togglePeek(item.key)}
-                      onOpen={() => openView({ kind: "collection", key: item.key })}
-                      drag={cardDragProps("store", item.key, orderedStores)}
-                    />
-                    {custom && (
-                      <button
-                        type="button"
-                        className="hub-store-edit"
-                        aria-label={`Edit ${item.title} store`}
-                        data-testid={`hub-store-edit-${item.key}`}
-                        onClick={() => setStoreDialog({ store: custom })}
-                      >
-                        <Pencil size={13} aria-hidden="true" />
-                      </button>
-                    )}
-                    <PeekSlot open={expanded}>
-                      {expanded ? renderPeek(item.key, item.title, peekGames(item.key, item.games)) : null}
-                    </PeekSlot>
-                  </div>
-                );
-              })}
-              <button type="button" className="bstk bstk-new" data-testid="hub-new-store" onClick={() => setStoreDialog({ store: null })}>
-                <span className="bstk-plus" aria-hidden="true">
-                  <Plus size={17} />
-                </span>
-                <b>New store</b>
-                <span className="bstk-newsub">Your own store, name and image</span>
-              </button>
-            </div>
+            <HubGrid
+              inlineKey={peekKey}
+              inlineNode={inlineNode}
+              entries={[
+                ...orderedStores.map(item => {
+                  const custom = customStoreByLabel(item.title);
+                  return {
+                    key: item.key,
+                    node: (
+                      <div className="hub-store-item">
+                        <StoreBanner
+                          testId={`hub-col-${item.key}`}
+                          title={item.title}
+                          games={item.games}
+                          bytes={item.bytes}
+                          installedCount={item.installedCount}
+                          newCount={newCounts.get(item.key) || 0}
+                          expanded={peekKey === item.key}
+                          onExpand={() => togglePeek(item.key)}
+                          onOpen={() => openView({ kind: "collection", key: item.key })}
+                          drag={cardDragProps("store", item.key, orderedStores)}
+                        />
+                        {custom && (
+                          <button
+                            type="button"
+                            className="hub-store-edit"
+                            aria-label={`Edit ${item.title} store`}
+                            data-testid={`hub-store-edit-${item.key}`}
+                            onClick={() => setStoreDialog({ store: custom })}
+                          >
+                            <Pencil size={13} aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+                    ),
+                  };
+                }),
+                {
+                  key: "__new-store",
+                  node: (
+                    <button type="button" className="bstk bstk-new" data-testid="hub-new-store" onClick={() => setStoreDialog({ store: null })}>
+                      <span className="bstk-plus" aria-hidden="true">
+                        <Plus size={17} />
+                      </span>
+                      <b>New store</b>
+                      <span className="bstk-newsub">Your own store, name and image</span>
+                    </button>
+                  ),
+                },
+              ]}
+            />
           </section>
       ),
     };
@@ -1637,9 +1493,7 @@ export default function LibraryHub({
               togglePeek("all");
             }}
           />
-          <PeekSlot open={peekKey === "all"}>
-            {peekKey === "all" ? renderPeek("all", hub.all.title, peekGames("all", hub.all.games)) : null}
-          </PeekSlot>
+          {peekKey === "all" ? inlineNode : null}
         </div>
 
         {rowOrder.map(id => (sectionById[id] ? <Fragment key={id}>{sectionById[id]}</Fragment> : null))}
@@ -1658,7 +1512,7 @@ export default function LibraryHub({
       className="hub-scroll"
       data-testid={testId}
       onClick={event => {
-        if (event.target.closest(".hub-peek, button, a, input, select, textarea")) return;
+        if (event.target.closest(".hub-inline-view, button, a, input, select, textarea")) return;
         setPeekKey(null);
         onBlankClick?.();
       }}
