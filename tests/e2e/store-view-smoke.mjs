@@ -107,9 +107,57 @@ async function main() {
     assert.ok(metaFit.fits, `store card meta fits inside the card (wraps instead of clipping): ${JSON.stringify(metaFit.over)}`);
     assert.deepEqual(metaFit.truncated, [], "store meta labels are not ellipsized at the default zoom");
 
+    // Hovering a collection card shows the glyph-only right-click hint under its Games pill.
+    assert.equal(
+      await storeCard.evaluate(el => getComputedStyle(el.querySelector(".card-rmb")).opacity),
+      "0",
+      "right-click hint is hidden until the card is hovered"
+    );
+    const cardHandle = await storeCard.elementHandle();
+    await storeCard.hover();
+    await page.waitForFunction(
+      el => {
+        const hint = el && el.querySelector(".card-rmb");
+        return Boolean(hint && getComputedStyle(hint).opacity === "1");
+      },
+      cardHandle,
+      { timeout: 2500 }
+    );
+    const rmbHint = await storeCard.evaluate(el => {
+      const hint = el.querySelector(".card-rmb");
+      const pill = el.querySelector(".bstb-open");
+      if (!hint || !pill) return null;
+      const box = hint.getBoundingClientRect();
+      const pillBox = pill.getBoundingClientRect();
+      const glyph = hint.querySelector("svg");
+      const glyphBox = glyph ? glyph.getBoundingClientRect() : { width: 0, height: 0 };
+      return {
+        text: hint.textContent.trim(),
+        svg: Boolean(glyph),
+        width: box.width,
+        height: box.height,
+        glyphWidth: glyphBox.width,
+        glyphHeight: glyphBox.height,
+        rightAligned: Math.abs(box.right - pillBox.right) < 1.5,
+        below: box.top >= pillBox.bottom,
+      };
+    });
+    assert.ok(rmbHint, "store card renders the right-click hint and Games pill");
+    assert.equal(rmbHint.text, "", "right-click hint is glyph-only (no label text)");
+    assert.ok(
+      rmbHint.svg && rmbHint.width >= 24 && rmbHint.height >= 24 && rmbHint.glyphWidth >= 12 && rmbHint.glyphHeight >= 14,
+      "right-click hint renders a visible mouse glyph inside the badge"
+    );
+    assert.ok(rmbHint.rightAligned && rmbHint.below, "right-click hint sits under the Games pill, right-aligned");
+
     // LMB expands the collection's game tiles inline under the store row, without navigating.
     await storeCard.click();
     await page.waitForSelector('[data-testid="hub-inline-view"]', { timeout: 5000 });
+    assert.equal(
+      await storeCard.evaluate(el => getComputedStyle(el.querySelector(".card-rmb")).display),
+      "none",
+      "right-click hint hides while the card is expanded"
+    );
     assert.equal(await page.locator('[data-testid="hub-hero"]').count(), 1, "hub stays mounted behind the inline view");
     const inline = page.locator('[data-testid="hub-inline-view"]');
     assert.equal(await inline.locator('[data-testid="hub-chips"]').count(), 0, "inline view has no chips row");

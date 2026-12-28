@@ -9845,3 +9845,21 @@ body.has-inline-view .topbar:focus-within { opacity: 1; filter: none; }
   .hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .bstk-new,
   .hub.has-inline .hub-sec:has(.hub-inline-view) .hub-grid > .hub-store-item:not(:has(.is-expanded)) { transition: none; }
 }
+
+/* ---- Collection card right-click hint (glyph only, no label) ------------------------------ */
+.card-rmb {
+  position: absolute; z-index: 5; display: grid; place-items: center; width: 26px; height: 26px;
+  border-radius: 50%; border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+  background: color-mix(in srgb, var(--bg) 78%, var(--surface-2));
+  color: color-mix(in srgb, var(--text) 88%, transparent);
+  box-shadow: 0 4px 10px var(--sh-soft); backdrop-filter: blur(6px);
+  opacity: 0; transform: translateY(-4px); pointer-events: none;
+  transition: opacity .2s ease, transform .26s cubic-bezier(.2, .8, .2, 1);
+}
+.card-rmb svg { width: 13px; height: 16px; display: block; }
+.bstk .card-rmb { top: 64px; right: 14px; }
+.bstb .card-rmb { top: 44px; right: 12px; }
+.bstk:hover .card-rmb, .bstk:focus-visible .card-rmb,
+.bstb:hover .card-rmb, .bstb:focus-visible .card-rmb { opacity: 1; transform: none; }
+.bstk.is-expanded .card-rmb, .bstb.is-expanded .card-rmb,
+.hub-store-item:has(.hub-store-edit) .card-rmb { display: none; }

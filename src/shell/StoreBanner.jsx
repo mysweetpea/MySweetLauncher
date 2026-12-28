@@ -3,6 +3,7 @@ import { storeMarkOf } from "./customStores.mjs";
 import { StoreLogo } from "./wizardIcons.jsx";
 import { formatBytes } from "./smartCollections.mjs";
 import { cardKeyDown, cardShortcuts } from "./cardKeys.mjs";
+import RightClickHint from "./RightClickHint.jsx";
 
 /**
  * A Store collection as a brand banner: the store's official logo (Simple Icons path, same logo the
@@ -63,6 +64,7 @@ export default function StoreBanner({ title, games = [], bytes, installedCount, 
       <span className="bstb-open" aria-hidden="true">
         Games <ArrowRight size={11} />
       </span>
+      {onOpen ? <RightClickHint /> : null}
     </button>
   );
 }

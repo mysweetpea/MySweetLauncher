@@ -4,6 +4,7 @@ import { ArtCross, useArtCycle } from "./ArtCycle.jsx";
 import { COLLECTION_CYCLE_MS, artOrder } from "./artCycle.mjs";
 import { artworkUrl, formatBytes } from "./smartCollections.mjs";
 import { cardKeyDown, cardShortcuts } from "./cardKeys.mjs";
+import RightClickHint from "./RightClickHint.jsx";
 
 /**
  * A collection as a small deck of 16:9 banners (the "Banner stack"): its newest game sits in
@@ -109,6 +110,7 @@ export default function BannerStack({
       <span className="bstk-open" aria-hidden="true">
         Games <ArrowRight size={11} />
       </span>
+      {onOpen ? <RightClickHint /> : null}
     </button>
   );
 }
