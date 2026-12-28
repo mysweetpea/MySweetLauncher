@@ -173,6 +173,10 @@ function useReorderDrag(store, setStore, persist) {
 
 /** Tiles that play the entrance stagger (the rest render at once — 600 animations at once was the cost). */
 const GRID_ANIMATED_TILES = 24;
+/** Shared by the drawer's CSS grid-row transition and the unmount timer after close. */
+const PEEK_REVEAL_MS = 340;
+/** Rows rendered per page in a collection preview; more load as the list is scrolled. */
+const PEEK_PAGE = 24;
 
 const sameUpdate = (a, b) => a === b || (Boolean(a) && Boolean(b) && a.buildId === b.buildId && a.version === b.version);
 
@@ -252,7 +256,15 @@ const HubTile = memo(
 /** Compact game list inside a right-click preview attached directly under its collection card. */
 function CollectionPeek({ title, games = [], onTileClick, onMenu, onClose }) {
   const noop = () => {};
+  const [limit, setLimit] = useState(PEEK_PAGE);
   const ids = games.map(game => game.id);
+  const shown = games.slice(0, limit);
+  const onScroll = event => {
+    const el = event.currentTarget;
+    if (limit < games.length && el.scrollTop + el.clientHeight >= el.scrollHeight - 80) {
+      setLimit(value => Math.min(games.length, value + PEEK_PAGE));
+    }
+  };
   return (
     <div className="hub-peek" data-testid="hub-peek" role="region" aria-label={`${title} games`}>
       <div className="hub-peek-head">
@@ -270,8 +282,8 @@ function CollectionPeek({ title, games = [], onTileClick, onMenu, onClose }) {
         </button>
       </div>
       {games.length ? (
-        <div className="hub-peek-list">
-          {games.map((game, index) => {
+        <div className="hub-peek-list" onScroll={onScroll}>
+          {shown.map((game, index) => {
             const played = playtimeLabel(game);
             const status = tileStatus(game);
             return (
@@ -306,7 +318,7 @@ function CollectionPeek({ title, games = [], onTileClick, onMenu, onClose }) {
                       title={played ? `${played} played` : EMPTY_PLAYTIME}
                     >
                       <Clock size={11} aria-hidden="true" />
-                      <span>{played || "No playtime"}</span>
+                      <span>{played || EMPTY_PLAYTIME}</span>
                     </span>
                   </span>
                 </span>
@@ -338,7 +350,7 @@ function PeekSlot({ open, children }) {
       return undefined;
     }
     if (held) {
-      timerRef.current = setTimeout(() => setHeld(false), 320);
+      timerRef.current = setTimeout(() => setHeld(false), PEEK_REVEAL_MS);
     }
     return () => clearTimeout(timerRef.current);
   }, [open, held, children]);
@@ -347,8 +359,10 @@ function PeekSlot({ open, children }) {
   return (
     <div
       className="hub-peek-slot"
+      style={{ "--peek-reveal": `${PEEK_REVEAL_MS}ms` }}
       data-open={open ? "true" : "false"}
       aria-hidden={open ? undefined : "true"}
+      inert={open ? undefined : true}
     >
       <div className="hub-peek-clip">{body}</div>
     </div>
