@@ -2,6 +2,7 @@ import { ArrowRight, HardDrive, LayoutGrid } from "lucide-react";
 import { storeMarkOf } from "./customStores.mjs";
 import { StoreLogo } from "./wizardIcons.jsx";
 import { formatBytes } from "./smartCollections.mjs";
+import { cardKeyDown, cardShortcuts } from "./cardKeys.mjs";
 
 /**
  * A Store collection as a brand banner: the store's official logo (Simple Icons path, same logo the
@@ -23,7 +24,6 @@ export default function StoreBanner({ title, games = [], bytes, installedCount, 
       data-store={id}
       data-testid={testId}
       aria-expanded={expanded}
-      aria-keyshortcuts="Enter"
       onClick={onExpand}
       onContextMenu={event => {
         if (!onOpen) return;
@@ -32,15 +32,8 @@ export default function StoreBanner({ title, games = [], bytes, installedCount, 
         onOpen();
       }}
       {...(drag || {})}
-      onKeyDown={event => {
-        if (event.key === "Enter" && !event.shiftKey && onOpen) {
-          event.preventDefault();
-          event.stopPropagation();
-          onOpen();
-          return;
-        }
-        if (drag && drag.onKeyDown) drag.onKeyDown(event);
-      }}
+      aria-keyshortcuts={cardShortcuts(drag)}
+      onKeyDown={cardKeyDown(onOpen, drag)}
     >
       <span className="bstb-wash" aria-hidden="true" />
       <StoreLogo id={id} image={image} size={132} className={"bstb-watermark" + imgClass} />

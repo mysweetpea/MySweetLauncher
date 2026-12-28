@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { ArtCross, ArtFan, useArtCycle, useArtWarm } from "./ArtCycle.jsx";
 import BannerStack from "./BannerStack.jsx";
+import { cardKeyDown } from "./cardKeys.mjs";
 import { COLLECTION_CYCLE_DEFAULT_SEC, COLLECTION_CYCLE_MIN_SEC, COLLECTION_CYCLE_MS, HOME_HERO_CYCLE_MS } from "./artCycle.mjs";
 import { HUB_ZOOM } from "./libraryZoom.mjs";
 import { useSetting } from "./useSetting.js";
@@ -498,15 +499,9 @@ function HomeHero({ shots = [], total, ownedTotal, bytes, onOpen, onExpand, expa
       className="hub-hero"
       data-testid="hub-hero"
       aria-expanded={expanded}
-      aria-keyshortcuts="Enter"
+      aria-keyshortcuts="Shift+Enter"
       onClick={onExpand}
-      onKeyDown={event => {
-        if (event.key === "Enter" && !event.shiftKey && onOpen) {
-          event.preventDefault();
-          event.stopPropagation();
-          onOpen();
-        }
-      }}
+      onKeyDown={cardKeyDown(onOpen)}
       onContextMenu={event => {
         if (!onOpen) return;
         event.preventDefault();

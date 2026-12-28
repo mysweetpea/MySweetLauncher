@@ -3,6 +3,7 @@ import { ArrowRight, HardDrive, LayoutGrid, Sparkles } from "lucide-react";
 import { ArtCross, useArtCycle } from "./ArtCycle.jsx";
 import { COLLECTION_CYCLE_MS, artOrder } from "./artCycle.mjs";
 import { artworkUrl, formatBytes } from "./smartCollections.mjs";
+import { cardKeyDown, cardShortcuts } from "./cardKeys.mjs";
 
 /**
  * A collection as a small deck of 16:9 banners (the "Banner stack"): its newest game sits in
@@ -56,7 +57,6 @@ export default function BannerStack({
       className={"bstk" + (expanded ? " is-expanded" : "")}
       data-testid={testId}
       aria-expanded={expanded}
-      aria-keyshortcuts="Enter"
       onClick={onExpand}
       onContextMenu={event => {
         if (!onOpen) return;
@@ -69,15 +69,8 @@ export default function BannerStack({
       onFocus={() => setHeld(true)}
       onBlur={() => setHeld(false)}
       {...(drag || {})}
-      onKeyDown={event => {
-        if (event.key === "Enter" && !event.shiftKey && onOpen) {
-          event.preventDefault();
-          event.stopPropagation();
-          onOpen();
-          return;
-        }
-        if (drag && drag.onKeyDown) drag.onKeyDown(event);
-      }}
+      aria-keyshortcuts={cardShortcuts(drag)}
+      onKeyDown={cardKeyDown(onOpen, drag)}
     >
       <span className="bstk-deck" aria-hidden="true">
         {total > 2 ? layer(at(2), "l2") : null}
