@@ -6293,10 +6293,10 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
 /* ---- play-style rows: Multiplayer / Singleplayer / Local; hub cards rise in with a short stagger ---- */
 .hub-sec:nth-of-type(5) { animation-delay: .17s; }
 .hub-sec .hub-grid > :not(.hub-inline-view) { animation: hubTileIn .46s cubic-bezier(.16, 1, .3, 1) backwards; }
-.hub-sec .hub-grid > :nth-child(2) { animation-delay: .04s; }
-.hub-sec .hub-grid > :nth-child(3) { animation-delay: .08s; }
-.hub-sec .hub-grid > :nth-child(4) { animation-delay: .12s; }
-.hub-sec .hub-grid > :nth-child(5) { animation-delay: .16s; }
+.hub-sec .hub-grid > :not(.hub-inline-view):nth-child(2) { animation-delay: .04s; }
+.hub-sec .hub-grid > :not(.hub-inline-view):nth-child(3) { animation-delay: .08s; }
+.hub-sec .hub-grid > :not(.hub-inline-view):nth-child(4) { animation-delay: .12s; }
+.hub-sec .hub-grid > :not(.hub-inline-view):nth-child(5) { animation-delay: .16s; }
 
 @media (prefers-reduced-motion: reduce) {
   .hub-sec, .hub-sec .hub-grid > *, .hub-view, .hub-tiles .pnl-tile, .hub-tile-go, .sc-backdrop, .sc-modal, .art-in { animation: none; }
