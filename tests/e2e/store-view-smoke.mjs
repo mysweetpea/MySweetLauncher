@@ -113,6 +113,8 @@ async function main() {
     assert.equal(await page.locator('[data-testid="hub-store-tools"]').count(), 0, "right-click does not enter the collection");
     await page.waitForSelector(`[data-testid="hub-peek"] [data-testid="pnl-tile-${installedId}"]`, { timeout: 5000 });
     await page.waitForSelector(`[data-testid="hub-peek"] [data-testid="pnl-tile-${ownedId}"]`, { timeout: 5000 });
+    assert.equal(await page.locator(`[data-testid="hub-peek"] [data-testid="pnl-tile-${installedId}"]`).count(), 1, "peek lists the installed game once");
+    assert.equal(await page.locator(`[data-testid="hub-peek"] [data-testid="pnl-tile-${ownedId}"]`).count(), 1, "peek lists the owned game once");
     assert.match(await page.locator('[data-testid="hub-peek"]').innerText(), /2 games/);
     await storeCard.click({ button: "right" });
     await page.waitForFunction(() => !document.querySelector('[data-testid="hub-peek"]'), null, { timeout: 5000 });
