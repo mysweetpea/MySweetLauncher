@@ -118,6 +118,14 @@ async function main() {
     assert.equal(await inline.locator(".hub-tiles").count(), 1, "inline view is just the game tiles grid");
     await page.waitForSelector(`[data-testid="hub-inline-view"] [data-testid="pnl-tile-${installedId}"]`, { timeout: 5000 });
     await page.waitForSelector(`[data-testid="hub-inline-view"] [data-testid="pnl-tile-${ownedId}"]`, { timeout: 5000 });
+    await page.waitForFunction(
+      () => {
+        const el = document.querySelector('[data-testid="hub-inline-view"]');
+        return el && el.getAnimations().every(animation => animation.playState === "finished");
+      },
+      null,
+      { timeout: 3000 }
+    );
     const inlineFit = await page.evaluate(() => {
       const panel = document.querySelector('[data-testid="hub-inline-view"]');
       const grid = panel && panel.closest(".hub-grid");
@@ -133,6 +141,9 @@ async function main() {
     assert.ok(inlineFit.dx < 2 && inlineFit.dw < 2, `inline view spans the full row width (dx ${inlineFit.dx}, dw ${inlineFit.dw})`);
     assert.ok(inlineFit.below, "inline view appears below the collection card row");
     assert.ok(inlineFit.cols > 1, "store grid is multi-column (guard for the full-width assertion)");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
+    assert.equal(await page.locator('[data-testid="hub-inline-view"]').count(), 1, "Escape does not close the inline view");
     await storeCard.click();
     await page.waitForFunction(() => !document.querySelector('[data-testid="hub-inline-view"]'), null, { timeout: 5000 });
 

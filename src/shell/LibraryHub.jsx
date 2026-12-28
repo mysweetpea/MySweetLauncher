@@ -746,13 +746,6 @@ export default function LibraryHub({
   // Left-click a collection card: expand its games inline under the row; right-click opens it.
   const [peekKey, setPeekKey] = useState(null);
   const togglePeek = key => setPeekKey(prev => (prev === key ? null : key));
-  useEffect(() => {
-    const onKey = event => {
-      if (event.key === "Escape") setPeekKey(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
   // Right-click target (collection card key -> the same view object the full page uses).
   let inlineTarget = null;
   if (peekKey && peekKey.startsWith("smart:")) {
@@ -1579,7 +1572,6 @@ export default function LibraryHub({
       data-testid={testId}
       onClick={event => {
         if (event.target.closest(".hub-inline-view, button, a, input, select, textarea")) return;
-        setPeekKey(null);
         onBlankClick?.();
       }}
     >
