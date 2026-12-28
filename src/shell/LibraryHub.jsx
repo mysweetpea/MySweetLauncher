@@ -76,6 +76,8 @@ function namesOf(games) {
 
 /** Play time is missing: the tile still says so instead of leaving the meta row blank. */
 const EMPTY_PLAYTIME = "No playtime recorded";
+/** Shorter empty-playtime label for the narrow collection shelf cards. */
+const EMPTY_PLAYTIME_COMPACT = "No playtime";
 
 /** Tile meta line: the completion status when set (period only in the tooltip) + play time. */
 function tileStatus(game) {
@@ -253,18 +255,93 @@ const HubTile = memo(
     prev.handlers === next.handlers
 );
 
-/** Compact game list inside a right-click preview attached directly under its collection card. */
+/** Horizontal shelf inside a right-click preview attached directly under its collection card. */
 function CollectionPeek({ title, games = [], onTileClick, onMenu, onClose }) {
   const noop = () => {};
   const [limit, setLimit] = useState(PEEK_PAGE);
+  const [slider, setSlider] = useState({ left: 0, max: 0, visible: 0 });
+  const [partialKey, setPartialKey] = useState("");
+  const listRef = useRef(null);
+  const trackRef = useRef(null);
   const ids = games.map(game => game.id);
   const shown = games.slice(0, limit);
+  const syncSlider = el => {
+    const max = Math.max(0, el.scrollWidth - el.clientWidth);
+    const visible = el.clientWidth;
+    const left = Math.min(el.scrollLeft, max);
+    setSlider(prev => (prev.left === left && prev.max === max && prev.visible === visible ? prev : { left, max, visible }));
+    // Hide labels on cards clipped by either shelf edge so only a clean cover peeks in.
+    const box = el.getBoundingClientRect();
+    const from = box.left;
+    const to = box.right;
+    const cut = [];
+    [...el.children].forEach((child, index) => {
+      const rect = child.getBoundingClientRect();
+      const clippedLeft = rect.left < from - 1;
+      const clippedRight = rect.right > to + 1;
+      if ((clippedLeft || clippedRight) && rect.right > from && rect.left < to) cut.push(index);
+    });
+    const nextKey = cut.join(",");
+    setPartialKey(prev => (prev === nextKey ? prev : nextKey));
+  };
+  const partial = new Set(partialKey ? partialKey.split(",").map(Number) : []);
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return undefined;
+    syncSlider(el);
+    if (typeof ResizeObserver !== "function") return undefined;
+    const observer = new ResizeObserver(() => syncSlider(el));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [games, limit]); // eslint-disable-line react-hooks/exhaustive-deps
   const onScroll = event => {
     const el = event.currentTarget;
-    if (limit < games.length && el.scrollTop + el.clientHeight >= el.scrollHeight - 80) {
+    syncSlider(el);
+    if (limit < games.length && el.scrollLeft + el.clientWidth >= el.scrollWidth - 80) {
       setLimit(value => Math.min(games.length, value + PEEK_PAGE));
     }
   };
+  const onKeyDown = event => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    const el = listRef.current;
+    if (!el) return;
+    event.preventDefault();
+    el.scrollLeft += (event.key === "ArrowRight" ? 1 : -1) * (event.shiftKey ? 330 : 110);
+  };
+  const onThumbDown = event => {
+    event.preventDefault();
+    event.stopPropagation();
+    const list = listRef.current;
+    const track = trackRef.current;
+    if (!list || !track) return;
+    const max = list.scrollWidth - list.clientWidth;
+    if (max <= 0) return;
+    const startX = event.clientX;
+    const startLeft = list.scrollLeft;
+    const usable = Math.max(1, track.clientWidth - event.currentTarget.getBoundingClientRect().width);
+    const move = moveEvent => {
+      list.scrollLeft = startLeft + ((moveEvent.clientX - startX) / usable) * max;
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  const onTrackDown = event => {
+    if (event.target !== event.currentTarget) return;
+    const list = listRef.current;
+    if (!list) return;
+    const max = list.scrollWidth - list.clientWidth;
+    if (max <= 0) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const fraction = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    list.scrollLeft = fraction * max;
+  };
+  const atEnd = slider.max <= 1 || slider.left >= slider.max - 2;
+  const thumbPct = slider.max > 0 ? Math.max(18, (slider.visible / (slider.visible + slider.max)) * 100) : 100;
+  const thumbLeft = slider.max > 0 ? (slider.left / slider.max) * (100 - thumbPct) : 0;
   return (
     <div className="hub-peek" data-testid="hub-peek" role="region" aria-label={`${title} games`}>
       <div className="hub-peek-head">
@@ -282,51 +359,77 @@ function CollectionPeek({ title, games = [], onTileClick, onMenu, onClose }) {
         </button>
       </div>
       {games.length ? (
-        <div className="hub-peek-list" onScroll={onScroll}>
-          {shown.map((game, index) => {
-            const played = playtimeLabel(game);
-            const status = tileStatus(game);
-            return (
-              <button
-                key={game.id}
-                type="button"
-                className="hub-peek-game"
-                data-testid={`peek-game-${game.id}`}
-                style={{ "--i": Math.min(index, 8) }}
-                title={game.name}
-                onClick={event => (onTileClick || noop)(event, game, ids)}
-                onContextMenu={event => (onMenu || noop)(event, game, ids)}
-              >
-                <span className="hub-peek-cover">
-                  {game.cover ? (
-                    <img src={coverUrl(game)} alt="" loading="lazy" decoding="async" />
-                  ) : (
-                    <span className="pnl-tile-letter">{game.name.slice(0, 1)}</span>
-                  )}
-                </span>
-                <span className="hub-peek-info">
-                  <span className="hub-peek-name">{game.name}</span>
-                  <span className="hub-peek-meta">
-                    {status.label ? (
-                      <span className="hub-peek-status" data-testid={`peek-status-${game.id}`}>
-                        <i className="gd-statusdot hub-peek-dot" data-status={game.status} aria-hidden="true" />
-                        {status.label}
-                      </span>
-                    ) : null}
-                    <span
-                      className={"hub-peek-played" + (played ? "" : " is-empty")}
-                      title={played ? `${played} played` : EMPTY_PLAYTIME}
-                    >
-                      <Clock size={11} aria-hidden="true" />
-                      <span>{played || EMPTY_PLAYTIME}</span>
+        <>
+          <div className={"hub-peek-shelf" + (atEnd ? " is-end" : "")}>
+            <div className="hub-peek-list" ref={listRef} onScroll={onScroll}>
+              {shown.map((game, index) => {
+                const played = playtimeLabel(game);
+                const status = tileStatus(game);
+                return (
+                  <button
+                    key={game.id}
+                    type="button"
+                    className={"hub-peek-game" + (partial.has(index) ? " is-partial" : "")}
+                    data-testid={`peek-game-${game.id}`}
+                    style={{ "--i": Math.min(index, 8) }}
+                    title={game.name}
+                    onClick={event => (onTileClick || noop)(event, game, ids)}
+                    onContextMenu={event => (onMenu || noop)(event, game, ids)}
+                  >
+                    <span className="hub-peek-cover">
+                      {game.cover ? (
+                        <img src={coverUrl(game)} alt="" loading="lazy" decoding="async" />
+                      ) : (
+                        <span className="pnl-tile-letter">{game.name.slice(0, 1)}</span>
+                      )}
                     </span>
-                  </span>
-                </span>
-                <ArrowUpRight size={13} className="hub-peek-go" aria-hidden="true" />
-              </button>
-            );
-          })}
-        </div>
+                    <span className="hub-peek-info">
+                      <span className="hub-peek-name">{game.name}</span>
+                      <span className="hub-peek-meta">
+                        {status.label ? (
+                          <span className="hub-peek-status" data-testid={`peek-status-${game.id}`}>
+                            <i className="gd-statusdot hub-peek-dot" data-status={game.status} aria-hidden="true" />
+                            {status.label}
+                          </span>
+                        ) : null}
+                        <span
+                          className={"hub-peek-played" + (played ? "" : " is-empty")}
+                          title={played ? `${played} played` : EMPTY_PLAYTIME_COMPACT}
+                        >
+                          <Clock size={10} aria-hidden="true" />
+                          <span>{played || EMPTY_PLAYTIME_COMPACT}</span>
+                        </span>
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          {slider.max > 1 ? (
+            <div className="hub-peek-slider" data-testid="hub-peek-slider">
+              <div
+                className="hub-peek-track"
+                ref={trackRef}
+                role="scrollbar"
+                aria-label="Scroll games"
+                aria-orientation="horizontal"
+                aria-valuemin={0}
+                aria-valuemax={slider.max}
+                aria-valuenow={slider.left}
+                tabIndex={0}
+                onPointerDown={onTrackDown}
+                onKeyDown={onKeyDown}
+              >
+                <span
+                  className="hub-peek-thumb"
+                  style={{ width: `${thumbPct}%`, left: `${thumbLeft}%` }}
+                  onPointerDown={onThumbDown}
+                />
+              </div>
+            </div>
+          ) : null}
+        </>
       ) : (
         <p className="hub-peek-empty">No games yet.</p>
       )}
@@ -1539,7 +1642,7 @@ export default function LibraryHub({
       className="hub-scroll"
       data-testid={testId}
       onClick={event => {
-        if (event.target.closest("button, a, input, select, textarea")) return;
+        if (event.target.closest(".hub-peek, button, a, input, select, textarea")) return;
         setPeekKey(null);
         onBlankClick?.();
       }}

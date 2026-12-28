@@ -9682,60 +9682,87 @@ html[data-reduce-motion="true"] .sc-card .set-hotkey-btn:hover:not(:disabled):no
 }
 .hub-peek-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .hub-peek-list {
-  display: flex; flex-direction: column; gap: 2px; margin-top: 4px;
-  max-height: min(330px, 44vh); overflow-y: auto; overscroll-behavior: contain;
-  scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 22%, transparent) transparent;
+  display: flex; flex-direction: row; gap: 10px; align-items: stretch;
+  margin-top: 4px; padding: 6px 4px 10px;
+  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
 }
-.hub-peek-list::-webkit-scrollbar { width: 6px; }
-.hub-peek-list::-webkit-scrollbar-thumb {
-  border-radius: 99px; background: color-mix(in srgb, var(--text) 22%, transparent);
+.hub-peek-shelf { position: relative; }
+.hub-peek-shelf::after {
+  content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: 22px;
+  pointer-events: none; border-radius: 0 10px 10px 0;
+  background: linear-gradient(to right, transparent, color-mix(in srgb, var(--surface-2) 86%, var(--surface)));
+  transition: opacity 180ms ease;
 }
-.hub-peek-list::-webkit-scrollbar-track { background: transparent; }
+.hub-peek-shelf.is-end::after { opacity: 0; }
+.hub-peek-list {
+  display: flex; flex-direction: row; gap: 10px; align-items: stretch;
+  margin-top: 4px; padding: 6px 4px 4px;
+  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity; scroll-padding-inline: 4px;
+  scrollbar-width: none; -ms-overflow-style: none;
+}
+.hub-peek-list::-webkit-scrollbar { display: none; }
+.hub-peek-slider { padding: 6px 4px 8px; }
+.hub-peek-track {
+  position: relative; height: 8px; border-radius: 99px; cursor: pointer;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  touch-action: none;
+}
+.hub-peek-track:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.hub-peek-thumb {
+  position: absolute; top: 0; height: 100%; border-radius: 99px;
+  background: color-mix(in srgb, var(--accent) 62%, transparent);
+  cursor: grab; touch-action: none;
+  transition: background-color 180ms ease;
+}
+.hub-peek-thumb:hover { background: color-mix(in srgb, var(--accent) 88%, transparent); }
+.hub-peek-thumb:active { cursor: grabbing; background: var(--accent); }
 .hub-peek-game {
-  display: grid; grid-template-columns: 32px minmax(0, 1fr) 14px; align-items: center; gap: 8px;
-  width: 100%; padding: 8px; border: 1px solid transparent; border-radius: 10px;
+  flex: 0 0 110px; width: 110px; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 7px;
+  padding: 0 0 4px; border: 0; border-radius: 10px;
   background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
-  content-visibility: auto; contain-intrinsic-size: auto 63px;
-  animation: hubPeekRowIn 300ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  animation-delay: calc(var(--i, 0) * 26ms);
-  transition: background-color 180ms ease, border-color 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  scroll-snap-align: start;
+  animation: hubPeekRowIn 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 32ms);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.hub-peek-game:hover {
-  background: color-mix(in srgb, var(--text) 6%, transparent);
-  border-color: color-mix(in srgb, var(--text) 8%, transparent);
-}
-.hub-peek-game:active { transform: scale(0.992); }
-.hub-peek-game:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hub-peek-game.is-partial .hub-peek-info { visibility: hidden; }
+.hub-peek-game:hover { transform: translateY(-2px); }
+.hub-peek-game:active { transform: translateY(0) scale(0.985); }
+.hub-peek-game:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .hub-peek-cover {
-  display: grid; place-items: center; width: 32px; height: 45px; overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--text) 16%, transparent); border-radius: 6px;
+  display: grid; place-items: center; width: 100%; aspect-ratio: 2 / 3; overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--text) 16%, transparent); border-radius: 9px;
   background: color-mix(in srgb, var(--surface) 70%, var(--text));
-  box-shadow: 0 5px 12px -9px var(--sh-deep);
-  color: var(--muted); font-size: 12px; font-weight: 700; line-height: 1;
+  box-shadow: 0 10px 20px -16px var(--sh-deep);
+  color: var(--muted); font-size: 20px; font-weight: 700; line-height: 1;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
 }
 .hub-peek-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.hub-peek-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hub-peek-game:hover .hub-peek-cover {
+  border-color: color-mix(in srgb, var(--accent) 62%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent), 0 14px 24px -16px var(--sh-deep);
+}
+.hub-peek-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 0 2px; }
 .hub-peek-name {
-  font-size: 12.5px; font-weight: 640; line-height: 1.25; color: var(--text);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: 12px; font-weight: 640; line-height: 1.28; color: var(--text);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; min-height: 31px;
 }
 .hub-peek-meta {
-  display: flex; align-items: center; gap: 8px; min-width: 0;
-  font-size: 10.5px; line-height: 1.2; color: color-mix(in srgb, var(--text) 64%, transparent);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0;
+  font-size: 10px; line-height: 1.2; color: color-mix(in srgb, var(--text) 64%, transparent);
 }
 .hub-peek-status { display: inline-flex; align-items: center; gap: 4px; flex: none; white-space: nowrap; }
 .hub-peek-dot { width: 5px; height: 5px; }
 .hub-peek-played {
-  display: inline-flex; align-items: center; gap: 4px; min-width: 0;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%;
+  white-space: nowrap; overflow: hidden;
 }
+.hub-peek-played > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hub-peek-played svg { flex: none; color: color-mix(in srgb, var(--text) 58%, transparent); }
 .hub-peek-played.is-empty { color: color-mix(in srgb, var(--text) 50%, transparent); }
-.hub-peek-go {
-  color: color-mix(in srgb, var(--text) 48%, transparent);
-  transition: color 180ms ease, transform 180ms ease;
-}
-.hub-peek-game:hover .hub-peek-go { color: var(--accent); transform: translate(1px, -1px); }
 .hub-peek-empty { margin: 0; padding: 4px 8px 8px; font-size: 11.5px; color: var(--muted); }
 .bstk.is-expanded .bstk-open { display: none; }
 .bstk.is-expanded .bstk-layer.l0,
@@ -9744,20 +9771,21 @@ html[data-reduce-motion="true"] .sc-card .set-hotkey-btn:hover:not(:disabled):no
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent), 0 24px 42px -22px var(--sh-deep);
 }
 @keyframes hubPeekRowIn {
-  from { opacity: 0; transform: translateY(4px); }
+  from { opacity: 0; transform: translateY(6px) scale(0.97); }
   to { opacity: 1; transform: none; }
 }
 html[data-reduce-motion="true"] .hub-peek-slot,
 html[data-reduce-motion="true"] .hub-peek-clip,
 html[data-reduce-motion="true"] .hub-peek-game,
 html[data-reduce-motion="true"] .hub-peek-close,
-html[data-reduce-motion="true"] .hub-peek-go {
+html[data-reduce-motion="true"] .hub-peek-shelf::after,
+html[data-reduce-motion="true"] .hub-peek-thumb {
   transition: none !important;
 }
 html[data-reduce-motion="true"] .hub-peek-game { animation: none; }
 html[data-reduce-motion="true"] .hub-peek-clip { opacity: 1; filter: none; }
 @media (prefers-reduced-motion: reduce) {
-  .hub-peek-slot, .hub-peek-clip, .hub-peek-game, .hub-peek-close, .hub-peek-go { transition: none !important; }
+  .hub-peek-slot, .hub-peek-clip, .hub-peek-game, .hub-peek-close, .hub-peek-shelf::after, .hub-peek-thumb { transition: none !important; }
   .hub-peek-game { animation: none; }
   .hub-peek-clip { opacity: 1; filter: none; }
 }
