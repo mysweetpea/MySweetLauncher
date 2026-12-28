@@ -141,9 +141,13 @@ async function main() {
     assert.ok(inlineFit.dx < 2 && inlineFit.dw < 2, `inline view spans the full row width (dx ${inlineFit.dx}, dw ${inlineFit.dw})`);
     assert.ok(inlineFit.below, "inline view appears below the collection card row");
     assert.ok(inlineFit.cols > 1, "store grid is multi-column (guard for the full-width assertion)");
+    const afterPaint = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await page.keyboard.press("Escape");
-    await page.waitForTimeout(150);
+    await afterPaint();
     assert.equal(await page.locator('[data-testid="hub-inline-view"]').count(), 1, "Escape does not close the inline view");
+    await page.locator(".hub-scroll").evaluate(el => el.click());
+    await afterPaint();
+    assert.equal(await page.locator('[data-testid="hub-inline-view"]').count(), 1, "blank click does not close the inline view");
     await storeCard.click();
     await page.waitForFunction(() => !document.querySelector('[data-testid="hub-inline-view"]'), null, { timeout: 5000 });
 

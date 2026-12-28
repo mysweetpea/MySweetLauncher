@@ -9666,8 +9666,8 @@ html[data-reduce-motion="true"] .sc-card .set-hotkey-btn:hover:not(:disabled):no
     0 24px 42px -22px var(--sh-deep);
 }
 @keyframes hubInlineIn {
-  from { opacity: 0; transform: translateY(10px) scale(0.992); filter: blur(2px); }
-  to { opacity: 1; transform: none; filter: blur(0); }
+  from { opacity: 0; transform: translateY(10px) scale(0.992); }
+  to { opacity: 1; transform: none; }
 }
 html[data-reduce-motion="true"] .hub-inline-view { animation: none; }
 @media (prefers-reduced-motion: reduce) {
