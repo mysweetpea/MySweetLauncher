@@ -19,7 +19,7 @@ export default function StoreBanner({ title, games = [], bytes, installedCount, 
   return (
     <button
       type="button"
-      className="bstb"
+      className={"bstb" + (expanded ? " is-expanded" : "")}
       data-store={id}
       data-testid={testId}
       aria-expanded={expanded}

@@ -53,7 +53,7 @@ export default function BannerStack({
   return (
     <button
       type="button"
-      className="bstk"
+      className={"bstk" + (expanded ? " is-expanded" : "")}
       data-testid={testId}
       aria-expanded={expanded}
       onClick={onOpen}

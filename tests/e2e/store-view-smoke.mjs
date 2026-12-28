@@ -107,15 +107,28 @@ async function main() {
     assert.ok(metaFit.fits, `store card meta fits inside the card (wraps instead of clipping): ${JSON.stringify(metaFit.over)}`);
     assert.deepEqual(metaFit.truncated, [], "store meta labels are not ellipsized at the default zoom");
 
-    // RMB expands the collection's games below without entering the view; RMB again collapses.
+    // RMB expands the collection's games directly under its own card (not below the row); RMB again collapses.
     await storeCard.click({ button: "right" });
     await page.waitForSelector('[data-testid="hub-peek"]', { timeout: 5000 });
     assert.equal(await page.locator('[data-testid="hub-store-tools"]').count(), 0, "right-click does not enter the collection");
-    await page.waitForSelector(`[data-testid="hub-peek"] [data-testid="pnl-tile-${installedId}"]`, { timeout: 5000 });
-    await page.waitForSelector(`[data-testid="hub-peek"] [data-testid="pnl-tile-${ownedId}"]`, { timeout: 5000 });
-    assert.equal(await page.locator(`[data-testid="hub-peek"] [data-testid="pnl-tile-${installedId}"]`).count(), 1, "peek lists the installed game once");
-    assert.equal(await page.locator(`[data-testid="hub-peek"] [data-testid="pnl-tile-${ownedId}"]`).count(), 1, "peek lists the owned game once");
+    await page.waitForSelector(`[data-testid="hub-peek"] [data-testid="peek-game-${installedId}"]`, { timeout: 5000 });
+    await page.waitForSelector(`[data-testid="hub-peek"] [data-testid="peek-game-${ownedId}"]`, { timeout: 5000 });
+    assert.equal(await page.locator(`[data-testid="hub-peek"] [data-testid="peek-game-${installedId}"]`).count(), 1, "peek lists the installed game once");
+    assert.equal(await page.locator(`[data-testid="hub-peek"] [data-testid="peek-game-${ownedId}"]`).count(), 1, "peek lists the owned game once");
     assert.match(await page.locator('[data-testid="hub-peek"]').innerText(), /2 games/);
+    await page.waitForTimeout(500);
+    const peekFit = await page.evaluate(() => {
+      const peek = document.querySelector('[data-testid="hub-peek"]');
+      const col = peek && peek.closest(".hub-col");
+      const card = col && col.querySelector(".bstb, .bstk");
+      if (!peek || !card) return null;
+      const p = peek.getBoundingClientRect();
+      const c = card.getBoundingClientRect();
+      return { dx: Math.abs(p.left - c.left), dw: Math.abs(p.width - c.width), gap: p.top - c.bottom };
+    });
+    assert.ok(peekFit, "peek sits inside the card's own column");
+    assert.ok(peekFit.dx < 2 && peekFit.dw < 2, `peek matches its card width (dx ${peekFit.dx}, dw ${peekFit.dw})`);
+    assert.ok(peekFit.gap >= 0 && peekFit.gap < 30, `peek sits directly under its card (gap ${peekFit.gap})`);
     await storeCard.click({ button: "right" });
     await page.waitForFunction(() => !document.querySelector('[data-testid="hub-peek"]'), null, { timeout: 5000 });
 

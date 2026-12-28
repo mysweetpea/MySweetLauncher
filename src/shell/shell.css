@@ -9623,46 +9623,141 @@ html[data-reduce-motion="true"] .sc-card .set-hotkey-btn:hover:not(:disabled):no
 .wz-cat-block { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 
 
-/* ---- Right-click collection preview: games expand below the card row ---- */
+/* ---- Right-click collection preview: inline drawer attached under its card ---- */
+.hub-col { position: relative; display: flex; flex-direction: column; min-width: 0; }
+.hub-hero-wrap { display: flex; flex-direction: column; min-width: 0; }
+.hub-peek-slot {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 340ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+.hub-peek-slot[data-open="true"] { grid-template-rows: 1fr; }
+.hub-peek-clip {
+  min-height: 0; overflow: hidden; padding-top: 8px;
+  opacity: 0; filter: blur(2px);
+  transition: opacity 220ms ease, filter 240ms ease;
+}
+.hub-peek-slot[data-open="true"] .hub-peek-clip {
+  opacity: 1; filter: blur(0);
+  transition: opacity 320ms ease, filter 320ms ease;
+}
 .hub-peek {
   position: relative;
-  padding: 12px 14px 10px;
-  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  padding: 8px 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  border-radius: 14px;
+  background:
+    radial-gradient(125% 90% at 12% 0%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 64%),
+    linear-gradient(180deg, color-mix(in srgb, var(--text) 4%, transparent), transparent 44%),
+    color-mix(in srgb, var(--surface-2) 78%, var(--surface));
   box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent),
-    0 20px 38px -28px var(--sh-deep);
-  animation: hubPeekIn .26s cubic-bezier(.2, .8, .2, 1) backwards;
+    inset 0 1px 0 color-mix(in srgb, var(--accent) 26%, transparent),
+    0 22px 40px -24px var(--sh-deep),
+    0 6px 16px -12px var(--sh-deep);
 }
-@keyframes hubPeekIn {
-  from { opacity: 0; transform: translateY(-7px); }
-  to { opacity: 1; transform: none; }
+.hub-peek::before {
+  content: ""; position: absolute; left: 20px; top: -8px; width: 1px; height: 8px;
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--accent) 62%, transparent));
+  pointer-events: none;
 }
 .hub-peek-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 0 4px 6px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 0 4px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 7%, transparent);
 }
-.hub-peek-title { display: flex; align-items: baseline; gap: 9px; min-width: 0; }
-.hub-peek-title > span:first-child {
-  font-size: 14px; font-weight: 700; letter-spacing: -.012em;
-  color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+.hub-peek-count {
+  font-size: 11.5px; font-weight: 620; letter-spacing: -.006em;
+  color: color-mix(in srgb, var(--text) 64%, transparent);
 }
-.hub-peek-count { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
 .hub-peek-close {
   flex: none; display: grid; place-items: center; width: 28px; height: 28px;
-  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
-  border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer;
-  transition: color .18s ease, background-color .18s ease, border-color .18s ease;
+  padding: 0; border: 1px solid transparent; border-radius: 7px;
+  background: transparent; color: color-mix(in srgb, var(--text) 52%, transparent); cursor: pointer;
+  transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease;
 }
 .hub-peek-close:hover {
   color: var(--text);
   background: color-mix(in srgb, var(--text) 7%, transparent);
-  border-color: color-mix(in srgb, var(--text) 22%, transparent);
+  border-color: color-mix(in srgb, var(--text) 12%, transparent);
 }
-.hub-peek-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.hub-peek-empty { margin: 0; padding: 10px 4px 8px; font-size: 12.5px; color: var(--muted); }
-html[data-reduce-motion="true"] .hub-peek { animation: none; }
+.hub-peek-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.hub-peek-list {
+  display: flex; flex-direction: column; gap: 2px; margin-top: 4px;
+  max-height: min(330px, 44vh); overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 22%, transparent) transparent;
+}
+.hub-peek-list::-webkit-scrollbar { width: 6px; }
+.hub-peek-list::-webkit-scrollbar-thumb {
+  border-radius: 99px; background: color-mix(in srgb, var(--text) 22%, transparent);
+}
+.hub-peek-list::-webkit-scrollbar-track { background: transparent; }
+.hub-peek-game {
+  display: grid; grid-template-columns: 32px minmax(0, 1fr) 14px; align-items: center; gap: 12px;
+  width: 100%; padding: 8px; border: 1px solid transparent; border-radius: 10px;
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  content-visibility: auto; contain-intrinsic-size: auto 46px;
+  animation: hubPeekRowIn 300ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 26ms);
+  transition: background-color 180ms ease, border-color 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.hub-peek-game:hover {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  border-color: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.hub-peek-game:active { transform: scale(0.992); }
+.hub-peek-game:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hub-peek-cover {
+  display: grid; place-items: center; width: 32px; height: 45px; overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--text) 16%, transparent); border-radius: 6px;
+  background: color-mix(in srgb, var(--surface) 70%, var(--text));
+  box-shadow: 0 5px 12px -9px var(--sh-deep);
+  color: var(--muted); font-size: 12px; font-weight: 700; line-height: 1;
+}
+.hub-peek-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hub-peek-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hub-peek-name {
+  font-size: 12.5px; font-weight: 640; line-height: 1.25; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hub-peek-meta {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+  font-size: 10.5px; line-height: 1.2; color: color-mix(in srgb, var(--text) 64%, transparent);
+}
+.hub-peek-status { display: inline-flex; align-items: center; gap: 4px; flex: none; white-space: nowrap; }
+.hub-peek-dot { width: 5px; height: 5px; }
+.hub-peek-played {
+  display: inline-flex; align-items: center; gap: 4px; min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hub-peek-played svg { flex: none; color: color-mix(in srgb, var(--text) 58%, transparent); }
+.hub-peek-played.is-empty { color: color-mix(in srgb, var(--text) 50%, transparent); }
+.hub-peek-go {
+  color: color-mix(in srgb, var(--text) 48%, transparent);
+  transition: color 180ms ease, transform 180ms ease;
+}
+.hub-peek-game:hover .hub-peek-go { color: var(--accent); transform: translate(1px, -1px); }
+.hub-peek-empty { margin: 0; padding: 4px 8px 8px; font-size: 11.5px; color: var(--muted); }
+.hub-col.is-open .bstk-open { display: none; }
+.hub-col.is-open .bstk-layer.l0,
+.bstb.is-expanded {
+  border-color: color-mix(in srgb, var(--accent) 58%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent), 0 24px 42px -22px var(--sh-deep);
+}
+@keyframes hubPeekRowIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+html[data-reduce-motion="true"] .hub-peek-slot,
+html[data-reduce-motion="true"] .hub-peek-clip,
+html[data-reduce-motion="true"] .hub-peek-game,
+html[data-reduce-motion="true"] .hub-peek-close,
+html[data-reduce-motion="true"] .hub-peek-go {
+  transition: none !important;
+}
+html[data-reduce-motion="true"] .hub-peek-game { animation: none; }
+html[data-reduce-motion="true"] .hub-peek-clip { opacity: 1; filter: none; }
 @media (prefers-reduced-motion: reduce) {
-  .hub-peek { animation: none; }
+  .hub-peek-slot, .hub-peek-clip, .hub-peek-game, .hub-peek-close, .hub-peek-go { transition: none !important; }
+  .hub-peek-game { animation: none; }
+  .hub-peek-clip { opacity: 1; filter: none; }
 }
