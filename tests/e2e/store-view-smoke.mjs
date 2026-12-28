@@ -41,6 +41,29 @@ async function launch() {
   return { app, page };
 }
 
+async function scrollHubToBottom(page, parentSelector, id) {
+  return page.evaluate(({ parentSelector, id }) => {
+    const scroller = document.querySelector(".hub-scroll");
+    const parent = scroller && scroller.querySelector(parentSelector);
+    if (!scroller || !parent) throw new Error(`hub scroller / ${parentSelector} not found`);
+    const spacer = document.createElement("div");
+    spacer.id = id;
+    spacer.style.height = "4200px"; // e2e spacer on a React-managed node; removed by cleanupHubSpacer
+    parent.appendChild(spacer);
+    scroller.scrollTop = scroller.scrollHeight;
+    return scroller.scrollTop;
+  }, { parentSelector, id });
+}
+
+async function cleanupHubSpacer(page, id) {
+  await page.evaluate(id => {
+    const scroller = document.querySelector(".hub-scroll");
+    document.getElementById(id)?.remove();
+    if (scroller) scroller.scrollTop = 0;
+  }, id);
+  await page.waitForTimeout(150);
+}
+
 async function main() {
   let { app, page } = await launch();
   await page.waitForSelector('[data-testid="pnl-page"]', { timeout: 60000 });
@@ -77,6 +100,13 @@ async function main() {
     await page.waitForSelector('[data-testid="hub-hero"]', { timeout: 60000 });
     const hero = await page.locator('[data-testid="hub-hero"]').innerText();
     assert.match(hero, /1 installed · 1 owned, not installed/, "hero counts installed vs owned");
+
+    // Hub home never shows the back-to-top button even when scrolled far down.
+    const homeScrollTop = await scrollHubToBottom(page, ".hub", "e2e-home-spacer");
+    assert.ok(homeScrollTop > 1000, "hub home scrolled far down for the guard check");
+    await page.waitForTimeout(250);
+    assert.equal(await page.locator('[data-testid="hub-back-to-top"]').count(), 0, "back-to-top never appears on hub home");
+    await cleanupHubSpacer(page, "e2e-home-spacer");
 
     const storeCard = page.locator('[data-testid="hub-col-store:Steam"]');
     assert.match(await storeCard.innerText(), /1 installed · 2 owned/, "store card splits installed / owned");
@@ -305,6 +335,21 @@ async function main() {
     await page.fill('[data-testid="hub-store-search"]', "");
     await page.waitForTimeout(250);
     assert.equal(await page.locator('[data-testid="hub-group-owned"]').count(), 1);
+
+    // Back-to-top: hidden at the top, appears once scrolled, scrolls the view back to the top.
+    assert.equal(await page.locator('[data-testid="hub-back-to-top"]').count(), 0, "back-to-top button is hidden at the top of the store view");
+    const storeScrollTop = await scrollHubToBottom(page, ".hub-view", "e2e-scroll-spacer");
+    assert.ok(storeScrollTop > 1000, "store view scrolled far down for the back-to-top check");
+    await page.waitForSelector('[data-testid="hub-back-to-top"]', { timeout: 2500 });
+    await page.locator('[data-testid="hub-back-to-top"]').click();
+    await page.waitForFunction(() => document.querySelector(".hub-scroll").scrollTop < 5, null, { timeout: 4000 });
+    assert.equal(
+      await page.evaluate(() => Boolean(document.activeElement && document.activeElement.classList.contains("hub-scroll"))),
+      true,
+      "back-to-top moves keyboard focus to the scroller"
+    );
+    await page.waitForFunction(() => !document.querySelector('[data-testid="hub-back-to-top"]'), null, { timeout: 2500 });
+    await cleanupHubSpacer(page, "e2e-scroll-spacer");
 
     await page.locator(`[data-testid="pnl-tile-${ownedId}"]`).click();
     await page.waitForSelector('[data-testid="pnd-pane"]', { timeout: 10000 });

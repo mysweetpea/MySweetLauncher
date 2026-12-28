@@ -1,6 +1,7 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
+  ArrowUp,
   ArrowUpRight,
   ChevronLeft,
   Clock,
@@ -13,7 +14,7 @@ import {
   Search,
   Sparkles,
 } from "lucide-react";
-import { ArtCross, ArtFan, useArtCycle, useArtWarm } from "./ArtCycle.jsx";
+import { ArtCross, ArtFan, reduceMotion, useArtCycle, useArtWarm } from "./ArtCycle.jsx";
 import BannerStack from "./BannerStack.jsx";
 import { cardKeyDown, cardShortcuts } from "./cardKeys.mjs";
 import { COLLECTION_CYCLE_DEFAULT_SEC, COLLECTION_CYCLE_MIN_SEC, COLLECTION_CYCLE_MS, HOME_HERO_CYCLE_MS } from "./artCycle.mjs";
@@ -521,6 +522,7 @@ function Chips({ items, activeKey, onPick }) {
   );
 }
 
+const BACK_TO_TOP_OFFSET = 600;
 const EMPTY_ROWS = { multiplayer: [], singleplayer: [], local: [], completed: [], abandoned: [] };
 
 /**
@@ -701,8 +703,15 @@ export default function LibraryHub({
   const activeStoreQuery = onStoreQueryChange ? storeQuery : localStoreQuery;
   const pickStoreQuery = next => (onStoreQueryChange ? onStoreQueryChange(next) : setLocalStoreQuery(next));
   const scrollRef = useRef(null);
+  const [showTop, setShowTop] = useState(false);
   const closeModal = useCallback(() => setModal(null), []);
   const closeStoreDialog = useCallback(() => setStoreDialog(null), []);
+  const backToTop = () => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    scroller.focus({ preventScroll: true });
+    scroller.scrollTo({ top: 0, behavior: reduceMotion() ? "auto" : "smooth" });
+  };
   // custom stores can also be created/renamed/removed in the wizard or another window
   useEffect(() => {
     const sync = () => setStoreRev(rev => rev + 1);
@@ -720,6 +729,7 @@ export default function LibraryHub({
   // a new view starts at the top — the hub may have been scrolled far down
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    setShowTop(false);
     setLocalFilter("all");
     onStoreFilterChange?.("all");
     setLocalStoreQuery("");
@@ -1374,8 +1384,7 @@ export default function LibraryHub({
       const originRect = origin.getBoundingClientRect();
       const bounds = scroller.getBoundingClientRect();
       if (rect.bottom > bounds.bottom || originRect.top < bounds.top) {
-        const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        origin.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+        origin.scrollIntoView({ block: "start", behavior: reduceMotion() ? "auto" : "smooth" });
       }
     });
     return () => cancelAnimationFrame(raf);
@@ -1661,12 +1670,23 @@ export default function LibraryHub({
       ref={scrollRef}
       className="hub-scroll"
       data-testid={testId}
+      tabIndex={-1}
+      onScroll={event => {
+        const next = event.currentTarget.scrollTop > BACK_TO_TOP_OFFSET && viewMode !== "home";
+        setShowTop(prev => (prev === next ? prev : next));
+      }}
       onClick={event => {
         if (event.target.closest(".hub-inline-view, button, a, input, select, textarea")) return;
         onBlankClick?.();
       }}
     >
       {body}
+      {showTop && viewMode !== "home" ? (
+        <button type="button" className="hub-top-btn" data-testid="hub-back-to-top" onClick={backToTop}>
+          <ArrowUp size={15} aria-hidden="true" />
+          Back to top
+        </button>
+      ) : null}
       <SmartCollectionModal
         open={Boolean(modal)}
         initial={modal ? modal.smart : null}

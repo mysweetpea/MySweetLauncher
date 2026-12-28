@@ -6,7 +6,7 @@ import { artworkUrl } from "./smartCollections.mjs";
 const ART_FADE_MS = 1400;
 
 /** Motion-safe: the OS reduce-motion setting and the app's own Reduce effects toggle both stop the cycle. */
-function reduceMotion() {
+export function reduceMotion() {
   if (document.documentElement.dataset.reduceMotion === "true") return true;
   return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
