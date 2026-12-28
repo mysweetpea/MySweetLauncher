@@ -9631,7 +9631,7 @@ html[data-reduce-motion="true"] .sc-card .set-hotkey-btn:hover:not(:disabled):no
   position: relative;
   width: calc(100% + var(--hub-grid-extra, 0px));
   min-width: 0;
-  padding: 16px 18px 12px;
+  padding: 16px 20px 12px;
   border-radius: 22px;
   border: 1px solid color-mix(in srgb, var(--accent) 19%, transparent);
   background:

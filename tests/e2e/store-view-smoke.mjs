@@ -145,7 +145,7 @@ async function main() {
     await page.keyboard.press("Escape");
     await afterPaint();
     assert.equal(await page.locator('[data-testid="hub-inline-view"]').count(), 1, "Escape does not close the inline view");
-    await page.locator(".hub-scroll").evaluate(el => el.click());
+    await page.locator(".hub-scroll .hub-footnote").click();
     await afterPaint();
     assert.equal(await page.locator('[data-testid="hub-inline-view"]').count(), 1, "blank click does not close the inline view");
     await storeCard.click();
