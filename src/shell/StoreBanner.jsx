@@ -23,12 +23,12 @@ export default function StoreBanner({ title, games = [], bytes, installedCount, 
       data-store={id}
       data-testid={testId}
       aria-expanded={expanded}
-      onClick={onOpen}
+      onClick={onExpand}
       onContextMenu={event => {
-        if (!onExpand) return;
+        if (!onOpen) return;
         event.preventDefault();
         event.stopPropagation();
-        onExpand();
+        onOpen();
       }}
       {...(drag || {})}
     >

@@ -36,7 +36,7 @@ async function main() {
   await page.locator('[data-testid="hub-hero"]').waitFor({ timeout: 60000 });
 
   // ---- Library: open a collection → header steps aside → clicking Library re-enters the hub
-  await page.locator('[data-testid="hub-hero"]').click();
+  await page.locator('[data-testid="hub-hero"]').click({ button: "right" });
   await page.locator(".hub-backrow").waitFor({ timeout: 6000 });
   assert.equal(await page.locator(".pnl-head").count(), 0, "Library header is hidden inside a collection");
   await page.click('[data-nav-path="/library"]');

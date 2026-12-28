@@ -633,7 +633,7 @@ async function main() {
   await page.reload();
   await page.waitForSelector(".topbar nav", { timeout: 30000 });
   await page.waitForSelector('[data-testid="hub-hero"]', { timeout: 30000 });
-  await page.locator('[data-testid="hub-hero"]').click();
+  await page.locator('[data-testid="hub-hero"]').click({ button: "right" });
   await page.waitForSelector(".pnl-tile", { timeout: 15000 });
   await page.locator(".pnl-tile", { hasText: "Empty Entry" }).first().click();
   await page.waitForSelector('[data-testid="pnd-pane"]', { timeout: 15000 });

@@ -56,12 +56,12 @@ export default function BannerStack({
       className={"bstk" + (expanded ? " is-expanded" : "")}
       data-testid={testId}
       aria-expanded={expanded}
-      onClick={onOpen}
+      onClick={onExpand}
       onContextMenu={event => {
-        if (!onExpand) return;
+        if (!onOpen) return;
         event.preventDefault();
         event.stopPropagation();
-        onExpand();
+        onOpen();
       }}
       onMouseEnter={() => setHeld(true)}
       onMouseLeave={() => setHeld(false)}

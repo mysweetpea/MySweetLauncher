@@ -487,7 +487,7 @@ const EMPTY_ROWS = { multiplayer: [], singleplayer: [], local: [], completed: []
  * through them on a slow cadence (hover / focus holds it). Its own component so the cycle tick and
  * hover state never re-render the rest of the hub; the next backdrop is decoded ahead.
  */
-function HomeHero({ shots = [], total, ownedTotal, bytes, onOpen, onContextMenu, expanded = false }) {
+function HomeHero({ shots = [], total, ownedTotal, bytes, onOpen, onExpand, expanded = false }) {
   const [held, setHeld] = useState(false);
   const index = useArtCycle(shots.length, HOME_HERO_CYCLE_MS, shots[0] || "", held);
   const nextShot = useMemo(() => (shots.length < 2 ? [] : [shots[(index + 1) % shots.length]]), [index, shots]);
@@ -498,8 +498,12 @@ function HomeHero({ shots = [], total, ownedTotal, bytes, onOpen, onContextMenu,
       className="hub-hero"
       data-testid="hub-hero"
       aria-expanded={expanded}
-      onClick={onOpen}
-      onContextMenu={onContextMenu}
+      onClick={onExpand}
+      onContextMenu={event => {
+        event.preventDefault();
+        event.stopPropagation();
+        onOpen();
+      }}
       onMouseEnter={() => setHeld(true)}
       onMouseLeave={() => setHeld(false)}
       onFocus={() => setHeld(true)}
@@ -735,7 +739,7 @@ export default function LibraryHub({
       ? 0
       : Math.max(COLLECTION_CYCLE_MIN_SEC, Number(collectionCycleSec) || COLLECTION_CYCLE_DEFAULT_SEC) * 1000;
   const hasSavedOrder = key => Array.isArray(gameOrder[key]) && gameOrder[key].length > 0;
-  // Right-click a collection card: expand the real collection view inline under its row.
+  // Left-click a collection card: expand its games inline under the row; right-click opens it.
   const [peekKey, setPeekKey] = useState(null);
   const togglePeek = key => setPeekKey(prev => (prev === key ? null : key));
   useEffect(() => {
@@ -1549,11 +1553,7 @@ export default function LibraryHub({
             bytes={formatBytes(hub.totalBytes)}
             expanded={peekKey === "all"}
             onOpen={() => openView({ kind: "collection", key: "all" })}
-            onContextMenu={event => {
-              event.preventDefault();
-              event.stopPropagation();
-              togglePeek("all");
-            }}
+            onExpand={() => togglePeek("all")}
           />
           {peekKey === "all" ? inlineNode : null}
         </div>

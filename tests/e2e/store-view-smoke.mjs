@@ -107,8 +107,8 @@ async function main() {
     assert.ok(metaFit.fits, `store card meta fits inside the card (wraps instead of clipping): ${JSON.stringify(metaFit.over)}`);
     assert.deepEqual(metaFit.truncated, [], "store meta labels are not ellipsized at the default zoom");
 
-    // RMB expands the real inside-collection view inline under the store row, without navigating.
-    await storeCard.click({ button: "right" });
+    // LMB expands the collection's game tiles inline under the store row, without navigating.
+    await storeCard.click();
     await page.waitForSelector('[data-testid="hub-inline-view"]', { timeout: 5000 });
     assert.equal(await page.locator('[data-testid="hub-hero"]').count(), 1, "hub stays mounted behind the inline view");
     const inline = page.locator('[data-testid="hub-inline-view"]');
@@ -133,10 +133,11 @@ async function main() {
     assert.ok(inlineFit.dx < 2 && inlineFit.dw < 2, `inline view spans the full row width (dx ${inlineFit.dx}, dw ${inlineFit.dw})`);
     assert.ok(inlineFit.below, "inline view appears below the collection card row");
     assert.ok(inlineFit.cols > 1, "store grid is multi-column (guard for the full-width assertion)");
-    await storeCard.click({ button: "right" });
+    await storeCard.click();
     await page.waitForFunction(() => !document.querySelector('[data-testid="hub-inline-view"]'), null, { timeout: 5000 });
 
-    await storeCard.click();
+    // RMB opens the collection page.
+    await storeCard.click({ button: "right" });
     await page.waitForSelector('[data-testid="hub-group-installed"]', { timeout: 10000 });
     assert.match(await page.locator('[data-testid="hub-group-installed"]').innerText(), /1/);
     assert.match(await page.locator('[data-testid="hub-group-owned"]').innerText(), /1/);

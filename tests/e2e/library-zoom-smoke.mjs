@@ -180,7 +180,7 @@ async function main() {
     await waitPersisted(page, "mspLibraryHubZoom", 640);
 
     // Inside a collection: the existing cover Zoom (raised max), independent value.
-    await page.click('[data-testid="hub-hero"]');
+    await page.click('[data-testid="hub-hero"]', { button: "right" });
     await page.waitForSelector('[data-testid="pnl-zoom"]', { timeout: 15000 });
     assert.equal(await page.locator('[data-testid="pnl-zoom-hub"]').count(), 0, "hub zoom is not shown inside a collection");
     const coverRange = page.locator('[data-testid="pnl-zoom"]');
@@ -238,7 +238,7 @@ async function main() {
     await page.waitForSelector('[data-testid="pnl-zoom-hub"]', { timeout: 60000 });
     await waitRangeValue(page, "pnl-zoom-hub", 640);
     assert.equal(await page.locator('[data-testid="pnl-zoom-hub"]').getAttribute("max"), "640");
-    await page.click('[data-testid="hub-hero"]');
+    await page.click('[data-testid="hub-hero"]', { button: "right" });
     await page.waitForSelector('[data-testid="pnl-zoom"]', { timeout: 15000 });
     await waitRangeValue(page, "pnl-zoom", 200);
     assert.equal(await page.locator('[data-testid="pnl-zoom"]').getAttribute("max"), "360");
@@ -313,7 +313,7 @@ async function main() {
       Math.abs(clampedHub - clampedHubExpected) <= 2,
       `out-of-range hub zoom clamps the grid to 200px: expected ~${clampedHubExpected}, got ${clampedHub}`
     );
-    await page.click('[data-testid="hub-hero"]');
+    await page.click('[data-testid="hub-hero"]', { button: "right" });
     await page.waitForSelector('[data-testid="pnl-zoom"]', { timeout: 15000 });
     await waitRangeValue(page, "pnl-zoom", 360);
     assert.equal(await page.textContent('[data-testid="pnl-zoom-value"]').then(t => t.trim()), "360px");

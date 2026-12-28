@@ -54,7 +54,7 @@ async function main() {
     });
     await page.reload();
     await page.waitForSelector('[data-testid="hub-hero"]', { timeout: 60000 });
-    await page.click('[data-testid="hub-hero"]');
+    await page.click('[data-testid="hub-hero"]', { button: "right" });
     await page.waitForFunction(() => document.querySelectorAll(".hub-tiles .pnl-tile[data-game-id]").length === 6, null, {
       timeout: 30000,
     });

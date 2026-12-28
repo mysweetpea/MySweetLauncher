@@ -1434,7 +1434,7 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
           </label>
           <span className="pnl-hint">
             {zoomAtHub
-              ? "Collection card size. Click a card to open it."
+              ? "Collection card size. Click a card for games. Right-click to open it."
               : "Click a cover for details. Drag to highlight. Del deletes. Ctrl+A selects all."}
           </span>
         </footer>
