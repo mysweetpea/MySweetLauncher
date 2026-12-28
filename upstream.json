@@ -1,6 +1,6 @@
 {
-  "base": "5dae8a46d62fd95d81a312e1e8682f5e9302bd44",
-  "lastSync": "2026-12-26",
+  "base": "b8a40cc93e48f09b13bd103d56171d1620427d11",
+  "lastSync": "2026-12-28",
   "used": [
     "electron/app.js",
     "electron/modules/app/analytics.js",
