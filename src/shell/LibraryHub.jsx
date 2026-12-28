@@ -997,11 +997,7 @@ export default function LibraryHub({
   /** The inside-collection view, shared by the full page and the right-click inline expansion. */
   const renderCollectionView = (targetView, { inline = false, orderedGames } = {}) => {
     if (inline) {
-      if (targetView && targetView.kind === "smart") {
-        const smartItem = smartViews.find(item => item.id === targetView.id) || null;
-        if (!smartItem) return null;
-        const scope = smartOrderScope(smartItem.id);
-        const games = orderedGames ?? orderGames(smartItem.games, gameOrder[scope]);
+      const renderInlineGrid = (games, scope, emptyTestId, emptyText) => {
         const ids = games.map(game => game.id);
         return games.length ? (
           <GameGrid
@@ -1014,28 +1010,21 @@ export default function LibraryHub({
             dragFor={(game, visibleIds) => tileDragProps(scope, game.id, ids, visibleIds)}
           />
         ) : (
-          <p className="hub-none" data-testid="hub-smart-empty">No games in this collection yet.</p>
+          <p className="hub-none" data-testid={emptyTestId}>{emptyText}</p>
         );
+      };
+      if (targetView && targetView.kind === "smart") {
+        if (!inlineSmart) {
+          return <p className="hub-none" data-testid="hub-smart-missing">That smart collection no longer exists.</p>;
+        }
+        const games = orderedGames ?? orderGames(inlineSmart.games, gameOrder[inlineSmartScope]);
+        return renderInlineGrid(games, inlineSmartScope, "hub-smart-empty", "No games in this collection yet.");
       }
-      const inlineColl = targetView && targetView.kind === "collection"
-        ? collectionByKey(hub, targetView.key) || stores.find(item => item.key === targetView.key) || null
-        : null;
-      if (!inlineColl) return null;
-      const games = orderedGames ?? orderGames(inlineColl.games, gameOrder[inlineColl.key]);
-      const ids = games.map(game => game.id);
-      return games.length ? (
-        <GameGrid
-          games={games}
-          selection={selection}
-          onTileClick={onTileClick}
-          onMenu={onMenu}
-          zoom={zoom}
-          updates={updates}
-          dragFor={(game, visibleIds) => tileDragProps(inlineColl.key, game.id, ids, visibleIds)}
-        />
-      ) : (
-        <p className="hub-none" data-testid="hub-collection-empty">No games in this collection yet.</p>
-      );
+      if (!inlineCollection) {
+        return <p className="hub-none" data-testid="hub-collection-missing">That collection no longer exists.</p>;
+      }
+      const games = orderedGames ?? orderGames(inlineCollection.games, gameOrder[inlineCollection.key]);
+      return renderInlineGrid(games, inlineCollection.key, "hub-collection-empty", "No games in this collection yet.");
     }
     const close = () => onView(null);
     const viewBack = backButton;
