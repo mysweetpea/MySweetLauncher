@@ -377,6 +377,13 @@ export function LibraryPage() {
     listColumns.reduce((sum, column) => sum + (LIST_COL_NUMBERS[column.id] ?? LIST_COL_NUMBERS.other), 0) +
     listColumns.length * LIST_COL_NUMBERS.gap;
   const listMinStyle = `calc(var(--lib-list-cover) + ${listFixedWidth}px)`;
+  const installedGames = games.filter(game => game.installed !== false);
+  const notInstalledGames = games.filter(game => game.installed === false);
+  const gameGroups = [
+    { key: "installed", label: "Installed", games: installedGames },
+    { key: "not-installed", label: "Not installed", games: notInstalledGames },
+  ].filter(group => group.games.length > 0);
+  const showGroupHeadings = notInstalledGames.length > 0;
 
   const anyFilter = Boolean(q || statusId || platformId || genreId || tagId || categoryId || (presetId && String(allPreset?.id) !== presetId) || showHidden);
   const clearFilters = () => {
@@ -869,7 +876,18 @@ export function LibraryPage() {
           className={`lib-grid size-${coverSize}${hideNames ? " hide-names" : ""}${selectMode ? " selecting" : ""}`}
           data-testid="lib-grid"
         >
-          {games.map(game => {
+          {gameGroups.map(group => [
+            ...(showGroupHeadings
+              ? [
+                  <div key={`grid-head-${group.key}`} className="lib-group-head">
+                    <h2 className="lib-group-title">{group.label}</h2>
+                    <span className="lib-group-count">
+                      {group.games.length.toLocaleString()} {group.games.length === 1 ? "game" : "games"}
+                    </span>
+                  </div>,
+                ]
+              : []),
+            ...group.games.map(game => {
             const play = game.playtimeSeconds > 0 ? formatPlaytime(game.playtimeSeconds) : "";
             const year = /^(\d{4})/.exec(game.releaseDate || "")?.[1] || "";
             const hasMeta = Boolean(game.status?.name || year || play || game.rating != null);
@@ -964,19 +982,35 @@ export function LibraryPage() {
                 </div>
               </button>
             );
-          })}
+          }),
+          ])}
         </div>
       ) : (
         <div className="lib-list" data-testid="lib-list">
-          <div className="lib-list-head" style={{ gridTemplateColumns: listTemplate, minWidth: listMinStyle }}>
-            <span />
-            {listColumns.map(column => (
-              <span key={column.id} className={column.id === "playtime" || column.id === "released" ? "is-num" : ""}>
-                {column.label}
-              </span>
-            ))}
-          </div>
-          {games.map(game => (
+          {gameGroups.map(group => [
+            ...(showGroupHeadings
+              ? [
+                  <div key={`list-head-${group.key}`} className="lib-group-head lib-list-group-head">
+                    <h2 className="lib-group-title">{group.label}</h2>
+                    <span className="lib-group-count">
+                      {group.games.length.toLocaleString()} {group.games.length === 1 ? "game" : "games"}
+                    </span>
+                  </div>,
+                ]
+              : []),
+            <div
+              key={`list-cols-${group.key}`}
+              className="lib-list-head"
+              style={{ gridTemplateColumns: listTemplate, minWidth: listMinStyle }}
+            >
+              <span />
+              {listColumns.map(column => (
+                <span key={column.id} className={column.id === "playtime" || column.id === "released" ? "is-num" : ""}>
+                  {column.label}
+                </span>
+              ))}
+            </div>,
+            ...group.games.map(game => (
             <button
               key={game.id}
               type="button"
@@ -1019,7 +1053,8 @@ export function LibraryPage() {
                 return <span key="released" className="lib-row-cell is-num">{formatDateLabel(game.releaseDate)}</span>;
               })}
             </button>
-          ))}
+            )),
+          ])}
         </div>
       )}
 

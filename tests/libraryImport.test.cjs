@@ -379,6 +379,7 @@ test("import is idempotent, merges by name/path and keeps user launch configs", 
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM external_entries").get().n, 10);
 
   const brawl = library.listGames(db, { q: "Brawlhalla" })[0];
+  assert.equal(brawl.installed, true, "installed entry reports installed");
   const brawlDetail = library.getGame(db, brawl.id);
   assert.equal(brawlDetail.source, "Steam");
   assert.equal(brawlDetail.launchConfig.runner, "steam");
@@ -488,6 +489,7 @@ test("a rescan flags vanished installs as missing and restores them", async t =>
   const deadlock = library.getGame(db, deadlockId);
   assert.equal(deadlock.imported.installed, false);
   assert.equal(library.listGames(db).find(game => game.id === deadlockId).missing, true);
+  assert.equal(library.listGames(db).find(game => game.id === deadlockId).installed, false, "vanished install reports not installed");
 
   // manifest comes back → installed again, no duplicate
   writeFile(
@@ -500,6 +502,7 @@ test("a rescan flags vanished installs as missing and restores them", async t =>
   assert.equal(third.missing, 0);
   assert.equal(library.getGame(db, deadlockId).imported.installed, true);
   assert.equal(library.listGames(db).find(game => game.id === deadlockId).missing, false);
+  assert.equal(library.listGames(db).find(game => game.id === deadlockId).installed, true, "restored install reports installed");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM games").get().n, 4);
   void steam;
   void steamApps;

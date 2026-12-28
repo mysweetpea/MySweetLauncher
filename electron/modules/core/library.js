@@ -557,6 +557,8 @@ function summaryFromRow(row) {
     cover: !!row.cover_file,
     background: !!row.background_file,
     logo: !!row.logo_file,
+    // same rule as explorer(): no external entries means a local/manual install; any installed entry wins
+    installed: row.import_installed === null || row.import_installed === undefined || Number(row.import_installed) === 1,
     // owned-but-never-installed rows (installed = 0 with no install path) are not "missing" —
     // only an entry that had a path and vanished is
     missing: row.import_installed === 0 && Number(row.missing_installs || 0) > 0,
