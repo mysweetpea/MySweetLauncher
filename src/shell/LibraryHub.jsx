@@ -263,6 +263,12 @@ function CollectionPeek({ title, games = [], onTileClick, onMenu, onClose }) {
   const [partialKey, setPartialKey] = useState("");
   const listRef = useRef(null);
   const trackRef = useRef(null);
+  const rafRef = useRef(0);
+  const dragCleanupRef = useRef(null);
+  useEffect(() => () => {
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    if (dragCleanupRef.current) dragCleanupRef.current();
+  }, []);
   const ids = games.map(game => game.id);
   const shown = games.slice(0, limit);
   const syncSlider = el => {
@@ -296,7 +302,12 @@ function CollectionPeek({ title, games = [], onTileClick, onMenu, onClose }) {
   }, [games, limit]); // eslint-disable-line react-hooks/exhaustive-deps
   const onScroll = event => {
     const el = event.currentTarget;
-    syncSlider(el);
+    if (!rafRef.current) {
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = 0;
+        syncSlider(el);
+      });
+    }
     if (limit < games.length && el.scrollLeft + el.clientWidth >= el.scrollWidth - 80) {
       setLimit(value => Math.min(games.length, value + PEEK_PAGE));
     }
@@ -325,9 +336,14 @@ function CollectionPeek({ title, games = [], onTileClick, onMenu, onClose }) {
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      dragCleanupRef.current = null;
     };
+    if (dragCleanupRef.current) dragCleanupRef.current();
+    dragCleanupRef.current = up;
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
   };
   const onTrackDown = event => {
     if (event.target !== event.currentTarget) return;

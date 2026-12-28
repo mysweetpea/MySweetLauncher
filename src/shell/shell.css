@@ -9681,12 +9681,6 @@ html[data-reduce-motion="true"] .sc-card .set-hotkey-btn:hover:not(:disabled):no
   border-color: color-mix(in srgb, var(--text) 12%, transparent);
 }
 .hub-peek-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.hub-peek-list {
-  display: flex; flex-direction: row; gap: 10px; align-items: stretch;
-  margin-top: 4px; padding: 6px 4px 10px;
-  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity;
-}
 .hub-peek-shelf { position: relative; }
 .hub-peek-shelf::after {
   content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: 22px;
@@ -9696,14 +9690,13 @@ html[data-reduce-motion="true"] .sc-card .set-hotkey-btn:hover:not(:disabled):no
 }
 .hub-peek-shelf.is-end::after { opacity: 0; }
 .hub-peek-list {
-  display: flex; flex-direction: row; gap: 10px; align-items: stretch;
-  margin-top: 4px; padding: 6px 4px 4px;
+  display: flex; flex-direction: row; gap: 12px; align-items: stretch;
+  margin-top: 4px; padding: 8px 4px;
   overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity; scroll-padding-inline: 4px;
   scrollbar-width: none; -ms-overflow-style: none;
 }
 .hub-peek-list::-webkit-scrollbar { display: none; }
-.hub-peek-slider { padding: 6px 4px 8px; }
+.hub-peek-slider { padding: 4px 4px 8px; }
 .hub-peek-track {
   position: relative; height: 8px; border-radius: 99px; cursor: pointer;
   background: color-mix(in srgb, var(--text) 10%, transparent);
@@ -9719,7 +9712,7 @@ html[data-reduce-motion="true"] .sc-card .set-hotkey-btn:hover:not(:disabled):no
 .hub-peek-thumb:hover { background: color-mix(in srgb, var(--accent) 88%, transparent); }
 .hub-peek-thumb:active { cursor: grabbing; background: var(--accent); }
 .hub-peek-game {
-  flex: 0 0 110px; width: 110px; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 7px;
+  flex: 0 0 110px; width: 110px; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 8px;
   padding: 0 0 4px; border: 0; border-radius: 10px;
   background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
   scroll-snap-align: start;
@@ -9730,7 +9723,7 @@ html[data-reduce-motion="true"] .sc-card .set-hotkey-btn:hover:not(:disabled):no
 .hub-peek-game.is-partial .hub-peek-info { visibility: hidden; }
 .hub-peek-game:hover { transform: translateY(-2px); }
 .hub-peek-game:active { transform: translateY(0) scale(0.985); }
-.hub-peek-game:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.hub-peek-game:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .hub-peek-cover {
   display: grid; place-items: center; width: 100%; aspect-ratio: 2 / 3; overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--text) 16%, transparent); border-radius: 9px;
@@ -9751,7 +9744,7 @@ html[data-reduce-motion="true"] .sc-card .set-hotkey-btn:hover:not(:disabled):no
   overflow: hidden; min-height: 31px;
 }
 .hub-peek-meta {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0;
   font-size: 10px; line-height: 1.2; color: color-mix(in srgb, var(--text) 64%, transparent);
 }
 .hub-peek-status { display: inline-flex; align-items: center; gap: 4px; flex: none; white-space: nowrap; }
