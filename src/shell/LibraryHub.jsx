@@ -640,7 +640,7 @@ function PlayStyleSection({
           const games = saved ? orderGames(item.games, gameOrder[item.key]) : item.games;
           const expanded = expandedKey === item.key;
           return (
-            <div className={"hub-col" + (expanded ? " is-open" : "")} key={item.key}>
+            <div className="hub-col" key={item.key}>
               <BannerStack
                 testId={`hub-col-${item.key}`}
                 title={item.title}
@@ -1323,7 +1323,7 @@ export default function LibraryHub({
               const games = saved ? orderGames(smart.games, gameOrder[smart.key]) : smart.games;
               const expanded = peekKey === smart.key;
               return (
-                <div className={"hub-col" + (expanded ? " is-open" : "")} key={smart.key}>
+                <div className="hub-col" key={smart.key}>
                   <BannerStack
                     testId={`hub-smart-${smart.id}`}
                     title={smart.name}
@@ -1461,7 +1461,7 @@ export default function LibraryHub({
                 const custom = customStoreByLabel(item.title);
                 const expanded = peekKey === item.key;
                 return (
-                  <div className={"hub-store-item hub-col" + (expanded ? " is-open" : "")} key={item.key}>
+                  <div className="hub-store-item hub-col" key={item.key}>
                     <StoreBanner
                       testId={`hub-col-${item.key}`}
                       title={item.title}
