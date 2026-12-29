@@ -11282,7 +11282,9 @@ html[data-reduce-motion="true"] .ga-mtrack i { animation: none; }
    stops stretching the other card (and a long games list pins the short sessions card). */
 .pt-sec .pt-two-col { align-items: stretch; }
 .pt-sec .pt-two-col.is-tall { align-items: start; }
-.pt-sec .pt-two-col.is-sticky-sess .pt-sessions { position: sticky; top: calc(var(--pt-secnav-top, 0px) + var(--pt-secnav-h, 37px) + 20px); }
+/* the pinned sessions card sits where a jump lands: strip height + the SAME section gap (Playtime
+   publishes both --pt-secnav-h and --pt-sec-gap next to --pt-secnav-top) */
+.pt-sec .pt-two-col.is-sticky-sess .pt-sessions { position: sticky; top: calc(var(--pt-secnav-top, 0px) + var(--pt-secnav-h, 37px) + var(--pt-sec-gap, 20px)); }
 .pt-sec .pt-two-col .pt-ranked, .pt-sec .pt-two-col .pt-sessions { display: flex; flex-direction: column; }
 .pt-sec .pt-two-col .pt-sessions { position: static; }
 

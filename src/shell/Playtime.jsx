@@ -469,7 +469,7 @@ export default function PlaytimePage() {
   // The overview, the game drill-in and the Timeline share one scroll container. Opening a game
   // starts it at the top and coming back restores the overview's spot; switching tabs resets.
   const lastViewRef = useRef({ gameId: "", tab: "overview" });
-  useEffect(() => {
+  useLayoutEffect(() => {
     const scroller = pageRef.current?.closest(".content");
     if (!scroller) return;
     const prev = lastViewRef.current;
@@ -600,6 +600,7 @@ export default function PlaytimePage() {
       root.style.setProperty("--pt-secnav-top", `${-pad}px`);
       const nav = root.querySelector(".pt-secnav");
       if (nav) root.style.setProperty("--pt-secnav-h", `${Math.round(nav.getBoundingClientRect().height)}px`);
+      root.style.setProperty("--pt-sec-gap", `${SECTION_GAP}px`);
     };
     const measure = () => {
       frame = 0;
@@ -638,7 +639,7 @@ export default function PlaytimePage() {
     scroller.addEventListener("scroll", schedule, { passive: true });
     scroller.addEventListener("scrollend", schedule);
     window.addEventListener("resize", onResize);
-    const observer = new ResizeObserver(schedule);
+    const observer = new ResizeObserver(onResize);
     observer.observe(root);
     return () => {
       if (frame) cancelAnimationFrame(frame);
@@ -646,6 +647,8 @@ export default function PlaytimePage() {
       scroller.removeEventListener("scrollend", schedule);
       window.removeEventListener("resize", onResize);
       observer.disconnect();
+      spy.jump = null;
+      window.clearTimeout(spy.timer);
       spy.measure = null;
     };
   }, [hasSections, tab, gameId]);
