@@ -36,6 +36,9 @@ const TABS = [
   ["overview", "Overview"],
   ["timeline", "Timeline"],
 ];
+/** The Timeline tab's query value; App.jsx redirects the retired /timeline route here. */
+export const TIMELINE_TAB = "timeline";
+export const TIMELINE_URL = `/playtime?tab=${TIMELINE_TAB}`;
 
 const shortDate = iso => {
   if (!iso) return "—";
@@ -358,8 +361,17 @@ function SessionsCard({ data }) {
  */
 export default function PlaytimePage() {
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") === "timeline" ? "timeline" : "overview";
-  const setTab = next => setParams(next === "timeline" ? { tab: "timeline" } : {}, { replace: true });
+  const tab = params.get("tab") === TIMELINE_TAB ? TIMELINE_TAB : "overview";
+  const setTab = next =>
+    setParams(
+      prev => {
+        const nextParams = new URLSearchParams(prev);
+        if (next === TIMELINE_TAB) nextParams.set("tab", TIMELINE_TAB);
+        else nextParams.delete("tab");
+        return nextParams;
+      },
+      { replace: true }
+    );
 
   const [data, setData] = useState(null);
   const [error, setError] = useState("");

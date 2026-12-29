@@ -14,7 +14,7 @@ import { DownloadsPage } from "./Downloads.jsx";
 import { AchievementsPage } from "./Achievements.jsx";
 import { LibraryDetailPage, LibraryPage } from "./library.jsx";
 import PlayniteLibraryPage from "./PlayniteLibrary.jsx";
-import PlaytimePage from "./Playtime.jsx";
+import PlaytimePage, { TIMELINE_URL } from "./Playtime.jsx";
 import { DEFAULT_OVERLAY_HOTKEY, DEFAULT_PLAYTIME_HOTKEY, matchAccelerator, sameAccelerator } from "./hotkeys.mjs";
 
 /** Index route → the section picked in Settings → General → Open on launch. */
@@ -97,7 +97,7 @@ export default function App() {
           <Route path="emulation" element={<Navigate to="/library/emulation" replace />} />
           <Route path="achievements" element={<AchievementsPage />} />
           <Route path="playtime" element={<PlaytimePage />} />
-          <Route path="timeline" element={<Navigate to="/playtime?tab=timeline" replace />} />
+          <Route path="timeline" element={<Navigate to={TIMELINE_URL} replace />} />
           <Route path="wishlist" element={<WishlistPage />} />
           {/* Themes moved into Settings → General → Appearance */}
           <Route path="themes" element={<Navigate to="/settings" replace />} />

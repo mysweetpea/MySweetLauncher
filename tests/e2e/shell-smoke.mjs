@@ -141,6 +141,15 @@ async function main() {
   await first.page.evaluate(() => { window.location.hash = "#/themes"; });
   await first.page.waitForFunction(() => window.location.hash === "#/settings", null, { timeout: 5000 });
 
+  // the retired /timeline route opens Playtime on its Timeline tab
+  await first.page.evaluate(() => { window.location.hash = "#/timeline"; });
+  await first.page.waitForFunction(
+    () => window.location.hash.startsWith("#/playtime") && window.location.hash.includes("tab=timeline"),
+    null,
+    { timeout: 5000 }
+  );
+  await first.page.waitForSelector('[data-testid="timeline-panel"]', { timeout: 8000 });
+
   await first.app.close();
 
   // ---- relaunch: setting and database survive
