@@ -3,6 +3,7 @@ import { isEditableTarget, isMacPlatform } from "@/utils/dom";
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import Layout from "./Layout.jsx";
 import { InAppToasts } from "./InAppToasts.jsx";
+import ChartTip from "./ChartTip.jsx";
 import { SettingsPage, SocialPage, START_PAGES } from "./pages.jsx";
 import FullscreenPage from "./Fullscreen.jsx";
 import { PluginsPage } from "./Plugins.jsx";
@@ -107,6 +108,7 @@ export default function App() {
       </Routes>
       {/* root-level so the in-launcher toast also works in /fullscreen (console) mode */}
       <InAppToasts />
+      <ChartTip />
     </HashRouter>
   );
 }

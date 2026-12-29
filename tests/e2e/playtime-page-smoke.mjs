@@ -7,12 +7,13 @@
  */
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { DatabaseSync } from "node:sqlite";import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
 import { formatPlaytime } from "../../src/shell/playtimeFormat.mjs";
 import { localDateKey } from "../../src/shell/playtimeStats.mjs";
+import { pickSelect } from "./select.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const configDir = mkdtempSync(path.join(tmpdir(), "msp-e2e-playtime-config-"));
@@ -53,7 +54,7 @@ async function main() {
         name: "Playtime Alpha",
         platform: "PC",
         playtimeSeconds: 3600,
-        categories: ["Store: Steam", "Playable: Shooter"],
+        categories: ["Store: Steam", "Playable: Shooter", "Playable: 👤Singleplayer"],
       })
     );
     await page.evaluate(() => window.electron.msp.library.create({ name: "Playtime Beta", platform: "PC" }));
@@ -141,6 +142,126 @@ async function main() {
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="pt-games"] .pt-row').length === 11, null, { timeout: 6000 });
     assert.match(await page.locator('[data-testid="pt-games-toggle"]').innerText(), /Show top 10/);
 
+    // ---- tooltips: hovering a chart mark names the day/period plus playtime and sessions
+    // The tooltip hides on scroll, so bring the mark into view and let the scroll settle first.
+    const hoverTip = async selector => {
+      const target = page.locator(selector).first();
+      await target.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(300);
+      await target.hover();
+      await page.waitForSelector('[data-testid="chart-tip"]', { timeout: 4000 });
+      const tip = await page.locator('[data-testid="chart-tip"]').innerText();
+      await page.mouse.move(4, 4);
+      await page.waitForFunction(() => !document.querySelector('[data-testid="chart-tip"]'), null, { timeout: 4000 });
+      return tip;
+    };
+    assert.match(
+      await hoverTip('[data-testid="pt-heatmap"] .pt-heat-cell:not(.l0)'),
+      /· \d+ sessions?/,
+      "heatmap cell tooltip shows playtime and sessions"
+    );
+    assert.match(
+      await hoverTip('[data-testid="pt-session-lengths"] .pt-hist-col:not(.is-zero)'),
+      /\d+ sessions?/,
+      "histogram column tooltip shows its bucket and count"
+    );
+    assert.match(
+      await hoverTip('[data-testid="pt-session-row"] .pt-session-time'),
+      /[–-]/,
+      "session tooltip shows the start–end window"
+    );
+
+    // ---- filters: installation, store, genre, play style and name
+    const deltaId = await page.evaluate(async today => {
+      const delta = await window.electron.msp.library.create({
+        name: "Playtime Delta",
+        platform: "PC",
+        playtimeSeconds: 900,
+        categories: ["Store: 📦Other📦", "Playable: 🤝Local"],
+      });
+      await window.electron.msp.library.addPlaySession({ gameId: delta.id, date: today, seconds: 300 });
+      return delta.id;
+    }, daysAgo(0));
+    // owned-but-not-installed: an external entry with installed = 0 is what a store import writes
+    const rawDb = new DatabaseSync(path.join(dataDir, "MySweetLauncher", "mysweetlauncher.db"));
+    try {
+      rawDb.exec("PRAGMA busy_timeout = 5000");
+      rawDb
+        .prepare(
+          "INSERT INTO external_entries (game_id, source, external_id, installed, first_seen_at, last_seen_at) VALUES (?, 'steam', ?, 0, datetime('now'), datetime('now'))"
+        )
+        .run(deltaId, "e2e-delta");
+    } finally {
+      rawDb.close();
+    }
+    await page.reload();
+    await page.waitForSelector('[data-testid="pt-filters"]', { timeout: 20000 });
+    await page.waitForFunction(() => document.querySelector('[data-testid="pt-row-0"]'), null, { timeout: 15000 });
+    assert.equal(await text('[data-testid="pt-played"]'), "12", "ten fillers + Alpha + Delta have playtime");
+
+    const summaryText = () => page.evaluate(() => document.querySelector('[data-testid="pt-filter-summary"]')?.innerText || "");
+    const waitPlayed = expected =>
+      page.waitForFunction(
+        exp => (document.querySelector('[data-testid="pt-played"]')?.innerText || "").trim() === exp,
+        expected,
+        { timeout: 8000 }
+      );
+    const waitSummary = async expected => {
+      await page.waitForFunction(
+        exp => (document.querySelector('[data-testid="pt-filter-summary"]')?.innerText || "").includes(exp),
+        expected,
+        { timeout: 8000 }
+      );
+    };
+
+    // installation
+    await page.locator('[data-testid="pt-filter-installed-missing"]').click();
+    await waitSummary("Showing 1 of 12 played games");
+    assert.match(await summaryText(), /20m/, "summary shows the filtered playtime");
+    assert.equal(await text('[data-testid="pt-played"]'), "1");
+    assert.equal(await page.locator('[data-testid="pt-row-0"] .pt-name').innerText(), "Playtime Delta");
+    await pickSelect(page, "pt-filter-store", "Other");
+    await waitSummary("Showing 1 of 12 played games");
+    await pickSelect(page, "pt-filter-store", "All stores");
+    await waitSummary("Showing 1 of 12 played games");
+    await page.locator('[data-testid="pt-filter-installed-all"]').click();
+    await page.waitForFunction(() => !document.querySelector('[data-testid="pt-filter-summary"]'), null, { timeout: 8000 });
+    await waitPlayed("12");
+
+    // store alone: only Delta is on Other, and the store breakdown follows the filter
+    await pickSelect(page, "pt-filter-store", "Other");
+    await waitSummary("Showing 1 of 12 played games");
+    assert.match(await text('[data-testid="pt-by-store"]'), /Other 20m 100%/, "breakdown follows the filter");
+    // contradiction → empty state, and its Clear button resets every filter
+    await pickSelect(page, "pt-filter-genre", "Shooter");
+    await page.waitForSelector('[data-testid="pt-filter-empty"]', { timeout: 8000 });
+    assert.match(await text('[data-testid="pt-filter-empty"]'), /No games match these filters/);
+    await page.locator('[data-testid="pt-filter-empty-clear"]').click();
+    await page.waitForFunction(() => !document.querySelector('[data-testid="pt-filter-summary"]'), null, { timeout: 8000 });
+    await waitPlayed("12");
+    assert.match(await page.locator('[data-testid="pt-filter-store"]').innerText(), /All stores/, "clear resets the selects");
+
+    // play style, then name, then genre
+    await pickSelect(page, "pt-filter-style", "Local");
+    await waitSummary("Showing 1 of 12 played games");
+    assert.equal(await page.locator('[data-testid="pt-row-0"] .pt-name').innerText(), "Playtime Delta");
+    await page.locator('[data-testid="pt-filter-clear"]').click();
+    await page.waitForFunction(() => !document.querySelector('[data-testid="pt-filter-summary"]'), null, { timeout: 8000 });
+    await page.locator('[data-testid="pt-filter-q"]').fill("Delta");
+    await waitSummary("Showing 1 of 12 played games");
+    assert.equal(await page.locator('[data-testid="pt-row-0"] .pt-name').innerText(), "Playtime Delta");
+    await page.locator('[data-testid="pt-filter-clear"]').click();
+    await page.waitForFunction(() => !document.querySelector('[data-testid="pt-filter-summary"]'), null, { timeout: 8000 });
+    assert.equal(await page.locator('[data-testid="pt-filter-q"]').inputValue(), "", "clear empties the name box");
+    await pickSelect(page, "pt-filter-genre", "Shooter");
+    await waitSummary("Showing 1 of 12 played games");
+    assert.equal(await page.locator('[data-testid="pt-row-0"] .pt-name').innerText(), "Playtime Alpha");
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="yr-games"]')?.innerText.trim() === "1",
+      null,
+      { timeout: 8000 }
+    );
+
     // nothing overflows the page scroller horizontally
     const overflow = await page.evaluate(() => {
       const scroller = document.querySelector(".content");
@@ -149,7 +270,7 @@ async function main() {
     assert.ok(overflow <= 1, `page must not scroll horizontally (overflow ${overflow}px)`);
 
     assert.deepEqual(errors, [], "no renderer errors");
-    console.log("playtime page smoke: PASS — KPI tiles, heatmap, session stats/histogram, breakdowns, most played, session preview, year recap");
+    console.log("playtime page smoke: PASS — KPI tiles, heatmap, session stats/histogram, breakdowns, most played, session preview, year recap, chart tooltips, filters");
   } finally {
     await app.close().catch(() => {});
     rmSync(configDir, { recursive: true, force: true });

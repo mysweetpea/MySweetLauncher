@@ -810,7 +810,7 @@ function registerHandlers() {
     }
     return { store: "steam", state: status.state };
   });
-  ipcMain.handle("msp:library:yearReview", (_event, year) => library.yearReview(db(), year));
+  ipcMain.handle("msp:library:yearReview", (_event, year, options) => library.yearReview(db(), year, options || {}));
   ipcMain.handle("msp:library:home", () => library.homeRows(db()));
   ipcMain.handle("msp:library:presets", () => library.listPresets(db()));
   ipcMain.handle("msp:library:explorer", () => library.explorer(db()));

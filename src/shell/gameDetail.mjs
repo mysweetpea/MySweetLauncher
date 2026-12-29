@@ -244,8 +244,8 @@ export function niceChartScale(maxSeconds) {
   return { maxSeconds: step * 2 * 60, midSeconds: step * 60 };
 }
 
-function dayBucket(key, date, seconds, todayKey) {
-  return { key, label: shortDay(date), fullLabel: longDay(date), seconds, isToday: key === todayKey };
+function dayBucket(key, date, seconds, sessions, todayKey) {
+  return { key, label: shortDay(date), fullLabel: longDay(date), seconds, sessions, isToday: key === todayKey };
 }
 
 /**
@@ -255,6 +255,13 @@ function dayBucket(key, date, seconds, todayKey) {
  */
 export function activityChartData(activity, period = "30d", now = new Date()) {
   const byDate = aggregateByDate(activity);
+  // session counts per day feed the hover tooltip ("48m · 4 sessions")
+  const countByDate = new Map();
+  for (const row of Array.isArray(activity) ? activity : []) {
+    if (!row || !row.date) continue;
+    const key = String(row.date);
+    countByDate.set(key, (countByDate.get(key) || 0) + (Number(row.sessions) || 0));
+  }
   const empty = { period, granularity: "day", buckets: [], totalSeconds: 0, best: null, scale: niceChartScale(0) };
   if (!byDate.size) return empty;
   const keys = [...byDate.keys()].sort();
@@ -274,20 +281,26 @@ export function activityChartData(activity, period = "30d", now = new Date()) {
     if (spanDays <= 62) {
       for (let date = first; date <= end; date = shiftDays(date, 1)) {
         const key = localKey(date);
-        buckets.push(dayBucket(key, date, byDate.get(key) || 0, todayKey));
+        buckets.push(dayBucket(key, date, byDate.get(key) || 0, countByDate.get(key) || 0, todayKey));
       }
     } else if (spanDays <= 560) {
       granularity = "week";
       let cursor = shiftDays(first, -((first.getDay() + 6) % 7)); // back to Monday
       while (cursor <= end) {
         let seconds = 0;
-        for (let i = 0; i < 7; i += 1) seconds += byDate.get(localKey(shiftDays(cursor, i))) || 0;
+        let sessions = 0;
+        for (let i = 0; i < 7; i += 1) {
+          const dayKey = localKey(shiftDays(cursor, i));
+          seconds += byDate.get(dayKey) || 0;
+          sessions += countByDate.get(dayKey) || 0;
+        }
         const weekEndKey = localKey(shiftDays(cursor, 6));
         buckets.push({
           key: localKey(cursor),
           label: shortDay(cursor),
           fullLabel: `Week of ${shortDay(cursor)} ${cursor.getFullYear()}`,
           seconds,
+          sessions,
           isToday: cursor <= today && weekEndKey >= todayKey,
         });
         cursor = shiftDays(cursor, 7);
@@ -299,12 +312,18 @@ export function activityChartData(activity, period = "30d", now = new Date()) {
       while (cursor <= endMonth) {
         const prefix = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}`;
         let seconds = 0;
-        for (const [key, value] of byDate.entries()) if (key.startsWith(prefix)) seconds += value;
+        let sessions = 0;
+        for (const [key, value] of byDate.entries()) {
+          if (!key.startsWith(prefix)) continue;
+          seconds += value;
+          sessions += countByDate.get(key) || 0;
+        }
         buckets.push({
           key: prefix,
           label: `${MONTHS_SHORT[cursor.getMonth()]} ${cursor.getFullYear()}`,
           fullLabel: `${MONTHS_SHORT[cursor.getMonth()]} ${cursor.getFullYear()}`,
           seconds,
+          sessions,
           isToday: cursor.getFullYear() === today.getFullYear() && cursor.getMonth() === today.getMonth(),
         });
         cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1);
@@ -314,12 +333,18 @@ export function activityChartData(activity, period = "30d", now = new Date()) {
       for (let year = first.getFullYear(); year <= end.getFullYear(); year += 1) {
         const prefix = `${year}-`;
         let seconds = 0;
-        for (const [key, value] of byDate.entries()) if (key.startsWith(prefix)) seconds += value;
+        let sessions = 0;
+        for (const [key, value] of byDate.entries()) {
+          if (!key.startsWith(prefix)) continue;
+          seconds += value;
+          sessions += countByDate.get(key) || 0;
+        }
         buckets.push({
           key: String(year),
           label: String(year),
           fullLabel: String(year),
           seconds,
+          sessions,
           isToday: year === today.getFullYear(),
         });
       }
@@ -331,7 +356,7 @@ export function activityChartData(activity, period = "30d", now = new Date()) {
     const start = shiftDays(end, -(days - 1));
     for (let date = start; date <= end; date = shiftDays(date, 1)) {
       const key = localKey(date);
-      buckets.push(dayBucket(key, date, byDate.get(key) || 0, todayKey));
+      buckets.push(dayBucket(key, date, byDate.get(key) || 0, countByDate.get(key) || 0, todayKey));
     }
   }
 
@@ -342,7 +367,7 @@ export function activityChartData(activity, period = "30d", now = new Date()) {
     totalSeconds += bucket.seconds;
     if (bucket.seconds > peak) peak = bucket.seconds;
     if (bucket.seconds > 0 && (!best || bucket.seconds > best.seconds)) {
-      best = { key: bucket.key, label: bucket.label, seconds: bucket.seconds };
+      best = { key: bucket.key, label: bucket.label, seconds: bucket.seconds, sessions: bucket.sessions };
     }
   }
   return {

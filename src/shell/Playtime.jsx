@@ -1,16 +1,33 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Activity, Clock, Database, Gamepad2, History, Pencil, Play, Rocket, Timer, Trophy } from "lucide-react";
+import { Activity, Clock, Database, Gamepad2, History, Pencil, Play, Rocket, Search, Timer, Trophy } from "lucide-react";
 import { cleanError } from "./GameForm.jsx";
 import { formatPlaytime } from "./playtimeFormat.mjs";
 import PlaytimeDialog from "./PlaytimeDialog.jsx";
 import { GameIcon } from "./GameIcon.jsx";
 import { YearReview } from "./yearReview.jsx";
-import { SESSION_BUCKETS, barWidth, groupSessionsByDay, heatmapWeeks, longestStreak, shareLabel, wholeShares } from "./playtimeStats.mjs";
+import {
+  SESSION_BUCKETS,
+  barWidth,
+  dateFromKey,
+  dayFullLabel,
+  groupSessionsByDay,
+  heatmapWeeks,
+  longestStreak,
+  shareLabel,
+  wholeShares,
+} from "./playtimeStats.mjs";
+import Select from "./Select.jsx";
 
 const api = () => window.electron?.msp?.library;
 const GAMES_PREVIEW = 10;
 const SESSIONS_PREVIEW = 8;
+const EMPTY_FILTERS = { installed: "all", store: "", genre: "", style: "", q: "" };
+const INSTALLED_FILTERS = [
+  ["all", "All"],
+  ["installed", "Installed"],
+  ["missing", "Not installed"],
+];
 
 const shortDate = iso => {
   if (!iso) return "—";
@@ -22,6 +39,20 @@ const timeOf = iso => {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
   return d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+};
+
+const sessionEnd = session => {
+  if (session.endedAt) return session.endedAt;
+  const start = new Date(session.startedAt).getTime();
+  return Number.isFinite(start) ? new Date(start + (Number(session.seconds) || 0) * 1000).toISOString() : session.startedAt;
+};
+
+const sessionCountLabel = count => `${count} ${count === 1 ? "session" : "sessions"}`;
+
+/** Tooltip sub-line for a chart mark: playtime plus session count. */
+const playTip = (seconds, sessions) => {
+  if (!(seconds > 0)) return "No play";
+  return sessions > 0 ? `${formatPlaytime(seconds)} · ${sessionCountLabel(sessions)}` : formatPlaytime(seconds);
 };
 
 function BreakdownCard({ title, rows, empty, testid }) {
@@ -119,7 +150,8 @@ function HeatmapCard({ daily, importedSeconds }) {
                     className={`pt-heat-cell l${cell.level}`}
                     data-date={cell.key}
                     data-seconds={cell.seconds}
-                    title={`${cell.key}: ${cell.seconds > 0 ? formatPlaytime(cell.seconds) : "No play"}`}
+                    data-tip={dayFullLabel(dateFromKey(cell.key))}
+                    data-tip-sub={playTip(cell.seconds, cell.sessions)}
                   />
                 )
               )}
@@ -202,7 +234,8 @@ function SessionsCard({ data }) {
                 <div
                   key={bucket.key}
                   className={"pt-hist-col" + (bucket.count === 0 ? " is-zero" : "")}
-                  title={`${bucket.label}: ${bucket.count} ${bucket.count === 1 ? "session" : "sessions"}`}
+                  data-tip={bucket.label}
+                  data-tip-sub={sessionCountLabel(bucket.count)}
                 >
                   <span className="pt-hist-count">{bucket.count}</span>
                   <span
@@ -232,11 +265,20 @@ export default function PlaytimePage() {
   const [showAllGames, setShowAllGames] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [editing, setEditing] = useState(null);
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [qInput, setQInput] = useState("");
+
+  // The name box is debounced; the selects apply at once.
+  useEffect(() => {
+    if (filters.q === qInput) return undefined;
+    const timer = setTimeout(() => setFilters(prev => (prev.q === qInput ? prev : { ...prev, q: qInput })), 220);
+    return () => clearTimeout(timer);
+  }, [qInput, filters.q]);
 
   useEffect(() => {
     let alive = true;
     api()
-      ?.playtime?.({ all: showAll })
+      ?.playtime?.({ all: showAll, filters })
       .then(result => {
         if (!alive) return;
         setData(result);
@@ -246,7 +288,15 @@ export default function PlaytimePage() {
     return () => {
       alive = false;
     };
-  }, [showAll, refresh]);
+  }, [showAll, refresh, filters]);
+
+  const clearFilters = () => {
+    setFilters(EMPTY_FILTERS);
+    setQInput("");
+  };
+  const filtersActive = Boolean(
+    filters.installed !== "all" || filters.store || filters.genre || filters.style || filters.q
+  );
 
   // launch-only rows (play_count > 0, zero seconds) are not "played" — the ranking keeps games
   // with recorded playtime so rows and the "N games with playtime" header agree
@@ -298,6 +348,76 @@ export default function PlaytimePage() {
 
       {data && (
         <>
+          <div className="pt-filters" data-testid="pt-filters">
+            <label className="pt-fsearch">
+              <Search size={14} aria-hidden="true" />
+              <input
+                type="search"
+                data-testid="pt-filter-q"
+                value={qInput}
+                placeholder="Filter by name"
+                aria-label="Filter games by name"
+                onChange={event => setQInput(event.target.value)}
+              />
+            </label>
+            <div className="pt-fseg" role="group" aria-label="Installation">
+              {INSTALLED_FILTERS.map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={"pt-fseg-btn" + (filters.installed === value ? " on" : "")}
+                  data-testid={`pt-filter-installed-${value}`}
+                  aria-pressed={filters.installed === value}
+                  onClick={() => setFilters(prev => ({ ...prev, installed: value }))}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <Select
+              data-testid="pt-filter-store"
+              className="pt-fselect"
+              value={filters.store}
+              onChange={event => setFilters(prev => ({ ...prev, store: event.target.value }))}
+            >
+              <option value="">All stores</option>
+              {(data.facets?.stores || []).map(item => (
+                <option key={item.label} value={item.label}>{`${item.label} (${item.count})`}</option>
+              ))}
+            </Select>
+            <Select
+              data-testid="pt-filter-genre"
+              className="pt-fselect"
+              value={filters.genre}
+              onChange={event => setFilters(prev => ({ ...prev, genre: event.target.value }))}
+            >
+              <option value="">All genres</option>
+              {(data.facets?.genres || []).map(item => (
+                <option key={item.label} value={item.label}>{`${item.label} (${item.count})`}</option>
+              ))}
+            </Select>
+            <Select
+              data-testid="pt-filter-style"
+              className="pt-fselect"
+              value={filters.style}
+              onChange={event => setFilters(prev => ({ ...prev, style: event.target.value }))}
+            >
+              <option value="">All play styles</option>
+              {(data.facets?.styles || []).map(item => (
+                <option key={item.label} value={item.label}>{`${item.label} (${item.count})`}</option>
+              ))}
+            </Select>
+            {filtersActive && (
+              <button type="button" className="pt-fclear" data-testid="pt-filter-clear" onClick={clearFilters}>
+                Clear filters
+              </button>
+            )}
+          </div>
+          {filtersActive && (
+            <p className="pt-filter-summary" data-testid="pt-filter-summary">
+              Showing {data.playedGames} of {data.facets?.total ?? data.playedGames} played games · {formatPlaytime(data.totalSeconds)}
+            </p>
+          )}
           <div className="pt-stats" data-testid="pt-stats">
             <div className="pt-stat card">
               <span className="pt-stat-top">
@@ -369,7 +489,17 @@ export default function PlaytimePage() {
             </p>
           )}
 
-          {listedGames.length === 0 ? (
+          {listedGames.length === 0 && filtersActive ? (
+            <div className="card pt-empty" data-testid="pt-filter-empty">
+              <h2 className="card-title">
+                <Search size={15} aria-hidden="true" /> No games match these filters
+              </h2>
+              <p className="muted-text">Try another store, genre or name, or clear the filters to see everything.</p>
+              <button type="button" className="btn btn-sm btn-primary" data-testid="pt-filter-empty-clear" onClick={clearFilters}>
+                Clear filters
+              </button>
+            </div>
+          ) : listedGames.length === 0 ? (
             <div className="card pt-empty" data-testid="pt-empty">
               <h2 className="card-title">
                 <Clock size={15} aria-hidden="true" /> No playtime yet
@@ -504,7 +634,13 @@ export default function PlaytimePage() {
                           <ul className="pt-list pt-session-list">
                             {group.items.map(session => (
                               <li key={session.id} className="pt-session" data-testid="pt-session-row">
-                                <span className="pt-session-time">{timeOf(session.startedAt)}</span>
+                                <span
+                                  className="pt-session-time"
+                                  data-tip={`${timeOf(session.startedAt)} – ${timeOf(sessionEnd(session))}`}
+                                  data-tip-sub={shortDate(session.startedAt)}
+                                >
+                                  {timeOf(session.startedAt)}
+                                </span>
                                 <GameIcon
                                   gameId={session.gameId}
                                   name={session.name}
@@ -532,7 +668,7 @@ export default function PlaytimePage() {
                 )}
               </div>
 
-              <YearReview key={refresh} />
+              <YearReview key={refresh} filters={filters} />
             </>
           )}
 

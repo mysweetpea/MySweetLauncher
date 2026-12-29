@@ -13,7 +13,7 @@ const hours = seconds => {
  * Year in Review — recap of playtime, top games, monthly activity, achievements and
  * library growth for a calendar year (ported idea from Playnite.YearInReview).
  */
-export function YearReview() {
+export function YearReview({ filters }) {
   const currentYear = new Date().getFullYear();
   const [year, setYear] = useState(currentYear);
   const [data, setData] = useState(null);
@@ -22,7 +22,7 @@ export function YearReview() {
     let cancelled = false;
     setData(null); // a year switch shows "Loading…" instead of the previous year's figures
     window.electron?.msp?.library
-      ?.yearReview?.(year)
+      ?.yearReview?.(year, { filters })
       .then(result => {
         if (!cancelled) setData(result);
       })
@@ -32,7 +32,7 @@ export function YearReview() {
     return () => {
       cancelled = true;
     };
-  }, [year]);
+  }, [year, filters]);
 
   const monthly = data && Array.isArray(data.monthly) ? data.monthly : [];
   const maxMonth = Math.max(1, ...monthly);
@@ -129,7 +129,8 @@ export function YearReview() {
                 <div
                   className={"yr-month" + (index === bestMonth && seconds > 0 ? " is-best" : "")}
                   key={month}
-                  title={`${month} ${year}: ${hours(seconds)}`}
+                  data-tip={`${month} ${year}`}
+                  data-tip-sub={`${hours(seconds)} played`}
                 >
                   <div className="yr-bar-wrap">
                     <span
@@ -152,7 +153,7 @@ export function YearReview() {
               <div className="yr-top-label">Top games</div>
               <ol className="yr-top" data-testid="yr-top">
                 {data.top.map(item => (
-                  <li key={item.id} className="yr-top-item" title={`${item.name} · ${hours(item.seconds)}`}>
+                  <li key={item.id} className="yr-top-item" data-tip={item.name} data-tip-sub={`${hours(item.seconds)} played`}>
                     <GameIcon gameId={item.id} name={item.name} hasIcon={item.icon} updatedAt={item.updatedAt} />
                     <span className="yr-top-name">{item.name}</span>
                     <span className="yr-top-bar" aria-hidden="true">

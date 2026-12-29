@@ -519,12 +519,17 @@ function ActivityChart({ activity, period, onPeriod }) {
             <div className="gd-chart-bars" role="img" aria-label={`Play time chart, ${summary || "no play time"}`}>
               {buckets.map(bucket => {
                 const pct = scale.maxSeconds > 0 ? Math.min(100, (bucket.seconds / scale.maxSeconds) * 100) : 0;
-                const title = `${bucket.fullLabel} · ${bucket.seconds > 0 ? formatPlaytime(bucket.seconds) : "No play"}`;
+                let tip = "No play";
+                if (bucket.seconds > 0) {
+                  tip = formatPlaytime(bucket.seconds);
+                  if (bucket.sessions > 0) tip += ` · ${bucket.sessions} ${bucket.sessions === 1 ? "session" : "sessions"}`;
+                }
                 return (
                   <div
                     key={bucket.key}
                     className={"gd-chart-col" + (bucket.seconds > 0 ? "" : " is-zero") + (bucket.isToday ? " is-today" : "")}
-                    title={title}
+                    data-tip={bucket.fullLabel}
+                    data-tip-sub={tip}
                     data-date={bucket.key}
                   >
                     <span className="gd-chart-bar" style={{ height: pct > 0 ? `${Math.max(3, Math.round(pct))}%` : "0%" }} />
@@ -1259,7 +1264,13 @@ function ActivityTab({ game, hltb, hltbMatch, onReload }) {
               <ul className="gd-session-list">
                 {group.items.map(session => (
                   <li key={session.id} data-testid="gd-session-row">
-                    <span className="gd-session-time">{clockTime(session.startedAt)}</span>
+                    <span
+                      className="gd-session-time"
+                      data-tip={`${clockTime(session.startedAt)} – ${clockTime(session.endedAt)}`}
+                      data-tip-sub={shortDayLabel(session.startedAt)}
+                    >
+                      {clockTime(session.startedAt)}
+                    </span>
                     <span className="gd-session-bar" aria-hidden="true">
                       <i
                         style={{

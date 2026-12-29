@@ -261,3 +261,88 @@ test("version and dlc round-trip through create/update/get and updateMany", () =
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("playtimeOverview filters by installation, store, genre, play style and name", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-playtime-filter-"));
+  const db = openDatabase(path.join(dir, "test.db"));
+  t.after(() => {
+    try { db.close(); } catch {}
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const a = library.createGame(db, {
+    name: "Alpha Shooter",
+    playtimeSeconds: 3600,
+    playCount: 2,
+    categories: ["Store: Steam", "Playable: 👤Singleplayer ⚔️Combat⚔️"],
+  });
+  const b = library.createGame(db, {
+    name: "Beta Local",
+    playtimeSeconds: 1800,
+    playCount: 1,
+    categories: ["Store: 📦Other📦", "Playable: 🤝Local"],
+  });
+  const c = library.createGame(db, { name: "Gamma Untagged", playtimeSeconds: 600, playCount: 1 });
+  const year = new Date().getFullYear();
+  const insertSession = db.prepare("INSERT INTO play_sessions (game_id, started_at, ended_at, seconds) VALUES (?, ?, ?, ?)");
+  insertSession.run(a.id, `${year}-06-10T10:00:00.000Z`, `${year}-06-10T10:30:00.000Z`, 1800);
+  insertSession.run(b.id, `${year}-06-11T10:00:00.000Z`, `${year}-06-11T10:15:00.000Z`, 900);
+  // an external entry with installed = 0 marks Beta as not installed; the others default to installed
+  db.prepare(
+    "INSERT INTO external_entries (game_id, source, external_id, installed, first_seen_at, last_seen_at) VALUES (?, 'steam', ?, 0, datetime('now'), datetime('now'))"
+  ).run(b.id, "999001");
+
+  const all = library.playtimeOverview(db, {});
+  assert.equal(all.filtered, false);
+  assert.equal(all.facets.total, 3);
+  assert.equal(all.facets.installed, 2);
+  assert.equal(all.facets.missing, 1);
+  assert.deepEqual(
+    all.facets.stores.map(item => [item.label, item.count]),
+    [["No store", 1], ["Other", 1], ["Steam", 1]],
+    "store facet lists every played game once, unlabelled ones as No store"
+  );
+  assert.deepEqual(all.facets.genres.map(item => [item.label, item.count]), [["Uncategorised", 2], ["Combat", 1]]);
+  assert.deepEqual(all.facets.styles.map(item => item.label).sort(), ["Local", "Singleplayer", "Uncategorised"]);
+  assert.equal(all.games[0].installed, true, "games carry their install state");
+
+  const byStore = library.playtimeOverview(db, { filters: { store: "Steam" } });
+  assert.equal(byStore.filtered, true);
+  assert.equal(byStore.totalSeconds, 3600);
+  assert.equal(byStore.playedGames, 1);
+  assert.deepEqual(byStore.games.map(game => game.name), ["Alpha Shooter"]);
+  assert.equal(byStore.sessions.length, 1, "sessions follow the filter");
+  assert.equal(byStore.facets.total, 3, "facets stay unfiltered so options never vanish");
+
+  const missing = library.playtimeOverview(db, { filters: { installed: "missing" } });
+  assert.equal(missing.totalSeconds, 1800);
+  assert.deepEqual(missing.games.map(game => game.name), ["Beta Local"]);
+  const both = library.playtimeOverview(db, { filters: { installed: "installed", store: "Steam" } });
+  assert.equal(both.totalSeconds, 3600);
+
+  const byStyle = library.playtimeOverview(db, { filters: { style: "Local" } });
+  assert.equal(byStyle.totalSeconds, 1800);
+  const byGenre = library.playtimeOverview(db, { filters: { genre: "Combat" } });
+  assert.equal(byGenre.totalSeconds, 3600);
+  const uncat = library.playtimeOverview(db, { filters: { store: "No store" } });
+  assert.equal(uncat.totalSeconds, 600);
+  assert.deepEqual(uncat.styles.map(row => row.label), ["Uncategorised"]);
+  const byName = library.playtimeOverview(db, { filters: { q: "gam" } });
+  assert.deepEqual(byName.games.map(game => game.name), ["Gamma Untagged"]);
+
+  const none = library.playtimeOverview(db, { filters: { store: "Steam", installed: "missing" } });
+  assert.equal(none.totalSeconds, 0);
+  assert.deepEqual(none.games, []);
+  assert.deepEqual(none.sessions, []);
+  assert.deepEqual(none.daily, []);
+  assert.equal(none.facets.total, 3, "facets still describe the whole played library");
+
+  // Year in review honours the same filters: only Alpha (Steam) has sessions in June so far.
+  const steamYear = library.yearReview(db, year, { filters: { store: "Steam" } });
+  assert.equal(steamYear.totalSeconds, 1800);
+  assert.equal(steamYear.gamesPlayed, 1);
+  assert.equal(library.yearReview(db, year, { filters: { installed: "missing" } }).totalSeconds, 900);
+  insertSession.run(c.id, `${year}-06-10T10:00:00.000Z`, `${year}-06-10T10:10:00.000Z`, 600);
+  assert.equal(library.yearReview(db, year, { filters: { store: "Steam" } }).totalSeconds, 1800, "other stores stay out");
+  assert.equal(library.yearReview(db, year, { filters: { store: "No store" } }).totalSeconds, 600);
+  assert.equal(library.yearReview(db, year).totalSeconds, 3300);
+});

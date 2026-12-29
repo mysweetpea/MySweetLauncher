@@ -52,7 +52,7 @@ export function dayLabel(date) {
 }
 
 export function dayFullLabel(date) {
-  return `${DAYS_SHORT[date.getDay()]}, ${dayLabel(date)} ${date.getFullYear()}`;
+  return `${DAYS_SHORT[date.getDay()]}, ${dayLabel(date)}, ${date.getFullYear()}`;
 }
 
 /** Longest run of consecutive days with recorded playtime (local calendar days). */
@@ -82,6 +82,12 @@ export function longestStreak(daily) {
  */
 export function heatmapWeeks(daily, { weeks = 53, now = new Date() } = {}) {
   const byDate = aggregateByDate(daily);
+  const sessionsByDate = new Map();
+  for (const row of Array.isArray(daily) ? daily : []) {
+    if (!row || !row.date) continue;
+    const key = String(row.date);
+    sessionsByDate.set(key, (sessionsByDate.get(key) || 0) + (Number(row.sessions) || 0));
+  }
   const today = startOfDay(now);
   const weekStart = addDays(today, -today.getDay());
   const start = addDays(weekStart, -(weeks - 1) * 7);
@@ -108,6 +114,7 @@ export function heatmapWeeks(daily, { weeks = 53, now = new Date() } = {}) {
     }
     const key = localDateKey(date);
     const seconds = byDate.get(key) || 0;
+    const sessions = sessionsByDate.get(key) || 0;
     let level = 0;
     if (seconds > 0) {
       activeDays += 1;
@@ -118,7 +125,7 @@ export function heatmapWeeks(daily, { weeks = 53, now = new Date() } = {}) {
       else level = 1;
       if (!best || seconds > best.seconds) best = { key, seconds, label: dayLabel(date) };
     }
-    cells.push({ key, date: key, seconds, level, week, day: i % 7, future: false });
+    cells.push({ key, date: key, seconds, sessions, level, week, day: i % 7, future: false });
     if (i % 7 === 0 && date.getDate() <= 7 && date.getMonth() !== lastMonth) {
       lastMonth = date.getMonth();
       months.push({ week, label: MONTHS_SHORT[date.getMonth()] });

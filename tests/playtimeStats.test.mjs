@@ -32,6 +32,9 @@ test("heatmapWeeks maps active days onto the last 53 weeks", () => {
   assert.ok(current[3].future, "days after today are blank placeholders");
   assert.ok(heat.cells.some(cell => cell.key === "2026-12-29" && cell.level === 4));
   assert.ok(heat.months.length >= 12, "a label for every month of the year");
+  assert.equal(heat.cells.find(cell => cell.key === "2026-12-29").sessions, 0, "rows without a sessions field count as 0");
+  const withSessions = heatmapWeeks([{ date: "2026-12-29", seconds: 600, sessions: 4 }], { now });
+  assert.equal(withSessions.cells.find(cell => cell.key === "2026-12-29").sessions, 4, "heatmap cells carry session counts");
   assert.ok(heat.months.every((month, i) => i === 0 || month.week > heat.months[i - 1].week));
   assert.equal(heatmapWeeks([], { now }).activeDays, 0);
   assert.equal(heatmapWeeks([], { now }).best, null);

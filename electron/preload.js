@@ -61,7 +61,7 @@ contextBridge.exposeInMainWorld("electron", {
       verifyInstall: () => ipcRenderer.invoke("msp:library:verifyInstall"),
       installTarget: (id, open, store) => ipcRenderer.invoke("msp:library:installTarget", id, Boolean(open), store || ""),
       installProgress: id => ipcRenderer.invoke("msp:library:installStatus", id),
-      yearReview: year => ipcRenderer.invoke("msp:library:yearReview", year),
+      yearReview: (year, options) => ipcRenderer.invoke("msp:library:yearReview", year, options || {}),
       home: () => ipcRenderer.invoke("msp:library:home"),
       presets: () => ipcRenderer.invoke("msp:library:presets"),
       explorer: () => ipcRenderer.invoke("msp:library:explorer"),

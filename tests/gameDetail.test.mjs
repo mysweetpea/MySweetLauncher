@@ -232,6 +232,23 @@ test("activityChartData switches to yearly buckets for very long all-time histor
   assert.equal(yearly.totalSeconds, 5400);
 });
 
+test("activityChartData carries per-bucket session counts for the tooltip", () => {
+  const now = new Date(2026, 11, 29, 12);
+  const chart = activityChartData(
+    [
+      { date: "2026-12-28", seconds: 1200, sessions: 3 },
+      { date: "2026-12-29", seconds: 600, sessions: 1 },
+    ],
+    "7d",
+    now
+  );
+  assert.equal(chart.buckets[6].seconds, 600);
+  assert.equal(chart.buckets[6].sessions, 1);
+  assert.equal(chart.buckets[5].sessions, 3);
+  assert.equal(chart.buckets[0].sessions, 0, "empty days carry zero sessions");
+  assert.equal(chart.best.sessions, 3, "the best bucket reports its sessions too");
+});
+
 test("defaultActivityPeriod opens on the window that holds the recorded play", () => {
   const now = new Date(2026, 11, 29, 12);
   const recent = [

@@ -846,13 +846,13 @@ function getGame(db, id) {
         seconds: Number(r.seconds),
       })),
     // LOCAL calendar days — the same day buckets the session list shows, so an evening session
-    // never lands on tomorrow's bar in UTC.
+    // never lands on tomorrow's bar in UTC. `sessions` feeds the chart's hover tooltip.
     activity: db
       .prepare(
-        "SELECT date(started_at, 'localtime') AS date, SUM(seconds) AS seconds FROM play_sessions WHERE game_id = ? GROUP BY date(started_at, 'localtime') ORDER BY date"
+        "SELECT date(started_at, 'localtime') AS date, SUM(seconds) AS seconds, COUNT(*) AS sessions FROM play_sessions WHERE game_id = ? GROUP BY date(started_at, 'localtime') ORDER BY date"
       )
       .all(id)
-      .map(r => ({ date: r.date, seconds: Number(r.seconds) })),
+      .map(r => ({ date: r.date, seconds: Number(r.seconds), sessions: Number(r.sessions) })),
   };
 }
 
@@ -1338,14 +1338,21 @@ async function verifyInstallations(db) {
 }
 
 /** Year in Review: play sessions, top games, monthly histogram, unlocks and library additions for a year. */
-function yearReview(db, yearParam) {
+function yearReview(db, yearParam, options = {}) {
   const year = Number(yearParam) || new Date().getFullYear();
   const yearText = String(year);
+  const filters = normalizePlaytimeFilters(options && options.filters);
+  const scope = filters.active
+    ? playtimeScope(filters, playtimeFilterIds(playtimePlayedRows(db), filters, playtimeCategoriesByGame(db)) || [])
+    : { sql: "", params: [] };
+  // The scope fragment is written for the `g` games alias; other tables only need the column.
+  const scoped = column => (scope.sql ? scope.sql.replace(/g\.id/g, column) : "");
   const sessions = db
     .prepare(
-      "SELECT game_id, seconds, date(started_at, 'localtime') AS day FROM play_sessions WHERE substr(date(started_at, 'localtime'), 1, 4) = ?"
+      `SELECT game_id, seconds, date(started_at, 'localtime') AS day FROM play_sessions
+       WHERE substr(date(started_at, 'localtime'), 1, 4) = ?${scoped("game_id")}`
     )
-    .all(yearText);
+    .all(yearText, ...scope.params);
   const names = new Map(db.prepare("SELECT id, name FROM games").all().map(row => [row.id, row.name]));
   const iconMeta = new Map(
     db
@@ -1379,13 +1386,29 @@ function yearReview(db, yearParam) {
       icon: iconMeta.has(id),
       updatedAt: iconMeta.get(id) || "",
     }));
-  const achievementsUnlocked = Number(db.prepare("SELECT COUNT(*) AS n FROM achievements WHERE substr(date(unlocked_at, 'localtime'), 1, 4) = ?").get(yearText).n) || 0;
-  const gamesAdded = Number(db.prepare("SELECT COUNT(*) AS n FROM games WHERE substr(date(created_at, 'localtime'), 1, 4) = ?").get(yearText).n) || 0;
+  const achievementsUnlocked =
+    Number(
+      db
+        .prepare(
+          `SELECT COUNT(*) AS n FROM achievements WHERE substr(date(unlocked_at, 'localtime'), 1, 4) = ?${scoped("game_id")}`
+        )
+        .get(yearText, ...scope.params).n
+    ) || 0;
+  const gamesAdded =
+    Number(
+      db
+        .prepare(
+          `SELECT COUNT(*) AS n FROM games WHERE substr(date(created_at, 'localtime'), 1, 4) = ?${scoped("id")}`
+        )
+        .get(yearText, ...scope.params).n
+    ) || 0;
   // Totals imported from Playnite/Game Scrobbler carry no session dates, so they never enter the
   // monthly histogram — report them separately instead of pretending the year was idle.
   // all-time totals minus all recorded sessions (not year-scoped: imported totals carry no dates)
-  const allTotals = db.prepare("SELECT COALESCE(SUM(playtime_seconds), 0) AS seconds FROM games").get();
-  const trackedTotals = db.prepare("SELECT COALESCE(SUM(s.seconds), 0) AS seconds FROM play_sessions s JOIN games g ON g.id = s.game_id").get();
+  const allTotals = db.prepare(`SELECT COALESCE(SUM(g.playtime_seconds), 0) AS seconds FROM games g WHERE 1=1${scope.sql}`).get(...scope.params);
+  const trackedTotals = db
+    .prepare(`SELECT COALESCE(SUM(s.seconds), 0) AS seconds FROM play_sessions s JOIN games g ON g.id = s.game_id WHERE 1=1${scope.sql}`)
+    .get(...scope.params);
   return {
     year,
     sessions: sessions.length,
@@ -1824,31 +1847,24 @@ function playableBucket(parsed) {
   return genre && genre.text ? genre.text : "";
 }
 
-/** Playtime by store / playable bucket / play style, from the library totals (imports included). */
-function playtimeBreakdowns(db) {
-  const stores = new Map();
-  const genres = new Map();
-  const styles = new Map();
+/** Store / playable-bucket / play-style labels of every game that has playtime, parsed once. */
+function playtimeCategoriesByGame(db) {
+  const byGame = new Map();
   const rows = db
     .prepare(
-      `SELECT g.id AS gameId, c.name AS name, g.playtime_seconds AS seconds
+      `SELECT gc.game_id AS gameId, c.name AS name
        FROM game_categories gc JOIN categories c ON c.id = gc.category_id JOIN games g ON g.id = gc.game_id
        WHERE g.playtime_seconds > 0
        ORDER BY gc.game_id, c.id`
     )
     .all();
-  // A game can carry several store (or Playable) categories: split its time evenly so no game
-  // is counted more than once across a breakdown.
-  const byGame = new Map();
   for (const row of rows) {
-    const seconds = Number(row.seconds) || 0;
-    if (!seconds) continue;
     const parsed = parseCategoryLabel(row.name);
     const prefix = String(parsed.prefix || "").toLowerCase();
     if (prefix !== "store" && prefix !== "playable") continue;
     let bucket = byGame.get(row.gameId);
     if (!bucket) {
-      bucket = { seconds, stores: new Set(), genres: new Set(), style: "" };
+      bucket = { stores: new Set(), genres: new Set(), style: "" };
       byGame.set(row.gameId, bucket);
     }
     if (prefix === "store") {
@@ -1863,14 +1879,96 @@ function playtimeBreakdowns(db) {
       }
     }
   }
-  const add = (map, label, seconds) => map.set(label, (map.get(label) || 0) + seconds);
-  for (const bucket of byGame.values()) {
-    for (const label of bucket.stores) add(stores, label, bucket.seconds / bucket.stores.size);
-    for (const label of bucket.genres) add(genres, label, bucket.seconds / bucket.genres.size);
-    if (bucket.style) add(styles, bucket.style, bucket.seconds);
+  return byGame;
+}
+
+const NO_STORE_LABEL = "No store";
+const UNCATEGORISED_LABEL = "Uncategorised";
+
+/** The filter-facet labels a game is filed under ("No store"/"Uncategorised" when unlabelled). */
+function playtimeFacetLabels(bucket) {
+  if (!bucket) return { stores: [NO_STORE_LABEL], genres: [UNCATEGORISED_LABEL], style: UNCATEGORISED_LABEL };
+  return {
+    stores: bucket.stores.size ? [...bucket.stores] : [NO_STORE_LABEL],
+    genres: bucket.genres.size ? [...bucket.genres] : [UNCATEGORISED_LABEL],
+    style: bucket.style || UNCATEGORISED_LABEL,
+  };
+}
+
+/** Filter values from the renderer, normalised; `active` is true when any filter narrows the set. */
+function normalizePlaytimeFilters(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const installed = src.installed === "installed" || src.installed === "missing" ? src.installed : "all";
+  const store = String(src.store || "").trim();
+  const genre = String(src.genre || "").trim();
+  const style = String(src.style || "").trim();
+  const q = String(src.q || "").trim().slice(0, 80);
+  return { installed, store, genre, style, q, active: installed !== "all" || Boolean(store || genre || style || q) };
+}
+
+/** Games with playtime and their install state — the pool every playtime view filters and facets count. */
+function playtimePlayedRows(db) {
+  return db
+    .prepare(
+      `SELECT g.id, g.name, COALESCE((SELECT MAX(e.installed) FROM external_entries e WHERE e.game_id = g.id), 1) AS installed
+       FROM games g WHERE g.playtime_seconds > 0`
+    )
+    .all();
+}
+
+/**
+ * Ids of the played games matching `filters`; null when no filter is active. Matching runs in JS
+ * because store/bucket labels are parsed out of emoji-labelled category names.
+ */
+function playtimeFilterIds(rows, filters, categories) {
+  if (!filters.active) return null;
+  const needle = filters.q.toLowerCase();
+  const ids = [];
+  for (const row of rows) {
+    const installed = Number(row.installed) === 1;
+    if (filters.installed === "installed" && !installed) continue;
+    if (filters.installed === "missing" && installed) continue;
+    const labels = playtimeFacetLabels(categories.get(row.id));
+    if (filters.store && !labels.stores.includes(filters.store)) continue;
+    if (filters.genre && !labels.genres.includes(filters.genre)) continue;
+    if (filters.style && labels.style !== filters.style) continue;
+    if (needle && !String(row.name || "").toLowerCase().includes(needle)) continue;
+    ids.push(row.id);
   }
-  const playedTotal =
-    Number(db.prepare("SELECT COALESCE(SUM(playtime_seconds), 0) AS seconds FROM games WHERE playtime_seconds > 0").get().seconds) || 0;
+  return ids;
+}
+
+/** SQL constraint + params for a filtered id list (alias `g` = games); empty when no filter is active. */
+function playtimeScope(filters, ids) {
+  if (!filters.active) return { sql: "", params: [] };
+  if (!ids.length) return { sql: " AND 0", params: [] };
+  return { sql: ` AND g.id IN (${ids.map(() => "?").join(",")})`, params: ids };
+}
+
+/** Playtime by store / playable bucket / play style, from the library totals (imports included). */
+function playtimeBreakdowns(db, categories, scope = { sql: "", params: [] }) {
+  const secondsByGame = new Map(
+    db
+      .prepare(`SELECT g.id AS id, g.playtime_seconds AS seconds FROM games g WHERE g.playtime_seconds > 0${scope.sql}`)
+      .all(...scope.params)
+      .map(row => [row.id, Number(row.seconds) || 0])
+  );
+  const stores = new Map();
+  const genres = new Map();
+  const styles = new Map();
+  const add = (map, label, seconds) => map.set(label, (map.get(label) || 0) + seconds);
+  let playedTotal = 0;
+  // A game can carry several store (or Playable) categories: split its time evenly so no game
+  // is counted more than once across a breakdown.
+  for (const [id, seconds] of secondsByGame.entries()) {
+    if (!seconds) continue;
+    playedTotal += seconds;
+    const bucket = categories.get(id);
+    if (!bucket) continue;
+    for (const label of bucket.stores) add(stores, label, seconds / bucket.stores.size);
+    for (const label of bucket.genres) add(genres, label, seconds / bucket.genres.size);
+    if (bucket.style) add(styles, bucket.style, seconds);
+  }
   const ranked = (map, remainderLabel) => {
     const listed = [...map.values()].reduce((sum, seconds) => sum + seconds, 0);
     const rest = Math.max(0, playedTotal - listed);
@@ -1878,23 +1976,33 @@ function playtimeBreakdowns(db) {
     if (rest > 0.5) list.push([remainderLabel, rest]);
     return list.sort((a, b) => b[1] - a[1]).map(([label, seconds]) => ({ label, seconds: Math.round(seconds) }));
   };
-  return { stores: ranked(stores, "No store"), genres: ranked(genres, "Uncategorised"), styles: ranked(styles, "Uncategorised") };
+  return {
+    stores: ranked(stores, NO_STORE_LABEL),
+    genres: ranked(genres, UNCATEGORISED_LABEL),
+    styles: ranked(styles, UNCATEGORISED_LABEL),
+  };
 }
 
-/** Playtime dashboard aggregates: totals, per-game ranking, sessions and breakdowns. */
+/** Playtime dashboard aggregates: totals, per-game ranking, sessions, breakdowns and filter facets. */
 function playtimeOverview(db, options = {}) {
   const allSessions = Boolean(options && options.all);
+  const filters = normalizePlaytimeFilters(options && options.filters);
+  const categories = playtimeCategoriesByGame(db);
+  const playedRows = playtimePlayedRows(db);
+  const ids = filters.active ? playtimeFilterIds(playedRows, filters, categories) : [];
+  const scope = playtimeScope(filters, ids);
   const games = db
     .prepare(
       `SELECT g.id, g.name, g.source, g.play_count AS playCount, g.playtime_seconds AS seconds,
               g.last_played_at AS lastPlayedAt, g.updated_at AS updatedAt,
+              COALESCE((SELECT MAX(e.installed) FROM external_entries e WHERE e.game_id = g.id), 1) AS installed,
               (SELECT 1 FROM media m WHERE m.game_id = g.id AND m.kind = 'cover') AS cover,
               (SELECT 1 FROM media m WHERE m.game_id = g.id AND m.kind = 'icon') AS icon
        FROM games g
-       WHERE g.playtime_seconds > 0 OR g.play_count > 0
+       WHERE (g.playtime_seconds > 0 OR g.play_count > 0)${scope.sql}
        ORDER BY g.playtime_seconds DESC, lower(g.name) COLLATE NOCASE`
     )
-    .all()
+    .all(...scope.params)
     .map(r => ({
       id: r.id,
       name: r.name,
@@ -1902,36 +2010,41 @@ function playtimeOverview(db, options = {}) {
       seconds: Number(r.seconds),
       playCount: Number(r.playCount),
       lastPlayedAt: r.lastPlayedAt,
+      installed: Number(r.installed) === 1,
       cover: !!r.cover,
       icon: !!r.icon,
       updatedAt: r.updatedAt || "",
     }));
   const totals = db
     .prepare(
-      "SELECT COALESCE(SUM(playtime_seconds), 0) AS seconds, COALESCE(SUM(CASE WHEN playtime_seconds > 0 THEN 1 ELSE 0 END), 0) AS played, COALESCE(SUM(play_count), 0) AS launches FROM games"
+      `SELECT COALESCE(SUM(g.playtime_seconds), 0) AS seconds,
+              COALESCE(SUM(CASE WHEN g.playtime_seconds > 0 THEN 1 ELSE 0 END), 0) AS played,
+              COALESCE(SUM(g.play_count), 0) AS launches
+       FROM games g WHERE 1=1${scope.sql}`
     )
-    .get();
+    .get(...scope.params);
   const tracked = db
     .prepare(
       `SELECT COALESCE(SUM(s.seconds), 0) AS seconds, COUNT(*) AS count, MAX(s.started_at) AS last,
               COALESCE(MAX(s.seconds), 0) AS longest, COUNT(DISTINCT date(s.started_at, 'localtime')) AS days
-       FROM play_sessions s JOIN games g ON g.id = s.game_id`
+       FROM play_sessions s JOIN games g ON g.id = s.game_id WHERE 1=1${scope.sql}`
     )
-    .get();
+    .get(...scope.params);
   const importedGames = db
     .prepare(
-      "SELECT COUNT(*) AS n FROM games g WHERE g.playtime_seconds > COALESCE((SELECT SUM(s.seconds) FROM play_sessions s WHERE s.game_id = g.id), 0)"
+      `SELECT COUNT(*) AS n FROM games g WHERE g.playtime_seconds > COALESCE((SELECT SUM(s.seconds) FROM play_sessions s WHERE s.game_id = g.id), 0)${scope.sql}`
     )
-    .get();
+    .get(...scope.params);
   const sessions = db
     .prepare(
       `SELECT s.id, s.game_id AS gameId, g.name, g.updated_at AS updatedAt, s.started_at AS startedAt,
               s.ended_at AS endedAt, s.seconds,
               (SELECT 1 FROM media m WHERE m.game_id = s.game_id AND m.kind = 'icon') AS icon
        FROM play_sessions s JOIN games g ON g.id = s.game_id
+       WHERE 1=1${scope.sql}
        ORDER BY s.started_at DESC LIMIT ?`
     )
-    .all(allSessions ? SESSION_ALL_CAP : SESSION_PAGE)
+    .all(...scope.params, allSessions ? SESSION_ALL_CAP : SESSION_PAGE)
     .map(r => ({
       id: Number(r.id),
       gameId: r.gameId,
@@ -1950,9 +2063,10 @@ function playtimeOverview(db, options = {}) {
     .prepare(
       `SELECT date(s.started_at, 'localtime') AS date, SUM(s.seconds) AS seconds, COUNT(*) AS sessions
        FROM play_sessions s JOIN games g ON g.id = s.game_id
+       WHERE 1=1${scope.sql}
        GROUP BY date(s.started_at, 'localtime') ORDER BY date`
     )
-    .all()
+    .all(...scope.params)
     .map(r => ({ date: r.date, seconds: Number(r.seconds) || 0, sessions: Number(r.sessions) || 0 }));
   const bucketRow =
     db
@@ -1966,13 +2080,30 @@ function playtimeOverview(db, options = {}) {
          SUM(CASE WHEN s.seconds >= 1800 AND s.seconds < 3600 THEN 1 ELSE 0 END) AS m30to60,
          SUM(CASE WHEN s.seconds >= 3600 AND s.seconds < 7200 THEN 1 ELSE 0 END) AS h1to2,
          SUM(CASE WHEN s.seconds >= 7200 THEN 1 ELSE 0 END) AS h2plus
-       FROM play_sessions s JOIN games g ON g.id = s.game_id`
-    )
-    .get() || {};
+       FROM play_sessions s JOIN games g ON g.id = s.game_id
+       WHERE 1=1${scope.sql}`
+      )
+      .get(...scope.params) || {};
   const sessionBuckets = ["lt1m", "m1to5", "m5to15", "m15to30", "m30to60", "h1to2", "h2plus"].map(key => ({
     key,
     count: Number(bucketRow[key]) || 0,
   }));
+  // Facets always cover the whole played library so options stay put while a filter narrows it.
+  const facetStore = new Map();
+  const facetGenre = new Map();
+  const facetStyle = new Map();
+  let installedCount = 0;
+  for (const row of playedRows) {
+    if (Number(row.installed) === 1) installedCount += 1;
+    const labels = playtimeFacetLabels(categories.get(row.id));
+    for (const label of labels.stores) facetStore.set(label, (facetStore.get(label) || 0) + 1);
+    for (const label of labels.genres) facetGenre.set(label, (facetGenre.get(label) || 0) + 1);
+    facetStyle.set(labels.style, (facetStyle.get(labels.style) || 0) + 1);
+  }
+  const facetList = map =>
+    [...map.entries()]
+      .sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])))
+      .map(([label, count]) => ({ label, count }));
   return {
     totalSeconds,
     trackedSeconds,
@@ -1993,7 +2124,16 @@ function playtimeOverview(db, options = {}) {
     daily,
     sessionBuckets,
     sessionsGames: Number(bucketRow.games) || 0,
-    ...playtimeBreakdowns(db),
+    filtered: filters.active,
+    facets: {
+      total: playedRows.length,
+      installed: installedCount,
+      missing: playedRows.length - installedCount,
+      stores: facetList(facetStore),
+      genres: facetList(facetGenre),
+      styles: facetList(facetStyle),
+    },
+    ...playtimeBreakdowns(db, categories, scope),
     games,
     sessions,
   };

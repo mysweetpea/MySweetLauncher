@@ -519,6 +519,20 @@ async function main() {
   );
   assert.ok(zeroBars.length >= 1, "the 7-day window pads days without play");
   assert.equal(zeroBars.every(height => height < 1), true, "days without play draw no bar");
+  // hovering a day bar names the day plus playtime and session count in the shared tooltip
+  // (the tooltip hides on scroll, so bring the bar into view and let the scroll settle first)
+  const playedCol = page.locator('[data-testid="pnd-chart"] .gd-chart-col:not(.is-zero)').first();
+  await playedCol.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  await playedCol.hover();
+  await page.waitForSelector('[data-testid="chart-tip"]', { timeout: 4000 });
+  assert.match(
+    await page.locator('[data-testid="chart-tip"]').innerText(),
+    /\d+m · 1 session/,
+    "activity chart tooltip shows playtime and the session count"
+  );
+  await page.mouse.move(4, 4);
+  await page.waitForFunction(() => !document.querySelector('[data-testid="chart-tip"]'), null, { timeout: 4000 });
   await page.locator('[data-testid="gd-chart-period-all"]').click();
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="pnd-chart"] .gd-chart-col').length === 2, null, {
     timeout: 4000,
