@@ -19,7 +19,7 @@ jobs:
     if: vars.PR_AGENT_ENABLED == 'true' && github.event.pull_request.user.login != github.repository_owner
     runs-on: ubuntu-latest
     steps:
-      - uses: the-pr-agent/pr-agent@v0.50.0
+      - uses: the-pr-agent/pr-agent@e673a02076ce09a4726c3d0c3cc85780e59ca52b # v0.50.0
         env:
           OPENAI_KEY: ${{ secrets.PR_AGENT_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
