@@ -59,6 +59,14 @@ const SECTIONS = [
   ["year", "Year in review"],
 ];
 
+/** Launches per played game: "<0.1" for a trickle, two decimals under one, one decimal above. */
+const launchRateText = rate => {
+  if (rate <= 0) return "0";
+  if (rate < 0.1) return "<0.1";
+  if (rate < 1) return rate.toFixed(2);
+  return rate.toFixed(1);
+};
+
 const shortDate = iso => {
   if (!iso) return "—";
   const d = new Date(iso);
@@ -207,17 +215,18 @@ function PlaytimeEmpty({ filtered, onClear }) {
   );
 }
 
-/** Top six rows plus an "Other" bucket for the tail, kept in descending size order. */
+const BREAKDOWN_TOP = 12;
+/** Rows in descending size order; anything past the first twelve folds into an "Other" bucket. */
 function breakdownList(rows) {
   const total = rows.reduce((sum, row) => sum + row.seconds, 0);
-  const top = rows.slice(0, 6);
-  const rest = rows.slice(6).reduce((sum, row) => sum + row.seconds, 0);
+  const top = rows.slice(0, BREAKDOWN_TOP);
+  const rest = rows.slice(BREAKDOWN_TOP).reduce((sum, row) => sum + row.seconds, 0);
   const list = rest > 0 ? [...top, { label: "Other", seconds: rest }] : [...top];
   return { total, list: list.sort((a, b) => b.seconds - a.seconds) };
 }
 
-function BreakdownList({ rows, empty, testid }) {
-  const { total, list } = breakdownList(rows);
+function BreakdownList({ breakdown, empty, testid }) {
+  const { total, list } = breakdown;
   if (list.length === 0) return <p className="muted-text pt-empty-line">{empty}</p>;
   const shares = wholeShares(list.map(row => (total > 0 ? (row.seconds / total) * 100 : 0)));
   return (
@@ -492,10 +501,7 @@ export default function PlaytimePage() {
     sessionsSub = `${data.sessionsGames} ${data.sessionsGames === 1 ? "game" : "games"} with sessions`;
   }
   const perGame = data && data.playedGames > 0 ? Number(data.launches) / data.playedGames : null;
-  const perGameText =
-    perGame === null
-      ? "No launches recorded"
-      : `${perGame > 0 && perGame < 0.1 ? "<0.1" : perGame < 1 ? perGame.toFixed(2) : perGame.toFixed(1)} per played game`;
+  const perGameText = perGame === null ? "No launches recorded" : `${launchRateText(perGame)} per played game`;
   const averageText =
     data && data.playedGames > 0
       ? `${formatPlaytime(Math.round((Number(data.totalSeconds) || 0) / data.playedGames))} average`
@@ -524,12 +530,16 @@ export default function PlaytimePage() {
     style: (data && data.styles) || [],
   }[dim] || [];
   const dimInfo = BREAKDOWN_INFO[dim] || BREAKDOWN_INFO.store;
-  const dimTotal = breakdownList(dimRows).total;
+  const dimBreakdown = breakdownList(dimRows);
   const dimCategories = dimRows.length;
   const breakMeta =
-    dimTotal > 0 ? `${formatPlaytime(dimTotal)} across ${dimCategories} ${dimCategories === 1 ? dimInfo.one : dimInfo.many}` : "";
+    dimBreakdown.total > 0
+      ? `${formatPlaytime(dimBreakdown.total)} across ${dimCategories} ${dimCategories === 1 ? dimInfo.one : dimInfo.many}`
+      : "";
 
-  // Scroll-spy for the section jump bar: the last section whose top passed the threshold wins.
+  // Scroll-spy for the section jump bar: the last section whose top passed under the sticky
+  // strip wins. The threshold reads the strip's actual bottom edge (and the scroll container's
+  // top padding feeds --pt-secnav-top in CSS), so neither offset is a magic number.
   const hasSections = Boolean(data) && listedGames.length > 0;
   useEffect(() => {
     const root = panelRef.current;
@@ -537,13 +547,18 @@ export default function PlaytimePage() {
     const scroller = root.closest(".content");
     if (!scroller) return undefined;
     let frame = 0;
+    const syncStickyTop = () => {
+      const pad = parseFloat(window.getComputedStyle(scroller).paddingTop) || 0;
+      root.style.setProperty("--pt-secnav-top", `${-pad}px`);
+    };
     const measure = () => {
       frame = 0;
-      const threshold = scroller.getBoundingClientRect().top + 104;
+      const nav = root.querySelector(".pt-secnav");
+      const floor = nav ? nav.getBoundingClientRect().bottom + 12 : scroller.getBoundingClientRect().top + 40;
       let next = SECTIONS[0][0];
       for (const [id] of SECTIONS) {
         const el = root.querySelector(`#pt-sec-${id}`);
-        if (el && el.getBoundingClientRect().top <= threshold) next = id;
+        if (el && el.getBoundingClientRect().top <= floor) next = id;
       }
       if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4) next = SECTIONS[SECTIONS.length - 1][0];
       setSection(prev => (prev === next ? prev : next));
@@ -551,13 +566,18 @@ export default function PlaytimePage() {
     const onScroll = () => {
       if (!frame) frame = requestAnimationFrame(measure);
     };
+    const onResize = () => {
+      syncStickyTop();
+      onScroll();
+    };
+    syncStickyTop();
     measure();
     scroller.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
+    window.addEventListener("resize", onResize);
     return () => {
       if (frame) cancelAnimationFrame(frame);
       scroller.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      window.removeEventListener("resize", onResize);
     };
   }, [hasSections, tab, gameId]);
 
@@ -794,7 +814,7 @@ export default function PlaytimePage() {
                           </span>
                         ) : null}
                       </div>
-                      <BreakdownList rows={dimRows} empty={dimInfo.empty} testid={`pt-by-${dim}`} />
+                      <BreakdownList breakdown={dimBreakdown} empty={dimInfo.empty} testid={`pt-by-${dim}`} />
                     </div>
                   </section>
 

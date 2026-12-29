@@ -43,10 +43,7 @@ export function YearReview({ filters }) {
   const maxTop = data && data.top ? Math.max(...data.top.map(item => item.seconds), 1) : 1;
   const count = value => Number(value || 0).toLocaleString();
   let subtitle = "";
-  if (data) {
-    if (data.totalSeconds <= 0) subtitle = "No recorded playtime this year";
-    else subtitle = data.importedSeconds > 0 ? "Recorded sessions only" : "Recorded sessions";
-  }
+  if (data) subtitle = data.totalSeconds <= 0 ? "No recorded playtime this year" : "Recorded sessions";
 
   return (
     <div className="card year-review" data-testid="year-review">
