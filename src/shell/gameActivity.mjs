@@ -28,8 +28,9 @@ export function clockTime(iso) {
 
 /** The session's end: stored ended_at, else start + seconds (a launch that was cut off). */
 export function sessionEndIso(session) {
-  if (session && session.endedAt) return session.endedAt;
-  const start = new Date(session && session.startedAt).getTime();
+  if (!session || !session.startedAt) return "";
+  if (session.endedAt) return session.endedAt;
+  const start = new Date(session.startedAt).getTime();
   return Number.isFinite(start) ? new Date(start + (Number(session.seconds) || 0) * 1000).toISOString() : "";
 }
 
@@ -134,12 +135,14 @@ export function monthStrip(activity, endKey) {
   return strip;
 }
 
-/** The sessions inside one month (newest first) and the longest session found there. */
+/** The sessions inside one month (sorted newest first) and the longest session found there. */
 export function monthSessions(sessions, key) {
-  const list = (Array.isArray(sessions) ? sessions : []).filter(session => {
-    const started = new Date(session && session.startedAt);
-    return !Number.isNaN(started.getTime()) && localDateKey(started).startsWith(`${key}-`);
-  });
+  const list = (Array.isArray(sessions) ? sessions : [])
+    .filter(session => {
+      const started = new Date(session && session.startedAt);
+      return !Number.isNaN(started.getTime()) && localDateKey(started).startsWith(`${key}-`);
+    })
+    .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
   let longest = null;
   for (const session of list) {
     const seconds = Number(session.seconds) || 0;

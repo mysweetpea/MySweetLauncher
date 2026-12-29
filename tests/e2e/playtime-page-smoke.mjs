@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
 import { formatPlaytime } from "../../src/shell/playtimeFormat.mjs";
 import { localDateKey } from "../../src/shell/playtimeStats.mjs";
+import { monthTitle } from "../../src/shell/gameActivity.mjs";
 import { pickSelect } from "./select.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -317,17 +318,14 @@ async function main() {
       (monthOf(todayKey) === latestKey ? 1 : 0) +
       (monthOf(daysAgo(1)) === latestKey ? 1 : 0) +
       (monthOf(daysAgo(3)) === latestKey ? 1 : 0);
-    const latestTitle = new Date(Number(latestKey.slice(0, 4)), Number(latestKey.slice(5, 7)) - 1, 1).toLocaleDateString(undefined, {
-      month: "long",
-      year: "numeric",
-    });
+    const latestTitle = monthTitle(latestKey);
 
     await page.locator('[data-testid="pt-row-0"]').click();
     await page.waitForSelector('[data-testid="pt-game-activity"]', { timeout: 10000 });
     await page.waitForSelector('[data-testid="ga-day-chart"]', { timeout: 10000 });
     assert.match(page.url(), /game=/, "the open game is mirrored in the URL");
     assert.equal(await text('[data-testid="ga-name"]'), "Playtime Alpha", "the drill-in names the game");
-    assert.match(await text('[data-testid="ga-sub"]'), /1h 43m all time · 11 tracked sessions/, "header summarises all-time play");
+    assert.match(await text('[data-testid="ga-sub"]'), /1h 43m all time · 11 sessions tracked/, "header summarises all-time play");
     assert.match(await text('[data-testid="ga-imported"]'), /1h imported/, "imported remainder is still called out");
     assert.equal(await text('[data-testid="ga-month"]'), latestTitle, "opens on the latest month with play");
     assert.equal(
@@ -343,6 +341,8 @@ async function main() {
       new Date(Number(latestKey.slice(0, 4)), Number(latestKey.slice(5, 7)), 0).getDate(),
       "one bar per calendar day"
     );
+    // day-chart tooltip names the day with its playtime and sessions
+    assert.match(await hoverTip(`[data-testid="ga-day-chart"] .ga-col[data-date="${todayKey}"]`), /· 4 sessions?\b/, "day bar tooltip");
     if (monthKeys.length > 1) {
       // across a month boundary: the stepper walks back to the earlier month
       const earlier = monthKeys[0];
@@ -351,7 +351,7 @@ async function main() {
       await page.locator('[data-testid="ga-prev"]').click();
       await page.waitForFunction(
         title => (document.querySelector('[data-testid="ga-month"]')?.innerText || "").trim() === title,
-        new Date(Number(earlier.slice(0, 4)), Number(earlier.slice(5, 7)) - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" }),
+        monthTitle(earlier),
         { timeout: 5000 }
       );
       assert.match(await text('[data-testid="ga-month-total"]'), new RegExp(`^${formatPlaytime(earlierSeconds)}`), "stepper shows the earlier month's total");
@@ -361,8 +361,6 @@ async function main() {
       assert.equal(await page.locator('[data-testid="ga-prev"]').count(), 0, "a single played month shows no stepper arrows");
       assert.equal(await page.locator('[data-testid="ga-month-strip"]').count(), 0, "a single played month hides the by-month card");
     }
-    // day-chart tooltip names the day with its playtime and sessions
-    assert.match(await hoverTip(`[data-testid="ga-day-chart"] .ga-col[data-date="${todayKey}"]`), /· 4 sessions?\b/, "day bar tooltip");
     await page.locator('[data-testid="ga-back"]').click();
     await page.waitForSelector('[data-testid="pt-overview"]', { timeout: 10000 });
     assert.ok(!page.url().includes("game="), "back clears the game param");

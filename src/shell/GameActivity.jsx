@@ -5,7 +5,7 @@ import { cleanError } from "./GameForm.jsx";
 import { GameIcon } from "./GameIcon.jsx";
 import { formatPlaytime } from "./playtimeFormat.mjs";
 import PlaytimeDialog from "./PlaytimeDialog.jsx";
-import { dateFromKey, dayFullLabel, playTip } from "./playtimeStats.mjs";
+import { dateFromKey, dayFullLabel, playTip, sessionCountLabel } from "./playtimeStats.mjs";
 import {
   clockTime,
   defaultMonth,
@@ -51,7 +51,9 @@ export default function GameActivity({ gameId, onBack, onChanged }) {
         setData(result || null);
         setError(result ? "" : "That game is no longer in your library.");
         if (result) {
-          setMonth(prev => (prev && playedMonths(result.activity).some(item => item.key === prev) ? prev : defaultMonth(result.activity)));
+          const keys = playedMonths(result.activity);
+          const fallback = defaultMonth(result.activity);
+          setMonth(prev => (keys.some(item => item.key === prev) ? prev : fallback));
         }
       })
       .catch(failure => alive && setError(cleanError(failure)));
@@ -64,6 +66,7 @@ export default function GameActivity({ gameId, onBack, onChanged }) {
   const activity = useMemo(() => (data && data.activity) || [], [data]);
   const sessions = useMemo(() => (data && data.sessions) || [], [data]);
   const played = useMemo(() => playedMonths(activity), [activity]);
+  const playableMonths = useMemo(() => new Set(played.map(item => item.key)), [played]);
   const current = played.some(item => item.key === month) ? month : played.length ? played[played.length - 1].key : "";
   const curMonth = Number(current.split("-")[1]) || 0;
   const chart = useMemo(() => monthDays(activity, current), [activity, current]);
@@ -84,10 +87,7 @@ export default function GameActivity({ gameId, onBack, onChanged }) {
 
   let headSub = "No recorded sessions yet";
   if (totalSessions > 0) {
-    const parts = [
-      `${formatPlaytime(totalSeconds)} all time`,
-      `${totalSessions} tracked ${totalSessions === 1 ? "session" : "sessions"}`,
-    ];
+    const parts = [`${formatPlaytime(totalSeconds)} all time`, `${sessionCountLabel(totalSessions)} tracked`];
     if (firstDate) parts.push(`since ${fmtDayYear(firstDate)}`);
     headSub = parts.join(" · ");
   } else if (totalSeconds > 0) {
@@ -166,7 +166,7 @@ export default function GameActivity({ gameId, onBack, onChanged }) {
                 <div className="ga-period-label">
                   <strong data-testid="ga-month">{monthTitle(current)}</strong>
                   <span data-testid="ga-month-total">
-                    {formatPlaytime(chart.totalSeconds)} · {chart.sessions} {chart.sessions === 1 ? "session" : "sessions"}
+                    {formatPlaytime(chart.totalSeconds)} · {sessionCountLabel(chart.sessions)}
                   </span>
                 </div>
                 {played.length > 1 && (
@@ -286,7 +286,7 @@ export default function GameActivity({ gameId, onBack, onChanged }) {
                       <Play size={15} aria-hidden="true" /> Sessions in {MONTHS_LONG[curMonth - 1]}
                     </h3>
                     <span className="pt-card-sub">
-                      {chart.sessions} {chart.sessions === 1 ? "session" : "sessions"} · {formatPlaytime(chart.totalSeconds)}
+                      {sessionCountLabel(chart.sessions)} · {formatPlaytime(chart.totalSeconds)}
                     </span>
                   </div>
                   {monthSess.list.length === 0 ? (
@@ -312,7 +312,7 @@ export default function GameActivity({ gameId, onBack, onChanged }) {
                   )}
                   {monthSess.list.length > 0 && monthSess.list.length < chart.sessions ? (
                     <p className="ga-note">
-                      Showing the {monthSess.list.length} most recent of {chart.sessions} sessions this month.
+                      Showing the {monthSess.list.length} most recent of {sessionCountLabel(chart.sessions)} this month.
                     </p>
                   ) : null}
                 </section>
@@ -328,7 +328,7 @@ export default function GameActivity({ gameId, onBack, onChanged }) {
                   <div className="ga-strip">
                     {strip.map(item => {
                       const pct = stripPeak > 0 ? Math.min(100, (item.seconds / stripPeak) * 100) : 0;
-                      const hasPlay = item.seconds > 0 || item.sessions > 0;
+                      const hasPlay = playableMonths.has(item.key);
                       return (
                         <button
                           key={item.key}

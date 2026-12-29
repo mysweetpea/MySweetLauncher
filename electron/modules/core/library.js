@@ -847,13 +847,18 @@ function getGame(db, id) {
       })),
     // LOCAL calendar days — the same day buckets the session list shows, so an evening session
     // never lands on tomorrow's bar in UTC. `sessions` feeds the chart's hover tooltip.
-    activity: db
-      .prepare(
-        "SELECT date(started_at, 'localtime') AS date, SUM(seconds) AS seconds, COUNT(*) AS sessions FROM play_sessions WHERE game_id = ? GROUP BY date(started_at, 'localtime') ORDER BY date"
-      )
-      .all(id)
-      .map(r => ({ date: r.date, seconds: Number(r.seconds), sessions: Number(r.sessions) })),
+    activity: gameActivityDays(db, id),
   };
+}
+
+/** Recorded play per LOCAL calendar day for one game (the day buckets behind every activity chart). */
+function gameActivityDays(db, gameId) {
+  return db
+    .prepare(
+      "SELECT date(started_at, 'localtime') AS date, SUM(seconds) AS seconds, COUNT(*) AS sessions FROM play_sessions WHERE game_id = ? GROUP BY date(started_at, 'localtime') ORDER BY date"
+    )
+    .all(gameId)
+    .map(r => ({ date: r.date, seconds: Number(r.seconds) || 0, sessions: Number(r.sessions) || 0 }));
 }
 
 function createGame(db, input = {}) {
@@ -1839,6 +1844,7 @@ const SESSION_MAX_SECONDS = 7 * 24 * 3600;
 const SESSION_FUTURE_TOLERANCE_MS = 36 * 3600 * 1000;
 const SESSION_PAGE = 20;
 const SESSION_ALL_CAP = 1000;
+const GAME_ACTIVITY_SESSION_CAP = 500;
 
 /** The genre token of a Playable category ("Playable: 👤Singleplayer ⚔️Combat⚔️" → Combat). Mode/sub-mode words are not genres. */
 function playableBucket(parsed) {
@@ -2061,15 +2067,10 @@ function gameActivity(db, id) {
     )
     .get(id);
   if (!row) return null;
-  const activity = db
-    .prepare(
-      "SELECT date(started_at, 'localtime') AS date, SUM(seconds) AS seconds, COUNT(*) AS sessions FROM play_sessions WHERE game_id = ? GROUP BY date(started_at, 'localtime') ORDER BY date"
-    )
-    .all(id)
-    .map(r => ({ date: r.date, seconds: Number(r.seconds) || 0, sessions: Number(r.sessions) || 0 }));
+  const activity = gameActivityDays(db, id);
   const sessions = db
-    .prepare("SELECT id, started_at AS startedAt, ended_at AS endedAt, seconds FROM play_sessions WHERE game_id = ? ORDER BY started_at DESC LIMIT 500")
-    .all(id)
+    .prepare("SELECT id, started_at AS startedAt, ended_at AS endedAt, seconds FROM play_sessions WHERE game_id = ? ORDER BY started_at DESC LIMIT ?")
+    .all(id, GAME_ACTIVITY_SESSION_CAP)
     .map(r => ({ id: Number(r.id), startedAt: r.startedAt, endedAt: r.endedAt || "", seconds: Number(r.seconds) || 0 }));
   return {
     game: {
