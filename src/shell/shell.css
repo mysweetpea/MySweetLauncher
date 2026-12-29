@@ -11237,8 +11237,10 @@ html[data-reduce-motion="true"] .ga-mtrack i { animation: none; }
 
 /* Playtime — organization pass: sticky section jump bar, per-band descriptions, the recorded /
    imported split in the summary, the single switchable breakdown card, and band anchors. */
-/* Sticky offsets resolve against .content's content box (below its padding), so the strip needs
-   top = -(paddingTop) to sit flush under the topbar; Playtime.jsx writes that into --pt-secnav-top. */
+/* Measured in Electron: a sticky child of .content resolves its top against the area BELOW
+   .content's padding (with top: 0 the strip stuck 18px under the topbar with content bleeding
+   above it). top = -(paddingTop) sits it flush; Playtime.jsx writes that into --pt-secnav-top
+   (18px default, 14px under 640px) and the playtime smoke pins the geometry. */
 .pt-secnav { position: sticky; top: var(--pt-secnav-top, 0px); z-index: 16; display: flex; margin: 0 0 14px; padding-top: 2px; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(14px) saturate(1.2); }
 .pt-secnav-in { flex: 1 1 auto; display: flex; align-items: center; gap: 22px; min-width: 0; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid color-mix(in srgb, var(--text) 9%, transparent); }
 .pt-secnav-in::-webkit-scrollbar { display: none; }

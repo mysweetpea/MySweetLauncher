@@ -91,6 +91,21 @@ async function main() {
     await page.waitForFunction(() => /\bon\b/.test(document.querySelector('[data-testid="pt-secnav-year"]')?.className || ""), null, { timeout: 6000 });
     await page.locator('[data-testid="pt-secnav-summary"]').click();
     await page.waitForFunction(() => /\bon\b/.test(document.querySelector('[data-testid="pt-secnav-summary"]')?.className || ""), null, { timeout: 6000 });
+    await page.waitForTimeout(350);
+    // the strip sticks flush under the topbar once scrolled (sticky offsets sit below .content's
+    // padding, so the offset is written from that padding — this pins the geometry)
+    await page.evaluate(() => { document.querySelector(".content").scrollTop = 600; });
+    await page.waitForTimeout(200);
+    const stuck = await page.evaluate(() => {
+      const c = document.querySelector(".content").getBoundingClientRect();
+      const nav = document.querySelector(".pt-secnav").getBoundingClientRect();
+      return { delta: Math.round(nav.top - c.top), height: Math.round(nav.height), text: document.querySelector(".pt-secnav").innerText.replace(/\s+/g, " ").trim() };
+    });
+    assert.ok(Math.abs(stuck.delta) <= 1, `section strip sticks flush under the topbar (delta ${stuck.delta}px)`);
+    assert.ok(stuck.height >= 30, "the stuck strip is fully visible, not clipped");
+    assert.equal(stuck.text, "Summary Activity Breakdown Games Year in review", "every section anchor is visible while stuck");
+    await page.evaluate(() => { document.querySelector(".content").scrollTop = 0; });
+    await page.waitForTimeout(200);
 
     // KPI tiles
     assert.equal(await text('[data-testid="pt-total"]'), "1h 35m", "total = imported + recorded");
