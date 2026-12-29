@@ -93,6 +93,7 @@ contextBridge.exposeInMainWorld("electron", {
     openPath: dir => ipcRenderer.invoke("msp:app:openPath", dir),
     artwork: {
       webSearch: (query, kind) => ipcRenderer.invoke("msp:artwork:webSearch", query, kind),
+      probeImage: (url, options) => ipcRenderer.invoke("msp:artwork:probeImage", url, options || {}),
     },
     theme: {
       exportSettings: opts => ipcRenderer.invoke("msp:theme:exportSettings", opts || {}),

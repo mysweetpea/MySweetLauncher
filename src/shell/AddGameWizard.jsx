@@ -2893,9 +2893,10 @@ export default function AddGameWizard({ open, onClose, onCreated, onImported }) 
                       value={current}
                       defaultQuery={name.trim()}
                       testId={`wz-art-${item.id}`}
-                      onPick={url => {
+                      materialize
+                      onPick={(url, meta) => {
                         artTouchedRef.current[item.id] = true;
-                        update(url);
+                        update((meta && meta.dataUrl) || url);
                       }}
                       onClear={() => {
                         artTouchedRef.current[item.id] = true;

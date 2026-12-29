@@ -31,10 +31,20 @@ const TINY_PNG = Buffer.from(
   "base64"
 );
 const imageServer = http.createServer((request, response) => {
+  if (String(request.url || "").startsWith("/referer.png")) {
+    const expected = `http://${request.headers.host}/source`;
+    if (request.headers.referer !== expected) {
+      response.writeHead(403, { "content-type": "text/plain" });
+      response.end("hotlink blocked");
+      return;
+    }
+  }
   response.writeHead(200, { "content-type": "image/png" });
   response.end(TINY_PNG);
 });
 let imageUrl = "";
+let refererImageUrl = "";
+let refererPageUrl = "";
 
 async function launch() {
   const app = await electron.launch({
@@ -213,6 +223,45 @@ async function main() {
     /No launch configuration/
   );
 
+  // main-process image probe honors the source-page referer (a bare <img> probe gets 403 here)
+  const probeResult = await page.evaluate(
+    async ({ url, referer }) => {
+      try {
+        const result = await window.electron.msp.artwork.probeImage(url, { referer, includeData: true });
+        return { ok: result.ok, width: result.width, dataUrl: result.dataUrl || "" };
+      } catch (error) {
+        return { error: error.message };
+      }
+    },
+    { url: refererImageUrl, referer: refererPageUrl }
+  );
+  assert.equal(probeResult.ok, true, `referer probe failed: ${probeResult.error || ""}`);
+  assert.equal(probeResult.width, 1);
+  assert.match(probeResult.dataUrl, /^data:image\/png;base64,/);
+  const savedFromData = await page.evaluate(
+    async ({ name, dataUrl }) => {
+      const games = await window.electron.msp.library.list({ q: name });
+      const game = games.find(entry => entry.name === name);
+      if (!game) return { error: "game missing" };
+      try {
+        return await window.electron.msp.library.artworkFromUrl(game.id, "icon", dataUrl);
+      } catch (error) {
+        return { error: error.message };
+      }
+    },
+    { name: "Hollow Knight", dataUrl: probeResult.dataUrl }
+  );
+  assert.ok(savedFromData && savedFromData.file, `data URL artwork save failed: ${savedFromData?.error || ""}`);
+  const blockedProbe = await page.evaluate(async url => {
+    try {
+      await window.electron.msp.artwork.probeImage(url);
+      return "ok";
+    } catch (error) {
+      return error.message;
+    }
+  }, refererImageUrl);
+  assert.match(blockedProbe, /HTTP 403|download/i, "without the page referer the hotlink host refuses");
+
   // edit: tag chip + cover from URL (tabbed modal)
   await page.click('[data-testid="detail-edit"]');
   await page.locator('[data-testid="game-form"]').waitFor({ timeout: 5000 });
@@ -292,7 +341,10 @@ async function main() {
 }
 
 await new Promise(resolve => imageServer.listen(0, "127.0.0.1", resolve));
-imageUrl = `http://127.0.0.1:${imageServer.address().port}/cover.png`;
+const imagePort = imageServer.address().port;
+imageUrl = `http://127.0.0.1:${imagePort}/cover.png`;
+refererImageUrl = `http://127.0.0.1:${imagePort}/referer.png`;
+refererPageUrl = `http://127.0.0.1:${imagePort}/source`;
 
 main()
   .catch(error => {

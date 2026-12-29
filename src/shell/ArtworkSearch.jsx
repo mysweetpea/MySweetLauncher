@@ -39,6 +39,7 @@ export default function ArtworkSearch({
   onFile,
   busy = false,
   testId,
+  materialize = false,
 }) {
   const base = testId || `artp-${kind}`;
   const [open, setOpen] = useState(false);
@@ -128,7 +129,7 @@ export default function ArtworkSearch({
     setHasMore(status.results.length > nextPage * PAGE_SIZE);
   };
 
-  const choose = async imageUrl => {
+  const choose = async (imageUrl, options = {}) => {
     const gen = (chooseRef.current += 1);
     setChecking(false);
     const next = String(imageUrl || "").trim();
@@ -139,20 +140,41 @@ export default function ArtworkSearch({
     }
     setStatus(prev => ({ ...prev, error: "" }));
     setChecking(true);
-    const ok = await imageLoads(next, 8000);
+    const referer = String(options.referer || "").trim();
+    const probe = window.electron?.msp?.artwork?.probeImage;
+    let ok = false;
+    let failure = "";
+    let picked = { referer, dataUrl: "" };
+    if (typeof probe === "function") {
+      try {
+        // Validate with the main-process downloader (same headers/referer/curl path that saves the
+        // image) instead of an <img> probe: hosts often reject the renderer's no-referrer request
+        // while the main downloader succeeds. Wizard picks also materialize a data URL so a
+        // time-limited or hotlink-protected host cannot fail the later save.
+        const result = await probe(next, { referer, includeData: Boolean(materialize) });
+        ok = Boolean(result && result.ok);
+        if (ok && result.dataUrl) picked = { referer, dataUrl: result.dataUrl };
+      } catch (error) {
+        failure = error && error.message ? error.message : String(error || "");
+      }
+    } else {
+      ok = await imageLoads(next, 8000);
+    }
     if (gen !== chooseRef.current) return;
     setChecking(false);
     if (!ok) {
-      // some result hosts (e.g. www.mobygames.com) serve thumbnails fine but 403 direct image
-      // links — catch it here instead of closing the picker on a broken cover
       setStatus(prev => ({
         ...prev,
-        error: "That image couldn’t be loaded — the host may block direct image links. Pick another result.",
+        error: /too large|too small|shape rejected|not a PNG|JPG|WebP|GIF|could not be read|No dimensions/i.test(
+          failure
+        )
+          ? `That image can’t be used — ${failure.replace(/\.$/, "")}. Pick another result.`
+          : "That image couldn’t be downloaded — the host may block direct image links. Pick another result.",
       }));
       return;
     }
     setUrl("");
-    onPick?.(next);
+    onPick?.(next, picked);
     setOpen(false);
   };
 
@@ -302,7 +324,7 @@ export default function ArtworkSearch({
                       className={"artp-opt" + (value === item.url ? " on" : "") + (low ? " is-low" : "")}
                       title={item.title || item.source || ""}
                       data-testid={`${base}-opt`}
-                      onClick={() => choose(item.url)}
+                      onClick={() => choose(item.url, { referer: item.referer })}
                     >
                       <img
                         src={item.thumb || item.url}

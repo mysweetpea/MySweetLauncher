@@ -299,18 +299,55 @@ function curlDownload(url, referer) {
   });
 }
 
-/** Fetch an http(s) image with browser-ish headers (curl fallback) and sniff its real type. */
-async function downloadImage(rawUrl) {
+/** Sniff the real image type from magic bytes (servers often lie in Content-Type). */
+function sniffImageExt(buf) {
+  if (!buf || buf.length < 12) return "";
+  if (buf[0] === 0xff && buf[1] === 0xd8) return ".jpg";
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return ".png";
+  if (buf.subarray(0, 4).toString("ascii") === "RIFF" && buf.subarray(8, 12).toString("ascii") === "WEBP") return ".webp";
+  if (buf.subarray(0, 3).toString("ascii") === "GIF") return ".gif";
+  return "";
+}
+
+const DATA_IMAGE_URL = /^data:(image\/(?:png|jpeg|webp|gif));base64,([\s\S]+)$/i;
+
+/** Fetch an http(s) or data: image with browser-ish headers (referer retries + curl fallback) and sniff its real type. */
+async function downloadImage(rawUrl, options = {}) {
+  const input = String(rawUrl || "").trim();
+  if (/^data:/i.test(input)) {
+    const match = input.match(DATA_IMAGE_URL);
+    if (!match) throw new Error("Image URL must start with http:// or https://");
+    const bytes = Buffer.from(match[2].replace(/\s+/g, ""), "base64");
+    if (!bytes.length) throw new Error("Image download was empty");
+    if (bytes.length > MAX_ARTWORK_BYTES) throw new Error("Image is too large (max 15 MB)");
+    const ext = sniffImageExt(bytes);
+    if (!ext) throw new Error("URL is not a PNG, JPG, WebP or GIF image");
+    return { bytes, ext };
+  }
   let parsed;
   try {
-    parsed = new URL(String(rawUrl || "").trim());
+    parsed = new URL(input);
   } catch {
     throw new Error("Enter a valid image URL");
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new Error("Image URL must start with http:// or https://");
   }
-  // Many image hosts reject requests without browser headers (hotlink protection → HTTP 403)
+  // Many image hosts reject requests without browser headers (hotlink protection → HTTP 403).
+  const hostReferer = `${parsed.protocol}//${parsed.host}/`;
+  const referers = [];
+  for (const value of [options && options.referer, hostReferer, "https://www.google.com/"]) {
+    let normalized = "";
+    if (value) {
+      try {
+        const url = new URL(String(value).trim());
+        if (url.protocol === "http:" || url.protocol === "https:") normalized = url.href;
+      } catch {
+        // ignore malformed referer
+      }
+    }
+    if (normalized && !referers.includes(normalized)) referers.push(normalized);
+  }
   const headers = referer => ({
     "User-Agent":
       "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
@@ -320,22 +357,23 @@ async function downloadImage(rawUrl) {
   });
   let response = null;
   let fetchError = "";
-  try {
-    response = await fetch(parsed, {
-      redirect: "follow",
-      headers: headers(`${parsed.protocol}//${parsed.host}/`),
-      signal: AbortSignal.timeout(20000),
-    });
-    if (response.status === 401 || response.status === 403) {
-      // Some sites only accept a search-engine referer; one retry before giving up
-      response = await fetch(parsed, {
+  // Try the source page first (search results carry it), then the host root and a search-engine
+  // referer. Only 401/403 responses are retried — another referer cannot fix a 404/timeout.
+  for (const referer of referers) {
+    try {
+      const attempt = await fetch(parsed, {
         redirect: "follow",
-        headers: headers("https://www.google.com/"),
-        signal: AbortSignal.timeout(20000),
+        headers: headers(referer),
+        signal: AbortSignal.timeout(12000),
       });
+      response = attempt;
+      if (attempt.ok) break;
+      if (attempt.status !== 401 && attempt.status !== 403) break;
+    } catch (error) {
+      fetchError = error && error.message ? error.message : String(error);
+      response = null;
+      break;
     }
-  } catch (error) {
-    fetchError = error.message;
   }
   let bytes = null;
   let type = "";
@@ -346,38 +384,56 @@ async function downloadImage(rawUrl) {
     }
     bytes = Buffer.from(await response.arrayBuffer());
   } else {
-    // Electron's network stack is rejected by some hotlink-protected hosts (HTTP 403)
-    // where the system curl (different TLS fingerprint) succeeds — use it as a fallback.
-    try {
-      const out = await curlDownload(parsed.href, `${parsed.protocol}//${parsed.host}/`);
-      bytes = out.bytes;
-      type = out.type;
-    } catch {
+    // Electron's network stack is rejected by some hotlink-protected hosts (HTTP 403) where the
+    // system curl (different TLS fingerprint) succeeds — try the page referer, then the host root.
+    const curlReferers = [referers[0], hostReferer].filter((value, index, all) => value && all.indexOf(value) === index);
+    for (const referer of curlReferers) {
+      try {
+        const out = await curlDownload(parsed.href, referer);
+        bytes = out.bytes;
+        type = out.type;
+        break;
+      } catch {
+        // try the next referer
+      }
+    }
+    if (!bytes) {
       if (response) throw new Error(`Image download failed (HTTP ${response.status})`);
       throw new Error(`Could not download the image: ${fetchError || "network error"}`);
     }
   }
-  const sniff = buf => {
-    if (!buf || buf.length < 12) return "";
-    if (buf[0] === 0xff && buf[1] === 0xd8) return ".jpg";
-    if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return ".png";
-    if (buf.subarray(0, 4).toString("ascii") === "RIFF" && buf.subarray(8, 12).toString("ascii") === "WEBP") return ".webp";
-    if (buf.subarray(0, 3).toString("ascii") === "GIF") return ".gif";
-    return "";
-  };
-  const ext = EXT_BY_TYPE[type] || sniff(bytes);
+  const ext = EXT_BY_TYPE[type] || sniffImageExt(bytes);
   if (!ext) throw new Error("URL is not a PNG, JPG, WebP or GIF image");
   if (!bytes.length) throw new Error("Image download was empty");
   if (bytes.length > MAX_ARTWORK_BYTES) throw new Error("Image is too large (max 15 MB)");
   return { bytes, ext };
 }
 
+/** Validate that a picker image can actually be downloaded/decoded using the same path as saving. */
+async function probeArtworkUrl(_event, rawUrl, options = {}) {
+  const opts = options && typeof options === "object" ? options : {};
+  const { bytes, ext } = await downloadImage(rawUrl, { referer: opts.referer });
+  const dims = requireImageDimensions(bytes);
+  const result = {
+    ok: true,
+    width: dims.width,
+    height: dims.height,
+    type: TYPE_BY_EXT[ext] || "",
+    bytes: bytes.length,
+  };
+  if (opts.includeData) {
+    result.dataUrl = `data:${TYPE_BY_EXT[ext] || "image/png"};base64,${bytes.toString("base64")}`;
+  }
+  return result;
+}
+
 async function artworkFromUrl(_event, gameId, kind, rawUrl, constraints, options = {}) {
   const db = msp.getDb();
   assertGameAndKind(db, gameId, kind);
-  const { bytes, ext } = await downloadImage(rawUrl);
+  const opts = options && typeof options === "object" ? options : {};
+  const { bytes, ext } = await downloadImage(rawUrl, { referer: opts.referer });
   assertArtworkConstraints(bytes, constraints);
-  return saveArtwork(db, gameId, kind, bytes, ext, options);
+  return saveArtwork(db, gameId, kind, bytes, ext, opts);
 }
 
 /** Fetch an image URL for a user-defined store icon: PNG fitted to 192px (aspect kept) — the renderer
@@ -682,6 +738,7 @@ function registerHandlers() {
   ipcMain.handle("msp:library:lookups", () => library.lookups(db()));
   ipcMain.handle("msp:library:pickArtwork", pickArtwork);
   ipcMain.handle("msp:library:artworkFromUrl", artworkFromUrl);
+  ipcMain.handle("msp:artwork:probeImage", probeArtworkUrl);
   ipcMain.handle("msp:library:storeIconFromUrl", storeIconFromUrl);
   ipcMain.handle("msp:library:artworkInfo", artworkInfo);
   ipcMain.handle("msp:library:removeArtwork", removeArtwork);

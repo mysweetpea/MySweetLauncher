@@ -43,10 +43,12 @@ function normaliseResults(payload) {
     const width = Number(row.width) || 0;
     const height = Number(row.height) || 0;
     const thumb = String(row.thumbnail || "").trim();
+    const pageUrl = String(row.url || "").trim();
     results.push({
       url,
       thumb: /^https?:\/\//i.test(thumb) ? thumb : url,
       title: String(row.title || row.url || "").slice(0, 140),
+      referer: /^https?:\/\//i.test(pageUrl) ? pageUrl : "",
       source: "web",
       w: width > 0 ? width : null,
       h: height > 0 ? height : null,

@@ -187,8 +187,14 @@ function ArtworkField({ game, kind, label, onChanged }) {
         defaultQuery={game.name || ""}
         busy={busy}
         testId={`gf-${kind}`}
-        onPick={url => run(async () => {
-          await api().artworkFromUrl(game.id, kind, url);
+        onPick={(url, meta) => run(async () => {
+          await api().artworkFromUrl(
+            game.id,
+            kind,
+            url,
+            undefined,
+            meta && meta.referer ? { referer: meta.referer } : {}
+          );
           markArtworkManual(game.id, kind, "set");
         })}
         onClear={() => run(async () => {

@@ -15,6 +15,7 @@ test("normaliseResults keeps valid web images with dimensions and dedupes by URL
     results: [
       {
         image: "https://example.com/celeste.png",
+        url: "https://example.com/celeste",
         thumbnail: "https://tse1.mm.bing.net/thumb.jpg",
         title: "Celeste cover",
         width: 800,
@@ -30,10 +31,12 @@ test("normaliseResults keeps valid web images with dimensions and dedupes by URL
     url: "https://example.com/celeste.png",
     thumb: "https://tse1.mm.bing.net/thumb.jpg",
     title: "Celeste cover",
+    referer: "https://example.com/celeste",
     source: "web",
     w: 800,
     h: 1389,
   });
   assert.equal(results[1].thumb, "https://example.com/bg.jpg", "falls back to the original when thumbnail is empty");
+  assert.equal(results[1].referer, "", "missing page URL leaves referer empty");
   assert.equal(results[1].w, null);
 });
