@@ -1,5 +1,7 @@
 /** Pure data helpers for the Playtime page and the detail Activity tab (no React, no DOM). */
 
+import { formatPlaytime } from "./playtimeFormat.mjs";
+
 export const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 export const DAYS_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -14,15 +16,24 @@ export const SESSION_BUCKETS = [
   { key: "h2plus", label: "2h+" },
 ];
 
-/** Sum seconds per date key, skipping rows without a date (null/undefined seconds count as 0). */
-export function aggregateByDate(rows) {
+/** Sum one numeric field per date key, skipping rows without a date (missing values count as 0). */
+export function aggregateByDate(rows, field = "seconds") {
   const byDate = new Map();
   for (const row of Array.isArray(rows) ? rows : []) {
     if (!row || !row.date) continue;
     const key = String(row.date);
-    byDate.set(key, (byDate.get(key) || 0) + (Number(row.seconds) || 0));
+    byDate.set(key, (byDate.get(key) || 0) + (Number(row[field]) || 0));
   }
   return byDate;
+}
+
+/** "1 session" / "3 sessions". */
+export const sessionCountLabel = count => `${count} ${count === 1 ? "session" : "sessions"}`;
+
+/** Tooltip sub-line for a chart mark: playtime plus session count ("No play" for an empty mark). */
+export function playTip(seconds, sessions) {
+  if (!(seconds > 0)) return "No play";
+  return sessions > 0 ? `${formatPlaytime(seconds)} · ${sessionCountLabel(sessions)}` : formatPlaytime(seconds);
 }
 
 /** Local YYYY-MM-DD key — the same day buckets the main process records play_sessions under. */
@@ -80,14 +91,13 @@ export function longestStreak(daily) {
  * Intensity is scaled against the 90th percentile of active days so one outlier day does
  * not flatten every other cell (ported from the GameScrobbler heatmap idea).
  */
+/**
+ * Cells: { key, date, seconds, sessions, level (0-4), week, day (0=Sun), future }. Future
+ * placeholders carry neither seconds nor sessions.
+ */
 export function heatmapWeeks(daily, { weeks = 53, now = new Date() } = {}) {
   const byDate = aggregateByDate(daily);
-  const sessionsByDate = new Map();
-  for (const row of Array.isArray(daily) ? daily : []) {
-    if (!row || !row.date) continue;
-    const key = String(row.date);
-    sessionsByDate.set(key, (sessionsByDate.get(key) || 0) + (Number(row.sessions) || 0));
-  }
+  const sessionsByDate = aggregateByDate(daily, "sessions");
   const today = startOfDay(now);
   const weekStart = addDays(today, -today.getDay());
   const start = addDays(weekStart, -(weeks - 1) * 7);

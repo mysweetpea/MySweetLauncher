@@ -19,9 +19,11 @@ export default function ChartTip() {
       const rect = target.getBoundingClientRect();
       const title = target.getAttribute("data-tip") || "";
       const sub = target.getAttribute("data-tip-sub") || "";
-      const margin = 90;
-      const x = Math.min(Math.max(rect.left + rect.width / 2, margin), window.innerWidth - margin);
-      const y = rect.top;
+      // .pnl-tip renders above the anchor point and is up to 260px wide, so keep the anchor far
+      // enough from the window edges for the tip to stay fully on screen.
+      const margin = 130;
+      const x = Math.min(Math.max(rect.left + rect.width / 2, margin), Math.max(margin, window.innerWidth - margin));
+      const y = Math.max(rect.top, 56);
       setTip(prev => (prev && prev.title === title && prev.sub === sub && prev.x === x && prev.y === y ? prev : { title, sub, x, y }));
     };
     const hide = () => setTip(null);

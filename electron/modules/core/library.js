@@ -1999,7 +1999,7 @@ function playtimeOverview(db, options = {}) {
               (SELECT 1 FROM media m WHERE m.game_id = g.id AND m.kind = 'cover') AS cover,
               (SELECT 1 FROM media m WHERE m.game_id = g.id AND m.kind = 'icon') AS icon
        FROM games g
-       WHERE (g.playtime_seconds > 0 OR g.play_count > 0)${scope.sql}
+       WHERE g.playtime_seconds > 0${scope.sql}
        ORDER BY g.playtime_seconds DESC, lower(g.name) COLLATE NOCASE`
     )
     .all(...scope.params)

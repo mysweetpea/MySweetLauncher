@@ -14,6 +14,8 @@ import {
   groupSessionsByDay,
   heatmapWeeks,
   longestStreak,
+  playTip,
+  sessionCountLabel,
   shareLabel,
   wholeShares,
 } from "./playtimeStats.mjs";
@@ -47,13 +49,36 @@ const sessionEnd = session => {
   return Number.isFinite(start) ? new Date(start + (Number(session.seconds) || 0) * 1000).toISOString() : session.startedAt;
 };
 
-const sessionCountLabel = count => `${count} ${count === 1 ? "session" : "sessions"}`;
-
-/** Tooltip sub-line for a chart mark: playtime plus session count. */
-const playTip = (seconds, sessions) => {
-  if (!(seconds > 0)) return "No play";
-  return sessions > 0 ? `${formatPlaytime(seconds)} · ${sessionCountLabel(sessions)}` : formatPlaytime(seconds);
-};
+/** Empty card: "no match" when filters hide every game, "no playtime yet" on a fresh library. */
+function PlaytimeEmpty({ filtered, onClear }) {
+  if (filtered) {
+    return (
+      <div className="card pt-empty" data-testid="pt-filter-empty">
+        <h2 className="card-title">
+          <Search size={15} aria-hidden="true" /> No games match these filters
+        </h2>
+        <p className="muted-text">Try another store, genre or name, or clear the filters to see everything.</p>
+        <button type="button" className="btn btn-sm btn-primary" data-testid="pt-filter-empty-clear" onClick={onClear}>
+          Clear filters
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="card pt-empty" data-testid="pt-empty">
+      <h2 className="card-title">
+        <Clock size={15} aria-hidden="true" /> No playtime yet
+      </h2>
+      <p className="muted-text">
+        Play a game from your library and it shows up here. Playtime comes from launches and imported play
+        sessions.
+      </p>
+      <Link className="btn btn-sm btn-primary" to="/library">
+        <Gamepad2 size={14} aria-hidden="true" /> Open library
+      </Link>
+    </div>
+  );
+}
 
 function BreakdownCard({ title, rows, empty, testid }) {
   const total = rows.reduce((sum, row) => sum + row.seconds, 0);
@@ -489,29 +514,8 @@ export default function PlaytimePage() {
             </p>
           )}
 
-          {listedGames.length === 0 && filtersActive ? (
-            <div className="card pt-empty" data-testid="pt-filter-empty">
-              <h2 className="card-title">
-                <Search size={15} aria-hidden="true" /> No games match these filters
-              </h2>
-              <p className="muted-text">Try another store, genre or name, or clear the filters to see everything.</p>
-              <button type="button" className="btn btn-sm btn-primary" data-testid="pt-filter-empty-clear" onClick={clearFilters}>
-                Clear filters
-              </button>
-            </div>
-          ) : listedGames.length === 0 ? (
-            <div className="card pt-empty" data-testid="pt-empty">
-              <h2 className="card-title">
-                <Clock size={15} aria-hidden="true" /> No playtime yet
-              </h2>
-              <p className="muted-text">
-                Play a game from your library and it shows up here. Playtime comes from launches and imported
-                play sessions.
-              </p>
-              <Link className="btn btn-sm btn-primary" to="/library">
-                <Gamepad2 size={14} aria-hidden="true" /> Open library
-              </Link>
-            </div>
+          {listedGames.length === 0 ? (
+            <PlaytimeEmpty filtered={filtersActive} onClear={clearFilters} />
           ) : (
             <>
               <section className="pt-activity-row" data-testid="pt-activity">

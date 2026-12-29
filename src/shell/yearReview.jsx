@@ -17,10 +17,15 @@ export function YearReview({ filters }) {
   const currentYear = new Date().getFullYear();
   const [year, setYear] = useState(currentYear);
   const [data, setData] = useState(null);
+  const filtersActive = Boolean(
+    filters && (filters.installed !== "all" || filters.store || filters.genre || filters.style || filters.q)
+  );
 
   useEffect(() => {
     let cancelled = false;
-    setData(null); // a year switch shows "Loading…" instead of the previous year's figures
+    // A year switch shows "Loading…"; a filter refetch keeps the figures already on screen so the
+    // card does not collapse on every keystroke.
+    setData(prev => (prev && prev.year === year ? prev : null));
     window.electron?.msp?.library
       ?.yearReview?.(year, { filters })
       .then(result => {
@@ -90,7 +95,7 @@ export function YearReview({ filters }) {
       ) : !data.hasData ? (
         <>
           <p className="muted-text" data-testid="yr-empty">
-            Nothing recorded in sessions for {year} yet.
+            {filtersActive ? `No sessions in ${year} match these filters.` : `Nothing recorded in sessions for ${year} yet.`}
           </p>
           {data.importedSeconds > 0 && (
             <p className="muted-text yr-imported" data-testid="yr-imported">
@@ -130,7 +135,7 @@ export function YearReview({ filters }) {
                   className={"yr-month" + (index === bestMonth && seconds > 0 ? " is-best" : "")}
                   key={month}
                   data-tip={`${month} ${year}`}
-                  data-tip-sub={`${hours(seconds)} played`}
+                  data-tip-sub={seconds > 0 ? `${hours(seconds)} played` : "No play"}
                 >
                   <div className="yr-bar-wrap">
                     <span

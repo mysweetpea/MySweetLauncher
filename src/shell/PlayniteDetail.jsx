@@ -45,7 +45,7 @@ import SteamAbout from "./SteamAbout.jsx";
 import { GameUpdates } from "./GameUpdates.jsx";
 import { GameAchievements } from "./Achievements.jsx";
 import PlaytimeDialog from "./PlaytimeDialog.jsx";
-import { dateFromKey, dayLabel, groupSessionsByDay } from "./playtimeStats.mjs";
+import { dateFromKey, dayLabel, groupSessionsByDay, playTip } from "./playtimeStats.mjs";
 import { GoldBergCard } from "./Goldberg.jsx";
 import {
   activityChartData,
@@ -519,17 +519,12 @@ function ActivityChart({ activity, period, onPeriod }) {
             <div className="gd-chart-bars" role="img" aria-label={`Play time chart, ${summary || "no play time"}`}>
               {buckets.map(bucket => {
                 const pct = scale.maxSeconds > 0 ? Math.min(100, (bucket.seconds / scale.maxSeconds) * 100) : 0;
-                let tip = "No play";
-                if (bucket.seconds > 0) {
-                  tip = formatPlaytime(bucket.seconds);
-                  if (bucket.sessions > 0) tip += ` · ${bucket.sessions} ${bucket.sessions === 1 ? "session" : "sessions"}`;
-                }
                 return (
                   <div
                     key={bucket.key}
                     className={"gd-chart-col" + (bucket.seconds > 0 ? "" : " is-zero") + (bucket.isToday ? " is-today" : "")}
                     data-tip={bucket.fullLabel}
-                    data-tip-sub={tip}
+                    data-tip-sub={playTip(bucket.seconds, bucket.sessions)}
                     data-date={bucket.key}
                   >
                     <span className="gd-chart-bar" style={{ height: pct > 0 ? `${Math.max(3, Math.round(pct))}%` : "0%" }} />
@@ -1266,7 +1261,7 @@ function ActivityTab({ game, hltb, hltbMatch, onReload }) {
                   <li key={session.id} data-testid="gd-session-row">
                     <span
                       className="gd-session-time"
-                      data-tip={`${clockTime(session.startedAt)} – ${clockTime(session.endedAt)}`}
+                      data-tip={`${clockTime(session.startedAt)} – ${session.endedAt ? clockTime(session.endedAt) : "in progress"}`}
                       data-tip-sub={shortDayLabel(session.startedAt)}
                     >
                       {clockTime(session.startedAt)}

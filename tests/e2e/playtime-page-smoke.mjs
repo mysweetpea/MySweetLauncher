@@ -7,7 +7,8 @@
  */
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";import { tmpdir } from "node:os";
+import { DatabaseSync } from "node:sqlite";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
@@ -162,12 +163,12 @@ async function main() {
     );
     assert.match(
       await hoverTip('[data-testid="pt-session-lengths"] .pt-hist-col:not(.is-zero)'),
-      /\d+ sessions?/,
-      "histogram column tooltip shows its bucket and count"
+      /^(<1m|\d+-\d+m|\d+-\d+h|\d+h\+)\s*\n?\s*\d+ sessions?$/,
+      "histogram column tooltip shows its bucket label and count"
     );
     assert.match(
       await hoverTip('[data-testid="pt-session-row"] .pt-session-time'),
-      /[–-]/,
+      /\d{1,2}[:.]\d{2}.*[–-].*\d{1,2}[:.]\d{2}/,
       "session tooltip shows the start–end window"
     );
 
@@ -223,7 +224,12 @@ async function main() {
     await pickSelect(page, "pt-filter-store", "Other");
     await waitSummary("Showing 1 of 12 played games");
     await pickSelect(page, "pt-filter-store", "All stores");
-    await waitSummary("Showing 1 of 12 played games");
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="pt-filter-store"]')?.innerText.includes("All stores"),
+      null,
+      { timeout: 4000 }
+    );
+    assert.match(await summaryText(), /Showing 1 of 12 played games/, "the install filter still holds after clearing the store");
     await page.locator('[data-testid="pt-filter-installed-all"]').click();
     await page.waitForFunction(() => !document.querySelector('[data-testid="pt-filter-summary"]'), null, { timeout: 8000 });
     await waitPlayed("12");

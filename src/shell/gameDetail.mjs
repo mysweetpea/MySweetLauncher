@@ -256,12 +256,7 @@ function dayBucket(key, date, seconds, sessions, todayKey) {
 export function activityChartData(activity, period = "30d", now = new Date()) {
   const byDate = aggregateByDate(activity);
   // session counts per day feed the hover tooltip ("48m · 4 sessions")
-  const countByDate = new Map();
-  for (const row of Array.isArray(activity) ? activity : []) {
-    if (!row || !row.date) continue;
-    const key = String(row.date);
-    countByDate.set(key, (countByDate.get(key) || 0) + (Number(row.sessions) || 0));
-  }
+  const countByDate = aggregateByDate(activity, "sessions");
   const empty = { period, granularity: "day", buckets: [], totalSeconds: 0, best: null, scale: niceChartScale(0) };
   if (!byDate.size) return empty;
   const keys = [...byDate.keys()].sort();

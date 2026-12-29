@@ -1,9 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  aggregateByDate,
+  dayFullLabel,
   heatmapWeeks,
   longestStreak,
   groupSessionsByDay,
+  playTip,
+  sessionCountLabel,
   wholeShares,
   shareLabel,
   barWidth,
@@ -35,6 +39,7 @@ test("heatmapWeeks maps active days onto the last 53 weeks", () => {
   assert.equal(heat.cells.find(cell => cell.key === "2026-12-29").sessions, 0, "rows without a sessions field count as 0");
   const withSessions = heatmapWeeks([{ date: "2026-12-29", seconds: 600, sessions: 4 }], { now });
   assert.equal(withSessions.cells.find(cell => cell.key === "2026-12-29").sessions, 4, "heatmap cells carry session counts");
+  assert.equal(dayFullLabel(new Date(2026, 11, 29)), "Tue, Dec 29, 2026", "full day label rendered in the heatmap tooltip");
   assert.ok(heat.months.every((month, i) => i === 0 || month.week > heat.months[i - 1].week));
   assert.equal(heatmapWeeks([], { now }).activeDays, 0);
   assert.equal(heatmapWeeks([], { now }).best, null);
@@ -112,4 +117,21 @@ test("groupSessionsByDay keeps sessions without a valid date in an unknown group
   assert.equal(groups[1].label, "Unknown date");
   assert.equal(groups[1].count, 2);
   assert.equal(groups[1].totalSeconds, 180);
+});
+
+test("aggregateByDate sums any numeric field and tooltip helpers read consistently", () => {
+  const rows = [
+    { date: "2026-12-29", seconds: 600, sessions: 3 },
+    null,
+    { date: null, seconds: 50, sessions: 1 },
+    { date: "2026-12-29", seconds: 300, sessions: 2 },
+    { date: "2026-12-28", seconds: 120, sessions: "1" },
+  ];
+  assert.deepEqual([...aggregateByDate(rows).entries()], [["2026-12-29", 900], ["2026-12-28", 120]]);
+  assert.deepEqual([...aggregateByDate(rows, "sessions").entries()], [["2026-12-29", 5], ["2026-12-28", 1]]);
+  assert.equal(sessionCountLabel(1), "1 session");
+  assert.equal(sessionCountLabel(4), "4 sessions");
+  assert.equal(playTip(0, 0), "No play");
+  assert.equal(playTip(1200, 0), "20m", "a day without session rows shows playtime only");
+  assert.equal(playTip(1200, 2), "20m · 2 sessions");
 });
