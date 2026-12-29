@@ -426,9 +426,6 @@ export default function PlaytimePage() {
   const [qInput, setQInput] = useState("");
   const [dim, setDim] = useState("store");
   const panelRef = useRef(null);
-  // Scroll-spy lock: while a jump's smooth scroll runs the spy must not chase it through every
-  // section in between (the pill would flicker). It holds the jump's target scrollTop and lets the
-  // spy go once the scroller arrives (or a fallback timer fires if the move never happens).
 
   // The overview, the game drill-in and the Timeline share one scroll container. Opening a game
   // starts it at the top and coming back restores the overview's spot; switching tabs resets.

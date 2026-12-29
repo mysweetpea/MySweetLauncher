@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   BookMarked,
@@ -88,6 +88,14 @@ function IntegrationProgress({ state }) {
   );
 }
 
+/** Every scrollable route container back to the top (Layout's .content, the Library's .hub-scroll). */
+function resetScroll() {
+  document.querySelectorAll(".content, .hub-scroll").forEach(el => {
+    el.scrollTop = 0;
+  });
+  window.scrollTo?.(0, 0);
+}
+
 export default function Layout() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -95,15 +103,13 @@ export default function Layout() {
   const [info, setInfo] = useState(null);
 
   // A new route starts at the top: the scroller keeps its offset across route swaps, so without
-  // this a page opened from a scrolled one (Playtime → Achievements) landed mid-way down.
+  // this a page opened from a scrolled one (Playtime → Achievements) landed mid-way down. Layout
+  // effect so the reset lands before the new route paints at the old offset.
   const lastPathRef = useRef(location.pathname);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (lastPathRef.current === location.pathname) return;
     lastPathRef.current = location.pathname;
-    document.querySelectorAll(".content, .hub-scroll").forEach(el => {
-      el.scrollTop = 0;
-    });
-    window.scrollTo?.(0, 0);
+    resetScroll();
   }, [location.pathname]);
 
   const [onboardingDone, setOnboardingDone] = useSetting("mspOnboardingDone", false);
@@ -260,14 +266,7 @@ export default function Layout() {
     if (here !== there) return;
     event.preventDefault();
     setNavEpoch(n => n + 1);
-    if (typeof window !== "undefined") {
-      window.requestAnimationFrame(() => {
-        document.querySelectorAll(".content, .hub-scroll").forEach(el => {
-          el.scrollTop = 0;
-        });
-        window.scrollTo?.(0, 0);
-      });
-    }
+    if (typeof window !== "undefined") window.requestAnimationFrame(resetScroll);
   };
 
   return (

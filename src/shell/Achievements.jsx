@@ -106,6 +106,8 @@ function sortHubGames(list, sort) {
       return gameNameCompare(a, b);
     });
   }
+  // recent is purely "newest unlock first" — the old completed-first tiebreak pushed a game
+  // unlocked today below anything marked complete. Games without a date sort last.
   return sorted.sort((a, b) => {
     const al = a.lastUnlockedAt || "";
     const bl = b.lastUnlockedAt || "";
