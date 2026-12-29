@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Activity, Clock, Database, Gamepad2, History, Pencil, Play, Search, Timer, Trophy, X } from "lucide-react";
+import { Activity, Clock, Gamepad2, History, Pencil, Play, Search, Timer, Trophy, X } from "lucide-react";
 import { cleanError } from "./GameForm.jsx";
 import { formatPlaytime } from "./playtimeFormat.mjs";
 import PlaytimeDialog from "./PlaytimeDialog.jsx";
@@ -26,7 +26,7 @@ import Select from "./Select.jsx";
 
 const api = () => window.electron?.msp?.library;
 const GAMES_PREVIEW = 10;
-const SESSIONS_PREVIEW = 8;
+const SESSIONS_PREVIEW = 10;
 const EMPTY_FILTERS = { installed: "all", store: "", genre: "", style: "", q: "" };
 const INSTALLED_FILTERS = [
   ["all", "All"],
@@ -39,6 +39,24 @@ export const TIMELINE_URL = `/playtime?tab=${TIMELINE_TAB}`;
 const TABS = [
   ["overview", "Overview"],
   [TIMELINE_TAB, "Timeline"],
+];
+const BREAKDOWNS = [
+  ["store", "Store"],
+  ["genre", "Genre"],
+  ["style", "Play style"],
+];
+const BREAKDOWN_INFO = {
+  store: { one: "store", many: "stores", empty: "Played games have no store categories." },
+  genre: { one: "genre", many: "genres", empty: "Played games have no Playable categories." },
+  style: { one: "play style", many: "play styles", empty: "Played games have no Playable categories." },
+};
+/** The overview's sections, in page order — the sticky jump bar and the scroll-spy read this. */
+const SECTIONS = [
+  ["summary", "Summary"],
+  ["activity", "Activity"],
+  ["breakdown", "Breakdown"],
+  ["games", "Games"],
+  ["year", "Year in review"],
 ];
 
 const shortDate = iso => {
@@ -71,8 +89,12 @@ function activeChips(filters) {
   return chips;
 }
 
-/** Overview | Timeline switch: a sliding pill behind the active tab (transform only, no width). */
-function TabBar({ tab, onChange }) {
+/**
+ * Sliding-pill segmented control: a 1px-wide pill scaled on x behind the active button (the
+ * slide is a transform, never an animated width). Drives the Overview | Timeline switch and the
+ * breakdown dimension.
+ */
+function TabBar({ tab, onChange, items = TABS, label = "Playtime views", testidPrefix = "pt-tab", compact = false }) {
   const barRef = useRef(null);
   const pillRef = useRef(null);
   const [ready, setReady] = useState(false);
@@ -84,7 +106,6 @@ function TabBar({ tab, onChange }) {
     const place = () => {
       const active = bar.querySelector('[aria-pressed="true"]');
       if (!active) return;
-      // 1px-wide pill scaled on x: the slide is a transform, never an animated width.
       pill.style.transform = `translateX(${active.offsetLeft}px) scaleX(${active.offsetWidth})`;
     };
     place();
@@ -95,33 +116,63 @@ function TabBar({ tab, onChange }) {
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [tab]);
+  }, [tab, items]);
 
   return (
-    <div className={"pt-tabs" + (ready ? " is-ready" : "")} ref={barRef} role="group" aria-label="Playtime views">
+    <div
+      className={"pt-tabs" + (compact ? " is-compact" : "") + (ready ? " is-ready" : "")}
+      ref={barRef}
+      role="group"
+      aria-label={label}
+    >
       <span className="pt-tab-pill" ref={pillRef} aria-hidden="true" />
-      {TABS.map(([id, label]) => (
+      {items.map(([id, itemLabel]) => (
         <button
           key={id}
           type="button"
           className={"pt-tab" + (tab === id ? " on" : "")}
-          data-testid={`pt-tab-${id}`}
+          data-testid={`${testidPrefix}-${id}`}
           aria-pressed={tab === id}
           onClick={() => onChange(id)}
         >
-          {label}
+          {itemLabel}
         </button>
       ))}
     </div>
   );
 }
 
-function BandHead({ title, meta }) {
+function BandHead({ title, desc, meta }) {
   return (
     <div className="pt-band-head">
-      <h2 className="pt-band-title">{title}</h2>
+      <div className="pt-band-text">
+        <h2 className="pt-band-title">{title}</h2>
+        {desc ? <p className="pt-band-desc">{desc}</p> : null}
+      </div>
       {meta ? <span className="pt-band-meta">{meta}</span> : null}
     </div>
+  );
+}
+
+/** Sticky in-page jump bar over the overview's sections; the active pill follows the scroll. */
+function SectionNav({ active, onJump }) {
+  return (
+    <nav className="pt-secnav" aria-label="Playtime sections" data-testid="pt-secnav">
+      <div className="pt-secnav-in">
+        {SECTIONS.map(([id, itemLabel]) => (
+          <button
+            key={id}
+            type="button"
+            className={"pt-secnav-btn" + (active === id ? " on" : "")}
+            aria-current={active === id ? "true" : undefined}
+            data-testid={`pt-secnav-${id}`}
+            onClick={() => onJump(id)}
+          >
+            {itemLabel}
+          </button>
+        ))}
+      </div>
+    </nav>
   );
 }
 
@@ -156,42 +207,39 @@ function PlaytimeEmpty({ filtered, onClear }) {
   );
 }
 
-function BreakdownCard({ title, rows, empty, testid }) {
+/** Top six rows plus an "Other" bucket for the tail, kept in descending size order. */
+function breakdownList(rows) {
   const total = rows.reduce((sum, row) => sum + row.seconds, 0);
   const top = rows.slice(0, 6);
   const rest = rows.slice(6).reduce((sum, row) => sum + row.seconds, 0);
-  const list = rest > 0 ? [...top, { label: "Other", seconds: rest }] : top;
+  const list = rest > 0 ? [...top, { label: "Other", seconds: rest }] : [...top];
+  return { total, list: list.sort((a, b) => b.seconds - a.seconds) };
+}
+
+function BreakdownList({ rows, empty, testid }) {
+  const { total, list } = breakdownList(rows);
+  if (list.length === 0) return <p className="muted-text pt-empty-line">{empty}</p>;
   const shares = wholeShares(list.map(row => (total > 0 ? (row.seconds / total) * 100 : 0)));
   return (
-    <div className="card pt-card" data-testid={testid}>
-      <div className="pt-card-head">
-        <h3 className="card-title">{title}</h3>
-        {list.length > 0 ? <span className="pt-card-sub">{formatPlaytime(total)}</span> : null}
-      </div>
-      {list.length === 0 ? (
-        <p className="muted-text pt-empty-line">{empty}</p>
-      ) : (
-        <ul className="pt-break">
-          {list.map((row, index) => {
-            const share = total > 0 && (row.seconds / total) * 100 < 1 ? "<1%" : `${shares[index]}%`;
-            return (
-              <li key={row.label} title={`${row.label} · ${formatPlaytime(row.seconds)} · ${share}`}>
-                <div className="pt-break-top">
-                  <span className="pt-break-label">{row.label}</span>
-                  <span className="pt-break-time">
-                    {formatPlaytime(row.seconds)}
-                    <em>{share}</em>
-                  </span>
-                </div>
-                <span className="pt-break-bar" aria-hidden="true">
-                  <i style={{ width: `${barWidth(row.seconds, total, 1.5)}%` }} />
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
+    <ul className="pt-break" data-testid={testid}>
+      {list.map((row, index) => {
+        const share = total > 0 && (row.seconds / total) * 100 < 1 ? "<1%" : `${shares[index]}%`;
+        return (
+          <li key={row.label} title={`${row.label} · ${formatPlaytime(row.seconds)} · ${share}`}>
+            <div className="pt-break-top">
+              <span className="pt-break-label">{row.label}</span>
+              <span className="pt-break-time">
+                {formatPlaytime(row.seconds)}
+                <em>{share}</em>
+              </span>
+            </div>
+            <span className="pt-break-bar" aria-hidden="true">
+              <i style={{ width: `${barWidth(row.seconds, total, 1.5)}%` }} />
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -200,7 +248,7 @@ function HeatmapCard({ daily, importedSeconds }) {
   const head = (
     <div className="pt-card-head">
       <h3 className="card-title">
-        <Activity size={15} aria-hidden="true" /> Activity
+        <Activity size={15} aria-hidden="true" /> Playtime calendar
       </h3>
       <span className="pt-card-sub">Recorded · last 12 months</span>
     </div>
@@ -393,6 +441,9 @@ export default function PlaytimePage() {
   const [editing, setEditing] = useState(null);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [qInput, setQInput] = useState("");
+  const [dim, setDim] = useState("store");
+  const [section, setSection] = useState("summary");
+  const panelRef = useRef(null);
 
   // The name box is debounced; the selects apply at once.
   useEffect(() => {
@@ -436,17 +487,15 @@ export default function PlaytimePage() {
   const recorded = data ? Math.max(0, (Number(data.totalSeconds) || 0) - imported) : 0;
   const playedTotal = data ? data.facets?.total ?? data.playedGames : 0;
   const hasPlayed = playedTotal > 0;
-  let totalSub = "Nothing played yet";
-  if (data && data.totalSeconds > 0) {
-    totalSub = `${formatPlaytime(recorded)} recorded`;
-    if (imported > 0) totalSub += ` · ${formatPlaytime(imported)} imported`;
-  }
   let sessionsSub = "None recorded yet";
   if (data && data.sessionCount > 0) {
     sessionsSub = `${data.sessionsGames} ${data.sessionsGames === 1 ? "game" : "games"} with sessions`;
   }
   const perGame = data && data.playedGames > 0 ? Number(data.launches) / data.playedGames : null;
-  const perGameText = perGame === null ? "No launches recorded" : `${perGame > 0 && perGame < 0.1 ? "<0.1" : perGame.toFixed(1)} per played game`;
+  const perGameText =
+    perGame === null
+      ? "No launches recorded"
+      : `${perGame > 0 && perGame < 0.1 ? "<0.1" : perGame < 1 ? perGame.toFixed(2) : perGame.toFixed(1)} per played game`;
   const averageText =
     data && data.playedGames > 0
       ? `${formatPlaytime(Math.round((Number(data.totalSeconds) || 0) / data.playedGames))} average`
@@ -468,6 +517,60 @@ export default function PlaytimePage() {
   const maxSessionSeconds = Math.max(...shownSessions.map(session => Number(session.seconds) || 0), 1);
   const canExpandSessions = sessions.length > SESSIONS_PREVIEW;
 
+  // The switchable breakdown card reads one dimension at a time.
+  const dimRows = {
+    store: (data && data.stores) || [],
+    genre: (data && data.genres) || [],
+    style: (data && data.styles) || [],
+  }[dim] || [];
+  const dimInfo = BREAKDOWN_INFO[dim] || BREAKDOWN_INFO.store;
+  const dimTotal = breakdownList(dimRows).total;
+  const dimCategories = dimRows.length;
+  const breakMeta =
+    dimTotal > 0 ? `${formatPlaytime(dimTotal)} across ${dimCategories} ${dimCategories === 1 ? dimInfo.one : dimInfo.many}` : "";
+
+  // Scroll-spy for the section jump bar: the last section whose top passed the threshold wins.
+  const hasSections = Boolean(data) && listedGames.length > 0;
+  useEffect(() => {
+    const root = panelRef.current;
+    if (!root || !hasSections || tab !== "overview" || gameId) return undefined;
+    const scroller = root.closest(".content");
+    if (!scroller) return undefined;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const threshold = scroller.getBoundingClientRect().top + 104;
+      let next = SECTIONS[0][0];
+      for (const [id] of SECTIONS) {
+        const el = root.querySelector(`#pt-sec-${id}`);
+        if (el && el.getBoundingClientRect().top <= threshold) next = id;
+      }
+      if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4) next = SECTIONS[SECTIONS.length - 1][0];
+      setSection(prev => (prev === next ? prev : next));
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    measure();
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      scroller.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [hasSections, tab, gameId]);
+
+  const jumpTo = id => {
+    setSection(id);
+    const target = panelRef.current?.querySelector(`#pt-sec-${id}`);
+    if (!target) return;
+    const reduce =
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ||
+      document.documentElement.dataset.reduceMotion === "true";
+    target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  };
+
   return (
     <article className="page page-wide pt-page" data-testid="playtime-page">
       <div className="pt-head">
@@ -483,7 +586,7 @@ export default function PlaytimePage() {
       ) : gameId ? (
         <GameActivity gameId={gameId} onBack={closeGame} onChanged={() => setRefresh(value => value + 1)} />
       ) : (
-        <div className="pt-panel" data-testid="pt-overview">
+        <div className="pt-panel" data-testid="pt-overview" ref={panelRef}>
           {error && <p className="form-error">{error}</p>}
           {!data && !error && <p className="page-lede">Loading…</p>}
 
@@ -588,11 +691,30 @@ export default function PlaytimePage() {
                 <PlaytimeEmpty filtered={filtersActive} onClear={clearFilters} />
               ) : (
                 <>
-                  <section className="card pt-summary" data-testid="pt-stats">
+                  <SectionNav active={section} onJump={jumpTo} />
+
+                  <section className="card pt-summary" id="pt-sec-summary" data-testid="pt-stats">
                     <div className="pt-summary-lead">
                       <span className="pt-fact-label">Total playtime</span>
                       <strong className="pt-summary-total" data-testid="pt-total">{formatPlaytime(data.totalSeconds)}</strong>
-                      <span className="pt-summary-sub">{totalSub}</span>
+                      <div className="pt-split" aria-hidden="true">
+                        <span className="pt-split-rec" style={{ flexGrow: recorded, minWidth: recorded > 0 ? 6 : 0 }} />
+                        <span className="pt-split-imp" style={{ flexGrow: imported, minWidth: imported > 0 ? 6 : 0 }} />
+                      </div>
+                      <p className="pt-split-legend">
+                        <span className="pt-legend-rec" data-testid="pt-recorded">
+                          <i aria-hidden="true" /> {recorded > 0 ? `${formatPlaytime(recorded)} recorded` : "Nothing recorded yet"}
+                        </span>
+                        {imported > 0 && (
+                          <span
+                            className="pt-legend-imp"
+                            data-testid="pt-imported"
+                            title="Imported playtime carries no session dates"
+                          >
+                            <i aria-hidden="true" /> {formatPlaytime(imported)} imported with no session dates
+                          </span>
+                        )}
+                      </p>
                     </div>
                     <div className="pt-summary-facts">
                       <div className="pt-fact">
@@ -601,12 +723,19 @@ export default function PlaytimePage() {
                         <span className="pt-fact-sub">{averageText}</span>
                       </div>
                       <div className="pt-fact">
-                        <span className="pt-fact-label">Launches</span>
+                        <span className="pt-fact-label" title="Times games were opened — imported counts included">
+                          Launches
+                        </span>
                         <strong className="pt-fact-value" data-testid="pt-launches">{data.launches}</strong>
                         <span className="pt-fact-sub">{perGameText}</span>
                       </div>
                       <div className="pt-fact">
-                        <span className="pt-fact-label">Sessions recorded</span>
+                        <span
+                          className="pt-fact-label"
+                          title="Sessions timed by MySweetLauncher — imported totals have no session dates"
+                        >
+                          Sessions recorded
+                        </span>
                         <strong className="pt-fact-value" data-testid="pt-session-count">{data.sessionCount}</strong>
                         <span className="pt-fact-sub">{sessionsSub}</span>
                       </div>
@@ -632,58 +761,47 @@ export default function PlaytimePage() {
                         </span>
                       </div>
                     </div>
+                    {data.lastSessionAt && (
+                      <p className="pt-summary-foot" data-testid="pt-last-session">
+                        <History size={12} aria-hidden="true" /> Last recorded session: {shortDate(data.lastSessionAt)}
+                      </p>
+                    )}
                   </section>
 
-                  {(imported > 0 || data.lastSessionAt) && (
-                    <p className="pt-coverage" data-testid="pt-coverage">
-                      {imported > 0 && (
-                        <span data-testid="pt-imported" title="Imported playtime carries no session dates">
-                          <Database size={12} aria-hidden="true" /> {formatPlaytime(imported)} imported
-                        </span>
-                      )}
-                      {data.lastSessionAt && (
-                        <span data-testid="pt-last-session">
-                          <History size={12} aria-hidden="true" /> Last recorded session: {shortDate(data.lastSessionAt)}
-                        </span>
-                      )}
-                    </p>
-                  )}
-
-                  <section className="pt-sec" data-testid="pt-activity">
-                    <BandHead title="When you play" />
+                  <section className="pt-sec" id="pt-sec-activity" data-testid="pt-activity">
+                    <BandHead title="Activity" desc="Recorded play per day and how your sessions run." />
                     <div className="pt-activity-row">
                       <HeatmapCard daily={data.daily || []} importedSeconds={imported} />
                       <SessionsCard data={data} />
                     </div>
                   </section>
 
-                  <section className="pt-sec" data-testid="pt-analytics">
-                    <BandHead title="What you play" />
-                    <div className="pt-breakdowns">
-                      <BreakdownCard
-                        title="By store"
-                        rows={data.stores || []}
-                        empty="Played games have no store categories."
-                        testid="pt-by-store"
-                      />
-                      <BreakdownCard
-                        title="By genre"
-                        rows={data.genres || []}
-                        empty="Played games have no Playable categories."
-                        testid="pt-by-genre"
-                      />
-                      <BreakdownCard
-                        title="By play style"
-                        rows={data.styles || []}
-                        empty="Played games have no Playable categories."
-                        testid="pt-by-style"
-                      />
+                  <section className="pt-sec" id="pt-sec-breakdown" data-testid="pt-analytics">
+                    <BandHead title="Breakdown" desc="Where your playtime went — by store, genre or play style." />
+                    <div className="card pt-break-card" data-testid="pt-breakdown">
+                      <div className="pt-break-head">
+                        <TabBar
+                          tab={dim}
+                          onChange={setDim}
+                          items={BREAKDOWNS}
+                          label="Breakdown dimension"
+                          testidPrefix="pt-break"
+                          compact
+                        />
+                        {breakMeta ? (
+                          <span className="pt-card-sub" data-testid="pt-break-meta">
+                            {breakMeta}
+                          </span>
+                        ) : null}
+                      </div>
+                      <BreakdownList rows={dimRows} empty={dimInfo.empty} testid={`pt-by-${dim}`} />
                     </div>
                   </section>
 
-                  <section className="pt-sec">
+                  <section className="pt-sec" id="pt-sec-games">
                     <BandHead
-                      title="Your games"
+                      title="Games"
+                      desc="The games you play most, and your latest recorded sessions."
                       meta={`${games.length} ${games.length === 1 ? "game" : "games"} with playtime`}
                     />
                     <div className={"pt-two-col" + (sessions.length > 0 ? "" : " is-single")}>
@@ -847,12 +965,23 @@ export default function PlaytimePage() {
                               </div>
                             ))}
                           </div>
+                          <div className="pt-sess-foot">
+                            <button
+                              type="button"
+                              className="pt-sess-link"
+                              data-testid="pt-sessions-timeline"
+                              onClick={() => setTab(TIMELINE_TAB)}
+                            >
+                              <History size={13} aria-hidden="true" /> Open the timeline
+                            </button>
+                          </div>
                         </section>
                       )}
                     </div>
                   </section>
 
-                  <section className="pt-sec">
+                  <section className="pt-sec" id="pt-sec-year" data-testid="pt-year">
+                    <BandHead title="Year in review" />
                     <YearReview key={refresh} filters={filters} />
                   </section>
                 </>

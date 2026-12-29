@@ -11094,7 +11094,7 @@ html[data-reduce-motion="true"] .tl-tile-art { transition: none; }
 .pt-page .yr-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .pt-page .yr-head { align-items: center; }
 .pt-page .yr-step { color: color-mix(in srgb, var(--text) 82%, transparent); border-color: color-mix(in srgb, var(--text) 16%, transparent); }
-.pt-page .yr-step:disabled { color: color-mix(in srgb, var(--text) 28%, transparent); border-color: color-mix(in srgb, var(--text) 8%, transparent); }
+.pt-page .yr-step:disabled { color: color-mix(in srgb, var(--text) 34%, transparent); border-color: color-mix(in srgb, var(--text) 9%, transparent); }
 .pt-sec .pt-activity-row, .pt-sec .pt-breakdowns, .pt-sec .pt-two-col { margin: 0; }
 .pt-sec .year-review { margin-top: 0; }
 .pt-page .card-title { font-size: 13.5px; font-weight: 640; }
@@ -11235,3 +11235,82 @@ html[data-reduce-motion="true"] .ga-sess,
 html[data-reduce-motion="true"] .pt-name-btn { transition: none; }
 html[data-reduce-motion="true"] .ga-bar,
 html[data-reduce-motion="true"] .ga-mtrack i { animation: none; }
+
+
+/* Playtime — organization pass: sticky section jump bar, per-band descriptions, the recorded /
+   imported split in the summary, the single switchable breakdown card, and band anchors. */
+/* top offsets by the .content padding (18px, 14px under 640px) so the strip sticks flush under the topbar */
+.pt-secnav { position: sticky; top: -18px; z-index: 16; display: flex; margin: 0 0 14px; padding-top: 2px; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(14px) saturate(1.2); }
+.pt-secnav-in { flex: 1 1 auto; display: flex; align-items: center; gap: 22px; min-width: 0; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid color-mix(in srgb, var(--text) 9%, transparent); }
+.pt-secnav-in::-webkit-scrollbar { display: none; }
+.pt-secnav-btn { position: relative; flex: none; padding: 10px 0 11px; border: 0; background: none; color: color-mix(in srgb, var(--text) 60%, transparent); font: inherit; font-size: 12.5px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; transition: color .16s ease; }
+.pt-secnav-btn::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 2px; background: var(--accent); transform: scaleX(0); transform-origin: 0 50%; transition: transform .24s cubic-bezier(.24, 1, .4, 1); }
+.pt-secnav-btn:hover { color: var(--text); }
+.pt-secnav-btn.on { color: var(--text); }
+.pt-secnav-btn.on::after { transform: scaleX(1); }
+.pt-secnav-btn:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; border-radius: 6px; }
+.pt-page [id^="pt-sec-"] { scroll-margin-top: 76px; }
+
+/* Band heads gain a one-line description under the title */
+.pt-band-head { align-items: flex-end; }
+.pt-band-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pt-band-desc { margin: 0; font-size: 12px; line-height: 1.35; color: color-mix(in srgb, var(--text) 58%, transparent); }
+
+/* Summary: recorded/imported split bar + legend + last-session foot */
+.pt-summary-lead { gap: 4px; }
+.pt-split { display: flex; gap: 2px; width: 100%; min-width: 200px; max-width: 320px; height: 7px; margin-top: 7px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--text) 6%, transparent); }
+.pt-split span { display: block; height: 100%; border-radius: 999px; }
+.pt-split-rec { background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 68%, transparent)); }
+.pt-split-imp { background: color-mix(in srgb, var(--text) 28%, transparent); }
+.pt-split-legend { display: flex; flex-wrap: wrap; gap: 3px 14px; margin: 4px 0 0; font-size: 12px; color: color-mix(in srgb, var(--text) 68%, transparent); font-variant-numeric: tabular-nums; }
+.pt-split-legend > span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.pt-split-legend i { flex: none; width: 8px; height: 8px; border-radius: 3px; }
+.pt-legend-rec i { background: var(--accent); }
+.pt-legend-imp i { background: color-mix(in srgb, var(--text) 32%, transparent); }
+.pt-summary-foot { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin: 0; padding-top: 12px; border-top: 1px solid color-mix(in srgb, var(--text) 9%, transparent); font-size: 12px; color: color-mix(in srgb, var(--text) 58%, transparent); font-variant-numeric: tabular-nums; }
+
+/* Breakdown: one card, dimension switcher in the head */
+.pt-break-card { padding: 16px 20px 18px; }
+.pt-break-head { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 14px; }
+.pt-break-card .pt-break { margin: 0; }
+.pt-break-card .pt-break li { max-width: 860px; }
+.pt-tabs.is-compact { padding: 3px; }
+.pt-tabs.is-compact .pt-tab { padding: 6px 14px; font-size: 12px; }
+.pt-tabs.is-compact .pt-tab-pill { top: 3px; bottom: 3px; }
+
+/* Games band: the two cards share one frame height */
+.pt-sec .pt-two-col { align-items: stretch; }
+.pt-sec .pt-two-col .pt-ranked, .pt-sec .pt-two-col .pt-sessions { display: flex; flex-direction: column; }
+.pt-sec .pt-two-col .pt-sessions { position: static; }
+
+/* Year in review: band title lives above the card; the card head leads with the year stepper */
+.pt-page .yr-head { align-items: center; }
+.pt-page .yr-years { gap: 6px; }
+.pt-page .yr-year { min-width: 52px; font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+.pt-page .yr-subtitle { margin-left: auto; }
+.pt-sess-foot { margin-top: auto; padding-top: 12px; }
+.pt-sess-link { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--text) 12%, transparent); border-radius: 999px; background: none; color: color-mix(in srgb, var(--text) 78%, transparent); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transition: color .14s ease, border-color .14s ease; }
+.pt-sess-link:hover { color: var(--text); border-color: color-mix(in srgb, var(--accent) 46%, transparent); }
+.pt-sess-link:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
+
+.pt-heat-months { color: color-mix(in srgb, var(--text) 58%, transparent); }
+.pt-page .pt-heat-cell { background: color-mix(in srgb, var(--text) 11%, transparent); }
+.pt-page .pt-heat-cell.l1 { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+.pt-page .pt-heat-cell.l2 { background: color-mix(in srgb, var(--accent) 48%, transparent); }
+.pt-page .pt-heat-cell.l3 { background: color-mix(in srgb, var(--accent) 70%, transparent); }
+.pt-page .pt-heat-cell.l4 { background: var(--accent); }
+.pt-page .pt-heat-cell.is-future { background: transparent; }
+@media (max-width: 860px) {
+  .pt-secnav-in { gap: 18px; }
+  .pt-secnav-btn { font-size: 12px; padding: 9px 0 10px; }
+  .pt-band-head { flex-wrap: wrap; row-gap: 2px; }
+}
+@media (max-width: 640px) {
+  .pt-secnav { top: -14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pt-secnav-btn, .pt-secnav-btn::after, .pt-sess-link { transition: none; }
+}
+html[data-reduce-motion="true"] .pt-secnav-btn,
+html[data-reduce-motion="true"] .pt-secnav-btn::after,
+html[data-reduce-motion="true"] .pt-sess-link { transition: none; }

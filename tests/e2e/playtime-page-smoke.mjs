@@ -84,6 +84,14 @@ async function main() {
     await page.waitForSelector('[data-testid="pt-total"]', { timeout: 10000 });
     assert.ok(!page.url().includes("tab="), "overview keeps the URL clean");
 
+    // section jump bar: the overview map — five anchors, clicking scrolls and moves the pill
+    assert.equal(await page.locator('[data-testid="pt-secnav"] .pt-secnav-btn').count(), 5, "five section anchors");
+    assert.match(await page.locator('[data-testid="pt-secnav-summary"]').getAttribute("class"), /\bon\b/, "summary is active at the top");
+    await page.locator('[data-testid="pt-secnav-year"]').click();
+    await page.waitForFunction(() => /\bon\b/.test(document.querySelector('[data-testid="pt-secnav-year"]')?.className || ""), null, { timeout: 6000 });
+    await page.locator('[data-testid="pt-secnav-summary"]').click();
+    await page.waitForFunction(() => /\bon\b/.test(document.querySelector('[data-testid="pt-secnav-summary"]')?.className || ""), null, { timeout: 6000 });
+
     // KPI tiles
     assert.equal(await text('[data-testid="pt-total"]'), "1h 35m", "total = imported + recorded");
     assert.equal(await text('[data-testid="pt-played"]'), "1", "only games with playtime count");
@@ -105,19 +113,34 @@ async function main() {
     assert.equal(await page.locator('[data-testid="pt-session-lengths"] .pt-hist-col').count(), 7, "seven length buckets");
     assert.match(await text('[data-testid="pt-session-stats"] .pt-hist-col:nth-child(3)'), /^2 5-15m$/, "two sessions land in 5-15m");
 
-    // breakdowns: store + genre rows
+    // breakdown: one card with a dimension switcher (Store | Genre | Play style)
+    assert.equal(await page.locator('[data-testid="pt-breakdown"] .pt-tab').count(), 3, "three breakdown dimensions");
     assert.match(await text('[data-testid="pt-by-store"]'), /Steam 1h 35m 100%/, "all playtime is on Steam");
+    assert.equal((await text('[data-testid="pt-break-meta"]')).trim(), "1h 35m across 1 store", "breakdown meta names the dimension");
+    await page.locator('[data-testid="pt-break-genre"]').click();
+    await page.waitForSelector('[data-testid="pt-by-genre"]', { timeout: 5000 });
     assert.match(await text('[data-testid="pt-by-genre"]'), /Shooter 1h 35m 100%/, "Playable category buckets as a genre");
+    assert.equal(await page.locator('[data-testid="pt-break-genre"]').getAttribute("aria-pressed"), "true", "switcher marks the picked dimension");
+    assert.equal(await page.locator('[data-testid="pt-break-store"]').getAttribute("aria-pressed"), "false");
+    await page.locator('[data-testid="pt-break-store"]').click();
+    await page.waitForSelector('[data-testid="pt-by-store"]', { timeout: 5000 });
 
     // most played row carries time, share and last played
     assert.equal(await page.locator('[data-testid="pt-row-0"] .pt-name').innerText(), "Playtime Alpha");
     assert.match(await text('[data-testid="pt-row-0"]'), /1h 35m/, "row time");
     assert.match(await text('[data-testid="pt-row-0"]'), /100%/, "row share of total");
 
-    // recent sessions: preview of 8 rows, grouped by local day
+    // recent sessions: preview of 10 rows, grouped by local day
     assert.equal(await page.locator('[data-testid="pt-session-row"]').count(), 3, "three session rows in the preview");
     assert.equal(await page.locator('[data-testid="pt-sess-group"]').count(), 3, "one group per played day");
     assert.match(await page.locator(".pt-sess-head").first().innerText(), /1 session · 20m/, "today's group totals 20m");
+    // the sessions card ends with a jump to the Timeline tab inside Playtime
+    await page.locator('[data-testid="pt-sessions-timeline"]').click();
+    await page.waitForSelector('[data-testid="timeline-panel"]', { timeout: 10000 });
+    await page.locator('[data-testid="pt-tab-overview"]').click();
+    await page.waitForSelector('[data-testid="pt-overview"]', { timeout: 10000 });
+    await page.waitForSelector('[data-testid="pt-total"]', { timeout: 10000 });
+    assert.ok(!page.url().includes("tab="), "coming back from the timeline lands on the overview");
 
     // year recap reflects the recorded time inside the current calendar year only
     await page.waitForSelector('[data-testid="yr-hours"]', { timeout: 15000 });
@@ -142,7 +165,7 @@ async function main() {
     );
     await page.reload();
     await page.waitForSelector('[data-testid="pt-session-row"]', { timeout: 20000 });
-    assert.equal(await page.locator('[data-testid="pt-session-row"]').count(), 8, "the preview stops at 8 session rows");
+    assert.equal(await page.locator('[data-testid="pt-session-row"]').count(), 10, "the preview stops at 10 session rows");
     const splitDay = page.locator('[data-testid="pt-sess-group"]').nth(1);
     assert.match(await splitDay.locator(".pt-sess-head").innerText(), /6 sessions · 15m/, "a day split by the preview keeps its full daily total");
     const sessionsToggle = page.locator('[data-testid="pt-sessions-toggle"]');
@@ -159,7 +182,8 @@ async function main() {
     // The tooltip hides on scroll, so bring the mark into view and let the scroll settle first.
     const hoverTip = async selector => {
       const target = page.locator(selector).first();
-      await target.scrollIntoViewIfNeeded();
+      // centre the target: the sticky section strip sits at the top edge and would cover it
+      await target.evaluate(el => el.scrollIntoView({ block: "center" }));
       await page.waitForTimeout(300);
       await target.hover();
       await page.waitForSelector('[data-testid="chart-tip"]', { timeout: 4000 });
@@ -379,7 +403,7 @@ async function main() {
     assert.ok(overflow <= 1, `page must not scroll horizontally (overflow ${overflow}px)`);
 
     assert.deepEqual(errors, [], "no renderer errors");
-    console.log("playtime page smoke: PASS — Overview/Timeline tabs, summary panel, filter chips, KPI facts, heatmap, session stats/histogram, breakdowns, most played, session preview, year recap, chart tooltips, filters, game activity drill-in");
+    console.log("playtime page smoke: PASS — Overview/Timeline tabs, section jump bar, summary split + facts, filter chips, heatmap, session stats/histogram, switchable breakdown, most played, session preview, year recap, chart tooltips, filters, game activity drill-in");
   } finally {
     await app.close().catch(() => {});
     rmSync(configDir, { recursive: true, force: true });

@@ -45,16 +45,12 @@ export function YearReview({ filters }) {
   let subtitle = "";
   if (data) {
     if (data.totalSeconds <= 0) subtitle = "No recorded playtime this year";
-    else subtitle = data.importedSeconds > 0 ? "From recorded sessions. Imported totals have no dates." : "From recorded sessions";
+    else subtitle = data.importedSeconds > 0 ? "Recorded sessions only" : "Recorded sessions";
   }
 
   return (
     <div className="card year-review" data-testid="year-review">
       <div className="yr-head">
-        <div className="yr-title">
-          <h2 className="card-title">Year in review</h2>
-          <span className="yr-subtitle">{subtitle}</span>
-        </div>
         <div className="yr-years">
           <button
             type="button"
@@ -87,6 +83,7 @@ export function YearReview({ filters }) {
             </button>
           )}
         </div>
+        <span className="yr-subtitle" data-testid="yr-subtitle">{subtitle}</span>
       </div>
       {!data ? (
         <p className="muted-text">Loading…</p>
