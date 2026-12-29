@@ -16,7 +16,7 @@ export function formatPlaytime(seconds) {
   if (!seconds) return "—";
   if (seconds < 60) return `${Math.round(seconds)}s`;
   const { hours, minutes } = splitPlaytime(seconds);
-  const h = hours.toLocaleString(); // 2,714h reads faster than 2714h, in the user's locale
+  const h = hours.toLocaleString("en-US"); // 2,714h reads faster than 2714h; same pinning as the rest of the shell
   if (hours && minutes) return `${h}h ${minutes}m`;
   if (hours) return `${h}h`;
   return `${minutes}m`;

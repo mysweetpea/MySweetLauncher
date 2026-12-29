@@ -32,13 +32,13 @@ const INSTALLED_FILTERS = [
   ["installed", "Installed"],
   ["missing", "Not installed"],
 ];
-const TABS = [
-  ["overview", "Overview"],
-  ["timeline", "Timeline"],
-];
 /** The Timeline tab's query value; App.jsx redirects the retired /timeline route here. */
 export const TIMELINE_TAB = "timeline";
 export const TIMELINE_URL = `/playtime?tab=${TIMELINE_TAB}`;
+const TABS = [
+  ["overview", "Overview"],
+  [TIMELINE_TAB, "Timeline"],
+];
 
 const shortDate = iso => {
   if (!iso) return "—";
@@ -466,7 +466,7 @@ export default function PlaytimePage() {
         <TabBar tab={tab} onChange={setTab} />
       </div>
 
-      {tab === "timeline" ? (
+      {tab === TIMELINE_TAB ? (
         <TimelinePanel />
       ) : (
         <div className="pt-panel" data-testid="pt-overview">
