@@ -84,13 +84,41 @@ async function main() {
     await page.waitForSelector('[data-testid="pt-total"]', { timeout: 10000 });
     assert.ok(!page.url().includes("tab="), "overview keeps the URL clean");
 
-    // section jump bar: the overview map — five anchors, clicking scrolls and moves the pill
+    // section jump bar: the overview map — five anchors, clicking scrolls and moves the pill.
+    // A spacer keeps the page scrollable for the whole block: a tiled half-screen test window is
+    // tall enough to fit the entire overview, and a page that fits never scrolls.
+    await page.evaluate(() => {
+      const spacer = document.createElement("div");
+      spacer.id = "pt-smoke-spacer";
+      spacer.style.height = "1200px";
+      // child of the page (not a section): survives the overview → drill-in → overview swap
+      document.querySelector(".pt-page").appendChild(spacer);
+    });
     assert.equal(await page.locator('[data-testid="pt-secnav"] .pt-secnav-btn').count(), 5, "five section anchors");
     assert.match(await page.locator('[data-testid="pt-secnav-summary"]').getAttribute("class"), /\bon\b/, "summary is active at the top");
     await page.locator('[data-testid="pt-secnav-year"]').click();
     await page.waitForFunction(() => /\bon\b/.test(document.querySelector('[data-testid="pt-secnav-year"]')?.className || ""), null, { timeout: 6000 });
+    // jumping lands the section head just under the strip and the pill stays on the target
+    await page.locator('[data-testid="pt-secnav-breakdown"]').click();
+    await page.waitForFunction(
+      () => {
+        const nav = document.querySelector(".pt-secnav");
+        const sec = document.querySelector("#pt-sec-breakdown");
+        const btn = document.querySelector('[data-testid="pt-secnav-breakdown"]');
+        if (!nav || !sec || !btn) return false;
+        const gap = Math.round(sec.getBoundingClientRect().top - nav.getBoundingClientRect().bottom);
+        return gap >= 19 && gap <= 21 && /\bon\b/.test(btn.className);
+      },
+      null,
+      { timeout: 4000 }
+    );
+    assert.match(await page.locator('[data-testid="pt-secnav-breakdown"]').getAttribute("class"), /\bon\b/, "the pill stays on the section it jumped to");
     await page.locator('[data-testid="pt-secnav-summary"]').click();
-    await page.waitForFunction(() => /\bon\b/.test(document.querySelector('[data-testid="pt-secnav-summary"]')?.className || ""), null, { timeout: 6000 });
+    await page.waitForFunction(
+      () => /\bon\b/.test(document.querySelector('[data-testid="pt-secnav-summary"]')?.className || "") && document.querySelector(".content").scrollTop === 0,
+      null,
+      { timeout: 6000 }
+    );
     // the strip sticks flush under the topbar once scrolled (sticky offsets sit below .content's
     // padding, so the offset is written from that padding — this pins the geometry)
     await page.evaluate(() => { document.querySelector(".content").scrollTop = 600; });
@@ -217,9 +245,26 @@ async function main() {
       // centre the target: the sticky section strip sits at the top edge and would cover it
       await target.evaluate(el => el.scrollIntoView({ block: "center" }));
       await page.waitForTimeout(300);
-      await target.hover();
-      await page.waitForSelector('[data-testid="chart-tip"]', { timeout: 4000 });
-      const tip = await page.locator('[data-testid="chart-tip"]').innerText();
+      let tip = null;
+      let probe = null;
+      for (let attempt = 0; attempt < 3 && tip === null; attempt += 1) {
+        await target.hover();
+        try {
+          await page.waitForSelector('[data-testid="chart-tip"]', { timeout: 1500 });
+          tip = await page.locator('[data-testid="chart-tip"]').innerText();
+        } catch {
+          probe = await target.evaluate(el => {
+            const r = el.getBoundingClientRect();
+            const x = Math.round(r.left + r.width / 2);
+            const y = Math.round(r.top + r.height / 2);
+            const hit = document.elementFromPoint(x, y);
+            return { x, y, hit: hit ? hit.className.toString().slice(0, 80) : null, tip: el.getAttribute("data-tip") };
+          });
+          await page.mouse.move(5 + attempt * 7, 5);
+          await page.waitForTimeout(180);
+        }
+      }
+      assert.ok(tip !== null, `tooltip appears for ${selector} ${JSON.stringify(probe)}`);
       await page.mouse.move(4, 4);
       await page.waitForFunction(() => !document.querySelector('[data-testid="chart-tip"]'), null, { timeout: 4000 });
       return tip;
@@ -376,9 +421,24 @@ async function main() {
       (monthOf(daysAgo(3)) === latestKey ? 1 : 0);
     const latestTitle = monthTitle(latestKey);
 
-    await page.locator('[data-testid="pt-row-0"]').click();
+    // opening a game starts the drill-in at the top; coming back restores the overview's spot.
+    // The reloads above dropped the first spacer, so this block adds its own to be scrollable.
+    await page.evaluate(() => {
+      if (!document.querySelector("#pt-smoke-spacer")) {
+        const spacer = document.createElement("div");
+        spacer.id = "pt-smoke-spacer";
+        spacer.style.height = "1200px";
+        document.querySelector(".pt-page").appendChild(spacer);
+      }
+      document.querySelector(".content").scrollTop = 700;
+    });
+    await page.waitForTimeout(150);
+    const beforeDrill = await page.evaluate(() => Math.round(document.querySelector(".content").scrollTop));
+    assert.ok(beforeDrill > 600, `the overview is scrolled before opening a game (${beforeDrill})`);
+    await page.evaluate(() => document.querySelector('[data-testid="pt-row-0"]').click());
     await page.waitForSelector('[data-testid="pt-game-activity"]', { timeout: 10000 });
     await page.waitForSelector('[data-testid="ga-day-chart"]', { timeout: 10000 });
+    assert.equal(await page.evaluate(() => Math.round(document.querySelector(".content").scrollTop)), 0, "the drill-in starts at the top");
     assert.match(page.url(), /game=/, "the open game is mirrored in the URL");
     assert.equal(await text('[data-testid="ga-name"]'), "Playtime Alpha", "the drill-in names the game");
     assert.match(await text('[data-testid="ga-sub"]'), /1h 43m all time · 11 sessions tracked/, "header summarises all-time play");
@@ -420,6 +480,11 @@ async function main() {
     await page.locator('[data-testid="ga-back"]').click();
     await page.waitForSelector('[data-testid="pt-overview"]', { timeout: 10000 });
     assert.ok(!page.url().includes("game="), "back clears the game param");
+    await page.waitForFunction(
+      target => Math.abs(Math.round(document.querySelector(".content").scrollTop) - target) <= 2,
+      beforeDrill,
+      { timeout: 4000 }
+    );
     // session rows are drill-in links too
     await page.locator('[data-testid="pt-session-row"] .pt-name').first().click();
     await page.waitForSelector('[data-testid="pt-game-activity"]', { timeout: 10000 });
@@ -428,6 +493,7 @@ async function main() {
     await page.waitForSelector('[data-testid="pt-overview"]', { timeout: 10000 });
 
     // nothing overflows the page scroller horizontally
+    await page.evaluate(() => document.querySelector("#pt-smoke-spacer")?.remove());
     const overflow = await page.evaluate(() => {
       const scroller = document.querySelector(".content");
       return scroller.scrollWidth - scroller.clientWidth;

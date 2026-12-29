@@ -58,6 +58,8 @@ const SECTIONS = [
   ["games", "Games"],
   ["year", "Year in review"],
 ];
+/** Space kept between the sticky jump strip and a jumped-to section head (also the spy's slack). */
+const SECTION_GAP = 20;
 
 /** Launches per played game: "<0.1" for a trickle, two decimals under one, one decimal above. */
 const launchRateText = rate => {
@@ -436,10 +438,16 @@ export default function PlaytimePage() {
       if (next === TIMELINE_TAB) nextParams.set("tab", TIMELINE_TAB);
       else nextParams.delete("tab");
     });
-  const openGame = id => editParams(nextParams => {
-    nextParams.set("game", id);
-    nextParams.delete("tab");
-  });
+  const pageRef = useRef(null);
+  const overviewScrollRef = useRef(0);
+  const openGame = id => {
+    const scroller = pageRef.current?.closest(".content");
+    if (scroller) overviewScrollRef.current = scroller.scrollTop;
+    editParams(nextParams => {
+      nextParams.set("game", id);
+      nextParams.delete("tab");
+    });
+  };
   const closeGame = () => editParams(nextParams => nextParams.delete("game"));
 
   const [data, setData] = useState(null);
@@ -453,6 +461,41 @@ export default function PlaytimePage() {
   const [dim, setDim] = useState("store");
   const [section, setSection] = useState("summary");
   const panelRef = useRef(null);
+  // Scroll-spy lock: while a jump's smooth scroll runs the spy must not chase it through every
+  // section in between (the pill would flicker). It holds the jump's target scrollTop and lets the
+  // spy go once the scroller arrives (or a fallback timer fires if the move never happens).
+  const spyRef = useRef({ jump: null, timer: 0, measure: null });
+
+  // The overview, the game drill-in and the Timeline share one scroll container. Opening a game
+  // starts it at the top and coming back restores the overview's spot; switching tabs resets.
+  const lastViewRef = useRef({ gameId: "", tab: "overview" });
+  useEffect(() => {
+    const scroller = pageRef.current?.closest(".content");
+    if (!scroller) return;
+    const prev = lastViewRef.current;
+    if (prev.tab !== tab) scroller.scrollTop = 0;
+    else if (gameId && !prev.gameId) scroller.scrollTop = 0;
+    else if (!gameId && prev.gameId) scroller.scrollTop = overviewScrollRef.current;
+    lastViewRef.current = { gameId, tab };
+  }, [gameId, tab]);
+
+  // Collapsing an expanded list clamps the page to its new height — land the reader back on the
+  // toggle they just pressed instead of somewhere past the end of the page.
+  const wasExpandedRef = useRef({ games: false, sessions: false });
+  useEffect(() => {
+    const root = panelRef.current;
+    if (root && wasExpandedRef.current.games && !showAllGames) {
+      root.querySelector('[data-testid="pt-games-toggle"]')?.scrollIntoView({ block: "center" });
+    }
+    wasExpandedRef.current.games = showAllGames;
+  }, [showAllGames]);
+  useEffect(() => {
+    const root = panelRef.current;
+    if (root && wasExpandedRef.current.sessions && !showAll) {
+      root.querySelector('[data-testid="pt-sessions-toggle"]')?.scrollIntoView({ block: "center" });
+    }
+    wasExpandedRef.current.sessions = showAll;
+  }, [showAll]);
 
   // The name box is debounced; the selects apply at once.
   useEffect(() => {
@@ -506,7 +549,9 @@ export default function PlaytimePage() {
     data && data.playedGames > 0
       ? `${formatPlaytime(Math.round((Number(data.totalSeconds) || 0) / data.playedGames))} average`
       : "No games with playtime yet";
-  const summaryText = `Showing ${data ? data.playedGames : 0} of ${playedTotal} played games · ${formatPlaytime(data ? data.totalSeconds : 0)}`;
+  const summaryText = `Showing ${data ? data.playedGames : 0} of ${playedTotal} played games${
+    data && data.totalSeconds > 0 ? ` · ${formatPlaytime(data.totalSeconds)}` : ""
+  }`;
   const chips = activeChips(filters);
   const shownGames = showAllGames ? games : games.slice(0, GAMES_PREVIEW);
   // The preview trims to a fixed row count so the card stays roughly level with Most played;
@@ -539,60 +584,115 @@ export default function PlaytimePage() {
 
   // Scroll-spy for the section jump bar: the last section whose top passed under the sticky
   // strip wins. The threshold reads the strip's actual bottom edge (and the scroll container's
-  // top padding feeds --pt-secnav-top in CSS), so neither offset is a magic number.
+  // top padding feeds --pt-secnav-top in CSS), so neither offset is a magic number. A
+  // ResizeObserver keeps the pill honest when the cards above change height (filters, the
+  // breakdown switch, show-all, year changes) without a scroll event.
   const hasSections = Boolean(data) && listedGames.length > 0;
   useEffect(() => {
     const root = panelRef.current;
     if (!root || !hasSections || tab !== "overview" || gameId) return undefined;
     const scroller = root.closest(".content");
     if (!scroller) return undefined;
+    const spy = spyRef.current;
     let frame = 0;
     const syncStickyTop = () => {
       const pad = parseFloat(window.getComputedStyle(scroller).paddingTop) || 0;
       root.style.setProperty("--pt-secnav-top", `${-pad}px`);
+      const nav = root.querySelector(".pt-secnav");
+      if (nav) root.style.setProperty("--pt-secnav-h", `${Math.round(nav.getBoundingClientRect().height)}px`);
     };
     const measure = () => {
       frame = 0;
+      if (spy.jump) {
+        // still travelling: an interrupted or in-flight smooth scroll must not move the pill
+        if (Math.abs(scroller.scrollTop - spy.jump.top) > 2) return;
+        spy.jump = null;
+        window.clearTimeout(spy.timer);
+      }
       const nav = root.querySelector(".pt-secnav");
-      const floor = nav ? nav.getBoundingClientRect().bottom + 12 : scroller.getBoundingClientRect().top + 40;
+      const floor = nav ? nav.getBoundingClientRect().bottom + SECTION_GAP + 1 : scroller.getBoundingClientRect().top + 40;
       let next = SECTIONS[0][0];
       for (const [id] of SECTIONS) {
         const el = root.querySelector(`#pt-sec-${id}`);
         if (el && el.getBoundingClientRect().top <= floor) next = id;
       }
-      if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4) next = SECTIONS[SECTIONS.length - 1][0];
+      // Bottom of a scrollable page means the last section; when everything already fits the
+      // page never scrolled, so the first section stays the honest answer.
+      const scrollable = scroller.scrollHeight > scroller.clientHeight + 8;
+      if (scrollable && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4) next = SECTIONS[SECTIONS.length - 1][0];
       setSection(prev => (prev === next ? prev : next));
     };
-    const onScroll = () => {
+    const schedule = () => {
       if (!frame) frame = requestAnimationFrame(measure);
     };
     const onResize = () => {
       syncStickyTop();
-      onScroll();
+      schedule();
+    };
+    spy.measure = () => {
+      spy.jump = null;
+      measure();
     };
     syncStickyTop();
     measure();
-    scroller.addEventListener("scroll", onScroll, { passive: true });
+    scroller.addEventListener("scroll", schedule, { passive: true });
+    scroller.addEventListener("scrollend", schedule);
     window.addEventListener("resize", onResize);
+    const observer = new ResizeObserver(schedule);
+    observer.observe(root);
     return () => {
       if (frame) cancelAnimationFrame(frame);
-      scroller.removeEventListener("scroll", onScroll);
+      scroller.removeEventListener("scroll", schedule);
+      scroller.removeEventListener("scrollend", schedule);
       window.removeEventListener("resize", onResize);
+      observer.disconnect();
+      spy.measure = null;
     };
   }, [hasSections, tab, gameId]);
 
+  /**
+   * Jump to a section: Summary is the top of the page; every other section lands its head
+   * SECTION_GAP below the sticky strip. The spy is locked until the smooth scroll settles so the
+   * active pill stays on the target instead of racing through the sections in between.
+   */
   const jumpTo = id => {
     setSection(id);
-    const target = panelRef.current?.querySelector(`#pt-sec-${id}`);
-    if (!target) return;
+    const root = panelRef.current;
+    const scroller = root?.closest(".content");
+    const target = root?.querySelector(`#pt-sec-${id}`);
+    if (!root || !scroller || !target) return;
+    let top = 0;
+    if (id !== SECTIONS[0][0]) {
+      const nav = root.querySelector(".pt-secnav");
+      const navHeight = nav ? nav.getBoundingClientRect().height : 0;
+      const wanted = Math.round(
+        target.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - navHeight - SECTION_GAP
+      );
+      // clamp to the scrollable range so the arrival test also holds for bottom-hugging sections
+      top = Math.max(0, Math.min(wanted, scroller.scrollHeight - scroller.clientHeight));
+    }
     const reduce =
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ||
       document.documentElement.dataset.reduceMotion === "true";
-    target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    if (reduce || Math.abs(scroller.scrollTop - top) < 2) {
+      scroller.scrollTop = top;
+      window.clearTimeout(spyRef.current.timer);
+      spyRef.current.jump = null;
+      spyRef.current.measure?.();
+      return;
+    }
+    spyRef.current.jump = { top };
+    window.clearTimeout(spyRef.current.timer);
+    // the spy releases itself when the scroller arrives; the timer covers a move that never starts
+    spyRef.current.timer = window.setTimeout(() => {
+      spyRef.current.jump = null;
+      spyRef.current.measure?.();
+    }, 1000);
+    scroller.scrollTo({ top, behavior: "smooth" });
   };
 
   return (
-    <article className="page page-wide pt-page" data-testid="playtime-page">
+    <article className="page page-wide pt-page" data-testid="playtime-page" ref={pageRef}>
       <div className="pt-head">
         <div className="pt-head-text">
           <h1 className="page-title">Playtime</h1>
@@ -824,7 +924,14 @@ export default function PlaytimePage() {
                       desc="The games you play most, and your latest recorded sessions."
                       meta={`${games.length} ${games.length === 1 ? "game" : "games"} with playtime`}
                     />
-                    <div className={"pt-two-col" + (sessions.length > 0 ? "" : " is-single")}>
+                    <div
+                      className={
+                        "pt-two-col" +
+                        (sessions.length > 0 ? "" : " is-single") +
+                        (showAllGames || showAll ? " is-tall" : "") +
+                        (showAllGames && !showAll ? " is-sticky-sess" : "")
+                      }
+                    >
                       <section className="card pt-ranked" data-testid="pt-games">
                         <div className="pt-card-head">
                           <h3 className="card-title">

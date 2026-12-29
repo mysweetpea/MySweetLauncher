@@ -42,8 +42,9 @@ export function YearReview({ filters }) {
   const bestMonth = monthly.reduce((best, seconds, index) => (seconds > (monthly[best] || 0) ? index : best), 0);
   const maxTop = data && data.top ? Math.max(...data.top.map(item => item.seconds), 1) : 1;
   const count = value => Number(value || 0).toLocaleString();
-  let subtitle = "";
-  if (data) subtitle = data.totalSeconds <= 0 ? "No recorded playtime this year" : "Recorded sessions";
+  // Empty years let the chart caption ("No recorded playtime this year") do the talking — one
+  // message per state instead of the same line in the head and under the chart.
+  const subtitle = data && data.totalSeconds > 0 ? "Recorded sessions" : "";
 
   return (
     <div className="card year-review" data-testid="year-review">
@@ -80,7 +81,11 @@ export function YearReview({ filters }) {
             </button>
           )}
         </div>
-        <span className="yr-subtitle" data-testid="yr-subtitle">{subtitle}</span>
+        {subtitle ? (
+          <span className="yr-subtitle" data-testid="yr-subtitle">
+            {subtitle}
+          </span>
+        ) : null}
       </div>
       {!data ? (
         <p className="muted-text">Loading…</p>

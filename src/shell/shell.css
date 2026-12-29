@@ -11250,7 +11250,6 @@ html[data-reduce-motion="true"] .ga-mtrack i { animation: none; }
 .pt-secnav-btn.on { color: var(--text); }
 .pt-secnav-btn.on::after { transform: scaleX(1); }
 .pt-secnav-btn:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; border-radius: 6px; }
-.pt-page [id^="pt-sec-"] { scroll-margin-top: 76px; }
 
 /* Band heads gain a one-line description under the title */
 .pt-band-head { align-items: flex-end; }
@@ -11279,8 +11278,11 @@ html[data-reduce-motion="true"] .ga-mtrack i { animation: none; }
 .pt-tabs.is-compact .pt-tab { padding: 6px 14px; font-size: 12px; }
 .pt-tabs.is-compact .pt-tab-pill { top: 3px; bottom: 3px; }
 
-/* Games band: the two cards share one frame height */
+/* Games band: the two cards share one frame height while both are previews; an expanded list
+   stops stretching the other card (and a long games list pins the short sessions card). */
 .pt-sec .pt-two-col { align-items: stretch; }
+.pt-sec .pt-two-col.is-tall { align-items: start; }
+.pt-sec .pt-two-col.is-sticky-sess .pt-sessions { position: sticky; top: calc(var(--pt-secnav-top, 0px) + var(--pt-secnav-h, 37px) + 20px); }
 .pt-sec .pt-two-col .pt-ranked, .pt-sec .pt-two-col .pt-sessions { display: flex; flex-direction: column; }
 .pt-sec .pt-two-col .pt-sessions { position: static; }
 
@@ -11293,6 +11295,11 @@ html[data-reduce-motion="true"] .ga-mtrack i { animation: none; }
 .pt-sess-link { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--text) 12%, transparent); border-radius: 999px; background: none; color: color-mix(in srgb, var(--text) 78%, transparent); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transition: color .14s ease, border-color .14s ease; }
 .pt-sess-link:hover { color: var(--text); border-color: color-mix(in srgb, var(--accent) 46%, transparent); }
 .pt-sess-link:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
+
+.pt-page .pt-empty { align-items: center; gap: 10px; padding: 30px 24px 32px; margin-top: 16px; text-align: center; }
+.pt-page .pt-empty > * { margin: 0; }
+.pt-page .pt-empty .card-title { justify-content: center; }
+.pt-page .pt-empty .muted-text { max-width: 54ch; }
 
 .pt-heat-months { color: color-mix(in srgb, var(--text) 58%, transparent); }
 .pt-page .pt-heat-cell { background: color-mix(in srgb, var(--text) 11%, transparent); }
