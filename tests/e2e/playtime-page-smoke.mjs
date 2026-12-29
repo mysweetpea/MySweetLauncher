@@ -116,7 +116,8 @@ async function main() {
       if (!nav) return null;
       return { height: Math.round(nav.getBoundingClientRect().height), text: nav.innerText.replace(/\s+/g, " ").trim() };
     });
-    assert.ok(Math.abs(await stickyDelta()) <= 1, "section strip sticks flush under the topbar");
+    const delta = await stickyDelta();
+    assert.ok(delta !== null && Math.abs(delta) <= 1, "section strip sticks flush under the topbar");
     assert.ok(stuck, "the section strip is in the DOM");
     assert.ok(stuck.height >= 30, "the stuck strip is fully visible, not clipped");
     assert.equal(stuck.text, "Summary Activity Breakdown Games Year in review", "every section anchor is visible while stuck");
