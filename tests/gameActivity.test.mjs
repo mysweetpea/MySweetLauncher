@@ -97,16 +97,16 @@ test("monthStrip is 12 months ending on the selected month", () => {
 });
 
 test("monthSessions filters a month, newest first, and finds its longest session", () => {
-  const newest = { id: 5, startedAt: at(2026, 9, 16, 6, 18), endedAt: "", seconds: 3120 };
-  const longest = { id: 4, startedAt: at(2026, 9, 15, 18, 40), endedAt: "", seconds: 2700 };
+  const longest = { id: 5, startedAt: at(2026, 9, 16, 6, 18), endedAt: "", seconds: 3120 };
+  const secondNewest = { id: 4, startedAt: at(2026, 9, 15, 18, 40), endedAt: "", seconds: 2700 };
   const earlier = { id: 3, startedAt: at(2026, 9, 15, 16, 13), endedAt: "", seconds: 540 };
   const nextMonth = { id: 2, startedAt: at(2026, 10, 1, 9, 0), endedAt: "", seconds: 60 };
   // deliberately out of order: monthSessions owns the newest-first contract
-  const sessions = [earlier, nextMonth, newest, longest];
+  const sessions = [earlier, nextMonth, secondNewest, longest];
   const { list, longestSeconds, longestAt } = monthSessions(sessions, "2026-09");
   assert.deepEqual(list.map(session => session.id), [5, 4, 3]);
   assert.equal(longestSeconds, 3120);
-  assert.equal(longestAt, newest.startedAt);
+  assert.equal(longestAt, longest.startedAt);
   assert.deepEqual(monthSessions(sessions, "2026-01").list, []);
   assert.equal(monthSessions(sessions, "2026-01").longestSeconds, 0);
 });
