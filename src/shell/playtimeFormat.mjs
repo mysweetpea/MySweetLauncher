@@ -16,8 +16,9 @@ export function formatPlaytime(seconds) {
   if (!seconds) return "—";
   if (seconds < 60) return `${Math.round(seconds)}s`;
   const { hours, minutes } = splitPlaytime(seconds);
-  if (hours && minutes) return `${hours}h ${minutes}m`;
-  if (hours) return `${hours}h`;
+  const h = hours.toLocaleString("en-US"); // 2,714h reads faster than 2714h
+  if (hours && minutes) return `${h}h ${minutes}m`;
+  if (hours) return `${h}h`;
   return `${minutes}m`;
 }
 

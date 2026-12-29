@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { Activity, Clock, Database, Gamepad2, History, Pencil, Play, Rocket, Search, Timer, Trophy } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Activity, Clock, Database, Gamepad2, History, Pencil, Play, Search, Timer, Trophy, X } from "lucide-react";
 import { cleanError } from "./GameForm.jsx";
 import { formatPlaytime } from "./playtimeFormat.mjs";
 import PlaytimeDialog from "./PlaytimeDialog.jsx";
 import { GameIcon } from "./GameIcon.jsx";
+import { TimelinePanel } from "./Timeline.jsx";
 import { YearReview } from "./yearReview.jsx";
 import {
   SESSION_BUCKETS,
@@ -31,6 +32,10 @@ const INSTALLED_FILTERS = [
   ["installed", "Installed"],
   ["missing", "Not installed"],
 ];
+const TABS = [
+  ["overview", "Overview"],
+  ["timeline", "Timeline"],
+];
 
 const shortDate = iso => {
   if (!iso) return "—";
@@ -49,6 +54,72 @@ const sessionEnd = session => {
   const start = new Date(session.startedAt).getTime();
   return Number.isFinite(start) ? new Date(start + (Number(session.seconds) || 0) * 1000).toISOString() : session.startedAt;
 };
+
+/** Removable pills for whatever is narrowing the overview — the ✕ removes just that filter. */
+function activeChips(filters) {
+  const chips = [];
+  if (filters.installed === "installed") chips.push({ id: "installed", text: "Installed" });
+  if (filters.installed === "missing") chips.push({ id: "installed", text: "Not installed" });
+  if (filters.store) chips.push({ id: "store", text: `Store: ${filters.store}` });
+  if (filters.genre) chips.push({ id: "genre", text: `Genre: ${filters.genre}` });
+  if (filters.style) chips.push({ id: "style", text: `Play style: ${filters.style}` });
+  if (filters.q) chips.push({ id: "q", text: `Name: “${filters.q}”` });
+  return chips;
+}
+
+/** Overview | Timeline switch: a sliding pill behind the active tab (transform only, no width). */
+function TabBar({ tab, onChange }) {
+  const barRef = useRef(null);
+  const pillRef = useRef(null);
+  const [ready, setReady] = useState(false);
+
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    const pill = pillRef.current;
+    if (!bar || !pill) return undefined;
+    const place = () => {
+      const active = bar.querySelector('[aria-pressed="true"]');
+      if (!active) return;
+      // 1px-wide pill scaled on x: the slide is a transform, never an animated width.
+      pill.style.transform = `translateX(${active.offsetLeft}px) scaleX(${active.offsetWidth})`;
+    };
+    place();
+    const frame = requestAnimationFrame(() => setReady(true));
+    const observer = new ResizeObserver(place);
+    observer.observe(bar);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [tab]);
+
+  return (
+    <div className={"pt-tabs" + (ready ? " is-ready" : "")} ref={barRef} role="group" aria-label="Playtime views">
+      <span className="pt-tab-pill" ref={pillRef} aria-hidden="true" />
+      {TABS.map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          className={"pt-tab" + (tab === id ? " on" : "")}
+          data-testid={`pt-tab-${id}`}
+          aria-pressed={tab === id}
+          onClick={() => onChange(id)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function BandHead({ title, meta }) {
+  return (
+    <div className="pt-band-head">
+      <h2 className="pt-band-title">{title}</h2>
+      {meta ? <span className="pt-band-meta">{meta}</span> : null}
+    </div>
+  );
+}
 
 /** Empty card: "no match" when filters hide every game, "no playtime yet" on a fresh library. */
 function PlaytimeEmpty({ filtered, onClear }) {
@@ -90,7 +161,7 @@ function BreakdownCard({ title, rows, empty, testid }) {
   return (
     <div className="card pt-card" data-testid={testid}>
       <div className="pt-card-head">
-        <h2 className="card-title">{title}</h2>
+        <h3 className="card-title">{title}</h3>
         {list.length > 0 ? <span className="pt-card-sub">{formatPlaytime(total)}</span> : null}
       </div>
       {list.length === 0 ? (
@@ -124,10 +195,10 @@ function HeatmapCard({ daily, importedSeconds }) {
   const heat = heatmapWeeks(daily);
   const head = (
     <div className="pt-card-head">
-      <h2 className="card-title">
+      <h3 className="card-title">
         <Activity size={15} aria-hidden="true" /> Activity
-      </h2>
-      <span className="pt-card-sub">Last 12 months</span>
+      </h3>
+      <span className="pt-card-sub">Recorded · last 12 months</span>
     </div>
   );
   if (!heat.activeDays) {
@@ -218,9 +289,9 @@ function SessionsCard({ data }) {
   return (
     <div className="card pt-card pt-sess-card" data-testid="pt-session-stats">
       <div className="pt-card-head">
-        <h2 className="card-title">
+        <h3 className="card-title">
           <Timer size={15} aria-hidden="true" /> Sessions
-        </h2>
+        </h3>
         <span className="pt-card-sub">{total > 0 ? `${formatPlaytime(data.trackedSeconds)} recorded` : "None recorded"}</span>
       </div>
       {total === 0 ? (
@@ -280,11 +351,16 @@ function SessionsCard({ data }) {
 }
 
 /**
- * Playtime dashboard: totals across the library, the activity calendar, session analytics,
- * breakdowns, the most-played ranking, the recorded sessions and the year recap. Totals come
- * from games.playtime_seconds (imported history included); charts read play_sessions only.
+ * Playtime: two tabs over the same recorded history — Overview (totals, activity, breakdowns, the
+ * most-played table, latest sessions, year recap) and Timeline (every session, achievement, added
+ * game and first play). Totals come from games.playtime_seconds (imported history included);
+ * charts read play_sessions only.
  */
 export default function PlaytimePage() {
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "timeline" ? "timeline" : "overview";
+  const setTab = next => setParams(next === "timeline" ? { tab: "timeline" } : {}, { replace: true });
+
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [showAll, setShowAll] = useState(false);
@@ -320,6 +396,10 @@ export default function PlaytimePage() {
     setFilters(EMPTY_FILTERS);
     setQInput("");
   };
+  const removeChip = id => {
+    if (id === "q") setQInput("");
+    setFilters(prev => ({ ...prev, [id]: id === "installed" ? "all" : "" }));
+  };
   const filtersActive = hasActiveFilters(filters);
 
   // launch-only rows (play_count > 0, zero seconds) are not "played" — the ranking keeps games
@@ -330,6 +410,8 @@ export default function PlaytimePage() {
   const top = games[0] || null;
   const imported = data ? Number(data.importedSeconds) || 0 : 0;
   const recorded = data ? Math.max(0, (Number(data.totalSeconds) || 0) - imported) : 0;
+  const playedTotal = data ? data.facets?.total ?? data.playedGames : 0;
+  const hasPlayed = playedTotal > 0;
   let totalSub = "Nothing played yet";
   if (data && data.totalSeconds > 0) {
     totalSub = `${formatPlaytime(recorded)} recorded`;
@@ -341,6 +423,12 @@ export default function PlaytimePage() {
   }
   const perGame = data && data.playedGames > 0 ? Number(data.launches) / data.playedGames : null;
   const perGameText = perGame === null ? "No launches recorded" : `${perGame > 0 && perGame < 0.1 ? "<0.1" : perGame.toFixed(1)} per played game`;
+  const averageText =
+    data && data.playedGames > 0
+      ? `${formatPlaytime(Math.round((Number(data.totalSeconds) || 0) / data.playedGames))} average`
+      : "No games with playtime yet";
+  const summaryText = `Showing ${data ? data.playedGames : 0} of ${playedTotal} played games · ${formatPlaytime(data ? data.totalSeconds : 0)}`;
+  const chips = activeChips(filters);
   const shownGames = showAllGames ? games : games.slice(0, GAMES_PREVIEW);
   // The preview trims to a fixed row count so the card stays roughly level with Most played;
   // "Show all" loads the full session list from the main process.
@@ -358,320 +446,357 @@ export default function PlaytimePage() {
 
   return (
     <article className="page page-wide pt-page" data-testid="playtime-page">
-      <div className="lib-head">
-        <div>
-          <div className="page-eyebrow">Stats</div>
+      <div className="pt-head">
+        <div className="pt-head-text">
           <h1 className="page-title">Playtime</h1>
+          <p className="page-lede">How long you’ve played, what you play and when it happened.</p>
         </div>
+        <TabBar tab={tab} onChange={setTab} />
       </div>
-      <p className="page-lede">How long you’ve played: totals, the most-played games and the latest sessions.</p>
 
-      {error && <p className="form-error">{error}</p>}
+      {tab === "timeline" ? (
+        <TimelinePanel />
+      ) : (
+        <div className="pt-panel" data-testid="pt-overview">
+          {error && <p className="form-error">{error}</p>}
+          {!data && !error && <p className="page-lede">Loading…</p>}
 
-      {!data && !error && <p className="page-lede">Loading…</p>}
-
-      {data && (
-        <>
-          <div className="pt-filters" data-testid="pt-filters">
-            <label className="pt-fsearch">
-              <Search size={14} aria-hidden="true" />
-              <input
-                type="search"
-                data-testid="pt-filter-q"
-                value={qInput}
-                placeholder="Filter by name"
-                aria-label="Filter games by name"
-                onChange={event => setQInput(event.target.value)}
-              />
-            </label>
-            <div className="pt-fseg" role="group" aria-label="Installation">
-              {INSTALLED_FILTERS.map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  className={"pt-fseg-btn" + (filters.installed === value ? " on" : "")}
-                  data-testid={`pt-filter-installed-${value}`}
-                  aria-pressed={filters.installed === value}
-                  onClick={() => setFilters(prev => ({ ...prev, installed: value }))}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <Select
-              data-testid="pt-filter-store"
-              className="pt-fselect"
-              value={filters.store}
-              onChange={event => setFilters(prev => ({ ...prev, store: event.target.value }))}
-            >
-              <option value="">All stores</option>
-              {(data.facets?.stores || []).map(item => (
-                <option key={item.label} value={item.label}>{`${item.label} (${item.count})`}</option>
-              ))}
-            </Select>
-            <Select
-              data-testid="pt-filter-genre"
-              className="pt-fselect"
-              value={filters.genre}
-              onChange={event => setFilters(prev => ({ ...prev, genre: event.target.value }))}
-            >
-              <option value="">All genres</option>
-              {(data.facets?.genres || []).map(item => (
-                <option key={item.label} value={item.label}>{`${item.label} (${item.count})`}</option>
-              ))}
-            </Select>
-            <Select
-              data-testid="pt-filter-style"
-              className="pt-fselect"
-              value={filters.style}
-              onChange={event => setFilters(prev => ({ ...prev, style: event.target.value }))}
-            >
-              <option value="">All play styles</option>
-              {(data.facets?.styles || []).map(item => (
-                <option key={item.label} value={item.label}>{`${item.label} (${item.count})`}</option>
-              ))}
-            </Select>
-            {filtersActive && (
-              <button type="button" className="pt-fclear" data-testid="pt-filter-clear" onClick={clearFilters}>
-                Clear filters
-              </button>
-            )}
-          </div>
-          {filtersActive && (
-            <p className="pt-filter-summary" data-testid="pt-filter-summary">
-              Showing {data.playedGames} of {data.facets?.total ?? data.playedGames} played games · {formatPlaytime(data.totalSeconds)}
-            </p>
-          )}
-          <div className="pt-stats" data-testid="pt-stats">
-            <div className="pt-stat card">
-              <span className="pt-stat-top">
-                <span className="pt-stat-label">Total playtime</span>
-                <Clock size={14} aria-hidden="true" className="pt-stat-ico" />
-              </span>
-              <strong data-testid="pt-total">{formatPlaytime(data.totalSeconds)}</strong>
-              <span className="pt-stat-sub">{totalSub}</span>
-            </div>
-            <div className="pt-stat card">
-              <span className="pt-stat-top">
-                <span className="pt-stat-label">Games played</span>
-                <Gamepad2 size={14} aria-hidden="true" className="pt-stat-ico" />
-              </span>
-              <strong data-testid="pt-played">{data.playedGames}</strong>
-              <span className="pt-stat-sub">
-                {data.playedGames > 0
-                  ? `${formatPlaytime(Math.round((Number(data.totalSeconds) || 0) / data.playedGames))} average`
-                  : "No games with playtime yet"}
-              </span>
-            </div>
-            <div className="pt-stat card">
-              <span className="pt-stat-top">
-                <span className="pt-stat-label">Launches</span>
-                <Rocket size={14} aria-hidden="true" className="pt-stat-ico" />
-              </span>
-              <strong data-testid="pt-launches">{data.launches}</strong>
-              <span className="pt-stat-sub">{perGameText}</span>
-            </div>
-            <div className="pt-stat card">
-              <span className="pt-stat-top">
-                <span className="pt-stat-label">Sessions recorded</span>
-                <Timer size={14} aria-hidden="true" className="pt-stat-ico" />
-              </span>
-              <strong data-testid="pt-session-count">{data.sessionCount}</strong>
-              <span className="pt-stat-sub">{sessionsSub}</span>
-            </div>
-            <div className="pt-stat card">
-              <span className="pt-stat-top">
-                <span className="pt-stat-label">Most played</span>
-                <Trophy size={14} aria-hidden="true" className="pt-stat-ico" />
-              </span>
-              <span className="pt-topline">
-                {top ? <GameIcon gameId={top.id} name={top.name} hasIcon={top.icon} updatedAt={top.updatedAt} /> : null}
-                <strong data-testid="pt-top" title={top ? top.name : undefined}>
-                  {top ? top.name : "None yet"}
-                </strong>
-              </span>
-              <span className="pt-stat-sub">
-                {top
-                  ? `${formatPlaytime(top.seconds)} · ${shareLabel(top.seconds, Number(data.totalSeconds) || 0)} of total`
-                  : "Not enough playtime yet"}
-              </span>
-            </div>
-          </div>
-
-          {(imported > 0 || data.lastSessionAt) && (
-            <p className="pt-coverage" data-testid="pt-coverage">
-              {imported > 0 && (
-                <span data-testid="pt-imported">
-                  <Database size={12} aria-hidden="true" /> {formatPlaytime(imported)} imported with no session dates
-                </span>
-              )}
-              {data.lastSessionAt && (
-                <span data-testid="pt-last-session">
-                  <History size={12} aria-hidden="true" /> Last recorded session: {shortDate(data.lastSessionAt)}
-                </span>
-              )}
-            </p>
-          )}
-
-          {listedGames.length === 0 ? (
-            <PlaytimeEmpty filtered={filtersActive} onClear={clearFilters} />
-          ) : (
+          {data && (
             <>
-              <section className="pt-activity-row" data-testid="pt-activity">
-                <HeatmapCard daily={data.daily || []} importedSeconds={imported} />
-                <SessionsCard data={data} />
-              </section>
-
-              <section className="pt-analytics pt-breakdowns" data-testid="pt-analytics">
-                <BreakdownCard
-                  title="By store"
-                  rows={data.stores || []}
-                  empty="Played games have no store categories."
-                  testid="pt-by-store"
-                />
-                <BreakdownCard
-                  title="By genre"
-                  rows={data.genres || []}
-                  empty="Played games have no Playable categories."
-                  testid="pt-by-genre"
-                />
-                <BreakdownCard
-                  title="By play style"
-                  rows={data.styles || []}
-                  empty="Played games have no Playable categories."
-                  testid="pt-by-style"
-                />
-              </section>
-
-              <div className={"pt-two-col" + (sessions.length > 0 ? "" : " is-single")}>
-                <section className="card pt-ranked" data-testid="pt-games">
-                  <div className="pt-card-head">
-                    <h2 className="card-title">
-                      <Trophy size={15} aria-hidden="true" /> Most played
-                    </h2>
-                    <span className="pt-card-sub">
-                      {games.length} {games.length === 1 ? "game" : "games"} with playtime
-                    </span>
-                  </div>
-                  {shownGames.length === 0 && (
-                    <p className="muted-text pt-empty-line">No games with recorded playtime.</p>
-                  )}
-                  <ul className="pt-list">
-                    {shownGames.map((game, index) => (
-                      <li key={game.id} className="pt-row" data-testid={`pt-row-${index}`}>
-                        <span className="pt-rank">{index + 1}</span>
-                        <GameIcon gameId={game.id} name={game.name} hasIcon={game.icon} updatedAt={game.updatedAt} />
-                        <Link className="pt-name" title={game.name} to={`/library/${game.id}`}>
-                          {game.name}
-                        </Link>
-                        <span className="pt-bar" aria-hidden="true">
-                          {/* bar length is the share of total playtime, matching the share label */}
-                          <i style={{ width: `${barWidth(game.seconds, data.totalSeconds, 1.2)}%` }} />
-                        </span>
-                        <span className="pt-hours" data-testid={`pt-hours-${index}`}>{formatPlaytime(game.seconds)}</span>
-                        <span className="pt-share">{shareLabel(game.seconds, data.totalSeconds)}</span>
-                        <span className="pt-last">{shortDate(game.lastPlayedAt)}</span>
+              {hasPlayed && (
+                <>
+                  <div className="pt-filters" data-testid="pt-filters">
+                    <label className="pt-fsearch">
+                      <Search size={14} aria-hidden="true" />
+                      <input
+                        type="search"
+                        data-testid="pt-filter-q"
+                        value={qInput}
+                        placeholder="Filter by name"
+                        aria-label="Filter games by name"
+                        onChange={event => setQInput(event.target.value)}
+                      />
+                    </label>
+                    <div className="pt-fseg" role="group" aria-label="Installation">
+                      {INSTALLED_FILTERS.map(([value, label]) => (
                         <button
+                          key={value}
                           type="button"
-                          className="pt-edit"
-                          data-testid={`pt-edit-${index}`}
-                          aria-label={`Correct playtime for ${game.name}`}
-                          title="Correct playtime"
-                          onClick={() =>
-                            setEditing({
-                              id: game.id,
-                              name: game.name,
-                              playtimeSeconds: game.seconds,
-                              playCount: game.playCount,
-                            })
-                          }
+                          className={"pt-fseg-btn" + (filters.installed === value ? " on" : "")}
+                          data-testid={`pt-filter-installed-${value}`}
+                          aria-pressed={filters.installed === value}
+                          onClick={() => setFilters(prev => ({ ...prev, installed: value }))}
                         >
-                          <Pencil size={12} aria-hidden="true" />
+                          {label}
                         </button>
-                      </li>
-                    ))}
-                  </ul>
-                  {games.length > GAMES_PREVIEW && (
-                    <button
-                      type="button"
-                      className="pt-more"
-                      data-testid="pt-games-toggle"
-                      onClick={() => setShowAllGames(value => !value)}
-                    >
-                      {showAllGames ? `Show top ${GAMES_PREVIEW}` : `Show all ${games.length} games`}
-                    </button>
-                  )}
-                </section>
-
-                {sessions.length > 0 && (
-                  <section className="card pt-sessions" data-testid="pt-sessions">
-                    <div className="pt-card-head">
-                      <h2 className="card-title">
-                        <Play size={15} aria-hidden="true" />{" "}
-                        {showAll
-                          ? data.sessionAllCap && data.sessionCount > data.sessionAllCap
-                            ? `Latest ${data.sessionAllCap} sessions`
-                            : "All sessions"
-                          : "Recent sessions"}
-                      </h2>
-                      {canExpandSessions && (
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          data-testid="pt-sessions-toggle"
-                          onClick={() => setShowAll(value => !value)}
-                        >
-                          {showAll ? "Show recent" : `Show all ${data.sessionCount}`}
-                        </button>
-                      )}
-                    </div>
-                    <div className="pt-sess-groups">
-                      {sessionGroups.map(group => (
-                        <div className="pt-sess-group" key={group.key} data-testid="pt-sess-group">
-                          <div className="pt-sess-head">
-                            <span className="pt-sess-day">{group.label}</span>
-                            <span className="pt-sess-total">
-                              {group.count} {group.count === 1 ? "session" : "sessions"} · {group.totalSeconds > 0 ? formatPlaytime(group.totalSeconds) : "0m"}
-                            </span>
-                          </div>
-                          <ul className="pt-list pt-session-list">
-                            {group.items.map(session => (
-                              <li key={session.id} className="pt-session" data-testid="pt-session-row">
-                                <span
-                                  className="pt-session-time"
-                                  data-tip={`${timeOf(session.startedAt)} – ${timeOf(sessionEnd(session))}`}
-                                  data-tip-sub={shortDate(session.startedAt)}
-                                >
-                                  {timeOf(session.startedAt)}
-                                </span>
-                                <GameIcon
-                                  gameId={session.gameId}
-                                  name={session.name}
-                                  hasIcon={session.icon}
-                                  updatedAt={session.updatedAt}
-                                />
-                                <Link className="pt-name" title={session.name} to={`/library/${session.gameId}`}>
-                                  {session.name}
-                                </Link>
-                                <span className="pt-session-bar" aria-hidden="true">
-                                  <i
-                                    style={{
-                                      width: `${Math.max(5, Math.round(((Number(session.seconds) || 0) / maxSessionSeconds) * 100))}%`,
-                                    }}
-                                  />
-                                </span>
-                                <span className="pt-hours">{Number(session.seconds) > 0 ? formatPlaytime(session.seconds) : "0m"}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
                       ))}
                     </div>
-                  </section>
-                )}
-              </div>
+                    <Select
+                      data-testid="pt-filter-store"
+                      className="pt-fselect"
+                      value={filters.store}
+                      aria-label="Store"
+                      onChange={event => setFilters(prev => ({ ...prev, store: event.target.value }))}
+                    >
+                      <option value="">All stores</option>
+                      {(data.facets?.stores || []).map(item => (
+                        <option key={item.label} value={item.label}>{`${item.label} (${item.count})`}</option>
+                      ))}
+                    </Select>
+                    <Select
+                      data-testid="pt-filter-genre"
+                      className="pt-fselect"
+                      value={filters.genre}
+                      aria-label="Genre"
+                      onChange={event => setFilters(prev => ({ ...prev, genre: event.target.value }))}
+                    >
+                      <option value="">All genres</option>
+                      {(data.facets?.genres || []).map(item => (
+                        <option key={item.label} value={item.label}>{`${item.label} (${item.count})`}</option>
+                      ))}
+                    </Select>
+                    <Select
+                      data-testid="pt-filter-style"
+                      className="pt-fselect"
+                      value={filters.style}
+                      aria-label="Play style"
+                      onChange={event => setFilters(prev => ({ ...prev, style: event.target.value }))}
+                    >
+                      <option value="">All play styles</option>
+                      {(data.facets?.styles || []).map(item => (
+                        <option key={item.label} value={item.label}>{`${item.label} (${item.count})`}</option>
+                      ))}
+                    </Select>
+                    {filtersActive && (
+                      <button type="button" className="pt-fclear" data-testid="pt-filter-clear" onClick={clearFilters}>
+                        Clear filters
+                      </button>
+                    )}
+                  </div>
+                  {filtersActive && (
+                    <div className="pt-filterline">
+                      <div className="pt-chips" data-testid="pt-filter-chips">
+                        {chips.map(chip => (
+                          <button
+                            key={chip.id}
+                            type="button"
+                            className="pt-chip"
+                            data-testid={`pt-chip-${chip.id}`}
+                            aria-label={`Remove filter: ${chip.text}`}
+                            onClick={() => removeChip(chip.id)}
+                          >
+                            <span>{chip.text}</span>
+                            <X size={11} aria-hidden="true" />
+                          </button>
+                        ))}
+                      </div>
+                      <p className="pt-filter-summary" data-testid="pt-filter-summary">
+                        {summaryText}
+                      </p>
+                    </div>
+                  )}
+                </>
+              )}
 
-              <YearReview key={refresh} filters={filters} />
+              {listedGames.length === 0 ? (
+                <PlaytimeEmpty filtered={filtersActive} onClear={clearFilters} />
+              ) : (
+                <>
+                  <section className="card pt-summary" data-testid="pt-stats">
+                    <div className="pt-summary-lead">
+                      <span className="pt-fact-label">Total playtime</span>
+                      <strong className="pt-summary-total" data-testid="pt-total">{formatPlaytime(data.totalSeconds)}</strong>
+                      <span className="pt-summary-sub">{totalSub}</span>
+                    </div>
+                    <div className="pt-summary-facts">
+                      <div className="pt-fact">
+                        <span className="pt-fact-label">Games played</span>
+                        <strong className="pt-fact-value" data-testid="pt-played">{data.playedGames}</strong>
+                        <span className="pt-fact-sub">{averageText}</span>
+                      </div>
+                      <div className="pt-fact">
+                        <span className="pt-fact-label">Launches</span>
+                        <strong className="pt-fact-value" data-testid="pt-launches">{data.launches}</strong>
+                        <span className="pt-fact-sub">{perGameText}</span>
+                      </div>
+                      <div className="pt-fact">
+                        <span className="pt-fact-label">Sessions recorded</span>
+                        <strong className="pt-fact-value" data-testid="pt-session-count">{data.sessionCount}</strong>
+                        <span className="pt-fact-sub">{sessionsSub}</span>
+                      </div>
+                      <div className="pt-fact pt-fact-top">
+                        <span className="pt-fact-label">Most played</span>
+                        <span className="pt-topline">
+                          {top ? <GameIcon gameId={top.id} name={top.name} hasIcon={top.icon} updatedAt={top.updatedAt} /> : null}
+                          <strong className="pt-topline-name" data-testid="pt-top" title={top ? top.name : undefined}>
+                            {top ? top.name : "None yet"}
+                          </strong>
+                        </span>
+                        <span className="pt-fact-sub">
+                          {top
+                            ? `${formatPlaytime(top.seconds)} · ${shareLabel(top.seconds, Number(data.totalSeconds) || 0)} of total`
+                            : "Not enough playtime yet"}
+                        </span>
+                      </div>
+                    </div>
+                  </section>
+
+                  {(imported > 0 || data.lastSessionAt) && (
+                    <p className="pt-coverage" data-testid="pt-coverage">
+                      {imported > 0 && (
+                        <span data-testid="pt-imported" title="Imported playtime carries no session dates">
+                          <Database size={12} aria-hidden="true" /> {formatPlaytime(imported)} imported
+                        </span>
+                      )}
+                      {data.lastSessionAt && (
+                        <span data-testid="pt-last-session">
+                          <History size={12} aria-hidden="true" /> Last recorded session: {shortDate(data.lastSessionAt)}
+                        </span>
+                      )}
+                    </p>
+                  )}
+
+                  <section className="pt-sec" data-testid="pt-activity">
+                    <BandHead title="When you play" />
+                    <div className="pt-activity-row">
+                      <HeatmapCard daily={data.daily || []} importedSeconds={imported} />
+                      <SessionsCard data={data} />
+                    </div>
+                  </section>
+
+                  <section className="pt-sec" data-testid="pt-analytics">
+                    <BandHead title="What you play" />
+                    <div className="pt-breakdowns">
+                      <BreakdownCard
+                        title="By store"
+                        rows={data.stores || []}
+                        empty="Played games have no store categories."
+                        testid="pt-by-store"
+                      />
+                      <BreakdownCard
+                        title="By genre"
+                        rows={data.genres || []}
+                        empty="Played games have no Playable categories."
+                        testid="pt-by-genre"
+                      />
+                      <BreakdownCard
+                        title="By play style"
+                        rows={data.styles || []}
+                        empty="Played games have no Playable categories."
+                        testid="pt-by-style"
+                      />
+                    </div>
+                  </section>
+
+                  <section className="pt-sec">
+                    <BandHead
+                      title="Your games"
+                      meta={`${games.length} ${games.length === 1 ? "game" : "games"} with playtime`}
+                    />
+                    <div className={"pt-two-col" + (sessions.length > 0 ? "" : " is-single")}>
+                      <section className="card pt-ranked" data-testid="pt-games">
+                        <div className="pt-card-head">
+                          <h3 className="card-title">
+                            <Trophy size={15} aria-hidden="true" /> Most played
+                          </h3>
+                        </div>
+                        {shownGames.length === 0 && (
+                          <p className="muted-text pt-empty-line">No games with recorded playtime.</p>
+                        )}
+                        {shownGames.length > 0 && (
+                          <div className="pt-rowhead" aria-hidden="true">
+                            <span />
+                            <span />
+                            <span>Game</span>
+                            <span />
+                            <span>Playtime</span>
+                            <span>Share</span>
+                            <span>Last played</span>
+                            <span />
+                          </div>
+                        )}
+                        <ul className="pt-list">
+                          {shownGames.map((game, index) => (
+                            <li key={game.id} className="pt-row" data-testid={`pt-row-${index}`}>
+                              <span className="pt-rank">{index + 1}</span>
+                              <GameIcon gameId={game.id} name={game.name} hasIcon={game.icon} updatedAt={game.updatedAt} />
+                              <Link className="pt-name" title={game.name} to={`/library/${game.id}`}>
+                                {game.name}
+                              </Link>
+                              <span className="pt-bar" aria-hidden="true">
+                                {/* bar length is the share of total playtime, matching the share label */}
+                                <i style={{ width: `${barWidth(game.seconds, data.totalSeconds, 1.2)}%` }} />
+                              </span>
+                              <span className="pt-hours" data-testid={`pt-hours-${index}`}>{formatPlaytime(game.seconds)}</span>
+                              <span className="pt-share">{shareLabel(game.seconds, data.totalSeconds)}</span>
+                              <span className="pt-last">{shortDate(game.lastPlayedAt)}</span>
+                              <button
+                                type="button"
+                                className="pt-edit"
+                                data-testid={`pt-edit-${index}`}
+                                aria-label={`Correct playtime for ${game.name}`}
+                                title="Correct playtime"
+                                onClick={() =>
+                                  setEditing({
+                                    id: game.id,
+                                    name: game.name,
+                                    playtimeSeconds: game.seconds,
+                                    playCount: game.playCount,
+                                  })
+                                }
+                              >
+                                <Pencil size={12} aria-hidden="true" />
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                        {games.length > GAMES_PREVIEW && (
+                          <button
+                            type="button"
+                            className="pt-more"
+                            data-testid="pt-games-toggle"
+                            onClick={() => setShowAllGames(value => !value)}
+                          >
+                            {showAllGames ? `Show top ${GAMES_PREVIEW}` : `Show all ${games.length} games`}
+                          </button>
+                        )}
+                      </section>
+
+                      {sessions.length > 0 && (
+                        <section className="card pt-sessions" data-testid="pt-sessions">
+                          <div className="pt-card-head">
+                            <h3 className="card-title">
+                              <Play size={15} aria-hidden="true" />{" "}
+                              {showAll
+                                ? data.sessionAllCap && data.sessionCount > data.sessionAllCap
+                                  ? `Latest ${data.sessionAllCap} sessions`
+                                  : "All sessions"
+                                : "Recent sessions"}
+                            </h3>
+                            {canExpandSessions && (
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                data-testid="pt-sessions-toggle"
+                                onClick={() => setShowAll(value => !value)}
+                              >
+                                {showAll ? "Show recent" : `Show all ${data.sessionCount}`}
+                              </button>
+                            )}
+                          </div>
+                          <div className="pt-sess-groups">
+                            {sessionGroups.map(group => (
+                              <div className="pt-sess-group" key={group.key} data-testid="pt-sess-group">
+                                <div className="pt-sess-head">
+                                  <span className="pt-sess-day">{group.label}</span>
+                                  <span className="pt-sess-total">
+                                    {group.count} {group.count === 1 ? "session" : "sessions"} ·{" "}
+                                    {group.totalSeconds > 0 ? formatPlaytime(group.totalSeconds) : "0m"}
+                                  </span>
+                                </div>
+                                <ul className="pt-list pt-session-list">
+                                  {group.items.map(session => (
+                                    <li key={session.id} className="pt-session" data-testid="pt-session-row">
+                                      <span
+                                        className="pt-session-time"
+                                        data-tip={`${timeOf(session.startedAt)} – ${timeOf(sessionEnd(session))}`}
+                                        data-tip-sub={shortDate(session.startedAt)}
+                                      >
+                                        {timeOf(session.startedAt)}
+                                      </span>
+                                      <GameIcon
+                                        gameId={session.gameId}
+                                        name={session.name}
+                                        hasIcon={session.icon}
+                                        updatedAt={session.updatedAt}
+                                      />
+                                      <Link className="pt-name" title={session.name} to={`/library/${session.gameId}`}>
+                                        {session.name}
+                                      </Link>
+                                      <span className="pt-session-bar" aria-hidden="true">
+                                        <i
+                                          style={{
+                                            width: `${Math.max(5, Math.round(((Number(session.seconds) || 0) / maxSessionSeconds) * 100))}%`,
+                                          }}
+                                        />
+                                      </span>
+                                      <span className="pt-hours">{Number(session.seconds) > 0 ? formatPlaytime(session.seconds) : "0m"}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            ))}
+                          </div>
+                        </section>
+                      )}
+                    </div>
+                  </section>
+
+                  <section className="pt-sec">
+                    <YearReview key={refresh} filters={filters} />
+                  </section>
+                </>
+              )}
             </>
           )}
 
@@ -685,7 +810,7 @@ export default function PlaytimePage() {
               }}
             />
           )}
-        </>
+        </div>
       )}
     </article>
   );

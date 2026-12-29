@@ -72,6 +72,17 @@ async function main() {
     await page.waitForSelector('[data-testid="playtime-page"]', { timeout: 20000 });
     await page.waitForSelector('[data-testid="pt-total"]', { timeout: 20000 });
 
+    // tabs: Overview is the default, Timeline lives inside Playtime and shows the event feed
+    assert.equal(await page.locator('[data-testid="pt-tab-overview"]').getAttribute("aria-pressed"), "true", "overview tab starts active");
+    await page.locator('[data-testid="pt-tab-timeline"]').click();
+    await page.waitForSelector('[data-testid="timeline-panel"]', { timeout: 10000 });
+    await page.waitForSelector('[data-testid="tl-bar"]', { timeout: 10000 });
+    assert.match(page.url(), /tab=timeline/, "the timeline tab is mirrored in the URL");
+    await page.locator('[data-testid="pt-tab-overview"]').click();
+    await page.waitForSelector('[data-testid="pt-overview"]', { timeout: 10000 });
+    await page.waitForSelector('[data-testid="pt-total"]', { timeout: 10000 });
+    assert.ok(!page.url().includes("tab="), "overview keeps the URL clean");
+
     // KPI tiles
     assert.equal(await text('[data-testid="pt-total"]'), "1h 35m", "total = imported + recorded");
     assert.equal(await text('[data-testid="pt-played"]'), "1", "only games with playtime count");
@@ -218,6 +229,11 @@ async function main() {
     // installation
     await page.locator('[data-testid="pt-filter-installed-missing"]').click();
     await waitSummary("Showing 1 of 12 played games");
+    assert.equal(
+      (await page.locator('[data-testid="pt-chip-installed"]').innerText()).trim(),
+      "Not installed",
+      "an active filter shows as a removable chip"
+    );
     assert.match(await summaryText(), /20m/, "summary shows the filtered playtime");
     assert.equal(await text('[data-testid="pt-played"]'), "1");
     assert.equal(await page.locator('[data-testid="pt-row-0"] .pt-name').innerText(), "Playtime Delta");
@@ -238,6 +254,11 @@ async function main() {
     await pickSelect(page, "pt-filter-store", "Other");
     await waitSummary("Showing 1 of 12 played games");
     assert.match(await text('[data-testid="pt-by-store"]'), /Other 20m 100%/, "breakdown follows the filter");
+    assert.equal(
+      (await page.locator('[data-testid="pt-chip-store"]').innerText()).trim(),
+      "Store: Other",
+      "the store filter gets its own chip"
+    );
     // contradiction → empty state, and its Clear button resets every filter
     await pickSelect(page, "pt-filter-genre", "Shooter");
     await page.waitForSelector('[data-testid="pt-filter-empty"]', { timeout: 8000 });
@@ -251,6 +272,14 @@ async function main() {
     await pickSelect(page, "pt-filter-style", "Local");
     await waitSummary("Showing 1 of 12 played games");
     assert.equal(await page.locator('[data-testid="pt-row-0"] .pt-name').innerText(), "Playtime Delta");
+    // removing the chip clears only that one filter
+    assert.equal((await page.locator('[data-testid="pt-chip-style"]').innerText()).trim(), "Play style: Local");
+    await page.locator('[data-testid="pt-chip-style"]').click();
+    await page.waitForFunction(() => !document.querySelector('[data-testid="pt-filter-summary"]'), null, { timeout: 8000 });
+    assert.match(await page.locator('[data-testid="pt-filter-style"]').innerText(), /All play styles/, "the chip reset its select");
+    assert.equal(await page.locator('[data-testid="pt-filter-chips"]').count(), 0, "the chip row goes away with the last filter");
+    await pickSelect(page, "pt-filter-style", "Local");
+    await waitSummary("Showing 1 of 12 played games");
     await page.locator('[data-testid="pt-filter-clear"]').click();
     await page.waitForFunction(() => !document.querySelector('[data-testid="pt-filter-summary"]'), null, { timeout: 8000 });
     await page.locator('[data-testid="pt-filter-q"]').fill("Delta");
@@ -276,7 +305,7 @@ async function main() {
     assert.ok(overflow <= 1, `page must not scroll horizontally (overflow ${overflow}px)`);
 
     assert.deepEqual(errors, [], "no renderer errors");
-    console.log("playtime page smoke: PASS — KPI tiles, heatmap, session stats/histogram, breakdowns, most played, session preview, year recap, chart tooltips, filters");
+    console.log("playtime page smoke: PASS — Overview/Timeline tabs, summary panel, filter chips, KPI facts, heatmap, session stats/histogram, breakdowns, most played, session preview, year recap, chart tooltips, filters");
   } finally {
     await app.close().catch(() => {});
     rmSync(configDir, { recursive: true, force: true });

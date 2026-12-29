@@ -6,7 +6,6 @@ import {
   Clock,
   Compass,
   Download,
-  History,
   Library,
   LoaderCircle,
   Maximize2,
@@ -39,7 +38,6 @@ const PRIMARY = [
   { to: "/downloads", label: "Downloads", icon: Download },
   { to: "/achievements", label: "Achievements", icon: Trophy },
   { to: "/playtime", label: "Playtime", icon: Clock },
-  { to: "/timeline", label: "Timeline", icon: History },
 ];
 
 const SECONDARY = [

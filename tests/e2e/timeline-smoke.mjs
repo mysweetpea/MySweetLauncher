@@ -84,8 +84,11 @@ async function main() {
     );
     assert.ok(ids.alpha, "fixture game created");
 
-    await page.locator('.nav-item[data-nav-path="/timeline"]').click();
-    await page.waitForSelector('[data-testid="timeline-page"]', { timeout: 20000 });
+    // Timeline is the second tab inside Playtime
+    await page.locator('.nav-item[data-nav-path="/playtime"]').click();
+    await page.waitForSelector('[data-testid="playtime-page"]', { timeout: 20000 });
+    await page.locator('[data-testid="pt-tab-timeline"]').click();
+    await page.waitForSelector('[data-testid="timeline-panel"]', { timeout: 10000 });
     await page.waitForSelector('[data-testid="tl-bar"]', { timeout: 20000 });
     assert.match(await text('[data-testid="tl-summary"]'), /^\d+ events? · \d{4}$/, "defaults to the current year");
 

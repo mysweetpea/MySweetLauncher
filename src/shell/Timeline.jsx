@@ -188,7 +188,7 @@ function EntryRow({ entry, open, onToggle }) {
   return <GameRow entry={entry} />;
 }
 
-export default function TimelinePage() {
+export function TimelinePanel() {
   const now = useMemo(() => new Date(), []);
   const currentYear = now.getFullYear();
   const currentMonth = now.getMonth() + 1;
@@ -569,14 +569,7 @@ export default function TimelinePage() {
   }
 
   return (
-    <article className="page page-wide tl-page" data-testid="timeline-page">
-      <div className="lib-head">
-        <div>
-          <h1 className="page-title">Timeline</h1>
-        </div>
-      </div>
-      <p className="page-lede">What happened when: sessions, achievements, games added and first plays.</p>
-
+    <div className="tl-panel" data-testid="timeline-panel">
       {error ? <p className="form-error">{error}</p> : null}
       {!data && !error ? <p className="page-lede">Loading…</p> : null}
 
@@ -700,6 +693,6 @@ export default function TimelinePage() {
           {content}
         </>
       ) : null}
-    </article>
+    </div>
   );
 }
