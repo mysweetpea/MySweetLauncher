@@ -864,6 +864,7 @@ function registerHandlers() {
   });
   ipcMain.handle("msp:library:duplicates", () => library.findDuplicates(db()));
   ipcMain.handle("msp:library:playtime", (_event, options) => library.playtimeOverview(db(), options || {}));
+  ipcMain.handle("msp:library:timeline", () => library.timelineEvents(db()));
   ipcMain.handle("msp:library:setPlaytime", (_event, payload) => {
     const input = payload && typeof payload === "object" ? payload : {};
     if (typeof input.gameId !== "string" || !input.gameId) throw new Error("Game id is required");

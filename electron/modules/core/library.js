@@ -1847,14 +1847,13 @@ function playableBucket(parsed) {
   return genre && genre.text ? genre.text : "";
 }
 
-/** Store / playable-bucket / play-style labels of every game that has playtime, parsed once. */
+/** Store / playable-bucket / play-style labels of every game, parsed once (Playtime + Timeline). */
 function playtimeCategoriesByGame(db) {
   const byGame = new Map();
   const rows = db
     .prepare(
       `SELECT gc.game_id AS gameId, c.name AS name
        FROM game_categories gc JOIN categories c ON c.id = gc.category_id JOIN games g ON g.id = gc.game_id
-       WHERE g.playtime_seconds > 0
        ORDER BY gc.game_id, c.id`
     )
     .all();
@@ -1981,6 +1980,58 @@ function playtimeBreakdowns(db, categories, scope = { sql: "", params: [] }) {
     genres: ranked(genres, UNCATEGORISED_LABEL),
     styles: ranked(styles, UNCATEGORISED_LABEL),
   };
+}
+
+/**
+ * Everything that happened, one row per event, newest first: recorded sessions, unlocked
+ * achievements, added games and each game's first recorded session. The Timeline page filters
+ * and groups in the renderer (the whole feed is a couple of thousand rows at most).
+ */
+function timelineEvents(db) {
+  const games = new Map(
+    db
+      .prepare(
+        `SELECT g.id, g.name, COALESCE(g.updated_at, '') AS updatedAt,
+                (SELECT 1 FROM media m WHERE m.game_id = g.id AND m.kind = 'icon') AS hasIcon,
+                (SELECT 1 FROM media m WHERE m.game_id = g.id AND m.kind = 'cover') AS hasCover
+         FROM games g`
+      )
+      .all()
+      .map(row => [
+        row.id,
+        { id: row.id, name: row.name, updatedAt: row.updatedAt, hasIcon: !!row.hasIcon, hasCover: !!row.hasCover },
+      ])
+  );
+  const categories = playtimeCategoriesByGame(db);
+  const events = [];
+  const push = (type, row, extra) => {
+    const game = games.get(row.gameId);
+    if (!game || !row.ts) return;
+    const bucket = categories.get(row.gameId);
+    events.push({ type, ts: row.ts, game, stores: bucket && bucket.stores.size ? [...bucket.stores] : [], ...extra });
+  };
+  for (const row of db
+    .prepare("SELECT game_id AS gameId, started_at AS ts, seconds, ended_at AS endedAt FROM play_sessions")
+    .all()) {
+    push("session", row, { seconds: Number(row.seconds) || 0, endedAt: row.endedAt || "" });
+  }
+  for (const row of db
+    .prepare("SELECT game_id AS gameId, MIN(started_at) AS ts FROM play_sessions GROUP BY game_id")
+    .all()) {
+    push("first_played", row, {});
+  }
+  for (const row of db
+    .prepare(
+      "SELECT game_id AS gameId, name, api_name AS apiName, unlocked_at AS ts, COALESCE(icon_unlocked, '') AS icon FROM achievements WHERE unlocked_at IS NOT NULL AND unlocked_at <> ''"
+    )
+    .all()) {
+    push("achievement", row, { name: row.name || "", apiName: row.apiName || "", icon: row.icon });
+  }
+  for (const row of db.prepare("SELECT id AS gameId, created_at AS ts FROM games").all()) {
+    push("game_added", row, {});
+  }
+  events.sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts));
+  return { events };
 }
 
 /** Playtime dashboard aggregates: totals, per-game ranking, sessions, breakdowns and filter facets. */
@@ -2610,6 +2661,7 @@ module.exports = {
   updateGame,
   getManualEdits,
   playtimeOverview,
+  timelineEvents,
   setPlaytime,
   addPlaySession,
   playtimeLockKey,

@@ -30,6 +30,7 @@ const PAGES = [
   ["Downloads", "/downloads", "Downloads"],
   ["Achievements", "/achievements", "Achievements"],
   ["Playtime", "/playtime", "Playtime"],
+  ["Timeline", "/timeline", "Timeline"],
   ["Wishlist", "/wishlist", "Wishlist"],
   ["Plugins", "/plugins", "Plugins"],
   ["Social", "/social", "Social"],
@@ -64,7 +65,7 @@ async function main() {
   await first.page.waitForSelector(".topbar .nav-item", { timeout: 60000 });
 
   assert.equal(await first.page.title(), "MySweetLauncher", "window title");
-  assert.equal(await first.page.locator(".nav-item").count(), 10, "nav items");
+  assert.equal(await first.page.locator(".nav-item").count(), 11, "nav items");
 
   for (const [label, hash, heading] of PAGES) {
     await first.page.locator(`.nav-item[data-nav-path="${hash}"]`).first().click();
@@ -168,7 +169,7 @@ async function main() {
 
   assert.deepEqual(errors, [], `console/page errors:\n${errors.join("\n")}`);
   console.log(
-    `shell smoke: PASS — 10 routes, Settings hub (Appearance merged), IPC info, SQLite v${SCHEMA_VERSION}, theme persisted across restart`
+    `shell smoke: PASS — 11 routes, Settings hub (Appearance merged), IPC info, SQLite v${SCHEMA_VERSION}, theme persisted across restart`
   );
 }
 
