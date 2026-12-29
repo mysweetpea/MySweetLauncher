@@ -8,9 +8,9 @@
   "main": "src/watchdog.js",
   "scripts": {
     "start": "node src/watchdog.js",
-    "build-linux": "pkg src/watchdog.js --config package.json --target node18-linux-x64 --output dist/AscendaraAchievementWatcher",
-    "build-win": "pkg src/watchdog.js --config package.json --target node18-win-x64 --output dist/AscendaraAchievementWatcher.exe",
-    "build-mac": "pkg src/watchdog.js --config package.json --target node18-macos-x64 --output dist/AscendaraAchievementWatcher"
+    "build-linux": "pkg src/watchdog.js --config package.json --target node22-linux-x64 --output dist/AscendaraAchievementWatcher",
+    "build-win": "pkg src/watchdog.js --config package.json --target node22-win-x64 --output dist/AscendaraAchievementWatcher.exe",
+    "build-mac": "pkg src/watchdog.js --config package.json --target node22-macos-x64 --output dist/AscendaraAchievementWatcher"
   },
   "dependencies": {
     "find-up": "^4.1.0",
@@ -21,7 +21,7 @@
     "single-instance": "^0.0.1"
   },
   "devDependencies": {
-    "pkg": "^5.8.1"
+    "@yao-pkg/pkg": "^6.27.0"
   },
   "pkg": {
     "assets": [
