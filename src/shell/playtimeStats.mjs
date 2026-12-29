@@ -27,6 +27,14 @@ export function aggregateByDate(rows, field = "seconds") {
   return byDate;
 }
 
+/** True when any Playtime filter (installation, store, genre, play style, name) would narrow the set. */
+export function hasActiveFilters(filters) {
+  if (!filters || typeof filters !== "object") return false;
+  return Boolean(
+    (filters.installed && filters.installed !== "all") || filters.store || filters.genre || filters.style || filters.q
+  );
+}
+
 /** "1 session" / "3 sessions". */
 export const sessionCountLabel = count => `${count} ${count === 1 ? "session" : "sessions"}`;
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { formatPlaytime } from "./playtimeFormat.mjs";
 import { GameIcon } from "./GameIcon.jsx";
-import { MONTHS_SHORT } from "./playtimeStats.mjs";
+import { MONTHS_SHORT, hasActiveFilters } from "./playtimeStats.mjs";
 
 const hours = seconds => {
   const s = Number(seconds) || 0;
@@ -17,9 +17,7 @@ export function YearReview({ filters }) {
   const currentYear = new Date().getFullYear();
   const [year, setYear] = useState(currentYear);
   const [data, setData] = useState(null);
-  const filtersActive = Boolean(
-    filters && (filters.installed !== "all" || filters.store || filters.genre || filters.style || filters.q)
-  );
+  const filtersActive = hasActiveFilters(filters);
 
   useEffect(() => {
     let cancelled = false;

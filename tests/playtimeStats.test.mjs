@@ -6,6 +6,7 @@ import {
   heatmapWeeks,
   longestStreak,
   groupSessionsByDay,
+  hasActiveFilters,
   playTip,
   sessionCountLabel,
   wholeShares,
@@ -134,4 +135,8 @@ test("aggregateByDate sums any numeric field and tooltip helpers read consistent
   assert.equal(playTip(0, 0), "No play");
   assert.equal(playTip(1200, 0), "20m", "a day without session rows shows playtime only");
   assert.equal(playTip(1200, 2), "20m · 2 sessions");
+  assert.equal(hasActiveFilters(null), false);
+  assert.equal(hasActiveFilters({ installed: "all", store: "", genre: "", style: "", q: "" }), false);
+  assert.equal(hasActiveFilters({ store: "Steam" }), true, "a partial filters object still reports active");
+  assert.equal(hasActiveFilters({ installed: "missing" }), true);
 });

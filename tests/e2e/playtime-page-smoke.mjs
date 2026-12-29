@@ -163,7 +163,7 @@ async function main() {
     );
     assert.match(
       await hoverTip('[data-testid="pt-session-lengths"] .pt-hist-col:not(.is-zero)'),
-      /^(<1m|\d+-\d+m|\d+-\d+h|\d+h\+)\s*\n?\s*\d+ sessions?$/,
+      /^(<1m|\d+-\d+m|\d+-\d+h|\d+h\+)\s+\d+ sessions?$/,
       "histogram column tooltip shows its bucket label and count"
     );
     assert.match(

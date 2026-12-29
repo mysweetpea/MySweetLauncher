@@ -12,6 +12,7 @@ import {
   dateFromKey,
   dayFullLabel,
   groupSessionsByDay,
+  hasActiveFilters,
   heatmapWeeks,
   longestStreak,
   playTip,
@@ -319,9 +320,7 @@ export default function PlaytimePage() {
     setFilters(EMPTY_FILTERS);
     setQInput("");
   };
-  const filtersActive = Boolean(
-    filters.installed !== "all" || filters.store || filters.genre || filters.style || filters.q
-  );
+  const filtersActive = hasActiveFilters(filters);
 
   // launch-only rows (play_count > 0, zero seconds) are not "played" — the ranking keeps games
   // with recorded playtime so rows and the "N games with playtime" header agree
