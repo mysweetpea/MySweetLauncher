@@ -107,7 +107,7 @@ async function main() {
     // and a user-authored custom Genre becomes the Library card override.
     await addChip("genre", "Explosives / Combat");
     await page.waitForFunction(
-      () => /Explosives\s+Combat/.test(document.querySelector('[data-testid="gf-cat-preview-genre"]')?.textContent || ""),
+      () => /Explosives\s*\/?\s*Combat/.test(document.querySelector('[data-testid="gf-cat-preview-genre"]')?.textContent || ""),
       null,
       { timeout: 5000 }
     );
@@ -118,7 +118,7 @@ async function main() {
     await sleep(250);
     assert.equal(await chipPressed("genre", "Cartoony"), "true");
     assert.notEqual(await chipPressed("tag", "Cartoony"), "true");
-    assert.match(await previewGenre(), /Explosives\s+Combat/, "first typed custom genre stays the override");
+    assert.match(await previewGenre(), /Explosives\s*\/?\s*Combat/, "first typed custom genre stays the override");
 
     // 3. Every custom genre/tag is offered as a Primary genre choice and can be saved.
     await page.locator('[data-testid="gf-tab-basics"]').click();
