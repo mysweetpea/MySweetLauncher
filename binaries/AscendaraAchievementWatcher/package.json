@@ -1,4 +1,7 @@
 {
+  "resolutions": {
+    "picomatch": "^2.3.2"
+  },
   "name": "ascendara-achievement-watcher",
   "version": "1.0.0",
   "description": "Achievement watcher for Ascendara",
