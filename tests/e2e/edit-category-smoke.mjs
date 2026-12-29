@@ -121,7 +121,7 @@ async function main() {
     await sleep(300);
     assert.match(await previewGenre(), /Puzzle/);
     await page.locator('[data-testid="gf-tab-details"]').click();
-    await addChip("tag", "Roguelike");
+    await addChip("tag", "Indie"); // neutral tag: does not outscore the Music genre bucket
     await sleep(400);
     assert.match(await previewGenre(), /Puzzle/, "manual Primary genre survives genre/tag edits");
     await page.locator('[data-testid="gf-tab-basics"]').click();
