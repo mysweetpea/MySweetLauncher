@@ -297,6 +297,82 @@ async function main() {
       { timeout: 8000 }
     );
 
+    // ---- game activity drill-in: clicking a game in Playtime opens its per-game month view
+    // Alpha now holds 11 sessions: today 1,380s / 4, yesterday 900s / 6, three days ago 300s / 1.
+    // A run across New Year can split those days over two months, so the expectations follow the
+    // fixture's own local dates.
+    const todayKey = daysAgo(0);
+    const monthOf = key => key.slice(0, 7);
+    const monthKeys = [...new Set([daysAgo(0), daysAgo(1), daysAgo(3)].map(monthOf))].sort();
+    const latestKey = monthKeys[monthKeys.length - 1];
+    const latestSeconds =
+      (monthOf(todayKey) === latestKey ? 1380 : 0) +
+      (monthOf(daysAgo(1)) === latestKey ? 900 : 0) +
+      (monthOf(daysAgo(3)) === latestKey ? 300 : 0);
+    const latestSessions =
+      (monthOf(todayKey) === latestKey ? 4 : 0) +
+      (monthOf(daysAgo(1)) === latestKey ? 6 : 0) +
+      (monthOf(daysAgo(3)) === latestKey ? 1 : 0);
+    const latestDays =
+      (monthOf(todayKey) === latestKey ? 1 : 0) +
+      (monthOf(daysAgo(1)) === latestKey ? 1 : 0) +
+      (monthOf(daysAgo(3)) === latestKey ? 1 : 0);
+    const latestTitle = new Date(Number(latestKey.slice(0, 4)), Number(latestKey.slice(5, 7)) - 1, 1).toLocaleDateString(undefined, {
+      month: "long",
+      year: "numeric",
+    });
+
+    await page.locator('[data-testid="pt-row-0"]').click();
+    await page.waitForSelector('[data-testid="pt-game-activity"]', { timeout: 10000 });
+    await page.waitForSelector('[data-testid="ga-day-chart"]', { timeout: 10000 });
+    assert.match(page.url(), /game=/, "the open game is mirrored in the URL");
+    assert.equal(await text('[data-testid="ga-name"]'), "Playtime Alpha", "the drill-in names the game");
+    assert.match(await text('[data-testid="ga-sub"]'), /1h 43m all time · 11 tracked sessions/, "header summarises all-time play");
+    assert.match(await text('[data-testid="ga-imported"]'), /1h imported/, "imported remainder is still called out");
+    assert.equal(await text('[data-testid="ga-month"]'), latestTitle, "opens on the latest month with play");
+    assert.equal(
+      await text('[data-testid="ga-month-total"]'),
+      `${formatPlaytime(latestSeconds)} · ${latestSessions} ${latestSessions === 1 ? "session" : "sessions"}`
+    );
+    assert.equal(await page.locator('[data-testid="ga-session"]').count(), latestSessions, "one row per session in the month");
+    assert.equal(await text('[data-testid="ga-active-days"]'), String(latestDays), "days played in the month");
+    assert.equal(await text('[data-testid="ga-total-sessions"]'), "11", "all-time sessions");
+    assert.equal(await text('[data-testid="ga-average"]'), formatPlaytime(Math.round(latestSeconds / latestSessions)));
+    assert.equal(
+      await page.locator('[data-testid="ga-day-chart"] .ga-col').count(),
+      new Date(Number(latestKey.slice(0, 4)), Number(latestKey.slice(5, 7)), 0).getDate(),
+      "one bar per calendar day"
+    );
+    if (monthKeys.length > 1) {
+      // across a month boundary: the stepper walks back to the earlier month
+      const earlier = monthKeys[0];
+      const earlierSeconds =
+        (monthOf(daysAgo(3)) === earlier ? 300 : 0) + (monthOf(daysAgo(1)) === earlier ? 900 : 0) + (monthOf(todayKey) === earlier ? 1380 : 0);
+      await page.locator('[data-testid="ga-prev"]').click();
+      await page.waitForFunction(
+        title => (document.querySelector('[data-testid="ga-month"]')?.innerText || "").trim() === title,
+        new Date(Number(earlier.slice(0, 4)), Number(earlier.slice(5, 7)) - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" }),
+        { timeout: 5000 }
+      );
+      assert.match(await text('[data-testid="ga-month-total"]'), new RegExp(`^${formatPlaytime(earlierSeconds)}`), "stepper shows the earlier month's total");
+      assert.equal(await page.locator('[data-testid="ga-next"]').isDisabled(), false, "next re-enables");
+      assert.equal(await page.locator(`[data-testid="ga-strip-${earlier}"]`).getAttribute("class").then(c => /\bis-current\b/.test(c)), true, "the strip marks the open month");
+    } else {
+      assert.equal(await page.locator('[data-testid="ga-prev"]').count(), 0, "a single played month shows no stepper arrows");
+      assert.equal(await page.locator('[data-testid="ga-month-strip"]').count(), 0, "a single played month hides the by-month card");
+    }
+    // day-chart tooltip names the day with its playtime and sessions
+    assert.match(await hoverTip(`[data-testid="ga-day-chart"] .ga-col[data-date="${todayKey}"]`), /· 4 sessions?\b/, "day bar tooltip");
+    await page.locator('[data-testid="ga-back"]').click();
+    await page.waitForSelector('[data-testid="pt-overview"]', { timeout: 10000 });
+    assert.ok(!page.url().includes("game="), "back clears the game param");
+    // session rows are drill-in links too
+    await page.locator('[data-testid="pt-session-row"] .pt-name').first().click();
+    await page.waitForSelector('[data-testid="pt-game-activity"]', { timeout: 10000 });
+    assert.equal(await text('[data-testid="ga-name"]'), "Playtime Alpha", "a session row opens the same view");
+    await page.locator('[data-testid="ga-back"]').click();
+    await page.waitForSelector('[data-testid="pt-overview"]', { timeout: 10000 });
+
     // nothing overflows the page scroller horizontally
     const overflow = await page.evaluate(() => {
       const scroller = document.querySelector(".content");
@@ -305,7 +381,7 @@ async function main() {
     assert.ok(overflow <= 1, `page must not scroll horizontally (overflow ${overflow}px)`);
 
     assert.deepEqual(errors, [], "no renderer errors");
-    console.log("playtime page smoke: PASS — Overview/Timeline tabs, summary panel, filter chips, KPI facts, heatmap, session stats/histogram, breakdowns, most played, session preview, year recap, chart tooltips, filters");
+    console.log("playtime page smoke: PASS — Overview/Timeline tabs, summary panel, filter chips, KPI facts, heatmap, session stats/histogram, breakdowns, most played, session preview, year recap, chart tooltips, filters, game activity drill-in");
   } finally {
     await app.close().catch(() => {});
     rmSync(configDir, { recursive: true, force: true });

@@ -5,6 +5,7 @@ import { cleanError } from "./GameForm.jsx";
 import { formatPlaytime } from "./playtimeFormat.mjs";
 import PlaytimeDialog from "./PlaytimeDialog.jsx";
 import { GameIcon } from "./GameIcon.jsx";
+import GameActivity from "./GameActivity.jsx";
 import { TimelinePanel } from "./Timeline.jsx";
 import { YearReview } from "./yearReview.jsx";
 import {
@@ -362,16 +363,27 @@ function SessionsCard({ data }) {
 export default function PlaytimePage() {
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") === TIMELINE_TAB ? TIMELINE_TAB : "overview";
-  const setTab = next =>
+  const gameId = params.get("game") || "";
+  const editParams = mutate =>
     setParams(
       prev => {
         const nextParams = new URLSearchParams(prev);
-        if (next === TIMELINE_TAB) nextParams.set("tab", TIMELINE_TAB);
-        else nextParams.delete("tab");
+        mutate(nextParams);
         return nextParams;
       },
       { replace: true }
     );
+  const setTab = next =>
+    editParams(nextParams => {
+      nextParams.delete("game");
+      if (next === TIMELINE_TAB) nextParams.set("tab", TIMELINE_TAB);
+      else nextParams.delete("tab");
+    });
+  const openGame = id => editParams(nextParams => {
+    nextParams.set("game", id);
+    nextParams.delete("tab");
+  });
+  const closeGame = () => editParams(nextParams => nextParams.delete("game"));
 
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
@@ -468,6 +480,8 @@ export default function PlaytimePage() {
 
       {tab === TIMELINE_TAB ? (
         <TimelinePanel />
+      ) : gameId ? (
+        <GameActivity gameId={gameId} onBack={closeGame} onChanged={() => setRefresh(value => value + 1)} />
       ) : (
         <div className="pt-panel" data-testid="pt-overview">
           {error && <p className="form-error">{error}</p>}
@@ -598,12 +612,19 @@ export default function PlaytimePage() {
                       </div>
                       <div className="pt-fact pt-fact-top">
                         <span className="pt-fact-label">Most played</span>
-                        <span className="pt-topline">
+                        <button
+                          type="button"
+                          className="pt-topline pt-topline-btn"
+                          disabled={!top}
+                          title={top ? `Open ${top.name} activity` : undefined}
+                          data-testid="pt-top-open"
+                          onClick={() => top && openGame(top.id)}
+                        >
                           {top ? <GameIcon gameId={top.id} name={top.name} hasIcon={top.icon} updatedAt={top.updatedAt} /> : null}
-                          <strong className="pt-topline-name" data-testid="pt-top" title={top ? top.name : undefined}>
+                          <strong className="pt-topline-name" data-testid="pt-top">
                             {top ? top.name : "None yet"}
                           </strong>
-                        </span>
+                        </button>
                         <span className="pt-fact-sub">
                           {top
                             ? `${formatPlaytime(top.seconds)} · ${shareLabel(top.seconds, Number(data.totalSeconds) || 0)} of total`
@@ -689,12 +710,25 @@ export default function PlaytimePage() {
                         )}
                         <ul className="pt-list">
                           {shownGames.map((game, index) => (
-                            <li key={game.id} className="pt-row" data-testid={`pt-row-${index}`}>
+                            <li
+                              key={game.id}
+                              className="pt-row is-clickable"
+                              data-testid={`pt-row-${index}`}
+                              onClick={() => openGame(game.id)}
+                            >
                               <span className="pt-rank">{index + 1}</span>
                               <GameIcon gameId={game.id} name={game.name} hasIcon={game.icon} updatedAt={game.updatedAt} />
-                              <Link className="pt-name" title={game.name} to={`/library/${game.id}`}>
+                              <button
+                                type="button"
+                                className="pt-name pt-name-btn"
+                                title={`Open ${game.name} activity`}
+                                onClick={event => {
+                                  event.stopPropagation();
+                                  openGame(game.id);
+                                }}
+                              >
                                 {game.name}
-                              </Link>
+                              </button>
                               <span className="pt-bar" aria-hidden="true">
                                 {/* bar length is the share of total playtime, matching the share label */}
                                 <i style={{ width: `${barWidth(game.seconds, data.totalSeconds, 1.2)}%` }} />
@@ -708,14 +742,15 @@ export default function PlaytimePage() {
                                 data-testid={`pt-edit-${index}`}
                                 aria-label={`Correct playtime for ${game.name}`}
                                 title="Correct playtime"
-                                onClick={() =>
+                                onClick={event => {
+                                  event.stopPropagation();
                                   setEditing({
                                     id: game.id,
                                     name: game.name,
                                     playtimeSeconds: game.seconds,
                                     playCount: game.playCount,
-                                  })
-                                }
+                                  });
+                                }}
                               >
                                 <Pencil size={12} aria-hidden="true" />
                               </button>
@@ -768,7 +803,12 @@ export default function PlaytimePage() {
                                 </div>
                                 <ul className="pt-list pt-session-list">
                                   {group.items.map(session => (
-                                    <li key={session.id} className="pt-session" data-testid="pt-session-row">
+                                    <li
+                                      key={session.id}
+                                      className="pt-session is-clickable"
+                                      data-testid="pt-session-row"
+                                      onClick={() => openGame(session.gameId)}
+                                    >
                                       <span
                                         className="pt-session-time"
                                         data-tip={`${timeOf(session.startedAt)} – ${timeOf(sessionEnd(session))}`}
@@ -782,9 +822,17 @@ export default function PlaytimePage() {
                                         hasIcon={session.icon}
                                         updatedAt={session.updatedAt}
                                       />
-                                      <Link className="pt-name" title={session.name} to={`/library/${session.gameId}`}>
+                                      <button
+                                        type="button"
+                                        className="pt-name pt-name-btn"
+                                        title={`Open ${session.name} activity`}
+                                        onClick={event => {
+                                          event.stopPropagation();
+                                          openGame(session.gameId);
+                                        }}
+                                      >
                                         {session.name}
-                                      </Link>
+                                      </button>
                                       <span className="pt-session-bar" aria-hidden="true">
                                         <i
                                           style={{

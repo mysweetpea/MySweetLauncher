@@ -76,6 +76,7 @@ contextBridge.exposeInMainWorld("electron", {
       bulkDelete: ids => ipcRenderer.invoke("msp:library:bulkDelete", ids),
       playtime: options => ipcRenderer.invoke("msp:library:playtime", options || {}),
       timeline: () => ipcRenderer.invoke("msp:library:timeline"),
+      gameActivity: id => ipcRenderer.invoke("msp:library:gameActivity", id),
       setPlaytime: payload => ipcRenderer.invoke("msp:library:setPlaytime", payload),
       addPlaySession: payload => ipcRenderer.invoke("msp:library:addPlaySession", payload),
       duplicates: () => ipcRenderer.invoke("msp:library:duplicates"),

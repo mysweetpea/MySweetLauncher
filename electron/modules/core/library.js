@@ -2043,6 +2043,49 @@ function timelineEvents(db) {
   return { events: events.map(item => item.event) };
 }
 
+/**
+ * One game's recorded play for the Playtime drill-in: identity, every active calendar day (the
+ * same local-day buckets the charts use) and its sessions, newest first.
+ * ponytail: sessions capped at the 500 newest — a single game past 500 recorded sessions would
+ * truncate its oldest month's log (the day/month totals come from the day buckets, so they stay
+ * exact); raise the limit or page by month if that ever bites.
+ */
+function gameActivity(db, id) {
+  if (typeof id !== "string" || !id) return null;
+  const row = db
+    .prepare(
+      `SELECT g.id, g.name, g.playtime_seconds AS playtimeSeconds, g.play_count AS playCount,
+              g.last_played_at AS lastPlayedAt, COALESCE(g.updated_at, '') AS updatedAt,
+              (SELECT 1 FROM media m WHERE m.game_id = g.id AND m.kind = 'icon') AS hasIcon
+       FROM games g WHERE g.id = ?`
+    )
+    .get(id);
+  if (!row) return null;
+  const activity = db
+    .prepare(
+      "SELECT date(started_at, 'localtime') AS date, SUM(seconds) AS seconds, COUNT(*) AS sessions FROM play_sessions WHERE game_id = ? GROUP BY date(started_at, 'localtime') ORDER BY date"
+    )
+    .all(id)
+    .map(r => ({ date: r.date, seconds: Number(r.seconds) || 0, sessions: Number(r.sessions) || 0 }));
+  const sessions = db
+    .prepare("SELECT id, started_at AS startedAt, ended_at AS endedAt, seconds FROM play_sessions WHERE game_id = ? ORDER BY started_at DESC LIMIT 500")
+    .all(id)
+    .map(r => ({ id: Number(r.id), startedAt: r.startedAt, endedAt: r.endedAt || "", seconds: Number(r.seconds) || 0 }));
+  return {
+    game: {
+      id: row.id,
+      name: row.name,
+      playtimeSeconds: Number(row.playtimeSeconds) || 0,
+      playCount: Number(row.playCount) || 0,
+      lastPlayedAt: row.lastPlayedAt || "",
+      updatedAt: row.updatedAt,
+      hasIcon: !!row.hasIcon,
+    },
+    activity,
+    sessions,
+  };
+}
+
 /** Playtime dashboard aggregates: totals, per-game ranking, sessions, breakdowns and filter facets. */
 function playtimeOverview(db, options = {}) {
   const allSessions = Boolean(options && options.all);
@@ -2671,6 +2714,7 @@ module.exports = {
   getManualEdits,
   playtimeOverview,
   timelineEvents,
+  gameActivity,
   setPlaytime,
   addPlaySession,
   playtimeLockKey,
