@@ -363,7 +363,7 @@ pub fn list(primary: &Path, kind: Kind) -> Result<Listing> {
             let mut archive = zip::ZipArchive::new(io::BufReader::new(open_reader(primary)?)).map_err(zip_error)?;
             for index in 0..archive.len() {
                 let entry = archive.by_index_raw(index).map_err(zip_error)?;
-                if !entry.is_dir() && !entry.is_symlink() && wanted_member(entry.name()) {
+                if !entry.is_dir() && !entry.is_symlink() && entry.name().map(|n| wanted_member(&n)).unwrap_or(false) {
                     listing.files += 1;
                     listing.bytes += entry.size();
                 }
@@ -504,7 +504,7 @@ impl Extractor<'_> {
             self.stop.check()?;
             let (name, is_dir, is_link, encrypted) = {
                 let raw = archive.by_index_raw(index).map_err(zip_error)?;
-                (raw.name().to_string(), raw.is_dir(), raw.is_symlink(), raw.encrypted())
+                (raw.name().map(|n| n.into_owned()).unwrap_or_default(), raw.is_dir(), raw.is_symlink(), raw.encrypted())
             };
             if is_dir || !wanted_member(&name) {
                 continue;
