@@ -772,6 +772,9 @@ function getGame(db, id) {
     : null;
 
   const bucketManualRow = db.prepare("SELECT value FROM kv WHERE key = ?").get(bucketManualKey(id));
+  const sessionSummary = db
+    .prepare("SELECT COUNT(*) AS n, COALESCE(MAX(seconds), 0) AS longest FROM play_sessions WHERE game_id = ?")
+    .get(id);
   const bucketManual = bucketManualRow ? bucketManualRow.value === "1" : null;
   let tagVotes = null;
   const tagVotesRow = db.prepare("SELECT value FROM kv WHERE key = ?").get(tagVotesKey(id));
@@ -829,6 +832,8 @@ function getGame(db, id) {
     launchConfig,
     imported,
     steam: steamIdentity(db, id, links, imported),
+    sessionCount: Number(sessionSummary.n) || 0,
+    sessionLongestSeconds: Number(sessionSummary.longest) || 0,
     sessions: db
       .prepare(
         "SELECT id, started_at, ended_at, seconds FROM play_sessions WHERE game_id = ? ORDER BY started_at DESC LIMIT 10"
@@ -840,9 +845,11 @@ function getGame(db, id) {
         endedAt: r.ended_at,
         seconds: Number(r.seconds),
       })),
+    // LOCAL calendar days — the same day buckets the session list shows, so an evening session
+    // never lands on tomorrow's bar in UTC.
     activity: db
       .prepare(
-        "SELECT substr(started_at, 1, 10) AS date, SUM(seconds) AS seconds FROM play_sessions WHERE game_id = ? GROUP BY substr(started_at, 1, 10) ORDER BY date"
+        "SELECT date(started_at, 'localtime') AS date, SUM(seconds) AS seconds FROM play_sessions WHERE game_id = ? GROUP BY date(started_at, 'localtime') ORDER BY date"
       )
       .all(id)
       .map(r => ({ date: r.date, seconds: Number(r.seconds) })),
@@ -1334,7 +1341,11 @@ async function verifyInstallations(db) {
 function yearReview(db, yearParam) {
   const year = Number(yearParam) || new Date().getFullYear();
   const yearText = String(year);
-  const sessions = db.prepare("SELECT game_id, seconds, started_at FROM play_sessions WHERE substr(started_at, 1, 4) = ?").all(yearText);
+  const sessions = db
+    .prepare(
+      "SELECT game_id, seconds, date(started_at, 'localtime') AS day FROM play_sessions WHERE substr(date(started_at, 'localtime'), 1, 4) = ?"
+    )
+    .all(yearText);
   const names = new Map(db.prepare("SELECT id, name FROM games").all().map(row => [row.id, row.name]));
   const iconMeta = new Map(
     db
@@ -1353,9 +1364,10 @@ function yearReview(db, yearParam) {
     const seconds = Number(row.seconds) || 0;
     totalSeconds += seconds;
     perGame.set(row.game_id, (perGame.get(row.game_id) || 0) + seconds);
-    const month = Number(String(row.started_at).slice(5, 7)) - 1;
+    const day = String(row.day || "");
+    const month = Number(day.slice(5, 7)) - 1;
     if (month >= 0 && month < 12) monthly[month] += seconds;
-    days.add(String(row.started_at).slice(0, 10));
+    if (day) days.add(day);
   }
   const top = [...perGame.entries()]
     .sort((a, b) => b[1] - a[1])
@@ -1367,8 +1379,8 @@ function yearReview(db, yearParam) {
       icon: iconMeta.has(id),
       updatedAt: iconMeta.get(id) || "",
     }));
-  const achievementsUnlocked = Number(db.prepare("SELECT COUNT(*) AS n FROM achievements WHERE substr(unlocked_at, 1, 4) = ?").get(yearText).n) || 0;
-  const gamesAdded = Number(db.prepare("SELECT COUNT(*) AS n FROM games WHERE substr(created_at, 1, 4) = ?").get(yearText).n) || 0;
+  const achievementsUnlocked = Number(db.prepare("SELECT COUNT(*) AS n FROM achievements WHERE substr(date(unlocked_at, 'localtime'), 1, 4) = ?").get(yearText).n) || 0;
+  const gamesAdded = Number(db.prepare("SELECT COUNT(*) AS n FROM games WHERE substr(date(created_at, 'localtime'), 1, 4) = ?").get(yearText).n) || 0;
   // Totals imported from Playnite/Game Scrobbler carry no session dates, so they never enter the
   // monthly histogram — report them separately instead of pretending the year was idle.
   // all-time totals minus all recorded sessions (not year-scoped: imported totals carry no dates)
@@ -1902,7 +1914,7 @@ function playtimeOverview(db, options = {}) {
   const tracked = db
     .prepare(
       `SELECT COALESCE(SUM(s.seconds), 0) AS seconds, COUNT(*) AS count, MAX(s.started_at) AS last,
-              COALESCE(MAX(s.seconds), 0) AS longest, COUNT(DISTINCT substr(s.started_at, 1, 10)) AS days
+              COALESCE(MAX(s.seconds), 0) AS longest, COUNT(DISTINCT date(s.started_at, 'localtime')) AS days
        FROM play_sessions s JOIN games g ON g.id = s.game_id`
     )
     .get();
@@ -1932,6 +1944,35 @@ function playtimeOverview(db, options = {}) {
     }));
   const totalSeconds = Number(totals.seconds);
   const trackedSeconds = Number(tracked.seconds);
+  // Local calendar days: the heatmap, streaks and the session list all agree on which day a
+  // 9 pm session belongs to.
+  const daily = db
+    .prepare(
+      `SELECT date(s.started_at, 'localtime') AS date, SUM(s.seconds) AS seconds, COUNT(*) AS sessions
+       FROM play_sessions s JOIN games g ON g.id = s.game_id
+       GROUP BY date(s.started_at, 'localtime') ORDER BY date`
+    )
+    .all()
+    .map(r => ({ date: r.date, seconds: Number(r.seconds) || 0, sessions: Number(r.sessions) || 0 }));
+  const bucketRow =
+    db
+      .prepare(
+        `SELECT
+         COUNT(DISTINCT s.game_id) AS games,
+         SUM(CASE WHEN s.seconds < 60 THEN 1 ELSE 0 END) AS lt1m,
+         SUM(CASE WHEN s.seconds >= 60 AND s.seconds < 300 THEN 1 ELSE 0 END) AS m1to5,
+         SUM(CASE WHEN s.seconds >= 300 AND s.seconds < 900 THEN 1 ELSE 0 END) AS m5to15,
+         SUM(CASE WHEN s.seconds >= 900 AND s.seconds < 1800 THEN 1 ELSE 0 END) AS m15to30,
+         SUM(CASE WHEN s.seconds >= 1800 AND s.seconds < 3600 THEN 1 ELSE 0 END) AS m30to60,
+         SUM(CASE WHEN s.seconds >= 3600 AND s.seconds < 7200 THEN 1 ELSE 0 END) AS h1to2,
+         SUM(CASE WHEN s.seconds >= 7200 THEN 1 ELSE 0 END) AS h2plus
+       FROM play_sessions s JOIN games g ON g.id = s.game_id`
+    )
+    .get() || {};
+  const sessionBuckets = ["lt1m", "m1to5", "m5to15", "m15to30", "m30to60", "h1to2", "h2plus"].map(key => ({
+    key,
+    count: Number(bucketRow[key]) || 0,
+  }));
   return {
     totalSeconds,
     trackedSeconds,
@@ -1949,6 +1990,9 @@ function playtimeOverview(db, options = {}) {
     },
     playedGames: Number(totals.played),
     launches: Number(totals.launches),
+    daily,
+    sessionBuckets,
+    sessionsGames: Number(bucketRow.games) || 0,
     ...playtimeBreakdowns(db),
     games,
     sessions,
@@ -1991,8 +2035,12 @@ function addPlaySession(db, gameId, input = {}) {
   if (!game) fail("Game not found");
   const date = String(input.date || "").trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) fail("Date must be YYYY-MM-DD");
-  const start = new Date(`${date}T12:00:00.000Z`);
-  if (Number.isNaN(start.getTime()) || start.toISOString().slice(0, 10) !== date) {
+  const [year, month, day] = date.split("-").map(Number);
+  // Local noon: the session lands on the local calendar day the user picked in every timezone
+  // (12:00 UTC would roll to the next local day at UTC+12/+13 and across New Year in yearReview).
+  const start = new Date(2000, month - 1, day, 12, 0, 0);
+  start.setFullYear(year); // setFullYear keeps years 0-99 literal (the Date constructor maps them to 1900+)
+  if (start.getFullYear() !== year || start.getMonth() !== month - 1 || start.getDate() !== day) {
     fail("Date is not a real calendar day");
   }
   if (start.getTime() > Date.now() + SESSION_FUTURE_TOLERANCE_MS) fail("Date cannot be in the future");

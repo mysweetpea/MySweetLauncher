@@ -2,6 +2,16 @@
  * Pure helpers behind the game detail page (PlayniteDetail.jsx).
  * Kept framework-free so the logic can be unit-tested with node:test.
  */
+import {
+  MONTHS_SHORT,
+  addDays as shiftDays,
+  aggregateByDate,
+  dateFromKey as keyToDate,
+  dayFullLabel as longDay,
+  dayLabel as shortDay,
+  localDateKey as localKey,
+  startOfDay as localStart,
+} from "./playtimeStats.mjs";
 
 /** Steam appid for a library game: imported Steam id → Steam link → achievements link. */
 export function resolveAppId(game, achState) {
@@ -194,47 +204,198 @@ export function compareBuilds(installed, latest) {
   return { state: "untracked", label: "Installed build not tracked" };
 }
 
-/** Playtime aggregates for the Activity tab. */
-export function activitySummary(activity, sessions, totalSeconds, playCount) {
-  const day = 86400000;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const weekStart = today.getTime() - 6 * day;
-  let weekSeconds = 0;
-  for (const row of Array.isArray(activity) ? activity : []) {
-    const stamp = new Date(`${row.date}T00:00:00`).getTime();
-    if (!Number.isNaN(stamp) && stamp >= weekStart) weekSeconds += Number(row.seconds) || 0;
-  }
-  const durations = (Array.isArray(sessions) ? sessions : []).map(item => Number(item.seconds) || 0);
-  const longest = durations.length ? Math.max(...durations) : 0;
-  const count = Number(playCount) || durations.length;
-  const total = Number(totalSeconds) || 0;
-  return {
-    weekSeconds,
-    longestSeconds: longest,
-    averageSeconds: count > 0 ? Math.round(total / count) : 0,
-  };
-}
-
-/** Executable file name shown in the hero stats strip (empty for steam:// launch URIs). */
 /**
- * Zero-padded day window for the Overview sparkline. Buckets use the same UTC dates as
- * play_sessions (substr(started_at, 1, 10)); the window ends today or on the latest recorded
- * day, whichever is later (evening sessions can land on the next UTC day).
+ * Zero-padded day window for the Overview sparkline. Buckets use the same LOCAL calendar days
+ * as the main process records activity under (date(started_at, 'localtime')); the window ends
+ * today or on the latest recorded day, whichever is later.
  */
 export function activityWindow(activity, days = 14, now = new Date()) {
-  const byDate = new Map((Array.isArray(activity) ? activity : []).map(row => [row.date, Number(row.seconds) || 0]));
+  const byDate = aggregateByDate(activity);
   if (!byDate.size) return [];
-  const iso = date => date.toISOString().slice(0, 10);
-  const today = iso(now);
+  const today = localStart(now);
+  const todayKey = localKey(today);
   const latest = [...byDate.keys()].sort().pop();
-  const end = new Date(`${latest > today ? latest : today}T00:00:00Z`);
+  const end = latest > todayKey ? keyToDate(latest) : today;
   const rows = [];
   for (let back = days - 1; back >= 0; back -= 1) {
-    const key = iso(new Date(end.getTime() - back * 86400000));
+    const key = localKey(shiftDays(end, -back));
     rows.push({ date: key, seconds: byDate.get(key) || 0 });
   }
   return rows;
+}
+
+const CHART_STEPS_MINUTES = [
+  1, 2, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480, 600, 720, 900, 1080, 1440, 2160, 2880,
+  4320, 5760, 7200, 10080, 14400, 20160, 30240, 43200, 60480, 86400, 129600, 259200, 525600,
+];
+
+/** Two-tick scale (0 / mid / top) rounded up to a friendly minute step. */
+export function niceChartScale(maxSeconds) {
+  const peakMinutes = Math.max(0, Number(maxSeconds) || 0) / 60;
+  if (peakMinutes <= 0) return { maxSeconds: 120, midSeconds: 60 };
+  const target = peakMinutes * 1.1;
+  let step = CHART_STEPS_MINUTES[CHART_STEPS_MINUTES.length - 1];
+  for (const candidate of CHART_STEPS_MINUTES) {
+    if (candidate * 2 >= target) {
+      step = candidate;
+      break;
+    }
+  }
+  return { maxSeconds: step * 2 * 60, midSeconds: step * 60 };
+}
+
+function dayBucket(key, date, seconds, todayKey) {
+  return { key, label: shortDay(date), fullLabel: longDay(date), seconds, isToday: key === todayKey };
+}
+
+/**
+ * Bars for the detail Activity chart. `period`: "7d" | "30d" (daily, padded to today) or
+ * "all" (first recorded day → latest recorded day; daily, weekly, monthly or yearly depending
+ * on the span, so the chart never grows past ~80 columns).
+ */
+export function activityChartData(activity, period = "30d", now = new Date()) {
+  const byDate = aggregateByDate(activity);
+  const empty = { period, granularity: "day", buckets: [], totalSeconds: 0, best: null, scale: niceChartScale(0) };
+  if (!byDate.size) return empty;
+  const keys = [...byDate.keys()].sort();
+  // "First/last recorded day" means a day with positive play — a zero-second row (interrupted
+  // launch) must not stretch the all-time range or leave an empty trailing bar.
+  const active = keys.filter(key => (byDate.get(key) || 0) > 0);
+  const today = localStart(now);
+  const todayKey = localKey(today);
+  const buckets = [];
+  let granularity = "day";
+
+  if (period === "all") {
+    if (!active.length) return empty;
+    const first = keyToDate(active[0]);
+    const end = keyToDate(active[active.length - 1]);
+    const spanDays = Math.round((end - first) / 86400000) + 1;
+    if (spanDays <= 62) {
+      for (let date = first; date <= end; date = shiftDays(date, 1)) {
+        const key = localKey(date);
+        buckets.push(dayBucket(key, date, byDate.get(key) || 0, todayKey));
+      }
+    } else if (spanDays <= 560) {
+      granularity = "week";
+      let cursor = shiftDays(first, -((first.getDay() + 6) % 7)); // back to Monday
+      while (cursor <= end) {
+        let seconds = 0;
+        for (let i = 0; i < 7; i += 1) seconds += byDate.get(localKey(shiftDays(cursor, i))) || 0;
+        const weekEndKey = localKey(shiftDays(cursor, 6));
+        buckets.push({
+          key: localKey(cursor),
+          label: shortDay(cursor),
+          fullLabel: `Week of ${shortDay(cursor)} ${cursor.getFullYear()}`,
+          seconds,
+          isToday: cursor <= today && weekEndKey >= todayKey,
+        });
+        cursor = shiftDays(cursor, 7);
+      }
+    } else if (spanDays <= 2190) {
+      granularity = "month";
+      let cursor = new Date(first.getFullYear(), first.getMonth(), 1);
+      const endMonth = new Date(end.getFullYear(), end.getMonth(), 1);
+      while (cursor <= endMonth) {
+        const prefix = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}`;
+        let seconds = 0;
+        for (const [key, value] of byDate.entries()) if (key.startsWith(prefix)) seconds += value;
+        buckets.push({
+          key: prefix,
+          label: `${MONTHS_SHORT[cursor.getMonth()]} ${cursor.getFullYear()}`,
+          fullLabel: `${MONTHS_SHORT[cursor.getMonth()]} ${cursor.getFullYear()}`,
+          seconds,
+          isToday: cursor.getFullYear() === today.getFullYear() && cursor.getMonth() === today.getMonth(),
+        });
+        cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1);
+      }
+    } else {
+      granularity = "year";
+      for (let year = first.getFullYear(); year <= end.getFullYear(); year += 1) {
+        const prefix = `${year}-`;
+        let seconds = 0;
+        for (const [key, value] of byDate.entries()) if (key.startsWith(prefix)) seconds += value;
+        buckets.push({
+          key: String(year),
+          label: String(year),
+          fullLabel: String(year),
+          seconds,
+          isToday: year === today.getFullYear(),
+        });
+      }
+    }
+  } else {
+    const days = period === "7d" ? 7 : 30;
+    const latest = keyToDate(keys[keys.length - 1]);
+    const end = latest > today ? latest : today;
+    const start = shiftDays(end, -(days - 1));
+    for (let date = start; date <= end; date = shiftDays(date, 1)) {
+      const key = localKey(date);
+      buckets.push(dayBucket(key, date, byDate.get(key) || 0, todayKey));
+    }
+  }
+
+  let totalSeconds = 0;
+  let best = null;
+  let peak = 0;
+  for (const bucket of buckets) {
+    totalSeconds += bucket.seconds;
+    if (bucket.seconds > peak) peak = bucket.seconds;
+    if (bucket.seconds > 0 && (!best || bucket.seconds > best.seconds)) {
+      best = { key: bucket.key, label: bucket.label, seconds: bucket.seconds };
+    }
+  }
+  return {
+    period,
+    granularity,
+    buckets,
+    totalSeconds,
+    best,
+    scale: niceChartScale(peak),
+  };
+}
+
+/**
+ * Best opening window for a game's chart: 7 days when all recorded play fits there, 30 days when
+ * there is recent play, else all time — a game last played months ago never opens on empty bars.
+ */
+export function defaultActivityPeriod(activity, now = new Date()) {
+  const rows = (Array.isArray(activity) ? activity : []).filter(row => row && row.date);
+  if (!rows.length) return "30d";
+  const total = rows.reduce((sum, row) => sum + (Number(row.seconds) || 0), 0);
+  // A zero-second row (an interrupted launch) has nothing to chart: open on the default window.
+  if (total <= 0) return "30d";
+  if (activityChartData(rows, "7d", now).totalSeconds >= total) return "7d";
+  if (activityChartData(rows, "30d", now).totalSeconds > 0) return "30d";
+  return "all";
+}
+
+/** Totals for the Activity tab: recorded time, first active day, last 7 days and averages. */
+export function activityFacts(activity, summary = {}, now = new Date()) {
+  const byDate = aggregateByDate(activity);
+  const activeDates = [...byDate.entries()]
+    .filter(([, seconds]) => seconds > 0)
+    .map(([key]) => key)
+    .sort();
+  const today = localStart(now);
+  const weekStartKey = localKey(shiftDays(today, -6));
+  const todayKey = localKey(today);
+  let trackedSeconds = 0;
+  let weekSeconds = 0;
+  for (const [key, seconds] of byDate.entries()) {
+    trackedSeconds += seconds;
+    if (key >= weekStartKey && key <= todayKey) weekSeconds += seconds;
+  }
+  const count = Number(summary.sessionCount) || 0;
+  return {
+    trackedSeconds,
+    firstDate: activeDates[0] || "",
+    weekSeconds,
+    weekStartKey,
+    todayKey,
+    averageSeconds: count > 0 ? Math.round(trackedSeconds / count) : 0,
+    longestSeconds: Number(summary.sessionLongestSeconds) || 0,
+  };
 }
 
 export function executableName(game) {

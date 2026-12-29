@@ -224,7 +224,7 @@ async function main() {
       developer: "Team Cherry",
       platform: "PC",
       version: "Build 11111111",
-      playtimeSeconds: 7800,
+      playtimeSeconds: 7500,
       installDir: dir,
       categories: ["Single-player", "Playable: Single Player"],
       links: [{ kind: "community", url: "https://steamcommunity.com/app/367520", label: "Community Hub" }],
@@ -243,6 +243,21 @@ async function main() {
   );
   const silksong = await page.evaluate(() =>
     window.electron.msp.library.create({ name: "Hollow Knight: Silksong", series: "Hollow Knight Saga", developer: "Team Cherry", platform: "PC" })
+  );
+  // two recorded sessions (yesterday + today, local dates) on top of the imported 2h 5m: the total
+  // stays 2h 10m so the tile assertion after the flow keeps its value.
+  const localDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const todayLocal = new Date();
+  await page.evaluate(
+    async ({ id, day1, day2 }) => {
+      await window.electron.msp.library.addPlaySession({ gameId: id, date: day1, seconds: 120 });
+      await window.electron.msp.library.addPlaySession({ gameId: id, date: day2, seconds: 180 });
+    },
+    {
+      id: hk.id,
+      day1: localDay(new Date(todayLocal.getFullYear(), todayLocal.getMonth(), todayLocal.getDate() - 1)),
+      day2: localDay(todayLocal),
+    }
   );
   const artBase = `http://127.0.0.1:${port}/img.png`;
   await page.evaluate(({ id, url }) => window.electron.msp.library.artworkFromUrl(id, "cover", url).catch(() => null), { id: hk.id, url: artBase });
@@ -485,9 +500,32 @@ async function main() {
   assert.equal(await expand.getAttribute("aria-expanded"), "false");
   assert.match(await expand.textContent(), /Read more/);
 
-  // activity tab
+  // activity tab: stat sub-lines, recorded/imported split, period chart and day-grouped sessions
   await page.locator('[data-testid="pnd-tab-activity"]').click();
   await page.waitForSelector('[data-testid="pnd-activity"]', { timeout: 8000 });
+  assert.match(await text('[data-testid="gd-stat-total"]'), /2h 10m/, "total play time stays the imported + recorded sum");
+  assert.match(await text('[data-testid="gd-stat-sessions"]'), /^2$/, "session count is the recorded session count");
+  assert.match(await text('[data-testid="pnd-activity-imported"]'), /recorded .* imported/, "coverage separates recorded from imported time");
+  await page.waitForSelector('[data-testid="pnd-chart"] .gd-chart-col', { timeout: 6000 });
+  assert.equal(
+    await page.locator('[data-testid="pnd-chart"] .gd-chart-col').count(),
+    7,
+    "the chart opens on the 7-day window that actually holds the sessions"
+  );
+  const zeroBars = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-testid="pnd-chart"] .gd-chart-col.is-zero .gd-chart-bar')].map(
+      el => el.getBoundingClientRect().height
+    )
+  );
+  assert.ok(zeroBars.length >= 1, "the 7-day window pads days without play");
+  assert.equal(zeroBars.every(height => height < 1), true, "days without play draw no bar");
+  await page.locator('[data-testid="gd-chart-period-all"]').click();
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="pnd-chart"] .gd-chart-col').length === 2, null, {
+    timeout: 4000,
+  });
+  assert.match(await text('[data-testid="gd-chart-summary"]'), /played/);
+  assert.equal(await page.locator('[data-testid="gd-session-row"]').count(), 2, "both recorded sessions are listed");
+  assert.equal(await page.locator(".gd-sess-group").count(), 2, "sessions group under their local day");
 
   // trainers tab (mocked FLiNG endpoint)
   await page.locator('[data-testid="pnd-tab-trainers"]').click();

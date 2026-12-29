@@ -4916,12 +4916,10 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
 .gd-stat { padding: 14px 14px; gap: 4px; align-items: center; text-align: center; }
 .gd-stat-label { font-size: 10px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .gd-stat strong { font-size: 17px; font-weight: 750; color: var(--text); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
-.gd-chart { display: flex; gap: 10px; padding: 14px; border-radius: var(--gd-radius); border: 1px solid var(--gd-border); background: var(--gd-card-bg); box-shadow: inset 0 1px 0 var(--gd-hi), var(--gd-shadow); min-height: 170px; }
-.gd-chart-axis { display: flex; flex-direction: column; justify-content: space-between; font-size: 10px; color: var(--muted); padding-bottom: 18px; }
-.gd-chart-bars { flex: 1; display: flex; gap: 6px; align-items: flex-end; min-width: 0; overflow-x: auto; }
-.gd-chart-col { flex: 1 0 24px; display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; justify-content: flex-end; }
-.gd-chart-bar { width: 68%; min-height: 4px; border-radius: 5px 5px 2px 2px; background: linear-gradient(180deg, var(--accent), color-mix(in srgb, var(--accent) 40%, var(--surface))); }
-.gd-chart-label { font-size: 9px; color: var(--muted); white-space: nowrap; }
+.gd-chart { display: block; padding: 14px; border-radius: var(--gd-radius); border: 1px solid var(--gd-border); background: var(--gd-card-bg); box-shadow: inset 0 1px 0 var(--gd-hi), var(--gd-shadow); min-height: 170px; }
+.gd-chart-bars { display: grid; grid-template-columns: repeat(var(--gd-chart-cols, 30), minmax(0, 1fr)); gap: var(--gd-chart-gap, 4px); height: var(--gd-chart-h, 150px); align-items: stretch; min-width: 0; }
+.gd-chart-col { position: relative; display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
+.gd-chart-bar { display: block; width: min(100%, 34px); margin: 0 auto; border-radius: 4px 4px 2px 2px; background: linear-gradient(180deg, var(--accent), color-mix(in srgb, var(--accent) 55%, transparent)); }
 .gd-session-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
 .gd-session-list li { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid color-mix(in srgb, var(--text) 6%, transparent); font-size: 12px; }
 .gd-session-list li:first-child { border-top: 0; }
@@ -10708,3 +10706,176 @@ html[data-reduce-motion="true"] .emu-card:hover,
 html[data-reduce-motion="true"] .emu-card:hover .emu-card-chev,
 html[data-reduce-motion="true"] .emu-game-art:hover { transform: none; }
 html[data-reduce-motion="true"] .emu-spin { animation: none; }
+
+/* ---- Playtime page + detail Activity polish (Dec 29 2026) -------------------------------------- */
+/* Playtime: five KPI tiles, calendar heatmap + session analytics, three-up breakdowns, a capped
+   most-played table with share, day-grouped sessions, and a restyled year recap. Activity tab:
+   stat sub-lines, recorded/imported coverage bar, a period-selectable daily chart and day-grouped
+   session history. */
+
+/* Playtime — KPI tiles */
+.pt-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.pt-stat-sub { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; }
+.pt-stat-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.pt-stat-ico { flex: none; color: color-mix(in srgb, var(--text) 36%, transparent); }
+.pt-stat-top .pt-stat-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pt-topline { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pt-topline strong { min-width: 0; }
+.pt-topline .game-icon { margin-top: -3px; }
+.pt-coverage { gap: 4px 18px; }
+.pt-coverage span { display: inline-flex; align-items: center; gap: 6px; height: auto; padding: 0; border: 0; border-radius: 0; background: none; font-size: 11.5px; color: color-mix(in srgb, var(--text) 58%, transparent); }
+.pt-coverage span svg { flex: none; opacity: .65; }
+
+/* Playtime — activity heatmap + sessions row */
+.pt-activity-row { display: grid; grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr); gap: 12px; align-items: stretch; margin: 0 0 12px; }
+.pt-heat-card { display: flex; flex-direction: column; }
+
+.pt-heat-note { margin: 8px 0 0; font-size: 11px; color: color-mix(in srgb, var(--text) 46%, transparent); }
+.pt-card .card-title { display: flex; align-items: center; gap: 7px; }
+.pt-card .card-title svg { flex: none; color: var(--accent); opacity: .85; }
+.pt-heat-scroll { flex: 1; display: flex; flex-direction: column; justify-content: center; overflow-x: auto; padding: 2px 0; }
+.pt-heat { min-width: 520px; }
+.pt-heat-months { display: grid; grid-template-columns: repeat(53, minmax(0, 1fr)); gap: 3px; margin-left: 30px; height: 15px; align-items: end; font-size: 10px; line-height: 1; color: color-mix(in srgb, var(--text) 52%, transparent); }
+.pt-heat-months span { grid-row: 1; white-space: nowrap; }
+.pt-heat-body { display: flex; gap: 4px; }
+.pt-heat-days { display: grid; grid-template-rows: repeat(7, minmax(0, 1fr)); gap: 3px; width: 26px; flex: none; font-size: 9.5px; color: color-mix(in srgb, var(--text) 46%, transparent); }
+.pt-heat-days span { display: flex; align-items: center; justify-content: flex-end; line-height: 1; }
+.pt-heat-grid { flex: 1; min-width: 0; display: grid; grid-auto-flow: column; grid-template-columns: repeat(53, minmax(0, 1fr)); grid-template-rows: repeat(7, minmax(0, 1fr)); gap: 3px; aspect-ratio: 53 / 7; }
+.pt-heat-cell { border-radius: 2.5px; background: color-mix(in srgb, var(--text) 9%, transparent); }
+.pt-heat-cell.l1 { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+.pt-heat-cell.l2 { background: color-mix(in srgb, var(--accent) 48%, transparent); }
+.pt-heat-cell.l3 { background: color-mix(in srgb, var(--accent) 70%, transparent); }
+.pt-heat-cell.l4 { background: var(--accent); }
+.pt-heat-cell.is-future { background: transparent; }
+.pt-heat-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; font-size: 11.5px; color: color-mix(in srgb, var(--text) 56%, transparent); }
+.pt-heat-best b { color: color-mix(in srgb, var(--text) 86%, transparent); font-weight: 640; }
+.pt-heat-legend { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.pt-heat-legend .pt-heat-cell { display: inline-block; width: 10px; height: 10px; border-radius: 2.5px; }
+
+/* Playtime — sessions card: facts + session length histogram */
+.pt-sfacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 2px 0 14px; }
+.pt-sfact { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--text) 8%, transparent); background: color-mix(in srgb, var(--text) 3%, transparent); }
+.pt-sfact-label { font-size: 11.5px; font-weight: 560; color: color-mix(in srgb, var(--text) 56%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pt-sfact strong { font-family: var(--font-archivo, var(--mono)); font-size: 20px; font-weight: 680; letter-spacing: -.01em; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--text); }
+.pt-hist-title { margin-bottom: 6px; font-size: 12px; font-weight: 620; color: color-mix(in srgb, var(--text) 62%, transparent); }
+.pt-hist-bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; align-items: end; }
+.pt-hist-col { display: grid; grid-template-rows: 14px 62px 14px; row-gap: 3px; justify-items: center; min-width: 0; }
+.pt-hist-count { align-self: end; font-size: 10.5px; font-weight: 640; line-height: 1; font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--text) 70%, transparent); }
+.pt-hist-bar { width: 66%; max-width: 30px; align-self: end; border-radius: 4px 4px 2px 2px; background: linear-gradient(180deg, var(--accent), color-mix(in srgb, var(--accent) 62%, transparent)); }
+.pt-hist-col.is-zero .pt-hist-bar { background: transparent; }
+.pt-hist-col.is-zero .pt-hist-count { color: color-mix(in srgb, var(--text) 30%, transparent); }
+.pt-hist-label { align-self: start; padding-top: 2px; font-size: 10px; line-height: 1; color: color-mix(in srgb, var(--text) 50%, transparent); white-space: nowrap; }
+
+/* Playtime — three-up breakdown cards, two-line rows */
+.pt-breakdowns { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
+.pt-break { gap: 10px; }
+.pt-break li { display: flex; flex-direction: column; align-items: stretch; gap: 5px; }
+.pt-break-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; }
+.pt-break-top .pt-break-label { flex: 1 1 auto; min-width: 0; font-size: 12.5px; font-weight: 560; color: color-mix(in srgb, var(--text) 88%, transparent); }
+.pt-break-time { flex: none; gap: 8px; font-size: 12px; }
+.pt-break-bar { height: 5px; border-radius: 999px; }
+
+/* Playtime — ranking with share column, capped list */
+.pt-two-col { grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); }
+.pt-row { grid-template-columns: 22px 26px minmax(0, 1.2fr) minmax(36px, 1fr) 80px 34px 82px 24px; gap: 8px; }
+.pt-hours { white-space: nowrap; }
+.pt-share { font-size: 11.5px; color: color-mix(in srgb, var(--text) 52%, transparent); font-variant-numeric: tabular-nums; text-align: right; }
+.pt-more { display: block; width: 100%; margin-top: 10px; padding: 9px 12px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--text) 4%, transparent); color: color-mix(in srgb, var(--text) 72%, transparent); font: inherit; font-size: 12.5px; font-weight: 620; cursor: pointer; transition: background-color .14s ease, color .14s ease; }
+.pt-more:hover { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
+.pt-more:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 1px; }
+
+/* Playtime — day-grouped sessions list */
+.pt-sess-groups { display: flex; flex-direction: column; gap: 14px; margin-top: 4px; }
+.pt-sess-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 0 4px 6px; border-bottom: 1px solid color-mix(in srgb, var(--text) 8%, transparent); }
+.pt-sess-day { font-size: 12px; font-weight: 660; color: color-mix(in srgb, var(--text) 84%, transparent); }
+.pt-sess-total { font-size: 11.5px; color: color-mix(in srgb, var(--text) 52%, transparent); font-variant-numeric: tabular-nums; }
+.pt-session { grid-template-columns: 76px 26px minmax(0, 1fr) 60px 62px; gap: 8px; }
+.pt-session-time { font-size: 11.5px; color: color-mix(in srgb, var(--text) 58%, transparent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pt-session-bar { height: 5px; border-radius: 999px; background: color-mix(in srgb, var(--text) 7%, transparent); overflow: hidden; }
+.pt-session-bar i { display: block; height: 100%; border-radius: inherit; background: color-mix(in srgb, var(--accent) 78%, transparent); }
+
+/* Playtime — year in review: year stepper, best-month highlight, ranked list */
+.year-review { margin-top: 12px; }
+.yr-head { align-items: flex-start; margin-bottom: 14px; }
+.yr-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.yr-head .card-title { margin: 0; }
+.yr-subtitle { font-size: 12px; color: color-mix(in srgb, var(--text) 54%, transparent); }
+.yr-years { align-items: center; gap: 4px; }
+.yr-step { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid color-mix(in srgb, var(--text) 12%, transparent); border-radius: 8px; background: transparent; color: color-mix(in srgb, var(--text) 74%, transparent); cursor: pointer; transition: background-color .14s ease, color .14s ease; }
+.yr-step:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
+.yr-step:disabled { opacity: 1; color: color-mix(in srgb, var(--text) 26%, transparent); border-color: color-mix(in srgb, var(--text) 7%, transparent); cursor: not-allowed; }
+.yr-step:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 1px; }
+.yr-year { min-width: 42px; text-align: center; font-family: var(--font-archivo, var(--mono)); font-size: 15px; font-weight: 660; font-variant-numeric: tabular-nums; color: var(--text); }
+.yr-bar-wrap { justify-content: center; }
+.yr-bar { width: 44%; max-width: 28px; margin-inline: auto; }
+.yr-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.yr-month.is-best .yr-month-label { color: var(--text); font-weight: 640; }
+.yr-top { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin: 0; padding: 0; }
+.yr-months { gap: 0; }
+.yr-month { padding: 0 3px; }
+.yr-months-note { margin: 0 0 12px; font-size: 11.5px; color: color-mix(in srgb, var(--text) 54%, transparent); }
+.yr-top-item { display: grid; grid-template-columns: 26px minmax(0, 280px) minmax(0, 1fr) 56px; align-items: center; gap: 10px; padding: 5px 0; border: 0; border-radius: 0; background: none; }
+.yr-top-time { text-align: right; }
+
+/* Detail Activity tab — stat sub-lines, coverage bar, period chart, session history */
+.gd-stat-sub { margin-top: 7px; font-size: 11.5px; line-height: 1.35; color: color-mix(in srgb, var(--text) 62%, transparent); text-align: center; font-variant-numeric: tabular-nums; }
+.gd-cov { display: flex; align-items: center; gap: 12px; }
+.gd-cov-bar { flex: none; width: 96px; height: 5px; border-radius: 999px; background: color-mix(in srgb, var(--text) 12%, transparent); overflow: hidden; }
+.gd-cov-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.gd-cov-text { font-size: 12px; color: color-mix(in srgb, var(--text) 64%, transparent); }
+.gd-chart-head { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.gd-chart-head .gd-card-title { margin: 0; }
+.gd-chart-period { margin-top: 2px; }
+.gd-chart-sub { margin: 0; font-size: 12px; color: color-mix(in srgb, var(--text) 62%, transparent); font-variant-numeric: tabular-nums; }
+.gd-chart-plot { --gd-chart-h: 150px; display: grid; grid-template-columns: 54px minmax(0, 1fr); column-gap: 10px; margin-top: 18px; }
+.gd-chart-y { position: relative; height: var(--gd-chart-h, 150px); }
+.gd-chart-y span { position: absolute; right: 0; font-size: 10px; line-height: 1; color: color-mix(in srgb, var(--text) 54%, transparent); font-variant-numeric: tabular-nums; transform: translateY(-50%); }
+.gd-chart-y span:nth-child(1) { top: 0; }
+.gd-chart-y span:nth-child(2) { top: 50%; }
+.gd-chart-y span:nth-child(3) { top: 100%; }
+.gd-chart-main { position: relative; min-width: 0; }
+.gd-chart-grid { position: absolute; left: 0; right: 0; top: 0; height: var(--gd-chart-h, 150px); display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
+.gd-chart-grid i { display: block; height: 1px; background: color-mix(in srgb, var(--text) 9%, transparent); }
+.gd-chart-grid i:last-child { background: color-mix(in srgb, var(--text) 16%, transparent); }
+.gd-chart-col.is-zero .gd-chart-bar { border-radius: 2px; }
+.gd-chart-col.is-today:not(.is-zero) .gd-chart-bar { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 85%, var(--text)); }
+.gd-chart-col:hover .gd-chart-bar { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 80%, var(--text)), var(--accent)); }
+.gd-chart-x { display: grid; grid-template-columns: repeat(var(--gd-chart-cols, 30), minmax(0, 1fr)); gap: var(--gd-chart-gap, 4px); margin-top: 8px; }
+.gd-chart-x span { font-size: 9.5px; line-height: 1; color: color-mix(in srgb, var(--text) 54%, transparent); white-space: nowrap; text-align: center; }
+.gd-chart-foot { margin: 14px 0 0; font-size: 11.5px; color: color-mix(in srgb, var(--text) 58%, transparent); text-align: center; font-variant-numeric: tabular-nums; }
+.gd-activity .gd-chart-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 150px; padding: 25px 12px 20px; border: 0; text-align: center; }
+.gd-sess-head { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.gd-sess-head .gd-card-title { margin: 0; }
+.gd-sess-sub { margin: 0; font-size: 11.5px; color: color-mix(in srgb, var(--text) 56%, transparent); }
+.gd-sess-group { margin-top: 16px; }
+.gd-sess-day { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 0 2px 8px; border-bottom: 1px solid color-mix(in srgb, var(--text) 10%, transparent); }
+.gd-sess-day-label { font-size: 12px; font-weight: 660; color: color-mix(in srgb, var(--text) 86%, transparent); }
+.gd-sess-day-total { font-size: 11.5px; color: color-mix(in srgb, var(--text) 54%, transparent); font-variant-numeric: tabular-nums; }
+.gd-session-list li { display: grid; grid-template-columns: 64px minmax(0, 1fr) 52px; align-items: center; gap: 12px; }
+.gd-session-list li strong { text-align: right; }
+.gd-session-time { font-size: 11.5px; color: color-mix(in srgb, var(--text) 54%, transparent); font-variant-numeric: tabular-nums; }
+.gd-session-bar { height: 5px; border-radius: 999px; background: color-mix(in srgb, var(--text) 7%, transparent); overflow: hidden; }
+.gd-session-bar i { display: block; height: 100%; border-radius: inherit; background: color-mix(in srgb, var(--accent) 78%, transparent); }
+
+@media (max-width: 1100px) {
+  .pt-two-col { grid-template-columns: minmax(0, 1fr); }
+  .pt-activity-row { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 1000px) {
+  .pt-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pt-breakdowns { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 860px) {
+  .pt-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pt-row { grid-template-columns: 20px 26px minmax(0, 1fr) 70px 24px; }
+  .pt-row .pt-bar, .pt-row .pt-share, .pt-row .pt-last { display: none; }
+  .pt-session { grid-template-columns: 64px 26px minmax(0, 1fr) 56px; }
+  .pt-session .pt-session-bar { display: none; }
+  .yr-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .gd-chart-plot { grid-template-columns: 42px minmax(0, 1fr); column-gap: 8px; --gd-chart-h: 120px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pt-more, .yr-step { transition: none; }
+}
+html[data-reduce-motion="true"] .pt-more,
+html[data-reduce-motion="true"] .yr-step { transition: none; }

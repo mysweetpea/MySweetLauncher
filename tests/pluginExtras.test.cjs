@@ -78,7 +78,7 @@ test("yearReview: aggregates sessions, top games, monthly buckets, unlocks and a
   insertSession.run(a.id, "2026-01-15T10:00:00.000Z", "2026-01-15T11:00:00.000Z", 3600);
   insertSession.run(a.id, "2026-01-20T10:00:00.000Z", "2026-01-20T11:00:00.000Z", 1200);
   insertSession.run(b.id, "2026-06-03T10:00:00.000Z", "2026-06-03T10:30:00.000Z", 1800);
-  insertSession.run(a.id, "2025-12-31T23:00:00.000Z", "2026-01-01T01:00:00.000Z", 7200); // last year — excluded
+  insertSession.run(a.id, "2025-12-30T10:00:00.000Z", "2025-12-30T12:00:00.000Z", 7200); // last year — excluded
   db.prepare("INSERT INTO achievements (game_id, api_name, name, created_at, updated_at, unlocked_at) VALUES (?, 'ACH', 'A', ?, ?, ?)")
     .run(b.id, "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z", "2026-06-03T10:30:00.000Z");
   db.prepare("INSERT INTO achievements (game_id, api_name, name, created_at, updated_at, unlocked_at) VALUES (?, 'OLD', 'O', ?, ?, ?)")

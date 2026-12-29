@@ -1,0 +1,112 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  heatmapWeeks,
+  longestStreak,
+  groupSessionsByDay,
+  wholeShares,
+  shareLabel,
+  barWidth,
+} from "../src/shell/playtimeStats.mjs";
+
+test("heatmapWeeks maps active days onto the last 53 weeks", () => {
+  const now = new Date(2026, 11, 29, 12); // Tue Dec 29 2026
+  const heat = heatmapWeeks(
+    [
+      { date: "2026-12-26", seconds: 1151 },
+      { date: "2026-12-27", seconds: 390 },
+      { date: "2026-12-28", seconds: 962 },
+      { date: "2026-12-29", seconds: 1923 },
+    ],
+    { now }
+  );
+  assert.equal(heat.cells.length, 53 * 7);
+  assert.equal(heat.activeDays, 4);
+  assert.equal(heat.best.key, "2026-12-29");
+  assert.equal(heat.best.label, "Dec 29");
+  // the last column is the current week: Sunday Dec 27 .. Saturday Jan 2 (4 future cells)
+  const current = heat.cells.slice(52 * 7);
+  assert.equal(current[0].key, "2026-12-27");
+  assert.equal(current[1].key, "2026-12-28");
+  assert.equal(current[2].key, "2026-12-29");
+  assert.ok(current[3].future, "days after today are blank placeholders");
+  assert.ok(heat.cells.some(cell => cell.key === "2026-12-29" && cell.level === 4));
+  assert.ok(heat.months.length >= 12, "a label for every month of the year");
+  assert.ok(heat.months.every((month, i) => i === 0 || month.week > heat.months[i - 1].week));
+  assert.equal(heatmapWeeks([], { now }).activeDays, 0);
+  assert.equal(heatmapWeeks([], { now }).best, null);
+});
+
+test("heatmapWeeks scales against in-window days only", () => {
+  const now = new Date(2026, 11, 29, 12);
+  const heat = heatmapWeeks(
+    [
+      { date: "2025-01-15", seconds: 1000000 }, // long before the 53-week window
+      { date: "2025-02-20", seconds: 2000000 },
+      { date: "2026-12-28", seconds: 100 },
+      { date: "2026-12-29", seconds: 200 },
+    ],
+    { now }
+  );
+  assert.equal(heat.activeDays, 2, "only in-window days are rendered");
+  const best = heat.cells.find(cell => cell.key === "2026-12-29");
+  assert.equal(best.level, 4, "the old outlier days must not flatten the visible scale");
+});
+
+test("longestStreak counts consecutive active days only", () => {
+  assert.equal(longestStreak([]), 0);
+  assert.equal(longestStreak([{ date: "2026-12-26", seconds: 60 }, { date: "2026-12-27", seconds: 0 }]), 1);
+  assert.equal(
+    longestStreak([
+      { date: "2026-12-26", seconds: 60 },
+      { date: "2026-12-27", seconds: 60 },
+      { date: "2026-12-28", seconds: 60 },
+      { date: "2026-12-30", seconds: 60 },
+    ]),
+    3
+  );
+});
+
+test("groupSessionsByDay groups newest first and totals each day", () => {
+  const groups = groupSessionsByDay([
+    { id: 3, startedAt: new Date(2026, 11, 28, 21, 7).toISOString(), seconds: 780 },
+    { id: 2, startedAt: new Date(2026, 11, 28, 20, 32).toISOString(), seconds: 1140 },
+    { id: 1, startedAt: new Date(2026, 11, 27, 17, 58).toISOString(), seconds: 420 },
+  ]);
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].key, "2026-12-28");
+  assert.equal(groups[0].label, "Dec 28, 2026");
+  assert.equal(groups[0].count, 2);
+  assert.equal(groups[0].totalSeconds, 1920);
+  assert.equal(groups[1].key, "2026-12-27");
+  assert.equal(groups[1].items[0].id, 1);
+  assert.deepEqual(groupSessionsByDay([]), []);
+});
+
+test("wholeShares adds shares up to 100 and leaves non-share inputs rounded as-is", () => {
+  assert.deepEqual(wholeShares([33.4, 33.4, 33.2]), [34, 33, 33]);
+  assert.deepEqual(wholeShares([0, 0]), [0, 0], "all-zero shares must not inflate to 1%");
+  assert.deepEqual(wholeShares([50, 49]), [50, 49], "partial slices are not stretched to 100");
+  assert.deepEqual(wholeShares([]), []);
+  assert.equal(shareLabel(0, 100), "0%");
+  assert.equal(shareLabel(1, 1000), "<1%");
+  assert.equal(shareLabel(5900, 10000), "59%");
+  assert.equal(barWidth(5900, 10000, 1.2), 59);
+  assert.equal(barWidth(1, 10000, 1.2), 1.2, "tiny shares keep the visible floor");
+  assert.equal(barWidth(500, 0, 1.2), 1.2, "zero total never divides by zero");
+});
+
+test("groupSessionsByDay keeps sessions without a valid date in an unknown group sorted last", () => {
+  const groups = groupSessionsByDay([
+    { id: 1, startedAt: new Date(2026, 11, 28, 12).toISOString(), seconds: 60 },
+    { id: 2, seconds: 120 },
+    null,
+    { id: 3, startedAt: "not-a-date", seconds: 60 },
+  ]);
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].key, "2026-12-28");
+  assert.equal(groups[1].key, "unknown");
+  assert.equal(groups[1].label, "Unknown date");
+  assert.equal(groups[1].count, 2);
+  assert.equal(groups[1].totalSeconds, 180);
+});

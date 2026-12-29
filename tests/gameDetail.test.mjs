@@ -1,14 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  activitySummary,
+  activityChartData,
+  activityFacts,
   activityWindow,
   compareBuilds,
   decodeEntities,
+  defaultActivityPeriod,
   descriptionIsHtml,
   deckBadge,
   executableName,
   languageRows,
+  niceChartScale,
   parseRequirementLines,
   protonTone,
   resolveAppId,
@@ -110,25 +113,6 @@ test("compareBuilds compares build IDs and Steam patch versions", () => {
   });
 });
 
-test("activitySummary: week window, longest session, average", () => {
-  const now = new Date();
-  const iso = offsetDays => {
-    const d = new Date(now.getTime() - offsetDays * 86400000);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  };
-  const activity = [
-    { date: iso(30), seconds: 36000 },
-    { date: iso(0), seconds: 1800 },
-    { date: iso(2), seconds: 1200 },
-  ];
-  const sessions = [{ seconds: 3600 }, { seconds: 1800 }, { seconds: 600 }];
-  const summary = activitySummary(activity, sessions, 18000, 6);
-  assert.equal(summary.weekSeconds, 3000);
-  assert.equal(summary.longestSeconds, 3600);
-  assert.equal(summary.averageSeconds, 3000);
-  assert.equal(activitySummary([], [], 0, 0).longestSeconds, 0);
-});
-
 test("executableName takes the file name out of posix and windows paths", () => {
   assert.equal(executableName({ launchConfig: { executable: "/mnt/games/AC/ACShadows.exe" } }), "ACShadows.exe");
   assert.equal(executableName({ launchConfig: { executable: "C:\\Games\\X\\game.exe" } }), "game.exe");
@@ -142,17 +126,167 @@ test("decodeEntities decodes named and numeric entities", () => {
   assert.equal(decodeEntities(""), "");
 });
 
-test("activityWindow pads UTC days and anchors on the latest recorded day", () => {
-  const rows = activityWindow([{ date: "2026-12-20", seconds: 3600 }], 14, new Date("2026-12-21T15:00:00Z"));
+test("activityWindow pads LOCAL days and anchors on the latest recorded day", () => {
+  const rows = activityWindow([{ date: "2026-12-20", seconds: 3600 }], 14, new Date(2026, 11, 21, 15));
   assert.equal(rows.length, 14);
   assert.equal(rows[13].date, "2026-12-21");
   assert.equal(rows[13].seconds, 0);
   assert.equal(rows[12].date, "2026-12-20");
   assert.equal(rows[12].seconds, 3600);
-  const ahead = activityWindow([{ date: "2026-12-22", seconds: 60 }], 14, new Date("2026-12-21T15:00:00Z"));
+  const ahead = activityWindow([{ date: "2026-12-22", seconds: 60 }], 14, new Date(2026, 11, 21, 15));
   assert.equal(ahead[13].date, "2026-12-22");
   assert.equal(ahead[13].seconds, 60);
-  assert.deepEqual(activityWindow([], 14, new Date("2026-12-21T00:00:00Z")), []);
+  assert.deepEqual(activityWindow([], 14, new Date(2026, 11, 21)), []);
+});
+
+test("activityChartData builds padded daily windows and an all-time range", () => {
+  const now = new Date(2026, 11, 29, 12);
+  const activity = [
+    { date: "2026-12-26", seconds: 1151 },
+    { date: "2026-12-27", seconds: 390 },
+    { date: "2026-12-28", seconds: 962 },
+    { date: "2026-12-29", seconds: 1923 },
+  ];
+  const week = activityChartData(activity, "7d", now);
+  assert.equal(week.buckets.length, 7);
+  assert.equal(week.buckets[0].key, "2026-12-23");
+  assert.equal(week.buckets[6].key, "2026-12-29");
+  assert.equal(week.buckets[6].seconds, 1923);
+  assert.equal(week.buckets[6].isToday, true);
+  assert.equal(week.totalSeconds, 4426);
+  assert.equal(week.best.seconds, 1923);
+  assert.equal(week.granularity, "day");
+  assert.equal(week.scale.maxSeconds, 2400, "40 min top tick for a 32 min peak");
+  assert.equal(week.scale.midSeconds, 1200);
+  const month = activityChartData(activity, "30d", now);
+  assert.equal(month.buckets.length, 30);
+  assert.equal(month.buckets[29].key, "2026-12-29");
+  const all = activityChartData(activity, "all", now);
+  assert.equal(all.granularity, "day");
+  assert.equal(all.buckets[0].key, "2026-12-26");
+  assert.equal(all.buckets[all.buckets.length - 1].key, "2026-12-29");
+  assert.deepEqual(activityChartData([], "30d", now).buckets, []);
+});
+
+test("activityChartData groups long all-time history by week and month", () => {
+  const now = new Date(2026, 11, 31, 12);
+  const weekly = activityChartData(
+    [
+      { date: "2026-01-01", seconds: 3600 },
+      { date: "2026-12-30", seconds: 1800 },
+    ],
+    "all",
+    now
+  );
+  assert.equal(weekly.granularity, "week");
+  assert.ok(weekly.buckets.length > 20 && weekly.buckets.length < 60);
+  assert.equal(weekly.buckets.reduce((sum, bucket) => sum + bucket.seconds, 0), 5400);
+  const monthly = activityChartData(
+    [
+      { date: "2024-01-15", seconds: 3600 },
+      { date: "2026-12-30", seconds: 1800 },
+    ],
+    "all",
+    now
+  );
+  assert.equal(monthly.granularity, "month");
+  assert.equal(monthly.buckets.length, 36);
+  assert.equal(monthly.buckets[0].label, "Jan 2024");
+  assert.equal(monthly.buckets[35].label, "Dec 2026");
+  assert.equal(monthly.totalSeconds, 5400);
+});
+
+test("activityChartData ignores zero-second rows when anchoring the all-time range", () => {
+  const now = new Date(2026, 11, 29, 12);
+  const chart = activityChartData(
+    [
+      { date: "2026-03-01", seconds: 0 },
+      { date: "2026-12-27", seconds: 600 },
+      { date: "2026-12-28", seconds: 0 },
+    ],
+    "all",
+    now
+  );
+  assert.equal(chart.buckets.length, 1, "only the one active day is charted");
+  assert.equal(chart.buckets[0].key, "2026-12-27");
+  assert.equal(chart.totalSeconds, 600);
+  assert.deepEqual(activityChartData([{ date: "2026-12-28", seconds: 0 }], "all", now).buckets, []);
+});
+
+test("activityChartData switches to yearly buckets for very long all-time histories", () => {
+  const now = new Date(2026, 11, 31, 12);
+  const yearly = activityChartData(
+    [
+      { date: "2015-03-04", seconds: 3600 },
+      { date: "2026-12-30", seconds: 1800 },
+    ],
+    "all",
+    now
+  );
+  assert.equal(yearly.granularity, "year");
+  assert.equal(yearly.buckets.length, 12);
+  assert.equal(yearly.buckets[0].label, "2015");
+  assert.equal(yearly.buckets[0].seconds, 3600);
+  assert.equal(yearly.buckets[11].label, "2026");
+  assert.equal(yearly.buckets[11].seconds, 1800);
+  assert.equal(yearly.totalSeconds, 5400);
+});
+
+test("defaultActivityPeriod opens on the window that holds the recorded play", () => {
+  const now = new Date(2026, 11, 29, 12);
+  const recent = [
+    { date: "2026-12-26", seconds: 1151 },
+    { date: "2026-12-29", seconds: 1923 },
+  ];
+  assert.equal(defaultActivityPeriod(recent, now), "7d", "all recorded play fits the last week");
+  const spread = [
+    { date: "2026-12-05", seconds: 600 },
+    { date: "2026-12-29", seconds: 1923 },
+  ];
+  assert.equal(defaultActivityPeriod(spread, now), "30d", "play inside the last month but not the week");
+  const old = [{ date: "2026-08-01", seconds: 600 }];
+  assert.equal(defaultActivityPeriod(old, now), "all", "nothing recent falls back to all time");
+  assert.equal(defaultActivityPeriod([], now), "30d");
+});
+
+test("niceChartScale rounds a peak up to a friendly two-tick scale", () => {
+  assert.deepEqual(niceChartScale(0), { maxSeconds: 120, midSeconds: 60 });
+  assert.deepEqual(niceChartScale(1923), { maxSeconds: 2400, midSeconds: 1200 });
+  assert.deepEqual(niceChartScale(3 * 3600), { maxSeconds: 4 * 3600, midSeconds: 2 * 3600 });
+});
+
+test("activityFacts: recorded totals, first active day, last 7 days, averages", () => {
+  const now = new Date(2026, 11, 29, 20);
+  const facts = activityFacts(
+    [
+      { date: "2026-11-01", seconds: 500 },
+      { date: "2026-12-26", seconds: 1151 },
+      { date: "2026-12-27", seconds: 390 },
+      { date: "2026-12-28", seconds: 962 },
+      { date: "2026-12-29", seconds: 1923 },
+    ],
+    { sessionCount: 4, sessionLongestSeconds: 1923 },
+    now
+  );
+  assert.equal(facts.trackedSeconds, 4926);
+  assert.equal(facts.firstDate, "2026-11-01");
+  assert.equal(facts.weekSeconds, 4426, "only the last 7 local days count toward Last 7 days");
+  assert.equal(facts.averageSeconds, Math.round(4926 / 4));
+  assert.equal(facts.longestSeconds, 1923);
+  assert.equal(activityFacts([], {}, now).averageSeconds, 0);
+  // duplicate day rows aggregate; a zero-second row never becomes the first active day
+  const merged = activityFacts(
+    [
+      { date: "2026-12-27", seconds: 0 },
+      { date: "2026-12-28", seconds: 600 },
+      { date: "2026-12-28", seconds: 300 },
+    ],
+    { sessionCount: 1 },
+    now
+  );
+  assert.equal(merged.trackedSeconds, 900);
+  assert.equal(merged.firstDate, "2026-12-28");
+  assert.equal(merged.weekSeconds, 900);
 });
 
 test("reviewAuthor treats Steam's literal null author as missing", () => {

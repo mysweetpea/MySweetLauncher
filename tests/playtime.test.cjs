@@ -6,6 +6,11 @@ const path = require("node:path");
 const { openDatabase } = require("../electron/modules/core/msp-db.js");
 const library = require("../electron/modules/core/library.js");
 
+const localKey = iso => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
 test("playtimeOverview aggregates totals, ranking and sessions", t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-playtime-"));
   const db = openDatabase(path.join(dir, "test.db"));
@@ -27,12 +32,16 @@ test("playtimeOverview aggregates totals, ranking and sessions", t => {
   assert.deepEqual(empty.stores, []);
   assert.deepEqual(empty.genres, []);
   assert.deepEqual(empty.styles, []);
+  assert.deepEqual(empty.daily, []);
+  assert.equal(empty.sessionsGames, 0);
+  assert.equal(empty.sessionBuckets.length, 7);
+  assert.ok(empty.sessionBuckets.every(bucket => bucket.count === 0));
 
   const a = library.createGame(db, { name: "Alpha", playtimeSeconds: 7200, playCount: 3 });
   const b = library.createGame(db, { name: "Beta", playtimeSeconds: 3600, playCount: 1 });
   library.createGame(db, { name: "Never Played" });
   db.prepare("INSERT INTO play_sessions (game_id, started_at, ended_at, seconds) VALUES (?, ?, ?, ?)").run(
-    a.id, "2026-12-19T20:00:00.000Z", "2026-12-19T21:00:00.000Z", 3600
+    a.id, "2026-12-14T20:00:00.000Z", "2026-12-14T21:00:00.000Z", 3600
   );
   db.prepare("INSERT INTO play_sessions (game_id, started_at, ended_at, seconds) VALUES (?, ?, ?, ?)").run(
     b.id, "2026-12-20T10:00:00.000Z", "2026-12-20T10:30:00.000Z", 1800
@@ -51,6 +60,22 @@ test("playtimeOverview aggregates totals, ranking and sessions", t => {
   assert.equal(out.sessions.length, 2);
   assert.equal(out.sessions[0].name, "Beta", "newest session first");
   assert.equal(out.sessions[1].seconds, 3600);
+  // local-day rollups for the heatmap + session length buckets
+  assert.equal(out.sessionsGames, 2);
+  assert.equal(out.daily.length, 2);
+  assert.equal(out.daily[0].date, localKey("2026-12-14T20:00:00.000Z"));
+  assert.equal(out.daily[0].seconds, 3600);
+  assert.equal(out.daily[0].sessions, 1);
+  assert.equal(out.daily[1].seconds, 1800);
+  assert.equal(out.sessionBuckets.find(bucket => bucket.key === "h1to2").count, 1);
+  assert.equal(out.sessionBuckets.find(bucket => bucket.key === "m30to60").count, 1);
+  const alphaDetail = library.getGame(db, a.id);
+  assert.equal(alphaDetail.sessionCount, 1, "getGame reports recorded sessions separately from play_count");
+  assert.equal(alphaDetail.sessionLongestSeconds, 3600);
+  assert.equal(alphaDetail.activity[0].date, localKey("2026-12-14T20:00:00.000Z"));
+  const betaDetail = library.getGame(db, b.id);
+  assert.equal(betaDetail.sessionCount, 1);
+  assert.equal(betaDetail.sessionLongestSeconds, 1800);
   // summaries now carry source too
   assert.equal(library.listGames(db, { q: "Alpha" })[0].source, "");
   // rows carry the game icon flag + cache-bust stamp so the UI can show the game's artwork
@@ -133,6 +158,34 @@ test("playtimeBreakdowns adds an uncategorised remainder so percentages add up",
   ]);
 });
 
+test("playtimeOverview sessionBuckets: one count per length bucket", async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-playtime-buckets-"));
+  const db = openDatabase(path.join(dir, "test.db"));
+  t.after(() => {
+    try { db.close(); } catch {}
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const game = library.createGame(db, { name: "Buckets" });
+  const insert = db.prepare("INSERT INTO play_sessions (game_id, started_at, ended_at, seconds) VALUES (?, ?, ?, ?)");
+  // values chosen on and around every bucket boundary so an off-by-one in the SQL cuts fails here
+  for (const seconds of [59, 60, 299, 300, 899, 900, 1799, 1800, 3599, 3600, 7199, 7200]) {
+    insert.run(game.id, "2026-12-20T10:00:00.000Z", null, seconds);
+  }
+  const { SESSION_BUCKETS } = await import("../src/shell/playtimeStats.mjs");
+  const out = library.playtimeOverview(db);
+  assert.deepEqual(out.sessionBuckets.map(bucket => bucket.key), SESSION_BUCKETS.map(bucket => bucket.key), "histogram keys stay in sync with the UI");
+  assert.deepEqual(out.sessionBuckets, [
+    { key: "lt1m", count: 1 },
+    { key: "m1to5", count: 2 },
+    { key: "m5to15", count: 2 },
+    { key: "m15to30", count: 2 },
+    { key: "m30to60", count: 2 },
+    { key: "h1to2", count: 2 },
+    { key: "h2plus", count: 1 },
+  ]);
+  assert.equal(out.sessionsGames, 1);
+});
+
 test("setPlaytime and addPlaySession correct totals and add dated sessions", t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-playtime-edit-"));
   const db = openDatabase(path.join(dir, "test.db"));
@@ -150,9 +203,12 @@ test("setPlaytime and addPlaySession correct totals and add dated sessions", t =
   const added = library.addPlaySession(db, game.id, { date: "2026-12-01", seconds: 1800 });
   assert.equal(added.playtimeSeconds, 8800);
   assert.equal(added.playCount, 1);
-  assert.equal(added.lastPlayedAt, "2026-12-01T12:30:00.000Z");
-  assert.equal(added.sessions[0].startedAt, "2026-12-01T12:00:00.000Z");
-  assert.equal(added.sessions[0].endedAt, "2026-12-01T12:30:00.000Z");
+  // stored at local noon so the session lands on the picked local day in any timezone
+  const noon = new Date(2026, 11, 1, 12, 0, 0);
+  const ended = new Date(noon.getTime() + 1800 * 1000);
+  assert.equal(added.sessions[0].startedAt, noon.toISOString());
+  assert.equal(added.sessions[0].endedAt, ended.toISOString());
+  assert.equal(added.lastPlayedAt, ended.toISOString());
   assert.equal(added.sessions[0].seconds, 1800);
 
   assert.throws(() => library.addPlaySession(db, game.id, { date: "2026-02-31", seconds: 60 }), /real calendar day/);

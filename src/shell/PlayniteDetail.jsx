@@ -45,12 +45,15 @@ import SteamAbout from "./SteamAbout.jsx";
 import { GameUpdates } from "./GameUpdates.jsx";
 import { GameAchievements } from "./Achievements.jsx";
 import PlaytimeDialog from "./PlaytimeDialog.jsx";
+import { dateFromKey, dayLabel, groupSessionsByDay } from "./playtimeStats.mjs";
 import { GoldBergCard } from "./Goldberg.jsx";
 import {
-  activitySummary,
+  activityChartData,
+  activityFacts,
   activityWindow,
   compareBuilds,
   decodeEntities,
+  defaultActivityPeriod,
   descriptionIsHtml,
   deckBadge,
   isInstalledBuild,
@@ -113,12 +116,6 @@ function fmtDate(value) {
   const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value);
   if (Number.isNaN(d.getTime())) return String(value);
   return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
-}
-
-function fmtMinutes(seconds) {
-  const s = Number(seconds) || 0;
-  if (s >= 3600) return `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m`;
-  return `${Math.max(0, Math.round(s / 60))} minutes`;
 }
 
 function fmtHours(seconds) {
@@ -444,39 +441,115 @@ function HltbBar({ hltb, currentSeconds }) {
   );
 }
 
-function ActivityChart({ activity }) {
-  const rows = Array.isArray(activity) ? activity.slice(-30) : [];
-  if (!rows.length) {
-    return (
-      <div className="gd-chart gd-chart-empty" data-testid="pnd-chart">
-        <span className="gd-chart-empty-ico" aria-hidden="true">
-          <Activity size={17} />
-        </span>
-        <p>No play sessions recorded yet.</p>
-        <small>Playtime and sessions appear here after you launch the game.</small>
-      </div>
-    );
-  }
-  const max = Math.max(...rows.map(r => r.seconds), 1);
-  const topMin = Math.max(1, Math.round((max / 60) * 2) / 2);
+const ACTIVITY_PERIODS = [
+  ["7d", "7 days"],
+  ["30d", "30 days"],
+  ["all", "All time"],
+];
+
+function activityLabelStep(chart) {
+  const count = chart.buckets.length;
+  if (count <= 8) return 1;
+  return Math.max(1, Math.ceil(count / 6));
+}
+
+/**
+ * Play time chart (Playnite GameActivity's per-game "hours by day" view): a fixed period
+ * selector, zero-padded days, friendly two-tick scale, hover values and a best-bucket line.
+ */
+function ActivityChart({ activity, period, onPeriod }) {
+  const chart = activityChartData(activity, period);
+  const { buckets, scale, totalSeconds, best, granularity } = chart;
+  const step = activityLabelStep(chart);
+  let range = "";
+  if (buckets.length === 1) range = buckets[0].label;
+  else if (buckets.length > 1) range = `${buckets[0].label} – ${buckets[buckets.length - 1].label}`;
+  let summary = "";
+  if (range) summary = `${range} · ${totalSeconds > 0 ? `${formatPlaytime(totalSeconds)} played` : "no play time"}`;
+  const gap = buckets.length > 18 ? "2px" : "5px";
+  let bestLabel = "Best day";
+  if (granularity === "week") bestLabel = "Best week";
+  else if (granularity === "month") bestLabel = "Best month";
+  else if (granularity === "year") bestLabel = "Best year";
   return (
-    <div className="gd-chart" data-testid="pnd-chart">
-      <div className="gd-chart-axis">
-        <span>{Math.round(topMin)} min</span>
-        <span>{Math.round(topMin / 2)} min</span>
-        <span>0 min</span>
+    <section className="gd-card gd-chart" data-testid="pnd-chart">
+      <div className="gd-chart-head">
+        <h3 className="gd-card-title">Play time</h3>
+        <div className="gd-seg gd-chart-period" role="group" aria-label="Chart window">
+          {ACTIVITY_PERIODS.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className={"gd-seg-btn" + (period === id ? " on" : "")}
+              data-testid={`gd-chart-period-${id}`}
+              aria-pressed={period === id}
+              onClick={() => onPeriod(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {summary && (
+          <p className="gd-chart-sub" data-testid="gd-chart-summary">
+            {summary}
+          </p>
+        )}
       </div>
-      <div className="gd-chart-bars">
-        {rows.map(row => (
-          <div className="gd-chart-col" key={row.date} title={`${row.date}: ${fmtMinutes(row.seconds)}`}>
-            <div className="gd-chart-bar" style={{ height: `${Math.max(4, Math.round((row.seconds / max) * 100))}%` }} />
-            <span className="gd-chart-label">
-              {new Date(`${row.date}T00:00:00`).toLocaleDateString(undefined, { month: "numeric", day: "numeric" })}
-            </span>
+      {buckets.length === 0 ? (
+        <div className="gd-chart-empty" data-testid="gd-chart-empty">
+          <span className="gd-chart-empty-ico" aria-hidden="true">
+            <Activity size={17} />
+          </span>
+          <p>No play sessions recorded yet.</p>
+          <small>Playtime and sessions appear here after you launch the game.</small>
+        </div>
+      ) : (
+        <div className="gd-chart-plot" style={{ "--gd-chart-cols": buckets.length, "--gd-chart-gap": gap }}>
+          <div className="gd-chart-y" aria-hidden="true">
+            <span>{formatPlaytime(scale.maxSeconds)}</span>
+            <span>{formatPlaytime(scale.midSeconds)}</span>
+            <span>0</span>
           </div>
-        ))}
-      </div>
-    </div>
+          <div className="gd-chart-main">
+            <div className="gd-chart-grid" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </div>
+            <div className="gd-chart-bars" role="img" aria-label={`Play time chart, ${summary || "no play time"}`}>
+              {buckets.map(bucket => {
+                const pct = scale.maxSeconds > 0 ? Math.min(100, (bucket.seconds / scale.maxSeconds) * 100) : 0;
+                const title = `${bucket.fullLabel} · ${bucket.seconds > 0 ? formatPlaytime(bucket.seconds) : "No play"}`;
+                return (
+                  <div
+                    key={bucket.key}
+                    className={"gd-chart-col" + (bucket.seconds > 0 ? "" : " is-zero") + (bucket.isToday ? " is-today" : "")}
+                    title={title}
+                    data-date={bucket.key}
+                  >
+                    <span className="gd-chart-bar" style={{ height: pct > 0 ? `${Math.max(3, Math.round(pct))}%` : "0%" }} />
+                  </div>
+                );
+              })}
+            </div>
+            <div className="gd-chart-x" aria-hidden="true">
+              {buckets.map((bucket, index) => (
+                <span key={bucket.key}>
+                  {index === buckets.length - 1 || (buckets.length - 1 - index) % step === 0 ? bucket.label : ""}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+      {buckets.length > 0 && (
+        <p className="gd-chart-foot" data-testid="gd-chart-foot">
+          {best
+            ? `${bestLabel}: ${best.label} · ${formatPlaytime(best.seconds)}`
+            : "No play time in this window"}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -1063,15 +1136,52 @@ function ReviewsTab({ reviews }) {
   );
 }
 
+// "Dec 28" — a YYYY-MM-DD key is a local calendar day, an ISO timestamp is converted to local first
+function shortDayLabel(value) {
+  if (!value) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return dayLabel(dateFromKey(value));
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? "" : dayLabel(d);
+}
+
+function clockTime(value) {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+}
+
 function ActivityTab({ game, hltb, hltbMatch, onReload }) {
-  const [editOpen, setEditOpen] = useState(false);
-  const summary = activitySummary(game.activity, game.sessions, game.playtimeSeconds, game.playCount);
+  const activity = Array.isArray(game.activity) ? game.activity : [];
   const sessions = Array.isArray(game.sessions) ? game.sessions : [];
-  const trackedSeconds = (Array.isArray(game.activity) ? game.activity : []).reduce(
-    (sum, row) => sum + (Number(row.seconds) || 0),
-    0
-  );
+  const [editOpen, setEditOpen] = useState(false);
+  // ActivityTab is keyed by game id at the call site, so switching games resets this window and
+  // opens on the window that actually holds the recorded play.
+  const [period, setPeriod] = useState(() => defaultActivityPeriod(activity));
+  const sessionCount = Number.isFinite(Number(game.sessionCount)) ? Number(game.sessionCount) : sessions.length;
+  const facts = activityFacts(activity, { sessionCount, sessionLongestSeconds: game.sessionLongestSeconds });
+  const trackedSeconds = facts.trackedSeconds;
   const importedSeconds = Math.max(0, Number(game.playtimeSeconds || 0) - trackedSeconds);
+  const groups = groupSessionsByDay(sessions);
+  const maxSessionSeconds = Math.max(...sessions.map(item => Number(item.seconds) || 0), 1);
+  const longestAt = facts.longestSeconds > 0 ? sessions.find(item => Number(item.seconds) === facts.longestSeconds) : null;
+  const totalLabel = formatPlaytime(game.playtimeSeconds) === "—" ? "0 minutes" : formatPlaytime(game.playtimeSeconds);
+  let totalSub = "from recorded sessions";
+  if (importedSeconds > 0) {
+    totalSub =
+      trackedSeconds > 0
+        ? `${formatPlaytime(trackedSeconds)} recorded · ${formatPlaytime(importedSeconds)} imported`
+        : "imported, no session dates";
+  }
+  let sessionsSub = "no recorded sessions";
+  if (facts.firstDate) {
+    const sameYear = facts.firstDate.slice(0, 4) === String(new Date().getFullYear());
+    sessionsSub = `since ${sameYear ? shortDayLabel(facts.firstDate) : fmtDate(facts.firstDate)}`;
+  }
+  let longestSub = sessionCount > 0 ? "all recorded sessions" : "no sessions yet";
+  const longestDay = longestAt ? shortDayLabel(longestAt.startedAt) : "";
+  if (longestDay) longestSub = `on ${longestDay}`;
+  const weekSub = `${shortDayLabel(facts.weekStartKey)} – ${shortDayLabel(facts.todayKey)}`;
+  const pctRecorded = Math.round((trackedSeconds / Math.max(1, trackedSeconds + importedSeconds)) * 100);
   return (
     <div className="gd-activity" data-testid="pnd-activity">
       <div className="gd-activity-tools">
@@ -1082,33 +1192,43 @@ function ActivityTab({ game, hltb, hltbMatch, onReload }) {
       <div className="gd-stat-grid">
         <div className="gd-card gd-stat">
           <span className="gd-stat-label">Total play time</span>
-          <strong>{formatPlaytime(game.playtimeSeconds) === "—" ? "0 minutes" : formatPlaytime(game.playtimeSeconds)}</strong>
+          <strong data-testid="gd-stat-total">{totalLabel}</strong>
+          <span className="gd-stat-sub">{totalSub}</span>
         </div>
         <div className="gd-card gd-stat">
           <span className="gd-stat-label">Sessions</span>
-          <strong>{game.playCount}</strong>
+          <strong data-testid="gd-stat-sessions">{sessionCount}</strong>
+          <span className="gd-stat-sub">{sessionsSub}</span>
         </div>
         <div className="gd-card gd-stat">
           <span className="gd-stat-label">Average session</span>
-          <strong>{fmtHours(summary.averageSeconds)}</strong>
+          <strong>{fmtHours(facts.averageSeconds)}</strong>
+          <span className="gd-stat-sub">{sessionCount > 0 ? "per recorded session" : "no sessions yet"}</span>
         </div>
-        {sessions.length > 0 && (
-          <div className="gd-card gd-stat">
-            <span className="gd-stat-label">Longest session</span>
-            <strong>{fmtHours(summary.longestSeconds)}</strong>
-          </div>
-        )}
+        <div className="gd-card gd-stat">
+          <span className="gd-stat-label">Longest session</span>
+          <strong>{fmtHours(facts.longestSeconds)}</strong>
+          <span className="gd-stat-sub">{longestSub}</span>
+        </div>
         <div className="gd-card gd-stat">
           <span className="gd-stat-label">Last 7 days</span>
-          <strong>{fmtHours(summary.weekSeconds)}</strong>
+          <strong>{fmtHours(facts.weekSeconds)}</strong>
+          <span className="gd-stat-sub">{weekSub}</span>
         </div>
       </div>
       {importedSeconds > 0 && (
-        <p className="gd-muted gd-empty-line" data-testid="pnd-activity-imported">
-          {formatPlaytime(importedSeconds)} of this playtime was imported and has no session dates.
-        </p>
+        <div className="gd-cov" data-testid="pnd-activity-imported">
+          <span className="gd-cov-bar" aria-hidden="true">
+            <i style={{ width: `${pctRecorded}%` }} />
+          </span>
+          <span className="gd-cov-text">
+            {trackedSeconds > 0
+              ? `${formatPlaytime(trackedSeconds)} recorded · ${formatPlaytime(importedSeconds)} imported with no session dates`
+              : `${formatPlaytime(importedSeconds)} imported, no sessions recorded yet`}
+          </span>
+        </div>
       )}
-      <ActivityChart activity={game.activity} />
+      <ActivityChart activity={activity} period={period} onPeriod={setPeriod} />
       <HltbBar hltb={hltb} currentSeconds={game.playtimeSeconds} />
       {hltbMatch && hltbMatch.timeToBeatSeconds > 0 && (
         <p className="gd-muted gd-empty-line">
@@ -1117,24 +1237,43 @@ function ActivityTab({ game, hltb, hltbMatch, onReload }) {
         </p>
       )}
       {sessions.length > 0 && (
-        <div className="gd-card" data-testid="gd-sessions">
-          <h3 className="gd-card-title">Recent sessions</h3>
-          <ul className="gd-session-list">
-            {sessions.map(session => (
-              <li key={session.id}>
-                <span className="gd-muted">
-                  {new Date(session.startedAt).toLocaleString(undefined, {
-                    month: "short",
-                    day: "numeric",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
+        <section className="gd-card gd-sess-history" data-testid="gd-sessions">
+          <div className="gd-sess-head">
+            <h3 className="gd-card-title">Recent sessions</h3>
+            <p className="gd-sess-sub">
+              {sessionCount > sessions.length
+                ? `Latest ${sessions.length} of ${sessionCount} sessions`
+                : `${sessionCount} ${sessionCount === 1 ? "session" : "sessions"}`}
+              {facts.firstDate ? ` · since ${shortDayLabel(facts.firstDate)}` : ""}
+            </p>
+          </div>
+          {groups.map(group => (
+            <div className="gd-sess-group" key={group.key}>
+              <div className="gd-sess-day">
+                <span className="gd-sess-day-label">{group.label}</span>
+                <span className="gd-sess-day-total">
+                  {group.count} {group.count === 1 ? "session" : "sessions"} ·{" "}
+                  {group.totalSeconds > 0 ? formatPlaytime(group.totalSeconds) : "0m"}
                 </span>
-                <strong>{fmtHours(session.seconds)}</strong>
-              </li>
-            ))}
-          </ul>
-        </div>
+              </div>
+              <ul className="gd-session-list">
+                {group.items.map(session => (
+                  <li key={session.id} data-testid="gd-session-row">
+                    <span className="gd-session-time">{clockTime(session.startedAt)}</span>
+                    <span className="gd-session-bar" aria-hidden="true">
+                      <i
+                        style={{
+                          width: `${Math.max(2, Math.round(((Number(session.seconds) || 0) / maxSessionSeconds) * 100))}%`,
+                        }}
+                      />
+                    </span>
+                    <strong>{Number(session.seconds) > 0 ? formatPlaytime(session.seconds) : "0m"}</strong>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </section>
       )}
       {editOpen && (
         <PlaytimeDialog
@@ -2620,6 +2759,7 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
           {tab === "reviews" && <ReviewsTab reviews={d ? d.reviews : null} />}
           {tab === "activity" && (
             <ActivityTab
+              key={game.id}
               game={game}
               hltb={hltb}
               hltbMatch={hltbMatch}

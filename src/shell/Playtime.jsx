@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Clock, Gamepad2, Pencil, Play, Trophy } from "lucide-react";
+import { Activity, Clock, Database, Gamepad2, History, Pencil, Play, Rocket, Timer, Trophy } from "lucide-react";
 import { cleanError } from "./GameForm.jsx";
 import { formatPlaytime } from "./playtimeFormat.mjs";
 import PlaytimeDialog from "./PlaytimeDialog.jsx";
 import { GameIcon } from "./GameIcon.jsx";
 import { YearReview } from "./yearReview.jsx";
+import { SESSION_BUCKETS, barWidth, groupSessionsByDay, heatmapWeeks, longestStreak, shareLabel, wholeShares } from "./playtimeStats.mjs";
 
 const api = () => window.electron?.msp?.library;
+const GAMES_PREVIEW = 10;
+const SESSIONS_PREVIEW = 8;
 
 const shortDate = iso => {
   if (!iso) return "—";
@@ -15,24 +18,17 @@ const shortDate = iso => {
   return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 };
 
-/** Round shares to whole percentages that always add up to 100 (largest-remainder method). */
-function wholeShares(values) {
-  if (!values.length) return [];
-  const floors = values.map(value => Math.floor(value));
-  let spare = 100 - floors.reduce((sum, value) => sum + value, 0);
-  const byRemainder = values
-    .map((value, index) => ({ index, remainder: value - Math.floor(value) }))
-    .sort((a, b) => b.remainder - a.remainder);
-  for (let i = 0; i < byRemainder.length && spare > 0; i += 1, spare -= 1) floors[byRemainder[i].index] += 1;
-  return floors;
-}
+const timeOf = iso => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+};
 
 function BreakdownCard({ title, rows, empty, testid }) {
   const total = rows.reduce((sum, row) => sum + row.seconds, 0);
   const top = rows.slice(0, 6);
   const rest = rows.slice(6).reduce((sum, row) => sum + row.seconds, 0);
   const list = rest > 0 ? [...top, { label: "Other", seconds: rest }] : top;
-  const max = Math.max(...list.map(row => row.seconds), 1);
   const shares = wholeShares(list.map(row => (total > 0 ? (row.seconds / total) * 100 : 0)));
   return (
     <div className="card pt-card" data-testid={testid}>
@@ -44,33 +40,196 @@ function BreakdownCard({ title, rows, empty, testid }) {
         <p className="muted-text pt-empty-line">{empty}</p>
       ) : (
         <ul className="pt-break">
-          {list.map((row, index) => (
-            <li key={row.label}>
-              <span className="pt-break-label" title={row.label}>{row.label}</span>
-              <span className="pt-break-bar" aria-hidden="true">
-                <i style={{ width: `${Math.max(3, Math.round(Math.sqrt(row.seconds / max) * 100))}%` }} />
-              </span>
-              <span className="pt-break-time">
-                {formatPlaytime(row.seconds)}
-                <em>{total > 0 && (row.seconds / total) * 100 < 1 ? "<1%" : `${shares[index]}%`}</em>
-              </span>
-            </li>
-          ))}
+          {list.map((row, index) => {
+            const share = total > 0 && (row.seconds / total) * 100 < 1 ? "<1%" : `${shares[index]}%`;
+            return (
+              <li key={row.label} title={`${row.label} · ${formatPlaytime(row.seconds)} · ${share}`}>
+                <div className="pt-break-top">
+                  <span className="pt-break-label">{row.label}</span>
+                  <span className="pt-break-time">
+                    {formatPlaytime(row.seconds)}
+                    <em>{share}</em>
+                  </span>
+                </div>
+                <span className="pt-break-bar" aria-hidden="true">
+                  <i style={{ width: `${barWidth(row.seconds, total, 1.5)}%` }} />
+                </span>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
   );
 }
 
+function HeatmapCard({ daily, importedSeconds }) {
+  const heat = heatmapWeeks(daily);
+  const head = (
+    <div className="pt-card-head">
+      <h2 className="card-title">
+        <Activity size={15} aria-hidden="true" /> Activity
+      </h2>
+      <span className="pt-card-sub">Last 12 months</span>
+    </div>
+  );
+  if (!heat.activeDays) {
+    let emptyText = "No sessions in the last 12 months.";
+    if (daily.length === 0) emptyText = "No sessions recorded yet. Playtime appears here after you launch a game.";
+    return (
+      <div className="card pt-card pt-heat-card" data-testid="pt-heatmap">
+        {head}
+        <p className="muted-text pt-empty-line">{emptyText}</p>
+        {importedSeconds > 0 && (
+          <p className="pt-heat-note">{formatPlaytime(importedSeconds)} of imported playtime has no dates, not plotted here.</p>
+        )}
+      </div>
+    );
+  }
+  const label = `Play activity over the last 12 months: ${heat.activeDays} active ${heat.activeDays === 1 ? "day" : "days"}, best day ${heat.best.label} with ${formatPlaytime(heat.best.seconds)}`;
+  return (
+    <div className="card pt-card pt-heat-card" data-testid="pt-heatmap">
+      {head}
+      <div className="pt-heat-scroll">
+        <div className="pt-heat">
+          <div className="pt-heat-months" aria-hidden="true">
+            {heat.months.map(month => (
+              <span key={`${month.week}-${month.label}`} style={{ gridColumnStart: month.week + 1 }}>
+                {month.label}
+              </span>
+            ))}
+          </div>
+          <div className="pt-heat-body">
+            <div className="pt-heat-days" aria-hidden="true">
+              <span />
+              <span>Mon</span>
+              <span />
+              <span>Wed</span>
+              <span />
+              <span>Fri</span>
+              <span />
+            </div>
+            <div className="pt-heat-grid" role="img" aria-label={label}>
+              {heat.cells.map(cell =>
+                cell.future ? (
+                  <span key={cell.key} className="pt-heat-cell is-future" aria-hidden="true" />
+                ) : (
+                  <span
+                    key={cell.key}
+                    className={`pt-heat-cell l${cell.level}`}
+                    data-date={cell.key}
+                    data-seconds={cell.seconds}
+                    title={`${cell.key}: ${cell.seconds > 0 ? formatPlaytime(cell.seconds) : "No play"}`}
+                  />
+                )
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="pt-heat-foot">
+        <span className="pt-heat-best">
+          Best day <b>{heat.best.label}</b> · {formatPlaytime(heat.best.seconds)}
+        </span>
+        <span className="pt-heat-legend" aria-hidden="true">
+          Less
+          {[0, 1, 2, 3, 4].map(level => (
+            <i key={level} className={`pt-heat-cell l${level}`} />
+          ))}
+          More
+        </span>
+      </div>
+      {importedSeconds > 0 && (
+        <p className="pt-heat-note">
+          {formatPlaytime(importedSeconds)} of imported playtime has no dates, not plotted here.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function SessionsCard({ data }) {
+  const stats = data.sessionStats || { count: 0, avgSeconds: 0, longestSeconds: 0, activeDays: 0 };
+  const total = stats.count || 0;
+  const streak = longestStreak(data.daily || []);
+  const buckets = SESSION_BUCKETS.map(bucket => {
+    const found = (data.sessionBuckets || []).find(row => row.key === bucket.key);
+    return { ...bucket, count: found ? found.count : 0 };
+  });
+  const maxCount = Math.max(...buckets.map(bucket => bucket.count), 1);
+  return (
+    <div className="card pt-card pt-sess-card" data-testid="pt-session-stats">
+      <div className="pt-card-head">
+        <h2 className="card-title">
+          <Timer size={15} aria-hidden="true" /> Sessions
+        </h2>
+        <span className="pt-card-sub">{total > 0 ? `${formatPlaytime(data.trackedSeconds)} recorded` : "None recorded"}</span>
+      </div>
+      {total === 0 ? (
+        <p className="muted-text pt-empty-line" data-testid="pt-no-sessions">
+          No sessions recorded yet. Playtime above includes imported totals.
+        </p>
+      ) : (
+        <>
+          <div className="pt-sfacts">
+            <div className="pt-sfact">
+              <span className="pt-sfact-label">Average session</span>
+              <strong>{formatPlaytime(stats.avgSeconds)}</strong>
+            </div>
+            <div className="pt-sfact">
+              <span className="pt-sfact-label">Longest session</span>
+              <strong>{formatPlaytime(stats.longestSeconds)}</strong>
+            </div>
+            <div className="pt-sfact">
+              <span className="pt-sfact-label">Longest streak</span>
+              <strong>
+                {streak} {streak === 1 ? "day" : "days"}
+              </strong>
+            </div>
+            <div className="pt-sfact">
+              <span className="pt-sfact-label">Active days</span>
+              <strong>{stats.activeDays}</strong>
+            </div>
+          </div>
+          <div className="pt-hist" data-testid="pt-session-lengths">
+            <div className="pt-hist-title">Session lengths</div>
+            <div
+              className="pt-hist-bars"
+              role="img"
+              aria-label={`Session lengths: ${buckets.map(bucket => `${bucket.label} ${bucket.count}`).join(", ")}`}
+            >
+              {buckets.map(bucket => (
+                <div
+                  key={bucket.key}
+                  className={"pt-hist-col" + (bucket.count === 0 ? " is-zero" : "")}
+                  title={`${bucket.label}: ${bucket.count} ${bucket.count === 1 ? "session" : "sessions"}`}
+                >
+                  <span className="pt-hist-count">{bucket.count}</span>
+                  <span
+                    className="pt-hist-bar"
+                    style={{ height: bucket.count > 0 ? `${Math.max(8, Math.round((bucket.count / maxCount) * 100))}%` : "0%" }}
+                  />
+                  <span className="pt-hist-label">{bucket.label}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 /**
- * Playtime dashboard: totals across the library, the most-played games ranked with bars,
- * session analytics, a year recap and the recorded sessions. Totals come from
- * games.playtime_seconds (imported history included); charts read play_sessions only.
+ * Playtime dashboard: totals across the library, the activity calendar, session analytics,
+ * breakdowns, the most-played ranking, the recorded sessions and the year recap. Totals come
+ * from games.playtime_seconds (imported history included); charts read play_sessions only.
  */
 export default function PlaytimePage() {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [showAll, setShowAll] = useState(false);
+  const [showAllGames, setShowAllGames] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [editing, setEditing] = useState(null);
 
@@ -89,15 +248,39 @@ export default function PlaytimePage() {
     };
   }, [showAll, refresh]);
 
-  const games = (data && data.games) || [];
+  // launch-only rows (play_count > 0, zero seconds) are not "played" — the ranking keeps games
+  // with recorded playtime so rows and the "N games with playtime" header agree
+  const listedGames = (data && data.games) || [];
+  const games = listedGames.filter(game => Number(game.seconds) > 0);
   const sessions = (data && data.sessions) || [];
-  const stats = (data && data.sessionStats) || { count: 0, avgSeconds: 0, longestSeconds: 0, activeDays: 0 };
-  const max = games.reduce((m, g) => Math.max(m, g.seconds), 1);
   const top = games[0] || null;
   const imported = data ? Number(data.importedSeconds) || 0 : 0;
   const recorded = data ? Math.max(0, (Number(data.totalSeconds) || 0) - imported) : 0;
+  let totalSub = "Nothing played yet";
+  if (data && data.totalSeconds > 0) {
+    totalSub = `${formatPlaytime(recorded)} recorded`;
+    if (imported > 0) totalSub += ` · ${formatPlaytime(imported)} imported`;
+  }
+  let sessionsSub = "None recorded yet";
+  if (data && data.sessionCount > 0) {
+    sessionsSub = `${data.sessionsGames} ${data.sessionsGames === 1 ? "game" : "games"} with sessions`;
+  }
   const perGame = data && data.playedGames > 0 ? Number(data.launches) / data.playedGames : null;
   const perGameText = perGame === null ? "No launches recorded" : `${perGame > 0 && perGame < 0.1 ? "<0.1" : perGame.toFixed(1)} per played game`;
+  const shownGames = showAllGames ? games : games.slice(0, GAMES_PREVIEW);
+  // The preview trims to a fixed row count so the card stays roughly level with Most played;
+  // "Show all" loads the full session list from the main process.
+  const shownSessions = showAll ? sessions : sessions.slice(0, SESSIONS_PREVIEW);
+  // Day headers read the main-process daily roll-up so a day split by the 8-row preview (or by
+  // the 20-row session page) still reports its true count and total.
+  const dayTotals = new Map((data && data.daily ? data.daily : []).map(row => [row.date, row]));
+  const sessionGroups = groupSessionsByDay(shownSessions).map(group => {
+    const day = dayTotals.get(group.key);
+    if (!day) return group;
+    return { ...group, count: Number(day.sessions) || group.count, totalSeconds: Number(day.seconds) || group.totalSeconds };
+  });
+  const maxSessionSeconds = Math.max(...shownSessions.map(session => Number(session.seconds) || 0), 1);
+  const canExpandSessions = sessions.length > SESSIONS_PREVIEW;
 
   return (
     <article className="page page-wide pt-page" data-testid="playtime-page">
@@ -117,15 +300,18 @@ export default function PlaytimePage() {
         <>
           <div className="pt-stats" data-testid="pt-stats">
             <div className="pt-stat card">
-              <span className="pt-stat-label">Total playtime</span>
-              <strong data-testid="pt-total">{formatPlaytime(data.totalSeconds)}</strong>
-              <span className="pt-stat-sub">
-                {formatPlaytime(recorded)} recorded
-                {imported > 0 ? ` · ${formatPlaytime(imported)} imported` : ""}
+              <span className="pt-stat-top">
+                <span className="pt-stat-label">Total playtime</span>
+                <Clock size={14} aria-hidden="true" className="pt-stat-ico" />
               </span>
+              <strong data-testid="pt-total">{formatPlaytime(data.totalSeconds)}</strong>
+              <span className="pt-stat-sub">{totalSub}</span>
             </div>
             <div className="pt-stat card">
-              <span className="pt-stat-label">Games played</span>
+              <span className="pt-stat-top">
+                <span className="pt-stat-label">Games played</span>
+                <Gamepad2 size={14} aria-hidden="true" className="pt-stat-ico" />
+              </span>
               <strong data-testid="pt-played">{data.playedGames}</strong>
               <span className="pt-stat-sub">
                 {data.playedGames > 0
@@ -134,38 +320,56 @@ export default function PlaytimePage() {
               </span>
             </div>
             <div className="pt-stat card">
-              <span className="pt-stat-label">Launches</span>
+              <span className="pt-stat-top">
+                <span className="pt-stat-label">Launches</span>
+                <Rocket size={14} aria-hidden="true" className="pt-stat-ico" />
+              </span>
               <strong data-testid="pt-launches">{data.launches}</strong>
               <span className="pt-stat-sub">{perGameText}</span>
             </div>
             <div className="pt-stat card">
-              <span className="pt-stat-label">Most played</span>
-              <strong data-testid="pt-top" title={top ? top.name : undefined}>{top ? top.name : "None yet"}</strong>
+              <span className="pt-stat-top">
+                <span className="pt-stat-label">Sessions recorded</span>
+                <Timer size={14} aria-hidden="true" className="pt-stat-ico" />
+              </span>
+              <strong data-testid="pt-session-count">{data.sessionCount}</strong>
+              <span className="pt-stat-sub">{sessionsSub}</span>
+            </div>
+            <div className="pt-stat card">
+              <span className="pt-stat-top">
+                <span className="pt-stat-label">Most played</span>
+                <Trophy size={14} aria-hidden="true" className="pt-stat-ico" />
+              </span>
+              <span className="pt-topline">
+                {top ? <GameIcon gameId={top.id} name={top.name} hasIcon={top.icon} updatedAt={top.updatedAt} /> : null}
+                <strong data-testid="pt-top" title={top ? top.name : undefined}>
+                  {top ? top.name : "None yet"}
+                </strong>
+              </span>
               <span className="pt-stat-sub">
                 {top
-                  ? `${formatPlaytime(top.seconds)} · ${Math.round((top.seconds / Math.max(1, Number(data.totalSeconds) || 0)) * 100)}% of total`
+                  ? `${formatPlaytime(top.seconds)} · ${shareLabel(top.seconds, Number(data.totalSeconds) || 0)} of total`
                   : "Not enough playtime yet"}
               </span>
             </div>
           </div>
 
-          {(data.sessionCount > 0 || imported > 0) && (
+          {(imported > 0 || data.lastSessionAt) && (
             <p className="pt-coverage" data-testid="pt-coverage">
-              <span data-testid="pt-session-count">
-                {data.sessionCount} session{data.sessionCount === 1 ? "" : "s"} recorded
-              </span>
               {imported > 0 && (
                 <span data-testid="pt-imported">
-                  {formatPlaytime(imported)} imported with no session dates
+                  <Database size={12} aria-hidden="true" /> {formatPlaytime(imported)} imported with no session dates
                 </span>
               )}
               {data.lastSessionAt && (
-                <span data-testid="pt-last-session">Last recorded session: {shortDate(data.lastSessionAt)}</span>
+                <span data-testid="pt-last-session">
+                  <History size={12} aria-hidden="true" /> Last recorded session: {shortDate(data.lastSessionAt)}
+                </span>
               )}
             </p>
           )}
 
-          {games.length === 0 ? (
+          {listedGames.length === 0 ? (
             <div className="card pt-empty" data-testid="pt-empty">
               <h2 className="card-title">
                 <Clock size={15} aria-hidden="true" /> No playtime yet
@@ -180,36 +384,12 @@ export default function PlaytimePage() {
             </div>
           ) : (
             <>
-              <YearReview key={refresh} />
+              <section className="pt-activity-row" data-testid="pt-activity">
+                <HeatmapCard daily={data.daily || []} importedSeconds={imported} />
+                <SessionsCard data={data} />
+              </section>
 
-              <section className="pt-analytics" data-testid="pt-analytics">
-                <div className="card pt-card" data-testid="pt-session-stats">
-                  <h2 className="card-title">Recorded sessions</h2>
-                  {stats.count === 0 ? (
-                    <p className="muted-text pt-empty-line" data-testid="pt-no-sessions">
-                      No sessions recorded yet. Playtime above includes imported totals.
-                    </p>
-                  ) : (
-                    <dl className="pt-facts">
-                      <div>
-                        <dt>Average session</dt>
-                        <dd>{formatPlaytime(stats.avgSeconds)}</dd>
-                      </div>
-                      <div>
-                        <dt>Longest session</dt>
-                        <dd>{formatPlaytime(stats.longestSeconds)}</dd>
-                      </div>
-                      <div>
-                        <dt>Active days</dt>
-                        <dd>{stats.activeDays}</dd>
-                      </div>
-                      <div>
-                        <dt>Sessions</dt>
-                        <dd>{stats.count}</dd>
-                      </div>
-                    </dl>
-                  )}
-                </div>
+              <section className="pt-analytics pt-breakdowns" data-testid="pt-analytics">
                 <BreakdownCard
                   title="By store"
                   rows={data.stores || []}
@@ -232,22 +412,31 @@ export default function PlaytimePage() {
 
               <div className={"pt-two-col" + (sessions.length > 0 ? "" : " is-single")}>
                 <section className="card pt-ranked" data-testid="pt-games">
-                  <h2 className="card-title">
-                    <Trophy size={15} aria-hidden="true" /> Most played
-                  </h2>
+                  <div className="pt-card-head">
+                    <h2 className="card-title">
+                      <Trophy size={15} aria-hidden="true" /> Most played
+                    </h2>
+                    <span className="pt-card-sub">
+                      {games.length} {games.length === 1 ? "game" : "games"} with playtime
+                    </span>
+                  </div>
+                  {shownGames.length === 0 && (
+                    <p className="muted-text pt-empty-line">No games with recorded playtime.</p>
+                  )}
                   <ul className="pt-list">
-                    {games.map((game, index) => (
+                    {shownGames.map((game, index) => (
                       <li key={game.id} className="pt-row" data-testid={`pt-row-${index}`}>
                         <span className="pt-rank">{index + 1}</span>
                         <GameIcon gameId={game.id} name={game.name} hasIcon={game.icon} updatedAt={game.updatedAt} />
-                        <Link className="pt-name" to={`/library/${game.id}`}>
+                        <Link className="pt-name" title={game.name} to={`/library/${game.id}`}>
                           {game.name}
                         </Link>
                         <span className="pt-bar" aria-hidden="true">
-                          {/* sqrt keeps the long tail comparable when one game dominates the total */}
-                          <i style={{ width: `${Math.max(4, Math.round(Math.sqrt(game.seconds / max) * 100))}%` }} />
+                          {/* bar length is the share of total playtime, matching the share label */}
+                          <i style={{ width: `${barWidth(game.seconds, data.totalSeconds, 1.2)}%` }} />
                         </span>
                         <span className="pt-hours" data-testid={`pt-hours-${index}`}>{formatPlaytime(game.seconds)}</span>
+                        <span className="pt-share">{shareLabel(game.seconds, data.totalSeconds)}</span>
                         <span className="pt-last">{shortDate(game.lastPlayedAt)}</span>
                         <button
                           type="button"
@@ -269,6 +458,16 @@ export default function PlaytimePage() {
                       </li>
                     ))}
                   </ul>
+                  {games.length > GAMES_PREVIEW && (
+                    <button
+                      type="button"
+                      className="pt-more"
+                      data-testid="pt-games-toggle"
+                      onClick={() => setShowAllGames(value => !value)}
+                    >
+                      {showAllGames ? `Show top ${GAMES_PREVIEW}` : `Show all ${games.length} games`}
+                    </button>
+                  )}
                 </section>
 
                 {sessions.length > 0 && (
@@ -282,7 +481,7 @@ export default function PlaytimePage() {
                             : "All sessions"
                           : "Recent sessions"}
                       </h2>
-                      {(data.sessionLimit || 0) > 0 && data.sessionCount > data.sessionLimit && (
+                      {canExpandSessions && (
                         <button
                           type="button"
                           className="btn btn-sm"
@@ -293,24 +492,47 @@ export default function PlaytimePage() {
                         </button>
                       )}
                     </div>
-                    <ul className="pt-list pt-session-list">
-                      {sessions.map(session => (
-                        <li key={session.id} className="pt-session" data-testid="pt-session-row">
-                          <span className="pt-session-date">{shortDate(session.startedAt)}</span>
-                          <GameIcon
-                            gameId={session.gameId}
-                            name={session.name}
-                            hasIcon={session.icon}
-                            updatedAt={session.updatedAt}
-                          />
-                          <Link className="pt-name" to={`/library/${session.gameId}`}>{session.name}</Link>
-                          <span className="pt-hours">{formatPlaytime(session.seconds)}</span>
-                        </li>
+                    <div className="pt-sess-groups">
+                      {sessionGroups.map(group => (
+                        <div className="pt-sess-group" key={group.key} data-testid="pt-sess-group">
+                          <div className="pt-sess-head">
+                            <span className="pt-sess-day">{group.label}</span>
+                            <span className="pt-sess-total">
+                              {group.count} {group.count === 1 ? "session" : "sessions"} · {group.totalSeconds > 0 ? formatPlaytime(group.totalSeconds) : "0m"}
+                            </span>
+                          </div>
+                          <ul className="pt-list pt-session-list">
+                            {group.items.map(session => (
+                              <li key={session.id} className="pt-session" data-testid="pt-session-row">
+                                <span className="pt-session-time">{timeOf(session.startedAt)}</span>
+                                <GameIcon
+                                  gameId={session.gameId}
+                                  name={session.name}
+                                  hasIcon={session.icon}
+                                  updatedAt={session.updatedAt}
+                                />
+                                <Link className="pt-name" title={session.name} to={`/library/${session.gameId}`}>
+                                  {session.name}
+                                </Link>
+                                <span className="pt-session-bar" aria-hidden="true">
+                                  <i
+                                    style={{
+                                      width: `${Math.max(5, Math.round(((Number(session.seconds) || 0) / maxSessionSeconds) * 100))}%`,
+                                    }}
+                                  />
+                                </span>
+                                <span className="pt-hours">{Number(session.seconds) > 0 ? formatPlaytime(session.seconds) : "0m"}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
                       ))}
-                    </ul>
+                    </div>
                   </section>
                 )}
               </div>
+
+              <YearReview key={refresh} />
             </>
           )}
 
