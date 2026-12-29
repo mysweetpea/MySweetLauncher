@@ -53,7 +53,7 @@ async function main() {
 
   // ---- re-clicking the active tab scrolls the page back to the top
   await page.click('[data-nav-path="/achievements"]');
-  await page.waitForSelector('[data-testid="ach-summary-unlocked"]', { timeout: 15000 });
+  await page.waitForSelector('[data-testid="ach-empty"], [data-testid="ach-summary-unlocked"]', { timeout: 15000 });
   const scrolled = await page.evaluate(() => {
     const el = document.querySelector(".content");
     const spacer = document.createElement("div");
@@ -66,7 +66,7 @@ async function main() {
   });
   assert.ok(scrolled > 0, "page must be scrollable for the scroll-reset check");
   await page.click('[data-nav-path="/achievements"]');
-  await page.waitForSelector('[data-testid="ach-summary-unlocked"]', { timeout: 15000 });
+  await page.waitForSelector('[data-testid="ach-empty"], [data-testid="ach-summary-unlocked"]', { timeout: 15000 });
   await sleep(200);
   assert.equal(await page.evaluate(() => document.querySelector(".content").scrollTop), 0, "re-clicking the active tab scrolls to the top");
   assert.match(await page.evaluate(() => location.hash), /#\/achievements$/);

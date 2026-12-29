@@ -11321,3 +11321,118 @@ html[data-reduce-motion="true"] .ga-mtrack i { animation: none; }
 html[data-reduce-motion="true"] .pt-secnav-btn,
 html[data-reduce-motion="true"] .pt-secnav-btn::after,
 html[data-reduce-motion="true"] .pt-sess-link { transition: none; }
+
+
+/* Achievements hub — organization pass: sticky section jump strip (shared .pt-secnav block),
+   hero summary with tracked progress, recent / breakdown / games bands and a sticky list toolbar. */
+.ach-head .page-lede { max-width: 74ch; }
+.ach-page .ach-panel { display: flex; flex-direction: column; }
+.ach-sec { margin-top: 28px; }
+.ach-sec > .pt-band-head { margin-bottom: 12px; }
+.ach-note { margin: -4px 2px 0; font-size: 12px; color: color-mix(in srgb, var(--text) 62%, transparent); }
+
+/* hero summary */
+.ach-page .ach-hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 16px 34px; padding: 20px 22px 0; overflow: hidden; }
+.ach-hero-lead { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ach-hero-label { font-size: 12.5px; font-weight: 600; color: color-mix(in srgb, var(--text) 62%, transparent); }
+.ach-hero-total { font-family: var(--font-archivo); font-variation-settings: "wdth" 86; font-size: 44px; font-weight: 680; line-height: 1.05; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.ach-hero-bar { height: 8px; margin-top: 10px; border-radius: 999px; background: color-mix(in srgb, var(--text) 8%, transparent); overflow: hidden; max-width: 420px; }
+.ach-hero-bar i { display: block; height: 100%; width: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 62%, transparent)); transform-origin: 0 50%; transition: transform .6s cubic-bezier(.24, 1, .4, 1); }
+.ach-hero-legend { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 6px; margin: 8px 0 0; font-size: 12.5px; color: color-mix(in srgb, var(--text) 66%, transparent); font-variant-numeric: tabular-nums; }
+.ach-hero-legend b { font-weight: 700; color: var(--text); }
+.ach-dotsep { color: color-mix(in srgb, var(--text) 46%, transparent); }
+.ach-hero-facts { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 26px; }
+.ach-fact { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 118px; }
+.ach-fact-label { font-size: 12px; font-weight: 600; color: color-mix(in srgb, var(--text) 60%, transparent); white-space: nowrap; }
+.ach-fact-value { font-family: var(--font-archivo); font-variation-settings: "wdth" 86; font-size: 26px; font-weight: 660; line-height: 1.12; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.ach-fact-value small { font-size: .6em; font-weight: 600; color: color-mix(in srgb, var(--text) 52%, transparent); }
+.ach-fact-sub { font-size: 11.5px; color: color-mix(in srgb, var(--text) 54%, transparent); }
+.ach-track { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 10px 18px; flex-wrap: wrap; margin: 6px -22px 0; padding: 14px 22px 16px; border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent); background: color-mix(in srgb, var(--text) 2%, transparent); }
+.ach-track-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.ach-track-actions .btn { height: 30px; padding: 0 11px; font-size: 12px; }
+
+/* recent unlocks: standalone tiles in a grid (no outer card doubling the borders) */
+.ach-page .ach-recent-list { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
+.ach-page .ach-recent-item { padding: 9px 11px; background: color-mix(in srgb, var(--text) 2.5%, var(--surface)); }
+.ach-recent-item[data-tone="rare"] img, .ach-recent-item[data-tone="rare"] .ach-recent-fallback { border-color: color-mix(in srgb, var(--ice) 48%, transparent); }
+.ach-recent-item[data-tone="uncommon"] img, .ach-recent-item[data-tone="uncommon"] .ach-recent-fallback { border-color: color-mix(in srgb, var(--text) 30%, transparent); }
+.ach-recent-item[data-tone="common"] img, .ach-recent-item[data-tone="common"] .ach-recent-fallback { border-color: color-mix(in srgb, var(--text) 18%, transparent); }
+
+/* breakdown: rarity + scores */
+.ach-break-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.ach-page .ach-rarity-card, .ach-page .ach-scores { display: block; padding: 16px 20px 18px; margin: 0; }
+.ach-page .ach-rarity-card .pt-card-head, .ach-page .ach-scores .pt-card-head { margin-bottom: 14px; }
+.ach-rarity-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.ach-rarity-row { display: grid; grid-template-columns: 86px minmax(0, 1fr) 54px 104px; align-items: center; gap: 12px; font-size: 12.5px; }
+.ach-rarity-label { font-weight: 650; color: color-mix(in srgb, var(--text) 86%, transparent); white-space: nowrap; }
+.ach-rarity-row[data-tone="ultra"] .ach-rarity-label { color: var(--accent); }
+.ach-rarity-bar { height: 6px; border-radius: 999px; background: color-mix(in srgb, var(--text) 8%, transparent); overflow: hidden; }
+.ach-rarity-bar i { display: block; height: 100%; width: 100%; border-radius: inherit; background: var(--accent); transform-origin: 0 50%; transition: transform .5s cubic-bezier(.24, 1, .4, 1); }
+.ach-rarity-row[data-tone="rare"] .ach-rarity-bar i { background: var(--ice); }
+.ach-rarity-row[data-tone="uncommon"] .ach-rarity-bar i { background: color-mix(in srgb, var(--text) 62%, transparent); }
+.ach-rarity-row[data-tone="common"] .ach-rarity-bar i { background: color-mix(in srgb, var(--text) 40%, transparent); }
+.ach-rarity-row[data-tone="unknown"] .ach-rarity-bar i { background: color-mix(in srgb, var(--text) 26%, transparent); }
+.ach-rarity-pct { text-align: right; font-weight: 650; color: color-mix(in srgb, var(--text) 80%, transparent); font-variant-numeric: tabular-nums; }
+.ach-rarity-count { text-align: right; font-size: 12px; color: color-mix(in srgb, var(--text) 56%, transparent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ach-score-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; }
+.ach-score-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.ach-score-label { font-size: 12.5px; font-weight: 650; color: color-mix(in srgb, var(--text) 86%, transparent); }
+.ach-score-value { font-family: var(--font-archivo); font-variation-settings: "wdth" 86; font-size: 18px; font-weight: 660; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.ach-score-value small { font-size: .68em; font-weight: 600; color: color-mix(in srgb, var(--text) 52%, transparent); }
+.ach-score-track { height: 6px; margin-top: 7px; border-radius: 999px; background: color-mix(in srgb, var(--text) 8%, transparent); overflow: hidden; }
+.ach-score-track i { display: block; height: 100%; width: 100%; border-radius: inherit; background: var(--accent); transform-origin: 0 50%; transition: transform .5s cubic-bezier(.24, 1, .4, 1); }
+.ach-score-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: 5px; }
+.ach-score-pct { font-size: 12px; font-weight: 650; color: var(--text); font-variant-numeric: tabular-nums; }
+.ach-score-hint { font-size: 11.5px; color: color-mix(in srgb, var(--text) 50%, transparent); }
+
+/* games band: sticky toolbar + rows. The bar is section-width and sits flush under the jump strip
+   (top = strip height, no gap) so rows never peek through between the two. */
+.ach-page .ach-hub-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; padding: 10px 12px; margin: 0 0 12px; border: 1px solid color-mix(in srgb, var(--text) 8%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(18px) saturate(1.2); }
+@media (min-width: 760px) {
+  .ach-page .ach-hub-tools { position: sticky; top: calc(var(--pt-secnav-top, 0px) + var(--pt-secnav-h, 36px)); z-index: 12; }
+}
+.ach-page .ach-hub-tools .ach-search { flex: 0 1 230px; height: 32px; padding: 0 10px; border-radius: 9px; }
+.ach-page .ach-hub-tools .ach-search input { width: 100%; font-size: 12.5px; }
+.ach-chips { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; }
+.ach-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: color-mix(in srgb, var(--text) 62%, transparent); font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background-color .14s ease, color .14s ease; }
+.ach-chip:hover { color: var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); }
+.ach-chip.on { color: var(--text); background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 38%, transparent); }
+.ach-chip:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 1px; }
+.ach-chip-n { font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--text) 46%, transparent); }
+.ach-chip.on .ach-chip-n { color: color-mix(in srgb, var(--accent) 90%, var(--text)); }
+.ach-clear { border: 0; background: none; padding: 5px 8px; border-radius: 8px; color: var(--accent); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transition: background-color .14s ease; }
+.ach-clear:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.ach-clear:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 1px; }
+.ach-page .ach-hub-tools .ach-hub-count { margin-left: auto; font-size: 12px; white-space: nowrap; }
+.ach-page .ach-hub-select .msp-select { min-width: 118px; }
+.ach-page .ach-game-list { gap: 6px; }
+.ach-page .ach-game-row { content-visibility: auto; contain-intrinsic-size: auto 66px; padding: 9px 14px; gap: 12px; transition: border-color .14s ease, background-color .14s ease; }
+.ach-page .ach-game-row:hover { border-color: color-mix(in srgb, var(--text) 16%, transparent); background: color-mix(in srgb, var(--text) 3%, var(--surface)); }
+.ach-page .ach-game-row:focus-within { border-color: color-mix(in srgb, var(--accent) 46%, transparent); }
+.ach-page .ach-game-name { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.ach-page .ach-game-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ach-page .ach-game-name .ach-badge { flex: none; margin-left: 0; }
+.ach-page .ach-game-meta { margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ach-page .ach-game-progress { min-width: 190px; justify-content: flex-end; }
+.ach-page .ach-game-row .ach-bar { width: 110px; height: 6px; border: 0; background: color-mix(in srgb, var(--text) 8%, transparent); }
+.ach-page .ach-game-count { min-width: 64px; text-align: right; font-size: 12px; color: color-mix(in srgb, var(--text) 72%, transparent); }
+.ach-page .ach-game-row.is-complete .ach-game-count { color: var(--accent); }
+.ach-page .ach-empty-block { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 26px 18px; }
+.ach-page .ach-empty-block p { margin: 0; }
+
+@media (max-width: 900px) {
+  .ach-page .ach-hero { grid-template-columns: minmax(0, 1fr); padding: 18px 18px 0; }
+  .ach-track { margin: 4px -18px 0; padding: 12px 18px; }
+  .ach-break-grid { grid-template-columns: minmax(0, 1fr); }
+  .ach-rarity-row { grid-template-columns: 78px minmax(0, 1fr) 48px 90px; gap: 8px; }
+  .ach-page .ach-game-progress { min-width: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ach-hero-bar i, .ach-rarity-bar i, .ach-score-track i, .ach-chip, .ach-clear, .ach-page .ach-game-row { transition: none; }
+}
+html[data-reduce-motion="true"] .ach-hero-bar i,
+html[data-reduce-motion="true"] .ach-rarity-bar i,
+html[data-reduce-motion="true"] .ach-score-track i,
+html[data-reduce-motion="true"] .ach-chip,
+html[data-reduce-motion="true"] .ach-clear,
+html[data-reduce-motion="true"] .ach-page .ach-game-row { transition: none; }

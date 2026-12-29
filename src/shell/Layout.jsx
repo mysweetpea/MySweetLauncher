@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   BookMarked,
@@ -93,6 +93,18 @@ export default function Layout() {
   const location = useLocation();
   const [navEpoch, setNavEpoch] = useState(0);
   const [info, setInfo] = useState(null);
+
+  // A new route starts at the top: the scroller keeps its offset across route swaps, so without
+  // this a page opened from a scrolled one (Playtime → Achievements) landed mid-way down.
+  const lastPathRef = useRef(location.pathname);
+  useEffect(() => {
+    if (lastPathRef.current === location.pathname) return;
+    lastPathRef.current = location.pathname;
+    document.querySelectorAll(".content, .hub-scroll").forEach(el => {
+      el.scrollTop = 0;
+    });
+    window.scrollTo?.(0, 0);
+  }, [location.pathname]);
 
   const [onboardingDone, setOnboardingDone] = useSetting("mspOnboardingDone", false);
   const [showWizard, setShowWizard] = useState(false);

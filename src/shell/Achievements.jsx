@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { ArrowDown, ArrowUp, Bell, Check, ChevronDown, ChevronRight, Download, ExternalLink, Eye, EyeOff, Image as ImageIcon, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Trash2, Upload } from "lucide-react";
@@ -7,8 +7,12 @@ import SteamMatchDialog from "./SteamMatch.jsx";
 import { GameIcon } from "./GameIcon.jsx";
 import { mergeSteamLinks } from "./steamMatch.mjs";
 import { displayName, filterAndSortAchievements, rarityLabelForPct, rarityMeta, rarityPct, rarityTitle, RARITY_FILTER_OPTIONS } from "./achievementFilters.mjs";
+import { BandHead, SectionNav, useSectionNav } from "./SectionNav.jsx";
 
 const api = () => window.electron?.msp?.achievements;
+
+/** Stable empty list so memos keyed on `games` keep their identity while a page has no rows. */
+const EMPTY_GAMES = [];
 
 const errText = error => String((error && error.message) || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 
@@ -38,7 +42,7 @@ function formatHours(seconds) {
   const s = Number(seconds) || 0;
   if (s <= 0) return "";
   if (s < 3600) return `${Math.round(s / 60)}m`;
-  return `${(s / 3600).toFixed(1)}h`;
+  return `${(s / 3600).toLocaleString("en-US", { maximumFractionDigits: 1 })}h`;
 }
 
 const NOTIFY_FORM_DEFAULTS = {
@@ -52,6 +56,108 @@ const NOTIFY_FORM_DEFAULTS = {
   autoComplete: true,
   shotDelaySec: 0,
 };
+
+// ------------------------------------------------------------ hub helpers
+
+const STATUS_FILTERS = [
+  ["all", "All"],
+  ["completed", "Completed"],
+  ["progress", "In progress"],
+  ["notstarted", "Not started"],
+  ["nodata", "No info"],
+];
+
+const HUB_SORTS = [
+  ["recent", "Recent"],
+  ["progress", "Progress"],
+  ["unlocked", "Unlocked"],
+  ["name", "Name"],
+];
+
+/** One predicate per hub status chip; the chip counts read the same function. */
+function matchesHubFilter(game, filter) {
+  if (filter === "completed") return Boolean(game.completed);
+  if (filter === "progress") return Boolean(game.total > 0 && game.unlocked > 0 && !game.completed);
+  if (filter === "notstarted") return Boolean(game.total > 0 && !game.unlocked && !game.completed);
+  if (filter === "nodata") return !game.total;
+  return true;
+}
+
+const matchesHubQuery = (game, query) =>
+  !query || `${game.name || ""} ${game.appid || ""} ${game.emulator || ""} ${game.emulatorLabel || ""}`.toLowerCase().includes(query);
+
+const gameNameCompare = (a, b) => String(a.name || "").localeCompare(String(b.name || ""));
+
+/** progress = share done first, unlocked = most unlocked first, recent = newest unlock first. */
+function sortHubGames(list, sort) {
+  const sorted = [...list];
+  if (sort === "name") return sorted.sort(gameNameCompare);
+  if (sort === "progress" || sort === "unlocked") {
+    return sorted.sort((a, b) => {
+      const pa = a.total > 0 ? a.unlocked / a.total : -1;
+      const pb = b.total > 0 ? b.unlocked / b.total : -1;
+      if (sort === "progress") {
+        if (pa !== pb) return pb - pa;
+        if (a.unlocked !== b.unlocked) return b.unlocked - a.unlocked;
+      } else {
+        if (a.unlocked !== b.unlocked) return b.unlocked - a.unlocked;
+        if (pa !== pb) return pb - pa;
+      }
+      return gameNameCompare(a, b);
+    });
+  }
+  return sorted.sort((a, b) => {
+    const al = a.lastUnlockedAt || "";
+    const bl = b.lastUnlockedAt || "";
+    if (al !== bl) return al < bl ? 1 : -1;
+    return gameNameCompare(a, b);
+  });
+}
+
+/** One tracked game in the hub list. Memoised so a 4s poll that changes nothing repaints nothing. */
+const HubGameRow = memo(function HubGameRow({ game }) {
+  const share = game.total > 0 ? Math.min(1, game.unlocked / game.total) : 0;
+  return (
+    <li
+      className={"ach-game-row" + (game.completed ? " is-complete" : "") + (game.total > 0 ? "" : " is-nodata")}
+      data-testid="ach-game-row"
+    >
+      <GameIcon gameId={game.gameId} name={game.name} hasIcon={game.icon} updatedAt={game.updatedAt} size="md" />
+      <Link className="ach-game-main" to={`/library/${game.gameId}`} data-testid="ach-game-link">
+        <span className="ach-game-name">
+          <span className="ach-game-title">{game.name}</span>
+          {game.completed && (
+            <span className={`ach-badge ach-badge-${game.badge || "completed"}`} data-testid="ach-game-badge">
+              {game.badge === "platinum" ? "Platinum" : "Completed"}
+            </span>
+          )}
+        </span>
+        <span className="ach-game-meta muted-text">
+          {game.appid ? `appid ${game.appid}` : "no appid"}
+          {game.emulatorLabel || game.emulator ? ` · ${game.emulatorLabel || game.emulator}` : ""}
+          {game.playtimeSeconds ? ` · ${formatHours(game.playtimeSeconds)} played` : ""}
+          {game.lastUnlockedAt ? ` · last unlock ${formatDate(game.lastUnlockedAt)}` : ""}
+        </span>
+      </Link>
+      <span className="ach-game-progress" data-testid="ach-game-progress">
+        {game.total > 0 ? (
+          <>
+            <span className="ach-bar" aria-hidden="true">
+              <span className="ach-bar-fill" style={{ transform: `scaleX(${share})` }} />
+            </span>
+            <span className="ach-game-count" data-testid="ach-game-count">
+              {game.unlocked} / {game.total}
+            </span>
+          </>
+        ) : (
+          <span className="muted-text ach-game-count" data-testid="ach-game-count">
+            {game.watched ? "watched · no info yet" : "—"}
+          </span>
+        )}
+      </span>
+    </li>
+  );
+});
 
 /** Achievements hub page. */
 export function AchievementsPage() {
@@ -70,13 +176,30 @@ export function AchievementsPage() {
   const [gallery, setGallery] = useState({ loading: false, items: [] });
   const [galleryPreview, setGalleryPreview] = useState(null);
 
+  const lastLoadRef = useRef("");
+  const loadErrRef = useRef("");
   const load = useCallback(async () => {
     try {
       const next = await api().state();
+      if (loadErrRef.current) {
+        const stale = loadErrRef.current;
+        loadErrRef.current = "";
+        setError(prev => (prev === stale ? "" : prev));
+      }
+      // The 4s poll mostly returns the same snapshot: skip the state update so the 800-row list
+      // repaints nothing, and a transient failure never wipes the list that is already on screen.
+      const key = JSON.stringify(next);
+      if (key === lastLoadRef.current) {
+        setState(prev => (prev.loading ? { loading: false, ...next } : prev));
+        return;
+      }
+      lastLoadRef.current = key;
       setState({ loading: false, ...next });
     } catch (e) {
-      setState({ loading: false, games: [], summary: { games: 0, total: 0, unlocked: 0 } });
-      setError(errText(e));
+      const message = errText(e);
+      loadErrRef.current = message;
+      setState(prev => (prev.loading ? { loading: false, games: [], summary: { games: 0, total: 0, unlocked: 0 } } : prev));
+      setError(message);
     }
   }, []);
 
@@ -116,7 +239,7 @@ export function AchievementsPage() {
 
   const summary = state.summary || { games: 0, total: 0, unlocked: 0 };
   const stats = state.stats || null;
-  const games = state.games || [];
+  const games = state.games || EMPTY_GAMES;
   const shotsOn = state.settings ? state.settings.screenshots !== false : true;
 
   const toggleShots = async () => {
@@ -199,223 +322,69 @@ export function AchievementsPage() {
   }, [notifyOpen, galleryOpen, galleryPreview]);
 
   const hubQueryText = hubQuery.trim().toLowerCase();
-  const filteredGames = games
-    .filter(game => {
-      if (hubQueryText && !`${game.name || ""} ${game.appid || ""} ${game.emulator || ""} ${game.emulatorLabel || ""}`.toLowerCase().includes(hubQueryText)) return false;
-      if (hubFilter === "completed") return Boolean(game.completed);
-      if (hubFilter === "progress") return Boolean(game.total > 0 && game.unlocked > 0 && !game.completed);
-      if (hubFilter === "notstarted") return Boolean(game.total > 0 && !game.unlocked && !game.completed);
-      if (hubFilter === "nodata") return !game.total;
-      return true;
-    })
-    .sort((a, b) => {
-      if (hubSort === "name") return String(a.name || "").localeCompare(String(b.name || ""));
-      if (hubSort === "progress" || hubSort === "unlocked") {
-        const pa = a.total > 0 ? a.unlocked / a.total : -1;
-        const pb = b.total > 0 ? b.unlocked / b.total : -1;
-        if (pa !== pb) return pb - pa;
-        return (b.unlocked - a.unlocked) || String(a.name || "").localeCompare(String(b.name || ""));
-      }
-      if (a.completed !== b.completed) return a.completed ? -1 : 1;
-      const al = a.lastUnlockedAt || "";
-      const bl = b.lastUnlockedAt || "";
-      if (al !== bl) return al < bl ? 1 : -1;
-      return String(a.name || "").localeCompare(String(b.name || ""));
-    });
+  const filteredGames = sortHubGames(
+    games.filter(game => matchesHubQuery(game, hubQueryText) && matchesHubFilter(game, hubFilter)),
+    hubSort
+  );
+  // Chip counts follow the search box (not the status chip): a search that matches nothing reads
+  // 0 everywhere instead of showing a stale 60 next to "0 of 816 games".
+  const statusCounts = useMemo(() => {
+    const pool = games.filter(game => matchesHubQuery(game, hubQueryText));
+    const counts = {};
+    for (const [value] of STATUS_FILTERS) {
+      counts[value] = value === "all" ? pool.length : pool.filter(game => matchesHubFilter(game, value)).length;
+    }
+    return counts;
+  }, [games, hubQueryText]);
   const recentUnlocks = state.recent || [];
   const scores = stats && stats.scores ? stats.scores : null;
+  const trackedPct = summary.total > 0 ? (summary.unlocked / summary.total) * 100 : 0;
+  const rarityRows = stats && stats.rarity
+    ? [...stats.rarity].sort((a, b) => RARITY_ORDER.indexOf(rarityKey(a.label)) - RARITY_ORDER.indexOf(rarityKey(b.label)))
+    : [];
+  const scoreRows = [];
+  if (scores && scores.collectionPossible > 0) {
+    scoreRows.push({ id: "collection", label: "Collection", earned: scores.collection, possible: scores.collectionPossible, testid: "ach-scores-collection" });
+  }
+  if (scores && scores.prestigePossible > 0) {
+    scoreRows.push({ id: "prestige", label: "Prestige", earned: scores.prestige, possible: scores.prestigePossible, testid: "ach-scores-prestige" });
+  }
+
+  // Bands only exist when they have something to say — the jump strip follows.
+  const sections = useMemo(() => {
+    const list = [["summary", "Summary"]];
+    if (recentUnlocks.length > 0) list.push(["recent", "Recent"]);
+    if (stats) list.push(["breakdown", "Breakdown"]);
+    if (games.length > 0) list.push(["games", "Games"]);
+    return list;
+  }, [recentUnlocks.length, stats, games.length]);
+  const hasSections = !state.loading && games.length > 0;
+  const panelRef = useRef(null);
+  const { section, jumpTo } = useSectionNav({ sections, idPrefix: "ach-sec-", enabled: hasSections, rootRef: panelRef });
+
+  // Clearing from the empty state returns to the Games band: the collapsed page may have clamped
+  // the scroll somewhere above it, and the list is about to grow back under the reader.
+  const clearHubFilters = (returnToGames = false) => {
+    setHubQuery("");
+    setHubFilter("all");
+    if (returnToGames) requestAnimationFrame(() => requestAnimationFrame(() => jumpTo("games")));
+  };
+  const hubFiltered = Boolean(hubQuery.trim()) || hubFilter !== "all";
 
   return (
-    <article className="page page-wide" data-testid="achievements-page">
-      <h1 className="page-title">Achievements</h1>
-      <p className="page-lede">
-        Local achievement tracking for DRM-free games plus everything imported from Playnite Achievements — categories,
-        rarity, trophies, progress and points. Steam data is fetched without an API key when you ask for it.
-      </p>
+    <article className="page page-wide ach-page" data-testid="achievements-page">
+      <div className="ach-head">
+        <h1 className="page-title">Achievements</h1>
+        <p className="page-lede">
+          Local achievement tracking for DRM-free games and everything imported from Playnite: rarity, trophies, progress and
+          points. Steam info is fetched on request, no API key needed.
+        </p>
+      </div>
 
       {error && (
         <div className="dl-error dl-error-block" data-testid="ach-error">
           {error}
         </div>
-      )}
-
-      <section className="card ach-summary" data-testid="ach-summary">
-        <div className="ach-summary-cell">
-          <div className="ach-summary-value" data-testid="ach-summary-unlocked">
-            {thousands(summary.unlocked)}
-          </div>
-          <div className="ach-summary-label">unlocked</div>
-          {summary.total > 0 ? (
-            <span className="ach-summary-sub">{((summary.unlocked / summary.total) * 100).toFixed(1)}% of tracked</span>
-          ) : null}
-        </div>
-        <div className="ach-summary-cell">
-          <div className="ach-summary-value">{thousands(summary.total)}</div>
-          <div className="ach-summary-label">tracked</div>
-        </div>
-        <div className="ach-summary-cell">
-          <div className="ach-summary-value">{thousands(summary.games)}</div>
-          <div className="ach-summary-label">games</div>
-        </div>
-        {stats && stats.pointsTotal > 0 && (
-          <div className="ach-summary-cell">
-            <div className="ach-summary-value" data-testid="ach-summary-points">
-              {thousands(stats.pointsEarned)}
-              <small> / {thousands(stats.pointsTotal)}</small>
-            </div>
-            <div className="ach-summary-label">points</div>
-          </div>
-        )}
-        <div className="ach-summary-actions">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={shotsOn}
-            className={"ach-flag ach-flag-sm" + (shotsOn ? " on" : "")}
-            data-testid="ach-shots-toggle"
-            title="Capture the screen when an achievement unlocks"
-            onClick={toggleShots}
-          >
-            <span className="ach-flag-dot" aria-hidden="true" /> Unlock screenshots
-          </button>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={autoRefreshOn}
-            className={"ach-flag ach-flag-sm" + (autoRefreshOn ? " on" : "")}
-            data-testid="ach-autorefresh-toggle"
-            disabled={autoRefreshForcedOff}
-            aria-label={
-              autoRefreshForcedOff ? "Auto-fetch (disabled by MSP_DISABLE_AUTO_ACH)" : "Auto-fetch"
-            }
-            title={
-              autoRefreshForcedOff
-                ? "Auto-fetch is disabled by MSP_DISABLE_AUTO_ACH"
-                : "Fetch missing Steam achievement info in the background"
-            }
-            onClick={toggleAutoRefresh}
-          >
-            <span className="ach-flag-dot" aria-hidden="true" /> Auto-fetch
-          </button>
-          <button type="button" className="btn btn-sm" data-testid="ach-notify-open" onClick={openNotify}>
-            <Bell size={13} aria-hidden="true" /> Notifications
-          </button>
-          <button type="button" className="btn btn-sm" data-testid="ach-gallery-open" onClick={openGallery}>
-            <ImageIcon size={13} aria-hidden="true" /> Screenshots
-          </button>
-          <span
-            className={"ach-watcher-pill" + (state.watcher?.running ? " is-on" : "")}
-            data-testid="ach-watcher"
-          >
-            <i aria-hidden="true" />
-            Watcher {state.watcher?.running ? "running" : "stopped"}
-          </span>
-          <button type="button" className="btn btn-sm" data-testid="ach-rescan" disabled={busy} onClick={rescan}>
-            {busy ? "Scanning…" : "Rescan now"}
-          </button>
-          <button type="button" className="btn btn-sm" data-testid="ach-refresh-all" disabled={refreshingAll} onClick={refreshAll}>
-            {refreshingAll ? "Refreshing…" : "Refresh all"}
-          </button>
-        </div>
-      </section>
-      {refreshNote && (
-        <p className="muted-text" data-testid="ach-refresh-note">
-          {refreshNote}
-        </p>
-      )}
-
-      {stats && (
-        <section className="card ach-scores" data-testid="ach-scores">
-          <div className="ach-summary-cell">
-            <div className="ach-summary-value" data-testid="ach-scores-completed">
-              {thousands(stats.completedGames)}
-            </div>
-            <div className="ach-summary-label">completed games</div>
-            {summary.games > 0 ? (
-              <span className="ach-summary-sub">
-                {((stats.completedGames / summary.games) * 100).toFixed(0)}% of tracked games
-              </span>
-            ) : null}
-          </div>
-          {scores && scores.collectionPossible > 0 && (
-            <div className="ach-summary-cell">
-              <div className="ach-summary-value" data-testid="ach-scores-collection">
-                {thousands(scores.collection)}
-                <small> / {thousands(scores.collectionPossible)}</small>
-              </div>
-              <div className="ach-summary-label">collection score</div>
-              <span className="ach-score-row">
-                <span className="ach-score-bar" aria-hidden="true">
-                  <i style={{ width: `${Math.min(100, (scores.collection / scores.collectionPossible) * 100)}%` }} />
-                </span>
-                <span className="ach-summary-sub">{((scores.collection / scores.collectionPossible) * 100).toFixed(1)}%</span>
-              </span>
-            </div>
-          )}
-          {scores && scores.prestigePossible > 0 && (
-            <div className="ach-summary-cell">
-              <div className="ach-summary-value" data-testid="ach-scores-prestige">
-                {thousands(scores.prestige)}
-                <small> / {thousands(scores.prestigePossible)}</small>
-              </div>
-              <div className="ach-summary-label">prestige score</div>
-              <span className="ach-score-row">
-                <span className="ach-score-bar" aria-hidden="true">
-                  <i style={{ width: `${Math.min(100, (scores.prestige / scores.prestigePossible) * 100)}%` }} />
-                </span>
-                <span className="ach-summary-sub">{((scores.prestige / scores.prestigePossible) * 100).toFixed(1)}%</span>
-              </span>
-            </div>
-          )}
-        </section>
-      )}
-
-      {recentUnlocks.length > 0 && (
-        <section className="card ach-recent" data-testid="ach-recent">
-          <div className="ach-recent-head">
-            <h2 className="card-title">Recent unlocks</h2>
-            <span className="muted-text">{recentUnlocks.length} latest</span>
-          </div>
-          <div className="ach-recent-list">
-            {recentUnlocks.map(item => (
-              <Link className="ach-recent-item" key={`${item.gameId}:${item.apiName}`} to={`/library/${item.gameId}`} data-testid="ach-recent-item">
-                {item.icon ? <img src={item.icon} alt="" loading="lazy" /> : <span className="ach-recent-fallback" aria-hidden="true">★</span>}
-                <span className="ach-recent-text">
-                  <strong>{item.name}</strong>
-                  <span className="muted-text">
-                    {item.gameName} · {formatDate(item.unlockedAt)}
-                  </span>
-                </span>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {stats && stats.rarity && stats.rarity.length > 0 && (
-        <section className="card ach-rarity-card" data-testid="ach-rarity">
-          <div className="ach-rarity-title">
-            <h2 className="card-title">Rarity</h2>
-            <span className="muted-text">unlocked of tracked</span>
-          </div>
-          <div className="ach-rarity-grid">
-            {[...stats.rarity]
-              .sort((a, b) => RARITY_ORDER.indexOf(rarityKey(a.label)) - RARITY_ORDER.indexOf(rarityKey(b.label)))
-              .map(rarity => (
-                <div className="ach-rarity-item" key={rarity.label} data-testid="ach-rarity-item">
-                  <div className="ach-rarity-head">
-                    <span className="ach-rarity-label">{String(rarity.label).replace(/([a-z])([A-Z])/g, "$1 $2")}</span>
-                    <span className="ach-rarity-count">
-                      {thousands(rarity.unlocked)} / {thousands(rarity.total)}
-                    </span>
-                  </div>
-                  <span className="ach-rarity-bar" aria-hidden="true">
-                    <i style={{ width: `${rarity.total ? Math.max(2, Math.round((rarity.unlocked / rarity.total) * 100)) : 0}%` }} />
-                  </span>
-                </div>
-              ))}
-          </div>
-        </section>
       )}
 
       {state.loading && <p className="page-lede">Loading…</p>}
@@ -424,98 +393,300 @@ export function AchievementsPage() {
         <div className="card disc-state" data-testid="ach-empty">
           <h2 className="card-title">No tracked games yet</h2>
           <p className="muted-text">
-            Add your DRM-free games to the library with their executable path, import your Playnite Achievements data, or
-            add achievements manually from any game's Achievements tab.
+            Add your DRM-free games to the library with their executable path, import your Playnite Achievements data, or add
+            achievements manually from any game's Achievements tab.
           </p>
         </div>
       )}
 
-      {!state.loading && games.length > 0 && (
-        <div className="ach-hub-tools" data-testid="ach-hub-tools">
-          <label className="ach-search">
-            <Search size={14} aria-hidden="true" />
-            <input
-              type="search"
-              placeholder="Search games"
-              aria-label="Search tracked games"
-              data-testid="ach-hub-search"
-              value={hubQuery}
-              onChange={event => setHubQuery(event.target.value)}
-            />
-          </label>
-          <label className="ach-hub-select">
-            <span className="muted-text">Show</span>
-            <Select data-testid="ach-hub-filter" value={hubFilter} onChange={event => setHubFilter(event.target.value)}>
-              <option value="all">All games</option>
-              <option value="completed">Completed</option>
-              <option value="progress">In progress</option>
-              <option value="notstarted">Not started</option>
-              <option value="nodata">No info yet</option>
-            </Select>
-          </label>
-          <label className="ach-hub-select">
-            <span className="muted-text">Sort</span>
-            <Select data-testid="ach-hub-sort" value={hubSort} onChange={event => setHubSort(event.target.value)}>
-              <option value="recent">Recent</option>
-              <option value="progress">Progress</option>
-              <option value="unlocked">Unlocked</option>
-              <option value="name">Name</option>
-            </Select>
-          </label>
-          <span className="ach-hub-count muted-text" data-testid="ach-hub-count">
-            {filteredGames.length} of {games.length} game{games.length === 1 ? "" : "s"}
-          </span>
-        </div>
-      )}
+      {hasSections && (
+        <div className="ach-panel" ref={panelRef}>
+          <SectionNav sections={sections} active={section} onJump={jumpTo} label="Achievements sections" testid="ach-secnav" />
 
-      <ul className="ach-game-list" data-testid="ach-game-list">
-        {filteredGames.map(game => (
-          <li className="ach-game-row" key={game.gameId} data-testid="ach-game-row">
-            <GameIcon
-              gameId={game.gameId}
-              name={game.name}
-              hasIcon={game.icon}
-              updatedAt={game.updatedAt}
-              size="md"
-            />
-            <Link className="ach-game-main" to={`/library/${game.gameId}`} data-testid="ach-game-link">
-              <span className="ach-game-name">
-                {game.name}
-                {game.completed && (
-                  <span className={`ach-badge ach-badge-${game.badge || "completed"}`} data-testid="ach-game-badge">
-                    {game.badge === "platinum" ? "Platinum" : "Completed"}
+          <section className="card ach-hero" id="ach-sec-summary" data-testid="ach-summary">
+            <div className="ach-hero-lead">
+              <span className="ach-hero-label">Achievements unlocked</span>
+              <strong className="ach-hero-total" data-testid="ach-summary-unlocked">
+                {thousands(summary.unlocked)}
+              </strong>
+              <div
+                className="ach-hero-bar"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(trackedPct)}
+                aria-label="Share of tracked achievements unlocked"
+              >
+                <i style={{ transform: `scaleX(${Math.min(1, trackedPct / 100)})` }} />
+              </div>
+              <p className="ach-hero-legend">
+                <b>{trackedPct.toFixed(1)}%</b> of {thousands(summary.total)} tracked
+                <span className="ach-dotsep" aria-hidden="true">·</span>
+                {thousands(summary.games)} {summary.games === 1 ? "game" : "games"}
+              </p>
+            </div>
+            <div className="ach-hero-facts">
+              {stats && (
+                <div className="ach-fact">
+                  <span className="ach-fact-label">Completed games</span>
+                  <strong className="ach-fact-value" data-testid="ach-scores-completed">
+                    {thousands(stats.completedGames)}
+                  </strong>
+                  <span className="ach-fact-sub">
+                    {summary.games > 0 ? `${((stats.completedGames / summary.games) * 100).toFixed(0)}% of tracked games` : "no games yet"}
                   </span>
-                )}
-              </span>
-              <span className="ach-game-meta muted-text">
-                {game.appid ? `appid ${game.appid}` : "no appid"}
-                {game.emulatorLabel || game.emulator ? ` · ${game.emulatorLabel || game.emulator}` : ""}
-                {game.playtimeSeconds ? ` · ${formatHours(game.playtimeSeconds)} played` : ""}
-                {game.lastUnlockedAt ? ` · last unlock ${formatDate(game.lastUnlockedAt)}` : ""}
-              </span>
-            </Link>
-            <span className="ach-game-progress" data-testid="ach-game-progress">
-              {game.total > 0 ? (
-                <>
-                  <span className="ach-bar">
-                    <span className="ach-bar-fill" style={{ width: `${Math.round((game.unlocked / game.total) * 100)}%` }} />
-                  </span>
-                  <span className="ach-game-count" data-testid="ach-game-count">
-                    {game.unlocked} / {game.total}
-                  </span>
-                </>
-              ) : (
-                <span className="muted-text" data-testid="ach-game-count">
-                  {game.watched ? "watched · no info yet" : "—"}
-                </span>
+                </div>
               )}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {!state.loading && games.length > 0 && filteredGames.length === 0 && (
-        <div className="ach-empty-block" data-testid="ach-hub-empty">
-          <p className="muted-text">No tracked games match these filters.</p>
+              {stats && (
+                <div className="ach-fact">
+                  <span className="ach-fact-label">Games with unlocks</span>
+                  <strong className="ach-fact-value" data-testid="ach-summary-games-played">
+                    {thousands(stats.gamesPlayed)}
+                  </strong>
+                  <span className="ach-fact-sub">
+                    {summary.games > 0 ? `${((stats.gamesPlayed / summary.games) * 100).toFixed(0)}% of tracked games` : "no games yet"}
+                  </span>
+                </div>
+              )}
+              {stats && stats.pointsTotal > 0 && (
+                <div className="ach-fact">
+                  <span className="ach-fact-label">Points</span>
+                  <strong className="ach-fact-value" data-testid="ach-summary-points">
+                    {thousands(stats.pointsEarned)}
+                    <small> / {thousands(stats.pointsTotal)}</small>
+                  </strong>
+                  <span className="ach-fact-sub">{((stats.pointsEarned / stats.pointsTotal) * 100).toFixed(1)}% earned</span>
+                </div>
+              )}
+              {stats && stats.capstonesTotal > 0 && (
+                <div className="ach-fact">
+                  <span className="ach-fact-label">Capstones</span>
+                  <strong className="ach-fact-value" data-testid="ach-summary-capstones">
+                    {thousands(stats.capstonesUnlocked)}
+                    <small> / {thousands(stats.capstonesTotal)}</small>
+                  </strong>
+                  <span className="ach-fact-sub">final achievements</span>
+                </div>
+              )}
+            </div>
+            <div className="ach-track">
+              <div className="ach-track-group">
+                <span
+                  className={"ach-watcher-pill" + (state.watcher?.running ? " is-on" : "")}
+                  data-testid="ach-watcher"
+                  title="Checks your running games for new unlocks"
+                >
+                  <i aria-hidden="true" /> Watcher {state.watcher?.running ? "running" : "stopped"}
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={shotsOn}
+                  className={"ach-flag ach-flag-sm" + (shotsOn ? " on" : "")}
+                  data-testid="ach-shots-toggle"
+                  title="Capture the screen when an achievement unlocks"
+                  onClick={toggleShots}
+                >
+                  <span className="ach-flag-dot" aria-hidden="true" /> Unlock screenshots
+                </button>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={autoRefreshOn}
+                  className={"ach-flag ach-flag-sm" + (autoRefreshOn ? " on" : "")}
+                  data-testid="ach-autorefresh-toggle"
+                  disabled={autoRefreshForcedOff}
+                  aria-label={autoRefreshForcedOff ? "Auto-fetch (disabled by MSP_DISABLE_AUTO_ACH)" : "Auto-fetch"}
+                  title={
+                    autoRefreshForcedOff
+                      ? "Auto-fetch is disabled by MSP_DISABLE_AUTO_ACH"
+                      : "Fetch missing Steam achievement info in the background"
+                  }
+                  onClick={toggleAutoRefresh}
+                >
+                  <span className="ach-flag-dot" aria-hidden="true" /> Auto-fetch
+                </button>
+              </div>
+              <div className="ach-track-group ach-track-actions">
+                <button type="button" className="btn btn-sm" data-testid="ach-notify-open" onClick={openNotify}>
+                  <Bell size={13} aria-hidden="true" /> Notifications
+                </button>
+                <button type="button" className="btn btn-sm" data-testid="ach-gallery-open" onClick={openGallery}>
+                  <ImageIcon size={13} aria-hidden="true" /> Screenshots
+                </button>
+                <button type="button" className="btn btn-sm" data-testid="ach-rescan" disabled={busy} onClick={rescan}>
+                  {busy ? "Scanning…" : "Rescan now"}
+                </button>
+                <button type="button" className="btn btn-sm" data-testid="ach-refresh-all" disabled={refreshingAll} onClick={refreshAll}>
+                  {refreshingAll ? "Refreshing…" : "Refresh all"}
+                </button>
+              </div>
+            </div>
+          </section>
+
+          {refreshNote && (
+            <p className="ach-note" data-testid="ach-refresh-note">
+              {refreshNote}
+            </p>
+          )}
+
+          {recentUnlocks.length > 0 && (
+            <section className="ach-sec" id="ach-sec-recent" data-testid="ach-recent">
+              <BandHead title="Recent unlocks" desc="The newest achievements across every tracked game." meta={`${recentUnlocks.length} latest`} />
+              <div className="ach-recent-list">
+                  {recentUnlocks.map(item => {
+                    const rarity = rarityMeta({ rarity: item.rarity, rarityLabel: item.rarityLabel });
+                    return (
+                      <Link
+                        className="ach-recent-item"
+                        key={`${item.gameId}:${item.apiName}`}
+                        to={`/library/${item.gameId}`}
+                        data-testid="ach-recent-item"
+                        data-tone={rarity.label ? rarity.tone : undefined}
+                        title={rarity.label ? rarityTitle(rarity) : undefined}
+                      >
+                        {item.icon ? <img src={item.icon} alt="" loading="lazy" /> : <span className="ach-recent-fallback" aria-hidden="true">★</span>}
+                        <span className="ach-recent-text">
+                          <strong title={item.name}>{item.name}</strong>
+                          <span className="muted-text" title={`${item.gameName} · ${formatDate(item.unlockedAt)}`}>
+                            {item.gameName} · {formatDate(item.unlockedAt)}
+                          </span>
+                        </span>
+                      </Link>
+                    );
+                  })}
+              </div>
+            </section>
+          )}
+
+          {stats && (
+            <section className="ach-sec" id="ach-sec-breakdown" data-testid="ach-breakdown">
+              <BandHead title="Breakdown" desc="Rarity tiers and the scores they add up to." />
+              <div className="ach-break-grid">
+                <section className="card ach-rarity-card" data-testid="ach-rarity">
+                  <div className="pt-card-head">
+                    <h3 className="card-title">Rarity</h3>
+                    <span className="pt-card-sub">unlocked of tracked, per tier</span>
+                  </div>
+                  {rarityRows.length > 0 ? (
+                    <ul className="ach-rarity-list">
+                      {rarityRows.map(rarity => {
+                        const share = rarity.total > 0 ? Math.min(1, rarity.unlocked / rarity.total) : 0;
+                        return (
+                          <li className="ach-rarity-row" key={rarity.label} data-testid="ach-rarity-item" data-tone={rarityKey(rarity.label)}>
+                            <span className="ach-rarity-label">{String(rarity.label).replace(/([a-z])([A-Z])/g, "$1 $2")}</span>
+                            <span className="ach-rarity-bar" aria-hidden="true">
+                              <i style={{ transform: `scaleX(${share})` }} />
+                            </span>
+                            <span className="ach-rarity-pct">{(share * 100).toFixed(1)}%</span>
+                            <span className="ach-rarity-count">
+                              {thousands(rarity.unlocked)} / {thousands(rarity.total)}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <p className="muted-text pt-empty-line">No rarity tiers yet.</p>
+                  )}
+                </section>
+                <section className="card ach-scores" data-testid="ach-scores">
+                  <div className="pt-card-head">
+                    <h3 className="card-title">Scores</h3>
+                    <span className="pt-card-sub">weighted by rarity</span>
+                  </div>
+                  {scoreRows.length > 0 ? (
+                    <ul className="ach-score-list">
+                      {scoreRows.map(row => {
+                        const share = row.possible > 0 ? Math.min(1, row.earned / row.possible) : 0;
+                        return (
+                          <li className="ach-score-item" key={row.id}>
+                            <div className="ach-score-head">
+                              <span className="ach-score-label">{row.label}</span>
+                              <span className="ach-score-value" data-testid={row.testid}>
+                                {thousands(row.earned)}
+                                <small> / {thousands(row.possible)}</small>
+                              </span>
+                            </div>
+                            <div className="ach-score-track" aria-hidden="true">
+                              <i style={{ transform: `scaleX(${share})` }} />
+                            </div>
+                            <div className="ach-score-foot">
+                              <span className="ach-score-pct">{(share * 100).toFixed(1)}% earned</span>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <p className="muted-text pt-empty-line">Scores appear once achievements carry rarity.</p>
+                  )}
+                </section>
+              </div>
+            </section>
+          )}
+
+          <section className="ach-sec" id="ach-sec-games" data-testid="ach-games">
+            <BandHead title="Games" desc="Every tracked game and how far you've got in it." />
+            <div className="ach-hub-tools" data-testid="ach-hub-tools">
+              <label className="ach-search">
+                <Search size={14} aria-hidden="true" />
+                <input
+                  type="search"
+                  placeholder="Search games"
+                  aria-label="Search tracked games"
+                  data-testid="ach-hub-search"
+                  value={hubQuery}
+                  onChange={event => setHubQuery(event.target.value)}
+                />
+              </label>
+              <div className="ach-chips" role="group" aria-label="Show games" data-testid="ach-hub-filter">
+                {STATUS_FILTERS.map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={"ach-chip" + (hubFilter === value ? " on" : "")}
+                    aria-pressed={hubFilter === value}
+                    data-testid={`ach-hub-filter-${value}`}
+                    onClick={() => setHubFilter(value)}
+                  >
+                    {label} <span className="ach-chip-n">{thousands(statusCounts[value] || 0)}</span>
+                  </button>
+                ))}
+              </div>
+              <label className="ach-hub-select">
+                <span className="muted-text">Sort</span>
+                <Select data-testid="ach-hub-sort" value={hubSort} onChange={event => setHubSort(event.target.value)}>
+                  {HUB_SORTS.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+              <span className="ach-hub-count muted-text" data-testid="ach-hub-count">
+                {filteredGames.length} of {games.length} game{games.length === 1 ? "" : "s"}
+              </span>
+              {hubFiltered && filteredGames.length > 0 && (
+                <button type="button" className="ach-clear" data-testid="ach-hub-clear" onClick={() => clearHubFilters()}>
+                  Clear
+                </button>
+              )}
+            </div>
+            <ul className="ach-game-list" data-testid="ach-game-list">
+              {filteredGames.map(game => (
+                <HubGameRow key={game.gameId} game={game} />
+              ))}
+            </ul>
+            {filteredGames.length === 0 && (
+              <div className="ach-empty-block" data-testid="ach-hub-empty">
+                <p className="muted-text">No tracked games match these filters.</p>
+                <button type="button" className="btn btn-sm" data-testid="ach-hub-empty-clear" onClick={() => clearHubFilters(true)}>
+                  Clear filters
+                </button>
+              </div>
+            )}
+          </section>
         </div>
       )}
 
@@ -1193,7 +1364,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
           {showProgress && (
             <div className="ach-row-progress" data-testid="ach-progress">
               <span className="ach-bar">
-                <span className="ach-bar-fill" style={{ width: `${progressPct}%` }} />
+                <span className="ach-bar-fill" style={{ transform: `scaleX(${Math.min(1, progressPct / 100)})` }} />
               </span>
               <span className="ach-row-progress-text">
                 {item.progressNum} / {item.progressDenom}
@@ -1325,7 +1496,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
             aria-valuenow={counts.unlocked}
             aria-label={`${counts.unlocked} of ${counts.total} achievements unlocked`}
           >
-            <span className="ach-bar-fill" style={{ width: `${percent}%` }} />
+            <span className="ach-bar-fill" style={{ transform: `scaleX(${Math.min(1, percent / 100)})` }} />
           </div>
         )}
         <span className="ach-detail-actions">

@@ -180,6 +180,23 @@ async function main() {
   assert.equal(await autoFetch.getAttribute("aria-checked"), "false", "auto-fetch reads off when MSP_DISABLE_AUTO_ACH=1");
   assert.equal(await autoFetch.isDisabled(), true, "auto-fetch toggle is disabled when the env gate is set");
 
+  // hub organization: jump strip, status chips with live counts, search, sort, empty state + clear
+  assert.equal(await page.locator('[data-testid="ach-secnav"] .pt-secnav-btn').count(), 4, "four section anchors: Summary, Recent, Breakdown, Games");
+  assert.match(await page.locator('[data-testid="ach-hub-filter"] .ach-chip.on').innerText(), /All\s+1\b/, "the All chip leads with the tracked total");
+  assert.match(await page.locator('[data-testid="ach-hub-filter-completed"]').innerText(), /Completed\s+1\b/);
+  assert.equal((await page.locator('[data-testid="ach-hub-count"]').innerText()).trim(), "1 of 1 game");
+  await page.locator('[data-testid="ach-hub-search"]').fill("zzzz");
+  await page.waitForSelector('[data-testid="ach-hub-empty"]', { timeout: 4000 });
+  assert.equal((await page.locator('[data-testid="ach-hub-count"]').innerText()).trim(), "0 of 1 game");
+  assert.match(await page.locator('[data-testid="ach-hub-filter-completed"]').innerText(), /Completed\s+0\b/, "chip counts follow the search box");
+  await page.locator('[data-testid="ach-hub-empty-clear"]').click();
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="ach-game-row"]').length === 1, null, { timeout: 4000 });
+  assert.equal(await page.locator('[data-testid="ach-hub-search"]').inputValue(), "", "clear empties the search box");
+  await page.locator('[data-testid="ach-hub-sort"]').click();
+  await page.locator(".msp-select-menu .msp-select-opt", { hasText: "Name" }).first().click();
+  await page.waitForTimeout(200);
+  assert.equal(await page.locator('[data-testid="ach-game-row"]').count(), 1, "sorting keeps the list intact");
+
   // detail page section
   await page.locator('[data-testid="ach-game-link"]').click();
   await page.waitForSelector('[data-testid="game-detail"]', { timeout: 15000 });
