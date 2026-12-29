@@ -30,8 +30,13 @@ export function aggregateByDate(rows, field = "seconds") {
 /** True when any Playtime filter (installation, store, genre, play style, name) would narrow the set. */
 export function hasActiveFilters(filters) {
   if (!filters || typeof filters !== "object") return false;
+  const text = value => String(value ?? "").trim();
   return Boolean(
-    (filters.installed && filters.installed !== "all") || filters.store || filters.genre || filters.style || filters.q
+    (filters.installed && filters.installed !== "all") ||
+      text(filters.store) ||
+      text(filters.genre) ||
+      text(filters.style) ||
+      text(filters.q)
   );
 }
 
