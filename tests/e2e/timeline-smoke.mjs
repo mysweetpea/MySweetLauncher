@@ -72,7 +72,8 @@ async function main() {
         ]) {
           await window.electron.msp.library.addPlaySession({ gameId: alpha.id, date, seconds });
         }
-        const ach = window.electron.msp?.achievements;
+        const ach = window.electron.msp.achievements;
+        if (!ach?.save || !ach?.unlock) throw new Error("achievements IPC unavailable");
         await ach.save({ gameId: alpha.id, achievement: { name: "Time Lord", apiName: "time_lord" } });
         await ach.unlock({ gameId: alpha.id, apiName: "time_lord", unlocked: true, time: new Date().toISOString() });
         await ach.save({ gameId: beta.id, achievement: { name: "Other Badge", apiName: "other_badge" } });
@@ -216,7 +217,12 @@ async function main() {
     assert.match(await page.locator(".tl-gtitle").first().innerText(), /^Today, /, "default Group by is Day");
     await page.locator('[data-testid="tl-group-month"]').click();
     assert.match(await page.locator(".tl-gtitle").first().innerText(), new RegExp(`${MONTHS_LONG[now.getMonth()]} ${now.getFullYear()}`));
-    assert.equal(await page.locator('[data-testid="tl-tile"]').count(), 3, "grouping by month collapses Alpha to one tile");
+    const alphaMonths = new Set([daysAgo(0), daysAgo(1), daysAgo(3)].map(day => day.slice(0, 7)));
+    assert.equal(
+      await page.locator('[data-testid="tl-tile"]').count(),
+      alphaMonths.size + 2,
+      "grouping by month collapses Alpha to one tile per month"
+    );
     await page.locator('[data-testid="tl-group-week"]').click();
     assert.match(await page.locator(".tl-gtitle").first().innerText(), /^Week of /);
     await page.locator('[data-testid="tl-group-day"]').click();

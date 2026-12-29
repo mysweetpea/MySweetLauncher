@@ -4,9 +4,6 @@
  */
 import { localDateKey, startOfDay } from "./playtimeStats.mjs";
 
-/** Type filter values, in the order the pills show them. */
-export const TIMELINE_TYPES = ["all", "session", "achievement", "game_added", "first_played"];
-
 /** Facet label for events whose game carries no Store: category. */
 export const NO_STORE = "No store";
 
@@ -30,6 +27,9 @@ export const MONTHS_LONG = [
   "November",
   "December",
 ];
+
+/** Store labels an event belongs to; games with no Store: category count as "No store". */
+const storeLabels = event => (event.stores && event.stores.length ? event.stores : [NO_STORE]);
 
 const validDate = ts => {
   const date = new Date(ts);
@@ -67,8 +67,7 @@ export function timelineYears(events, currentYear) {
 export function timelineStores(events) {
   const counts = new Map();
   for (const event of events || []) {
-    const labels = event.stores && event.stores.length ? event.stores : [NO_STORE];
-    for (const label of labels) counts.set(label, (counts.get(label) || 0) + 1);
+    for (const label of storeLabels(event)) counts.set(label, (counts.get(label) || 0) + 1);
   }
   return [...counts.entries()]
     .sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])))
@@ -78,19 +77,31 @@ export function timelineStores(events) {
 /** Apply the Timeline filters. `year` is a string ("all" = every year); `month` is "" or 1..12. */
 export function filterTimeline(events, { type = "all", q = "", store = "", year = "all", month = "" } = {}) {
   const needle = String(q || "").trim().toLowerCase();
-  const wantedMonth = month === "" || month == null ? 0 : Number(month) || 0;
-  const wantedYear = year === "" || year == null ? "all" : String(year);
+  const wantedMonth = month ? Number(month) || 0 : 0;
+  const wantedYear = year ? String(year) : "all";
   return (events || []).filter(event => {
     if (type !== "all" && event.type !== type) return false;
     if (wantedMonth && eventMonth(event.ts) !== wantedMonth) return false;
     if (wantedYear !== "all" && String(eventYear(event.ts)) !== wantedYear) return false;
-    if (store) {
-      const labels = event.stores && event.stores.length ? event.stores : [NO_STORE];
-      if (!labels.includes(store)) return false;
-    }
+    if (store && !storeLabels(event).includes(store)) return false;
     if (needle && !String(event.game?.name || "").toLowerCase().includes(needle)) return false;
     return true;
   });
+}
+
+/** Row kind of a game's day: a first play wins, then recorded sessions, else a bare add. */
+function gameRowKind(group) {
+  if (group.first) return "first_played";
+  if (group.sessions.length) return "session";
+  return "game_added";
+}
+
+/** Tile caption kind of a game in a grid period. */
+function gridItemKind(item) {
+  if (item.first) return "first_played";
+  if (item.seconds > 0) return "session";
+  if (item.achievement) return "achievement";
+  return "game_added";
 }
 
 /** One game row for a game's events on one day (sessions summed, first-play and added flags kept). */
@@ -98,7 +109,7 @@ function gameRow(group) {
   const seconds = group.sessions.reduce((sum, session) => sum + (Number(session.seconds) || 0), 0);
   return {
     key: `g:${group.game.id}:${group.ts}`,
-    kind: group.first ? "first_played" : group.sessions.length ? "session" : "game_added",
+    kind: gameRowKind(group),
     ts: group.ts,
     game: group.game,
     stores: group.stores,
@@ -131,6 +142,7 @@ export function buildDayEntries(events) {
       });
       continue;
     }
+    if (event.type !== "session" && event.type !== "first_played" && event.type !== "game_added") continue;
     let group = byGame.get(event.game.id);
     if (!group) {
       group = { game: event.game, stores: event.stores || [], sessions: [], first: false, added: false, ts: event.ts };
@@ -138,7 +150,7 @@ export function buildDayEntries(events) {
     }
     if (event.type === "session") group.sessions.push(event);
     else if (event.type === "first_played") group.first = true;
-    else if (event.type === "game_added") group.added = true;
+    else group.added = true;
     if (Date.parse(event.ts) > Date.parse(group.ts)) group.ts = event.ts;
   }
   const entries = [];
@@ -276,9 +288,6 @@ export function timelineGridGroups(events, groupBy = "day") {
     .sort((a, b) => (a[0] < b[0] ? 1 : -1))
     .map(([key, periodItems]) => ({
       key,
-      items: [...periodItems.values()].map(item => ({
-        ...item,
-        kind: item.first ? "first_played" : item.seconds > 0 ? "session" : item.achievement ? "achievement" : "game_added",
-      })),
+      items: [...periodItems.values()].map(item => ({ ...item, kind: gridItemKind(item) })),
     }));
 }

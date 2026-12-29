@@ -1853,7 +1853,7 @@ function playtimeCategoriesByGame(db) {
   const rows = db
     .prepare(
       `SELECT gc.game_id AS gameId, c.name AS name
-       FROM game_categories gc JOIN categories c ON c.id = gc.category_id JOIN games g ON g.id = gc.game_id
+       FROM game_categories gc JOIN categories c ON c.id = gc.category_id
        ORDER BY gc.game_id, c.id`
     )
     .all();
@@ -1987,6 +1987,13 @@ function playtimeBreakdowns(db, categories, scope = { sql: "", params: [] }) {
  * achievements, added games and each game's first recorded session. The Timeline page filters
  * and groups in the renderer (the whole feed is a couple of thousand rows at most).
  */
+/**
+ * Every Timeline event, newest first: recorded sessions, first recorded sessions, unlocked
+ * achievements and added games. The renderer filters and groups it; `playtimeCategoriesByGame`
+ * runs unfiltered so games with no playtime still carry their Store: labels.
+ * ponytail: whole feed in one IPC message (~2k events today, ~0.5 MB); page it server-side if a
+ * library ever reaches tens of thousands of unlocks.
+ */
 function timelineEvents(db) {
   const games = new Map(
     db
@@ -2006,14 +2013,16 @@ function timelineEvents(db) {
   const events = [];
   const push = (type, row, extra) => {
     const game = games.get(row.gameId);
-    if (!game || !row.ts) return;
+    const time = Date.parse(row.ts);
+    if (!game || !Number.isFinite(time)) return; // an unparseable timestamp would sort as NaN
     const bucket = categories.get(row.gameId);
-    events.push({ type, ts: row.ts, game, stores: bucket && bucket.stores.size ? [...bucket.stores] : [], ...extra });
+    events.push({
+      time,
+      event: { type, ts: row.ts, game, stores: bucket && bucket.stores.size ? [...bucket.stores] : [], ...extra },
+    });
   };
-  for (const row of db
-    .prepare("SELECT game_id AS gameId, started_at AS ts, seconds, ended_at AS endedAt FROM play_sessions")
-    .all()) {
-    push("session", row, { seconds: Number(row.seconds) || 0, endedAt: row.endedAt || "" });
+  for (const row of db.prepare("SELECT game_id AS gameId, started_at AS ts, seconds FROM play_sessions").all()) {
+    push("session", row, { seconds: Number(row.seconds) || 0 });
   }
   for (const row of db
     .prepare("SELECT game_id AS gameId, MIN(started_at) AS ts FROM play_sessions GROUP BY game_id")
@@ -2030,8 +2039,8 @@ function timelineEvents(db) {
   for (const row of db.prepare("SELECT id AS gameId, created_at AS ts FROM games").all()) {
     push("game_added", row, {});
   }
-  events.sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts));
-  return { events };
+  events.sort((a, b) => b.time - a.time);
+  return { events: events.map(item => item.event) };
 }
 
 /** Playtime dashboard aggregates: totals, per-game ranking, sessions, breakdowns and filter facets. */

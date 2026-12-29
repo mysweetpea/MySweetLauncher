@@ -209,6 +209,7 @@ export default function TimelinePage() {
   const [selectedDay, setSelectedDay] = useState("");
   const [expanded, setExpanded] = useState(() => new Set());
   const yearTouched = useRef(false);
+  const autoYear = useRef(null);
 
   useEffect(() => {
     let alive = true;
@@ -237,11 +238,14 @@ export default function TimelinePage() {
   const stores = useMemo(() => timelineStores(events), [events]);
 
   // First load: when the current year has nothing yet, open on the newest year that does.
+  // An empty library keeps the current year so the page lands on "Nothing has happened yet".
   useEffect(() => {
-    if (!data || yearTouched.current) return;
+    if (!data || yearTouched.current || !events.length) return;
     if (events.some(event => eventYear(event.ts) === currentYear)) return;
-    const newest = events.length ? eventYear(events[0].ts) : 0;
-    setYear(newest ? String(newest) : "all");
+    const newest = eventYear(events[0].ts);
+    if (!newest) return;
+    autoYear.current = String(newest); // our own pick, not a filter — keep "Clear filters" hidden
+    setYear(String(newest));
   }, [data, events, currentYear]);
 
   // Any filter or view change starts the list (and the calendar's day panel) over.
@@ -301,10 +305,12 @@ export default function TimelinePage() {
   const filtersActive =
     view === "calendar"
       ? type !== "all" || Boolean(q || store)
-      : type !== "all" || Boolean(q || store || month) || year !== String(currentYear);
+      : type !== "all" || Boolean(q || store || month) || (year !== String(currentYear) && year !== autoYear.current);
   const scopeLabel =
     [month ? MONTHS_LONG[Number(month) - 1] : "", year !== "all" ? year : ""].filter(Boolean).join(" ") || "All years";
-  const nextDisabled = calYear === currentYear && calMonth === currentMonth;
+  // Mirrors stepMonth's guard: once the calendar sits on a month after the current one, Next
+  // would do nothing, so it is disabled rather than left clickable.
+  const nextDisabled = calYear > currentYear || (calYear === currentYear && calMonth >= currentMonth);
 
   const pickView = next => {
     setView(next);
