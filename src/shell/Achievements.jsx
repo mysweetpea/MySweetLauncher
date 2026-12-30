@@ -145,7 +145,7 @@ const HubGameRow = memo(function HubGameRow({ game }) {
         </span>
         <span className="ach-game-meta muted-text">
           {metaParts.map((node, index) => (
-            <Fragment key={index}>
+            <Fragment key={node.key}>
               {index > 0 ? " " : null}
               {node}
             </Fragment>
