@@ -531,6 +531,8 @@ export default function PlaytimePage() {
   const canExpandSessions = sessions.length > SESSIONS_PREVIEW;
   // The main process caps the expanded list; labels and the card title must say so.
   const sessionCapped = Boolean(data && data.sessionAllCap && data.sessionCount > data.sessionAllCap);
+  const sessionsTitle = showAll ? (sessionCapped ? `Latest ${data.sessionAllCap} sessions` : "All sessions") : "Recent sessions";
+  const sessionsToggleText = showAll ? "Show recent" : sessionCapped ? `Show latest ${data.sessionAllCap}` : `Show all ${data.sessionCount}`;
 
   // The switchable breakdown card reads one dimension at a time.
   const dimRows = {
@@ -883,7 +885,7 @@ export default function PlaytimePage() {
                           <div className="pt-card-head">
                             <h3 className="card-title">
                               <Play size={15} aria-hidden="true" />{" "}
-                              {showAll ? (sessionCapped ? `Latest ${data.sessionAllCap} sessions` : "All sessions") : "Recent sessions"}
+                              {sessionsTitle}
                             </h3>
                             {canExpandSessions && (
                               <button
@@ -892,7 +894,7 @@ export default function PlaytimePage() {
                                 data-testid="pt-sessions-toggle"
                                 onClick={() => setShowAll(value => !value)}
                               >
-                                {showAll ? "Show recent" : `Show all ${data.sessionCount}`}
+                                {sessionsToggleText}
                               </button>
                             )}
                           </div>
@@ -953,7 +955,10 @@ export default function PlaytimePage() {
                                 </ul>
                                 {hiddenRows > 0 &&
                                   (showAll ? (
-                                    <p className="pt-sess-more">+{hiddenRows} more on this day</p>
+                                    <p className="pt-sess-more">
+                                      +{hiddenRows} more on this day
+                                      {sessionCapped ? ` (list capped at the latest ${data.sessionAllCap} sessions)` : ""}
+                                    </p>
                                   ) : (
                                     <button
                                       type="button"
