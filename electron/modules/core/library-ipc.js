@@ -92,16 +92,18 @@ function optimizeArtwork(kind, bytes, ext) {
   // PNG/JPEG headers always parse, so unknown dims mean a corrupt file: never decode those
   const dims = imageDimensions(bytes);
   if (!dims || !dims.width || !dims.height) return { bytes, ext: actualExt };
-  if (dims.width * dims.height > MAX_DECODE_PIXELS) {
-    throw new Error(`Image is too large (max ${MAX_DECODE_PIXELS / 1_000_000} MP)`);
-  }
+  assertDecodeBudget(dims);
   const target = artFit(dims, limit);
   if (target.width >= dims.width && target.height >= dims.height) return { bytes, ext: actualExt };
   try {
     // ponytail: synchronous resize on the main process; the pixel cap above stops giant decodes
     const image = nativeImage.createFromBuffer(bytes);
     if (image.isEmpty()) return { bytes, ext: actualExt };
-    const resized = image.resize({ width: target.width, height: target.height, quality: "best" });
+    // Fit the DECODED size: an EXIF-rotated JPEG reports a swapped header box, and resize()
+    // with both width and height does not preserve aspect by itself.
+    const decoded = image.getSize();
+    const fit = decoded.width && decoded.height ? artFit(decoded, limit) : target;
+    const resized = image.resize({ width: fit.width, height: fit.height, quality: "best" });
     const keepPng = actualExt === ".png"; // PNG stays PNG so transparency never flattens to black
     const encoded = keepPng ? resized.toPNG() : resized.toJPEG(92);
     if (!encoded || !encoded.length) return { bytes, ext: actualExt };
@@ -164,12 +166,16 @@ function imageDimensions(bytes) {
 }
 
 /** Header-dimension guard shared by the artwork/icon paths: rejects unreadable or bomb images. */
-function requireImageDimensions(bytes) {
-  const dims = imageDimensions(bytes);
-  if (!dims || !dims.width || !dims.height) throw new Error("That image could not be read");
+function assertDecodeBudget(dims) {
   if (dims.width * dims.height > MAX_DECODE_PIXELS) {
     throw new Error(`Image is too large (max ${MAX_DECODE_PIXELS / 1_000_000} MP)`);
   }
+}
+
+function requireImageDimensions(bytes) {
+  const dims = imageDimensions(bytes);
+  if (!dims || !dims.width || !dims.height) throw new Error("That image could not be read");
+  assertDecodeBudget(dims);
   return dims;
 }
 
@@ -422,10 +428,10 @@ async function downloadImage(rawUrl, options = {}) {
       throw new Error(`Could not download the image: ${fetchError || "network error"}`);
     }
   }
+  if (!bytes.length) throw new Error("Image download was empty");
   // Magic bytes beat the Content-Type header (servers often lie; sniffImageExt is the truth)
   const ext = sniffImageExt(bytes) || EXT_BY_TYPE[type];
   if (!ext) throw new Error("URL is not a PNG, JPG, WebP or GIF image");
-  if (!bytes.length) throw new Error("Image download was empty");
   if (bytes.length > MAX_ARTWORK_BYTES) throw new Error("Image is too large (max 15 MB)");
   return { bytes, ext };
 }

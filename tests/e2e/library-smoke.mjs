@@ -39,6 +39,12 @@ const imageServer = http.createServer((request, response) => {
       return;
     }
   }
+  if (String(request.url || "").startsWith("/declared-jpeg.png")) {
+    // PNG bytes with a lying Content-Type: the saver must trust the magic bytes
+    response.writeHead(200, { "content-type": "image/jpeg" });
+    response.end(TINY_PNG);
+    return;
+  }
   response.writeHead(200, { "content-type": "image/png" });
   response.end(TINY_PNG);
 });
@@ -252,14 +258,15 @@ async function main() {
     { name: "Hollow Knight", dataUrl: probeResult.dataUrl }
   );
   assert.ok(savedFromData && savedFromData.file, `data URL artwork save failed: ${savedFromData?.error || ""}`);
-  // picked artwork larger than the stored bounds is downscaled once to the kind's cap (cover 1200×1800)
+  // picked artwork larger than the stored bounds is downscaled once to the kind's cap (cover
+  // 1200×1800): the taller-than-2:3 image proves the height bound alongside the width bound
   const bigCover = await page.evaluate(async name => {
     const games = await window.electron.msp.library.list({ q: name });
     const game = games.find(entry => entry.name === name);
     if (!game) return { error: "game missing" };
     const canvas = document.createElement("canvas");
     canvas.width = 1800;
-    canvas.height = 2700;
+    canvas.height = 3600;
     const ctx = canvas.getContext("2d");
     ctx.fillStyle = "#ffb35c";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -269,13 +276,30 @@ async function main() {
     } catch (error) {
       return { error: error.message };
     }
-  }, "Hollow Knight");
+  }, "Celeste");
+  assert.ok(bigCover && bigCover.file, `oversized picked cover was not saved: ${JSON.stringify(bigCover)}`);
   assert.deepEqual(
     { width: bigCover.width, height: bigCover.height },
-    { width: 1200, height: 1800 },
-    `oversized picked cover is downscaled to the stored bounds: ${bigCover.error || ""}`
+    { width: 900, height: 1800 },
+    "oversized picked cover is downscaled to the stored bounds"
   );
   assert.equal(bigCover.file, "cover.png", "a PNG cover stays PNG after the downscale");
+  // PNG bytes served with a lying image/jpeg Content-Type save as .png (magic bytes beat the header)
+  const sniffedIcon = await page.evaluate(async url => {
+    const games = await window.electron.msp.library.list({ q: "Celeste" });
+    const game = games.find(entry => entry.name === "Celeste");
+    try {
+      await window.electron.msp.library.artworkFromUrl(game.id, "icon", url);
+      return await window.electron.msp.library.artworkInfo(game.id, "icon");
+    } catch (error) {
+      return { error: error.message };
+    }
+  }, `http://127.0.0.1:${imagePort}/declared-jpeg.png`);
+  assert.equal(
+    sniffedIcon && sniffedIcon.file,
+    "icon.png",
+    `PNG bytes served as JPEG save as .png: ${JSON.stringify(sniffedIcon)}`
+  );
   const blockedProbe = await page.evaluate(async url => {
     try {
       await window.electron.msp.artwork.probeImage(url);
