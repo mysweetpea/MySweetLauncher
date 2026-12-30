@@ -101,7 +101,7 @@ function registerHandlers() {
   ipcMain.handle("msp:playtime:toggle", () => toggle());
   // Focus-aware auto-pause needs the compositor's active window (Hyprland today); reuse the
   // watcher's own probe so the switch only enables when active-window reads actually parse.
-  ipcMain.handle("msp:playtime:focus-supported", async () => (await launchIpc.activeWindowPid()) !== null);
+  ipcMain.handle("msp:playtime:focus-supported", () => launchIpc.focusSupported());
   host = createShortcutHost({
     name: "playtime",
     defaultAccelerator: DEFAULT_HOTKEY,

@@ -184,22 +184,34 @@ function focusPauseEnabled() {
   }
 }
 
+/** Parse `hyprctl -j activewindow` output; null when the command failed or printed non-JSON. */
+function parseActiveWindow(out) {
+  if (typeof out !== "string") return null;
+  try {
+    const info = JSON.parse(out);
+    return info && typeof info === "object" && !Array.isArray(info) ? info : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Active window pid: >0 for a window, 0 = no active window, null = cannot tell. */
 async function activeWindowPid() {
   const hyprland = require("./hyprland-hotkey");
   if (!hyprland.available()) return null;
-  const out = await hyprland.runHyprctlAsync(["-j", "activewindow"]);
-  if (!out) return null;
-  try {
-    const info = JSON.parse(out);
-    if (!info || typeof info !== "object" || Array.isArray(info)) return null;
-    if (!Object.keys(info).length) return 0; // no active window
-    const pid = Number(info.pid);
-    // A window without _NET_WM_PID (some XWayland clients) cannot be attributed: unknown, not unfocused
-    return Number.isFinite(pid) && pid > 0 ? pid : null;
-  } catch {
-    return null;
-  }
+  const info = parseActiveWindow(await hyprland.runHyprctlAsync(["-j", "activewindow"]));
+  if (!info) return null;
+  if (!Object.keys(info).length) return 0; // no active window
+  const pid = Number(info.pid);
+  // A window without _NET_WM_PID (some XWayland clients) cannot be attributed: unknown, not unfocused
+  return Number.isFinite(pid) && pid > 0 ? pid : null;
+}
+
+/** True when the compositor answers `activewindow -j` with a parseable object (capability probe). */
+async function focusSupported() {
+  const hyprland = require("./hyprland-hotkey");
+  if (!hyprland.available()) return false;
+  return parseActiveWindow(await hyprland.runHyprctlAsync(["-j", "activewindow"])) !== null;
 }
 
 /** True when `pid` is the tracked game: the launcher child, a token-bearing process, or exe in the install folder. */
@@ -716,4 +728,4 @@ function registerHandlers() {
   );
 }
 
-module.exports = { registerHandlers, settleRunningSessions, togglePlaytimePause, state, activeWindowPid };
+module.exports = { registerHandlers, settleRunningSessions, togglePlaytimePause, state, focusSupported };
