@@ -179,6 +179,8 @@ async function main() {
   await page.click('[data-testid="disc-search-btn"]');
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="disc-result"]').length === 2, null, { timeout: 10000 });
   const resultsText = await text('[data-testid="disc-results"]');
+  // search results derive the discount from initial/final when discountPercent is absent
+  assert.match(resultsText, /−75%.*\$24\.99.*\$6\.24/);
   assert.match(resultsText, /Hades/);
   assert.match(resultsText, /\$6\.24/);
   assert.match(resultsText, /Not sold on Steam/); // Hades II has no price object in the fixture
@@ -205,8 +207,8 @@ async function main() {
   assert.equal(await text('[data-testid="dd-meta"]'), "Sep 17, 2020 · Supergiant Games");
   assert.match(await text('[data-testid="dd-synopsis"]'), /rogue-lite dungeon crawler/);
   assert.match(await text('[data-testid="dd-proton"]'), /platinum.*91% · 766 reports/);
-  assert.match(await text('[data-testid="dd-hltb"]'), /main 23\.6h\s*\+ extras 48\.7h\s*completionist 95\.3h/);
-  assert.match(await text('[data-testid="dd-ratings"]'), /Metacritic\s*93.*Steam recommendations\s*289,325/);
+  assert.match(await text('[data-testid="dd-hltb"]'), /main 23\.6h \+ extras 48\.7h completionist 95\.3h/);
+  assert.match(await text('[data-testid="dd-ratings"]'), /Metacritic 93 Steam recommendations 289,325/);
   assert.match(await text('[data-testid="dd-controller"]'), /Controller support\s*Full/);
   assert.match(await text('[data-testid="dd-achievements"]'), /Achievements\s*49/);
   assert.match(await text('[data-testid="dd-size"]'), /Install size\s*Not published/);
@@ -214,7 +216,7 @@ async function main() {
   assert.match(await text('[data-testid="dd-release"]'), /Sep 17, 2020/);
   assert.match(await text('[data-testid="dd-languages"]'), /English, French, Italian/);
   assert.match(await text('[data-testid="dd-reqs"]'), /OS \*: Windows 7 SP1/);
-  assert.match(await text('[data-testid="price-steam"]'), /−75%.*\$24\.99.*\$6\.24/);
+  assert.match(await text('[data-testid="price-steam"]'), /Steam\s*Best price.*−75%.*\$24\.99.*\$6\.24/);
   assert.match(await text('[data-testid="price-gog"]'), /−50%.*\$24\.99.*\$12\.49/);
   assert.match(await text('[data-testid="price-epic"]'), /Not listed/);
   assert.match(await text('[data-testid="dd-crack"]'), /Not available: no crack-status source configured/);

@@ -20,6 +20,7 @@ import { useSetting } from "./useSetting.js";
 import { getGame, getGuides, searchGames } from "./discoverApi.mjs";
 import { SteamExtras } from "./steamExtras.jsx";
 import { StoreLogo } from "./wizardIcons.jsx";
+import { isFormTarget } from "../utils/dom.js";
 
 const SUGGESTIONS = ["Hades", "Baldur's Gate 3", "Hollow Knight", "Disco Elysium"];
 
@@ -54,18 +55,18 @@ function storeMoney(entry) {
   };
 }
 
-/** Cheapest listed store across Steam, Epic and GOG (null unless there is a single clear winner). */
+/** Cheapest listed store across Steam, Epic and GOG (null unless one clear same-currency winner). */
 function bestPriceKey(prices) {
-  const amount = {
-    steam: prices.steam && typeof prices.steam.final === "number" ? prices.steam.final / 100 : null,
-    epic: prices.epic && prices.epic.price && prices.epic.price.amount !== null ? Number(prices.epic.price.amount) : null,
-    gog: prices.gog && prices.gog.price && prices.gog.price.amount !== null ? Number(prices.gog.price.amount) : null,
-  };
-  const priced = Object.entries(amount).filter(([, value]) => Number.isFinite(value) && value > 0);
-  if (priced.length < 2) return null;
-  const min = Math.min(...priced.map(([, value]) => value));
-  const winners = priced.filter(([, value]) => value === min);
-  return winners.length === 1 ? winners[0][0] : null;
+  const rows = [
+    { key: "steam", amount: prices.steam && typeof prices.steam.final === "number" ? prices.steam.final / 100 : null, currency: prices.steam?.currency || "USD" },
+    { key: "epic", amount: prices.epic?.price?.amount != null ? Number(prices.epic.price.amount) : null, currency: prices.epic?.price?.currency || "USD" },
+    { key: "gog", amount: prices.gog?.price?.amount != null ? Number(prices.gog.price.amount) : null, currency: prices.gog?.price?.currency || "USD" },
+  ].filter(row => Number.isFinite(row.amount) && row.amount > 0);
+  if (rows.length < 2) return null;
+  if (new Set(rows.map(row => row.currency)).size > 1) return null; // never compare across currencies
+  const min = Math.min(...rows.map(row => row.amount));
+  const winners = rows.filter(row => row.amount === min);
+  return winners.length === 1 ? winners[0].key : null;
 }
 
 function platformLine(platforms) {
@@ -92,7 +93,7 @@ function formatCount(value) {
 
 /** First letter for an art-less game tile (typographic fallback, never an empty black box). */
 function initialOf(name) {
-  const match = String(name || "").trim().match(/[A-Za-z0-9]/);
+  const match = String(name || "").trim().match(/[\p{L}\p{N}]/u);
   return (match ? match[0] : "?").toUpperCase();
 }
 
@@ -125,8 +126,7 @@ export function DiscoverPage() {
   useEffect(() => {
     const onKey = event => {
       if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
-      const target = event.target;
-      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName || ""))) return;
+      if (isFormTarget(event.target)) return;
       if (document.querySelector('[role="dialog"], .modal-backdrop')) return;
       event.preventDefault();
       inputRef.current?.focus();
@@ -345,7 +345,6 @@ export function DiscoverPage() {
                     type="button"
                     className={"disc-wish" + (saved ? " is-on" : "")}
                     data-testid="disc-result-wishlist"
-                    aria-pressed={saved}
                     onClick={() => add({ appid: item.appid, name: item.name, image: item.image, price: item.price })}
                     disabled={saved}
                   >
@@ -369,6 +368,9 @@ export function DiscoverPage() {
 // ------------------------------------------------------------ Discover detail
 
 function HltbMetrics({ hltb }) {
+  if (!hltb.main && !hltb.mainExtra && !hltb.completionist) {
+    return <span className="dd-stat-sub">No times published</span>;
+  }
   return (
     <span className="dd-metrics">
       {hltb.main ? (
@@ -376,13 +378,13 @@ function HltbMetrics({ hltb }) {
           <span className="dd-metric-k">main</span>{" "}
           <b className="dd-metric-v">{hltb.main}h</b>
         </span>
-      ) : null}
+      ) : null}{" "}
       {hltb.mainExtra ? (
         <span className="dd-metric">
           <span className="dd-metric-k">+ extras</span>{" "}
           <b className="dd-metric-v">{hltb.mainExtra}h</b>
         </span>
-      ) : null}
+      ) : null}{" "}
       {hltb.completionist ? (
         <span className="dd-metric">
           <span className="dd-metric-k">completionist</span>{" "}
@@ -390,6 +392,40 @@ function HltbMetrics({ hltb }) {
         </span>
       ) : null}
     </span>
+  );
+}
+
+function HltbBlock({ hltb }) {
+  if (!hltb) {
+    return (
+      <>
+        <span className="dd-stat-label">HowLongToBeat</span>
+        <span className="dd-stat-sub">Not found on HowLongToBeat</span>
+      </>
+    );
+  }
+  if (hltb.url) {
+    return (
+      <button
+        type="button"
+        className="dd-hltb-link"
+        data-testid="dd-hltb-link"
+        title="Open on HowLongToBeat"
+        onClick={() => window.electron?.msp?.openExternal?.(hltb.url)}
+      >
+        <span className="dd-stat-label">
+          HowLongToBeat
+          <ExternalLink size={11} aria-hidden="true" />
+        </span>
+        <HltbMetrics hltb={hltb} />
+      </button>
+    );
+  }
+  return (
+    <>
+      <span className="dd-stat-label">HowLongToBeat</span>
+      <HltbMetrics hltb={hltb} />
+    </>
   );
 }
 
@@ -566,7 +602,6 @@ export function DiscoverDetailPage() {
               type="button"
               className={"btn dd-wish-btn" + (onWishlist ? " is-on" : " btn-primary")}
               data-testid="dd-wishlist"
-              aria-pressed={onWishlist}
               onClick={() =>
                 onWishlist
                   ? remove(g.appid)
@@ -635,7 +670,7 @@ export function DiscoverDetailPage() {
                     <span className="dd-metric-k">Metacritic</span>{" "}
                     <b className="dd-metric-v">{ratings.metacritic}</b>
                   </span>
-                ) : null}
+                ) : null}{" "}
                 {ratings.steamRecommendations ? (
                   <span className="dd-metric">
                     <span className="dd-metric-k">Steam recommendations</span>{" "}
@@ -648,33 +683,7 @@ export function DiscoverDetailPage() {
             )}
           </div>
           <div className="dd-stat" data-testid="dd-hltb">
-            {hltb ? (
-              hltb.url ? (
-                <button
-                  type="button"
-                  className="dd-hltb-link"
-                  data-testid="dd-hltb-link"
-                  title="Open on HowLongToBeat"
-                  onClick={() => window.electron?.msp?.openExternal?.(hltb.url)}
-                >
-                  <span className="dd-stat-label">
-                    HowLongToBeat
-                    <ExternalLink size={11} aria-hidden="true" />
-                  </span>
-                  <HltbMetrics hltb={hltb} />
-                </button>
-              ) : (
-                <>
-                  <span className="dd-stat-label">HowLongToBeat</span>
-                  <HltbMetrics hltb={hltb} />
-                </>
-              )
-            ) : (
-              <>
-                <span className="dd-stat-label">HowLongToBeat</span>
-                <span className="dd-stat-sub">Not found on HowLongToBeat</span>
-              </>
-            )}
+            <HltbBlock hltb={hltb} />
             {(hltb?.coop || hltb?.allStyles) && (
               <span className="dd-stat-sub dd-hltb-extra">
                 {hltb.coop ? `Co-op ${hltb.coop}h` : ""}
