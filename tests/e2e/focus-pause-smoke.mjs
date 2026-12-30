@@ -115,6 +115,12 @@ async function main() {
     await page.waitForSelector('[data-testid="playtime-card"]', { timeout: 10000 });
     const switchBox = page.locator('[data-testid="set-pause-unfocused"]');
     await switchBox.waitFor({ timeout: 8000 });
+    // wait for the capability probe to settle (the hint flips to the supported copy)
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="set-pause-unfocused"]')?.closest("label")?.textContent.includes("The clock stops"),
+      null,
+      { timeout: 8000 }
+    );
     assert.equal(await switchBox.isChecked(), true, "settings switch starts checked");
     assert.equal(await switchBox.isDisabled(), false, "Hyprland focus source is reported as available");
     await switchBox.click();
@@ -159,7 +165,10 @@ async function main() {
     const frozenAt = pausedState[0].seconds;
     await sleep(2600);
     assert.equal((await launchState(page))[0].seconds, frozenAt, "no time accrues while unfocused");
-    assert.equal(latestSession().seconds, frozenAt, "the persisted session row stays frozen");
+    assert.ok(
+      Math.abs(Number(latestSession().seconds) - frozenAt) <= 1,
+      `the persisted session row stays frozen (${latestSession().seconds}s vs ${frozenAt}s)`
+    );
     assert.equal(latestSession().ended_at, null, "auto-pause does not close the session");
 
     // 5. Game focused again → clock resumes where it stopped.

@@ -695,13 +695,27 @@ function PlaytimeCard() {
   const [focusSupported, setFocusSupported] = useState(null);
   useEffect(() => {
     let alive = true;
-    Promise.resolve(window.electron?.msp?.playtime?.focusSupported?.())
-      .then(value => {
-        if (alive) setFocusSupported(value !== false);
-      })
-      .catch(() => {});
+    let timer = null;
+    let tries = 0;
+    // the compositor may still be connecting when Settings mounts: re-probe while it answers no
+    const probe = () => {
+      Promise.resolve(window.electron?.msp?.playtime?.focusSupported?.())
+        .then(value => {
+          if (!alive) return;
+          setFocusSupported(value !== false);
+          if (value === false && tries < 4) {
+            tries += 1;
+            timer = setTimeout(probe, 2500);
+          }
+        })
+        .catch(() => {
+          if (alive) setFocusSupported(false);
+        });
+    };
+    probe();
     return () => {
       alive = false;
+      clearTimeout(timer);
     };
   }, []);
   return (

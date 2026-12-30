@@ -260,6 +260,8 @@ async function pollFocus() {
     const activePid = enabled ? await activeWindowPid() : 0;
     const now = Date.now();
     for (const entry of entries) {
+      // the hyprctl await can take a few ms: skip entries that started stopping or were released
+      if (entry.finished || entry.stopping || running.get(entry.gameId) !== entry) continue;
       // an unknown compositor answer counts as focused: never freeze the clock on a guess
       const unfocused = enabled && activePid !== null && !(activePid > 0 && pidIsGame(entry, activePid));
       if (Boolean(entry.focusPaused) === unfocused) continue;
@@ -685,8 +687,8 @@ function togglePlaytimePause() {
     entry.manualPaused = shouldPause;
     syncPauseState(entry, now);
   }
-  // report the manual intent (a focus-paused game keeps its clock frozen either way)
-  const paused = shouldPause;
+  // report the clock state the sessions actually end up in (a focus-paused game stays frozen)
+  const paused = entries.some(entry => Boolean(entry.pausedAt));
   for (const entry of entries) broadcastEntry(entry, now);
   return {
     ok: true,
