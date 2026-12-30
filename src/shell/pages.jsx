@@ -365,7 +365,7 @@ function StoreAccountsCard() {
         const connected = Boolean(account.connected);
         const working = busy === store || Boolean(account.busy);
         return (
-          <div className="sa-row" key={store} data-testid={`store-account-${store}`}>
+          <div className="sa-row" key={store} data-store={store} data-testid={`store-account-${store}`}>
             <span className="sa-mark" aria-hidden="true">
               <StoreLogo id={store} size={22} />
             </span>
@@ -971,7 +971,10 @@ export function SettingsPage() {
 
   return (
     <article className="page page-wide set-page" data-testid="settings-page">
-      <h1 className="page-title">Settings</h1>
+      <header className="set-hero">
+        <h1 className="page-title">Settings</h1>
+        <p className="page-lede">How MySweetLauncher looks, launches your games and keeps your data.</p>
+      </header>
       <div className="set-layout">
         <nav className="set-rail" aria-label="Settings categories">
           {SETTINGS_CATEGORIES.map(item => {
@@ -995,7 +998,9 @@ export function SettingsPage() {
 
         <div className="set-body">
           <header className="set-head">
-            <h2 className="set-title">{active.label}</h2>
+            <h2 className="set-title" key={active.id}>
+              {active.label}
+            </h2>
             <p className="set-blurb">{active.blurb}</p>
           </header>
 

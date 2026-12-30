@@ -12307,3 +12307,153 @@ html[data-reduce-motion="true"] .ach-page .ach-rarity-bar i,
 html[data-reduce-motion="true"] .ach-page .ach-score-track i,
 html[data-reduce-motion="true"] .ach-page .ach-game-row .ach-bar-fill { transition: none; }
 html[data-reduce-motion="true"] .ach-page .ach-recent-item:hover { transform: none; }
+
+/* ============================================================
+   Settings — control room pass (Dec 30 2026)
+   Scoped under .set-page; later than the Dec 26 polish block so
+   these win without deleting it.
+   ============================================================ */
+.set-page { margin-inline: auto; padding-bottom: 28px; animation: discPageIn .34s var(--ease-out) both; }
+.set-hero { margin: 0 0 20px; }
+.set-page .set-hero .page-title { margin: 0; font-size: 30px; font-weight: 780; letter-spacing: -.032em; line-height: 1.05; }
+.set-page .set-hero .page-lede { max-width: 64ch; margin: 8px 0 0; font-size: 14px; line-height: 1.55; color: var(--muted); }
+
+/* rail */
+.set-page .set-layout { grid-template-columns: 178px minmax(0, 1fr); gap: 32px; }
+.set-page .set-rail { position: sticky; top: 10px; gap: 3px; padding-left: 11px; }
+.set-page .set-tab {
+  min-height: 42px; padding: 0 12px; border-radius: 11px;
+  color: color-mix(in srgb, var(--text) 68%, transparent); font-weight: 560;
+  transition: background-color .18s var(--ease-out), color .18s var(--ease-out), box-shadow .18s var(--ease-out);
+}
+.set-page .set-tab:hover { background: color-mix(in srgb, var(--text) 5.5%, transparent); }
+.set-page .set-tab.active {
+  background: color-mix(in srgb, var(--accent) 11%, transparent); color: var(--accent); font-weight: 640;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.set-page .set-tab.active::before { left: -11px; top: 12px; bottom: 12px; box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 62%, transparent); }
+.set-page .set-tab svg { transition: transform .2s var(--ease-soft); }
+.set-page .set-tab.active svg { transform: scale(1.06); }
+.set-page .set-tab:active { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.set-page .set-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* category header + card entrance */
+.set-page .set-head { padding-bottom: 16px; margin-bottom: 20px; border-bottom: 1px solid color-mix(in srgb, var(--text) 8%, transparent); }
+.set-page .set-title { font-size: 23px; font-weight: 740; letter-spacing: -.024em; animation: setTitleIn .28s var(--ease-out) backwards; }
+.set-page .set-blurb { margin-top: 6px; max-width: 68ch; font-size: 13.5px; line-height: 1.5; color: color-mix(in srgb, var(--text) 62%, transparent); text-wrap: pretty; }
+@keyframes setTitleIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+.set-page .set-sections { gap: 16px; }
+.set-page .set-sections > * { animation: setCardIn .32s var(--ease-out) backwards; }
+.set-page .set-sections > *:nth-child(2) { animation-delay: 40ms; }
+.set-page .set-sections > *:nth-child(3) { animation-delay: 80ms; }
+.set-page .set-sections > *:nth-child(4) { animation-delay: 120ms; }
+.set-page .set-sections > *:nth-child(5) { animation-delay: 160ms; }
+.set-page .set-sections > *:nth-child(6) { animation-delay: 200ms; }
+.set-page .set-sections > *:nth-child(7) { animation-delay: 240ms; }
+@keyframes setCardIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* cards: hairline surface, tighter header stack */
+.set-page .set-sections > .card {
+  padding: 20px 24px 22px; border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--text) 3%, var(--surface)) 0%, var(--surface) 100%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 5%, transparent);
+}
+.set-page .set-sections > .card > .card-title { margin: 0 0 12px; font-size: 15.5px; font-weight: 700; letter-spacing: -.012em; }
+.set-page .set-sections > .card > .card-lede { margin: -4px 0 16px; max-width: 74ch; font-size: 12.5px; line-height: 1.55; color: color-mix(in srgb, var(--text) 56%, transparent); text-wrap: pretty; }
+
+/* row rhythm: a hairline between sibling settings rows */
+.set-page .card > .row + .row { margin-top: 14px; padding-top: 14px; border-top: 1px solid color-mix(in srgb, var(--text) 6%, transparent); }
+.set-page [data-testid="collection-art-card"] .row + .row { padding-top: 0; border-top: 0; }
+.set-page .row { gap: 14px; }
+.set-page .row strong { font-size: 13.5px; font-weight: 620; letter-spacing: -.005em; }
+
+/* Stores card: brand-tinted store marks, calmer spacing */
+.set-page .sa-head { gap: 14px; }
+.set-page .sa-head .card-lede { margin: 5px 0 0; max-width: 70ch; font-size: 12.5px; line-height: 1.55; color: color-mix(in srgb, var(--text) 56%, transparent); text-wrap: pretty; }
+.set-page .sa-head + .sa-row { margin-top: 14px; }
+.set-page .sa-row { gap: 13px; padding: 14px 0; border-top: 1px solid color-mix(in srgb, var(--text) 7%, transparent); }
+.set-page .sa-mark {
+  width: 36px; height: 36px; border-radius: 11px;
+  border-color: color-mix(in srgb, var(--text) 11%, transparent);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  color: color-mix(in srgb, var(--text) 82%, transparent);
+}
+.set-page .sa-row[data-store="steam"] .sa-mark { color: var(--st-steam); border-color: color-mix(in srgb, var(--st-steam) 28%, transparent); background: color-mix(in srgb, var(--st-steam) 9%, transparent); }
+.set-page .sa-row[data-store="epic"] .sa-mark { color: var(--st-epic); border-color: color-mix(in srgb, var(--st-epic) 24%, transparent); background: color-mix(in srgb, var(--st-epic) 7%, transparent); }
+.set-page .sa-row[data-store="gog"] .sa-mark { color: var(--st-gog); border-color: color-mix(in srgb, var(--st-gog) 28%, transparent); background: color-mix(in srgb, var(--st-gog) 9%, transparent); }
+.set-page .sa-name strong { font-size: 14px; font-weight: 650; letter-spacing: -.01em; }
+.set-page .sa-body { gap: 3px; }
+.set-page .sa-actions .btn { height: 32px; padding: 0 12px; border-radius: 999px; font-size: 12.5px; }
+.set-page .sa-opts { gap: 8px 18px; margin-top: 14px; padding-top: 14px; padding-left: 0; border-top: 1px solid color-mix(in srgb, var(--text) 7%, transparent); }
+.set-page .sa-toggle { margin-top: 12px; margin-left: 0; }
+.set-page .sa-alert { padding: 11px 14px; border-radius: 12px; font-size: 12.5px; line-height: 1.5; margin: 0 0 6px; }
+/* Appearance: theme tiles lift, active ring glows quietly */
+.set-page .ap-pv-custom {
+  color: color-mix(in srgb, var(--text) 66%, transparent);
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--text) 20%, transparent);
+}
+.set-page .ap-theme-custom .ap-name { color: color-mix(in srgb, var(--text) 82%, transparent); }
+.set-page .ap-gallery { gap: 11px; }
+.set-page .ap-theme {
+  padding: 9px; border-radius: 13px;
+  border-color: color-mix(in srgb, var(--text) 9%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--text) 3%, var(--surface)), var(--surface));
+  transition: border-color .18s var(--ease-out), transform .2s var(--ease-out), box-shadow .2s var(--ease-out);
+}
+.set-page .ap-theme:hover { border-color: color-mix(in srgb, var(--accent) 42%, transparent); transform: translateY(-2px); }
+.set-page .ap-theme.is-active {
+  border-color: color-mix(in srgb, var(--accent) 78%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent), 0 14px 26px -18px var(--sh-deep);
+}
+.set-page .ap-theme-row { padding: 0 2px; }
+.set-page .ap-name { font-size: 13px; font-weight: 640; }
+
+/* About: hairline key/value table + backup rows with a kind chip */
+.set-page .kv { grid-template-columns: 148px minmax(0, 1fr); gap: 0 20px; }
+.set-page .kv dt, .set-page .kv dd { margin: 0; padding: 10px 0; border-top: 1px solid color-mix(in srgb, var(--text) 6%, transparent); }
+.set-page .kv dt:nth-child(1), .set-page .kv dd:nth-child(2) { border-top: 0; padding-top: 0; }
+.set-page .set-sections > .card > .kv { margin-top: 10px; }
+.set-page .backup-list { gap: 6px; margin-top: 14px; }
+.set-page .backup-row {
+  padding: 11px 14px; border-radius: 12px;
+  border-color: color-mix(in srgb, var(--text) 7%, transparent);
+  background: color-mix(in srgb, var(--text) 2%, transparent);
+  transition: border-color .16s var(--ease-out), background .16s var(--ease-out);
+}
+.set-page .backup-row:hover { border-color: color-mix(in srgb, var(--text) 14%, transparent); background: color-mix(in srgb, var(--text) 3.5%, transparent); }
+.set-page .backup-kind {
+  display: inline-flex; align-items: center; height: 19px; padding: 0 8px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 700;
+  color: var(--accent); background: var(--accent-dim);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+}
+.set-page .backup-name { font-size: 11.5px; color: color-mix(in srgb, var(--text) 68%, transparent); }
+.set-page .backup-meta { font-size: 11.5px; color: var(--muted); }
+.set-page .backup-row .btn { height: 30px; padding: 0 12px; border-radius: 999px; font-size: 12px; }
+
+@media (max-width: 900px) {
+  .set-page .set-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .set-page .set-rail { position: static; flex-direction: row; overflow-x: auto; gap: 4px; padding: 0 0 4px 0; }
+  .set-page .set-tab { flex: none; min-height: 38px; padding: 0 12px; }
+  .set-page .set-tab.active::before { display: none; }
+  .set-page .set-sections > .card { padding: 18px 16px 20px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .set-page, .set-page .set-title, .set-page .set-sections > * { animation: none; }
+  .set-page .set-tab, .set-page .set-tab svg, .set-page .ap-theme, .set-page .backup-row { transition: none; }
+  .set-page .ap-theme:hover { transform: none; }
+  .set-page .set-tab.active svg { transform: none; }
+}
+html[data-reduce-motion="true"] .set-page,
+html[data-reduce-motion="true"] .set-page .set-title,
+html[data-reduce-motion="true"] .set-page .set-sections > * { animation: none; }
+html[data-reduce-motion="true"] .set-page .set-tab,
+html[data-reduce-motion="true"] .set-page .set-tab svg,
+html[data-reduce-motion="true"] .set-page .ap-theme,
+html[data-reduce-motion="true"] .set-page .backup-row { transition: none; }
+html[data-reduce-motion="true"] .set-page .ap-theme:hover { transform: none; }
+html[data-reduce-motion="true"] .set-page .set-tab.active svg { transform: none; }
