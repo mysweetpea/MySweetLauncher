@@ -117,7 +117,7 @@ async function main() {
     await switchBox.waitFor({ timeout: 8000 });
     // wait for the capability probe to settle (the hint flips to the supported copy)
     await page.waitForFunction(
-      () => document.querySelector('[data-testid="set-pause-unfocused"]')?.closest("label")?.textContent.includes("The clock stops"),
+      () => document.querySelector('[data-testid="set-pause-unfocused"]')?.closest("label")?.dataset.focusProbe === "done",
       null,
       { timeout: 8000 }
     );

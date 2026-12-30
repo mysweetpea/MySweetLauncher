@@ -736,7 +736,7 @@ function PlaytimeCard() {
       readHotkeyState={readPlaytimeHotkeyState}
       platform={window.electron?.msp?.overlay?.platform}
     >
-      <label className="row sc-toggle">
+      <label className="row sc-toggle" data-focus-probe={focusSupported === null ? "pending" : "done"}>
         <input
           type="checkbox"
           data-testid="set-pause-unfocused"
