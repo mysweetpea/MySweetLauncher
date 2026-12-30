@@ -46,6 +46,16 @@ test("explicit discountPercent wins; malformed amounts fall back to null", () =>
 test("bestPriceKey tolerates a missing prices object", () => {
   assert.equal(bestPriceKey(), null);
   assert.equal(bestPriceKey({}), null);
+  assert.equal(bestPriceKey(null), null);
+});
+
+test("signOf ignores prototype keys and non-finite steam base prices", () => {
+  assert.equal(signOf("constructor"), "constructor ");
+  assert.equal(signOf("toString"), "toString ");
+  const huge = steamMoney({ currency: "USD", initial: Infinity, final: 800 });
+  assert.equal(huge.base, null);
+  assert.equal(huge.discount, 0);
+  assert.equal(huge.final, "$8.00");
 });
 
 test("bestPriceKey needs two priced stores in the same known currency", () => {

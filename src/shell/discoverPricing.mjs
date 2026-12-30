@@ -13,10 +13,10 @@ export function signOf(currency) {
 
 /** Steam's catalogue price: cents + optional discountPercent. */
 export function steamMoney(price) {
-  if (!price || typeof price.final !== "number" || !Number.isFinite(price.final)) return null;
+  if (!price || !Number.isFinite(price.final)) return null;
   const currency = price.currency || null;
   const sign = signOf(currency);
-  const initial = typeof price.initial === "number" ? price.initial : null;
+  const initial = Number.isFinite(price.initial) ? price.initial : null;
   const derived = initial && initial > price.final ? Math.round((1 - price.final / initial) * 100) : 0;
   return {
     final: `${sign}${(price.final / 100).toFixed(2)}`,
@@ -49,22 +49,23 @@ export function storeMoney(entry) {
  * Only returns a winner when every priced row reports the same, known currency:
  * unknown or mixed currencies never earn a "Best price" badge.
  */
-export function bestPriceKey(prices = {}) {
+export function bestPriceKey(prices) {
+  const book = prices || {}; // snapshots can carry prices: null
   const rows = [
     {
       key: "steam",
-      amount: prices.steam && typeof prices.steam.final === "number" ? prices.steam.final / 100 : null,
-      currency: prices.steam?.currency || null,
+      amount: book.steam && Number.isFinite(book.steam.final) ? book.steam.final / 100 : null,
+      currency: book.steam?.currency || null,
     },
     {
       key: "epic",
-      amount: prices.epic?.price?.amount != null ? Number(prices.epic.price.amount) : null,
-      currency: prices.epic?.price?.currency || null,
+      amount: book.epic?.price?.amount != null ? Number(book.epic.price.amount) : null,
+      currency: book.epic?.price?.currency || null,
     },
     {
       key: "gog",
-      amount: prices.gog?.price?.amount != null ? Number(prices.gog.price.amount) : null,
-      currency: prices.gog?.price?.currency || null,
+      amount: book.gog?.price?.amount != null ? Number(book.gog.price.amount) : null,
+      currency: book.gog?.price?.currency || null,
     },
   ].filter(row => Number.isFinite(row.amount) && row.amount > 0);
   if (rows.length < 2) return null;
