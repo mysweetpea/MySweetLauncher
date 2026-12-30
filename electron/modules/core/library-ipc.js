@@ -93,6 +93,12 @@ function optimizeArtwork(kind, bytes, ext) {
   const dims = imageDimensions(bytes);
   if (!dims || !dims.width || !dims.height) return { bytes, ext: actualExt };
   assertDecodeBudget(dims);
+  const fitHeader = artFit(dims, limit);
+  // PNG headers (IHDR) are authoritative and carry no orientation tag: skip the decode when the
+  // image already fits; JPEG headers can be swapped by EXIF rotation, so those decode below.
+  if (actualExt === ".png" && fitHeader.width >= dims.width && fitHeader.height >= dims.height) {
+    return { bytes, ext: actualExt };
+  }
   try {
     // ponytail: synchronous resize on the main process; the pixel cap above stops giant decodes
     const image = nativeImage.createFromBuffer(bytes);
