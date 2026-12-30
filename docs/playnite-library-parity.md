@@ -748,8 +748,13 @@ so casing matches `tagNames`.
   games skipped") and `scanFolders`/`scanFolderRoot` (Library → Import libraries card). First-run
   scan suggestions no longer include Steam common folders (only ~/Games).
 - **Artwork optimization**: `saveArtwork` runs `optimizeArtwork` (Electron nativeImage): downscale
-  background → max 2560, cover → 1200, logo → 1024, icon → 512 (PNG stays PNG so alpha survives,
-  else JPEG q90; giant >80M-pixel images skipped, empty encode falls back to original bytes).
+  to fit both width and height — background 3840×2160, cover 1200×1800, logo 1536×1536, icon
+  512×512 (never upscales; PNG stays PNG so alpha survives, else JPEG q92; the real format is
+  sniffed from the magic bytes, not the Content-Type or extension; the fit uses the decoded size
+  so EXIF-rotated JPEGs don't stretch; in-cap PNGs skip the decode, >80M-pixel images throw
+  "Image is too large (max 80 MP)", empty encode falls back to original bytes). The detail
+  banner paints in a 16:9 `.gd-bg` band at the top of the pane — not `background-size: cover`
+  over the whole tall scroller, which upscaled 16:9 art 1.3× on tiled 1369×1413 panes.
   `.pnd-bg` no longer blurs/scales the banner (crisp cover art, brightness .58; `.pnd-art-bg`
   crisp too). Services `/api/art/search` sorts results by `_art_fit`: pixel area weighted by
   aspect fit (wide for background, portrait for cover, square for icon) so the top pick is

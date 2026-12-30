@@ -258,8 +258,9 @@ async function main() {
     { name: "Hollow Knight", dataUrl: probeResult.dataUrl }
   );
   assert.ok(savedFromData && savedFromData.file, `data URL artwork save failed: ${savedFromData?.error || ""}`);
-  // picked artwork larger than the stored bounds is downscaled once to the kind's cap (cover
-  // 1200×1800): the taller-than-2:3 image proves the height bound alongside the width bound
+  // Saved artwork larger than the stored bounds is downscaled once to the kind's cap (cover
+  // 1200×1800): the taller-than-2:3 image proves the height bound alongside the width bound.
+  // (The wizard's materialized pick is a data URL, so this covers the artworkFromUrl save path.)
   const bigCover = await page.evaluate(async name => {
     const games = await window.electron.msp.library.list({ q: name });
     const game = games.find(entry => entry.name === name);

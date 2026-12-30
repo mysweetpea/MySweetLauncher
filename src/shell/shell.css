@@ -11444,7 +11444,9 @@ html[data-reduce-motion="true"] .ach-page .ach-game-row { transition: none; }
    height on tiled windows (1369×1413 CSS upscaled a 2560×1440 image 1.3× — pixelated banner).
    The band scrolls away with the content like a hero image (the old pane background stayed
    pinned; the band's bottom stop is var(--bg) so the transition is invisible).
-   Paint order is DOM order: .gd-bg is first, then the positioned hero/tabs/body paint above it. */
+   `.gd-main` MUST stay positioned: the absolutely positioned `.gd-bg` paints in the positioned
+   layer above non-positioned content, so `.gd-main` (which follows it in DOM order) paints above
+   the band only because it is position:relative. */
 .gd-bg {
   position: absolute; top: 0; left: 0; right: 0;
   aspect-ratio: 16 / 9; max-height: 100%;
