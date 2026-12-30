@@ -93,8 +93,6 @@ function optimizeArtwork(kind, bytes, ext) {
   const dims = imageDimensions(bytes);
   if (!dims || !dims.width || !dims.height) return { bytes, ext: actualExt };
   assertDecodeBudget(dims);
-  const target = artFit(dims, limit);
-  if (target.width >= dims.width && target.height >= dims.height) return { bytes, ext: actualExt };
   try {
     // ponytail: synchronous resize on the main process; the pixel cap above stops giant decodes
     const image = nativeImage.createFromBuffer(bytes);
@@ -102,7 +100,9 @@ function optimizeArtwork(kind, bytes, ext) {
     // Fit the DECODED size: an EXIF-rotated JPEG reports a swapped header box, and resize()
     // with both width and height does not preserve aspect by itself.
     const decoded = image.getSize();
-    const fit = decoded.width && decoded.height ? artFit(decoded, limit) : target;
+    if (!decoded.width || !decoded.height) return { bytes, ext: actualExt };
+    const fit = artFit(decoded, limit);
+    if (fit.width >= decoded.width && fit.height >= decoded.height) return { bytes, ext: actualExt };
     const resized = image.resize({ width: fit.width, height: fit.height, quality: "best" });
     const keepPng = actualExt === ".png"; // PNG stays PNG so transparency never flattens to black
     const encoded = keepPng ? resized.toPNG() : resized.toJPEG(92);
