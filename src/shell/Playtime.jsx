@@ -76,7 +76,7 @@ function sessionsCardCopy(data, showAll) {
   else if (capped) toggle = `Show latest ${cap}`;
   const expand = capped ? `see the latest ${cap} sessions` : `show all ${total} sessions`;
   const cappedNote = capped ? ` (list capped at the latest ${cap} sessions)` : "";
-  return { capped, title, toggle, expand, cappedNote };
+  return { title, toggle, expand, cappedNote };
 }
 
 /** Launches per played game: "<0.1" for a trickle, two decimals under one, one decimal above. */
