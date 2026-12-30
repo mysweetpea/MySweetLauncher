@@ -178,7 +178,7 @@ let focusPolling = false;
 
 function focusPauseEnabled() {
   try {
-    return require("./settings").getSettingsManager().getSettings().mspPlaytimePauseUnfocused !== false;
+    return require("./settings").getSettingsManager().getSetting("mspPlaytimePauseUnfocused") !== false;
   } catch {
     return true;
   }
@@ -192,8 +192,11 @@ async function activeWindowPid() {
   if (!out) return null;
   try {
     const info = JSON.parse(out);
-    const pid = Number(info && info.pid);
-    return Number.isFinite(pid) && pid > 0 ? pid : 0;
+    if (!info || typeof info !== "object" || Array.isArray(info)) return null;
+    if (!Object.keys(info).length) return 0; // no active window
+    const pid = Number(info.pid);
+    // A window without _NET_WM_PID (some XWayland clients) cannot be attributed: unknown, not unfocused
+    return Number.isFinite(pid) && pid > 0 ? pid : null;
   } catch {
     return null;
   }
@@ -203,12 +206,7 @@ async function activeWindowPid() {
 function pidIsGame(entry, pid) {
   if (!pid || pid <= 0) return false;
   if (entry.pid && pid === entry.pid) return true;
-  if (entry.token) {
-    try {
-      const needle = Buffer.from("MSP_LAUNCH_TOKEN=" + entry.token + "\0");
-      if (fs.readFileSync(`/proc/${pid}/environ`).includes(needle)) return true;
-    } catch {}
-  }
+  if (entry.token && pidHasToken(pid, entry.token)) return true;
   return Boolean(entry.folderDir) && launch.pidInFolder(pid, entry.folderDir);
 }
 
@@ -245,11 +243,10 @@ async function pollFocus() {
   try {
     const enabled = focusPauseEnabled();
     const activePid = enabled ? await activeWindowPid() : 0;
-    // no compositor answer (or hyprctl failed): keep the current state instead of guessing
-    if (enabled && activePid === null) return;
     const now = Date.now();
     for (const entry of entries) {
-      const unfocused = enabled && !(activePid > 0 && pidIsGame(entry, activePid));
+      // an unknown compositor answer counts as focused: never freeze the clock on a guess
+      const unfocused = enabled && activePid !== null && !(activePid > 0 && pidIsGame(entry, activePid));
       if (Boolean(entry.focusPaused) === unfocused) continue;
       entry.focusPaused = unfocused;
       if (syncPauseState(entry, now)) broadcastEntry(entry, now);
@@ -544,6 +541,16 @@ function alivePid(pid) {
  * through pressure-vessel (new sessions) and can spawn during shutdown; the
  * token finds every process that escaped the descendant snapshot.
  */
+function pidHasToken(pid, token) {
+  if (!token || !(Number(pid) > 0)) return false;
+  try {
+    const needle = Buffer.from(`MSP_LAUNCH_TOKEN=${token}\0`);
+    return fs.readFileSync(`/proc/${pid}/environ`).includes(needle);
+  } catch {
+    return false;
+  }
+}
+
 function pidsWithToken(token) {
   const out = [];
   if (!token) return out;
@@ -553,14 +560,11 @@ function pidsWithToken(token) {
   } catch {
     return out;
   }
-  const needle = Buffer.from(`MSP_LAUNCH_TOKEN=${token}\0`);
   for (const entry of entries) {
     if (!/^\d+$/.test(entry)) continue;
     const pid = Number(entry);
     if (pid === process.pid) continue;
-    try {
-      if (fs.readFileSync(`/proc/${entry}/environ`).includes(needle)) out.push(pid);
-    } catch {}
+    if (pidHasToken(pid, token)) out.push(pid);
   }
   return out;
 }
@@ -665,8 +669,8 @@ function togglePlaytimePause() {
     entry.manualPaused = shouldPause;
     syncPauseState(entry, now);
   }
-  // report the clock state the sessions actually end up in (a focus-paused game stays paused)
-  const paused = entries.some(entry => Boolean(entry.pausedAt));
+  // report the manual intent (a focus-paused game keeps its clock frozen either way)
+  const paused = shouldPause;
   for (const entry of entries) broadcastEntry(entry, now);
   return {
     ok: true,

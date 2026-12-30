@@ -18,12 +18,22 @@ const work = fs.mkdtempSync(path.join(tmpdir(), "msp-e2e-focus-"));
 const configDir = path.join(work, "config");
 const dataDir = path.join(work, "data");
 const binDir = path.join(work, "bin");
+const runtimeDir = path.join(work, "runtime");
 const activeFile = path.join(work, "active-window.json");
 const stubLog = path.join(work, "hyprctl.log");
 fs.mkdirSync(configDir, { recursive: true });
 fs.mkdirSync(dataDir, { recursive: true });
 fs.mkdirSync(binDir, { recursive: true });
+fs.mkdirSync(runtimeDir, { recursive: true });
 fs.writeFileSync(activeFile, "{}");
+
+// resolve the live Wayland socket to an absolute path before XDG_RUNTIME_DIR is swapped
+const rawWayland = process.env.WAYLAND_DISPLAY || "";
+const candidateWayland =
+  rawWayland && !rawWayland.startsWith("/") && process.env.XDG_RUNTIME_DIR
+    ? path.join(process.env.XDG_RUNTIME_DIR, rawWayland)
+    : rawWayland;
+const waylandSocket = candidateWayland && fs.existsSync(candidateWayland) ? candidateWayland : "";
 
 const sleepStub = path.join(work, "sleep.sh");
 fs.writeFileSync(sleepStub, "#!/bin/sh\nsleep 60\n");
@@ -46,6 +56,10 @@ const env = {
   ...process.env,
   PATH: `${binDir}:${process.env.PATH}`,
   HYPRLAND_INSTANCE_SIGNATURE: "msp-smoke",
+  // deterministic Hyprland session: an empty runtime dir hides any real compositor socket, while
+  // an absolute WAYLAND_DISPLAY keeps Electron on the test display
+  XDG_RUNTIME_DIR: runtimeDir,
+  ...(waylandSocket ? { WAYLAND_DISPLAY: waylandSocket } : {}),
   MSP_DISABLE_ONBOARDING: "1",
   MSP_DISABLE_AUTO_ACH: "1",
   MSP_DISABLE_ENRICH: "1",
