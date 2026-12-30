@@ -195,11 +195,16 @@ function parseActiveWindow(out) {
   }
 }
 
-/** Active window pid: >0 for a window, 0 = no active window, null = cannot tell. */
-async function activeWindowPid() {
+/** Run `hyprctl -j activewindow`; null when Hyprland is absent or the answer does not parse. */
+async function readActiveWindow() {
   const hyprland = require("./hyprland-hotkey");
   if (!hyprland.available()) return null;
-  const info = parseActiveWindow(await hyprland.runHyprctlAsync(["-j", "activewindow"]));
+  return parseActiveWindow(await hyprland.runHyprctlAsync(["-j", "activewindow"]));
+}
+
+/** Active window pid: >0 for a window, 0 = no active window, null = cannot tell. */
+async function activeWindowPid() {
+  const info = await readActiveWindow();
   if (!info) return null;
   if (!Object.keys(info).length) return 0; // no active window
   const pid = Number(info.pid);
@@ -209,9 +214,7 @@ async function activeWindowPid() {
 
 /** True when the compositor answers `activewindow -j` with a parseable object (capability probe). */
 async function focusSupported() {
-  const hyprland = require("./hyprland-hotkey");
-  if (!hyprland.available()) return false;
-  return parseActiveWindow(await hyprland.runHyprctlAsync(["-j", "activewindow"])) !== null;
+  return (await readActiveWindow()) !== null;
 }
 
 /** True when `pid` is the tracked game: the launcher child, a token-bearing process, or exe in the install folder. */
