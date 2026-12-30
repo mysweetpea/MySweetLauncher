@@ -12413,8 +12413,8 @@ html[data-reduce-motion="true"] .ach-page .ach-recent-item:hover { transform: no
 
 /* About: hairline key/value table + backup rows with a kind chip */
 .set-page .kv { grid-template-columns: 148px minmax(0, 1fr); gap: 0; }
-.set-page .kv dt { padding-right: 20px; }
 .set-page .kv dt, .set-page .kv dd { margin: 0; padding: 10px 0; border-top: 1px solid color-mix(in srgb, var(--text) 6%, transparent); }
+.set-page .kv dt { padding-right: 20px; }
 .set-page .kv dt:nth-child(1), .set-page .kv dd:nth-child(2) { border-top: 0; padding-top: 0; }
 .set-page .set-sections > .card > .kv { margin-top: 10px; }
 .set-page .backup-list { gap: 6px; margin-top: 14px; }
