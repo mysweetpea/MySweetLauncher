@@ -10787,7 +10787,7 @@ html[data-reduce-motion="true"] .emu-spin { animation: none; }
 
 /* Playtime — day-grouped sessions list */
 .pt-sess-groups { display: flex; flex-direction: column; gap: 14px; margin-top: 4px; }
-.pt-sess-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 0 4px 6px; border-bottom: 1px solid color-mix(in srgb, var(--text) 8%, transparent); }
+.pt-sess-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 0 4px 7px; border-bottom: 1px solid color-mix(in srgb, var(--text) 8%, transparent); }
 .pt-sess-day { font-size: 12px; font-weight: 660; color: color-mix(in srgb, var(--text) 84%, transparent); }
 .pt-sess-total { font-size: 11.5px; color: color-mix(in srgb, var(--text) 52%, transparent); font-variant-numeric: tabular-nums; }
 .pt-session { grid-template-columns: 76px 26px minmax(0, 1fr) 60px 62px; gap: 8px; }
@@ -11035,8 +11035,8 @@ html[data-reduce-motion="true"] .tl-tile-art { transition: none; }
    prefers-reduced-motion / html[data-reduce-motion]. */
 .pt-head { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; margin: 0 0 22px; }
 .pt-head-text { min-width: 0; }
-.pt-head .page-title { margin-bottom: 4px; }
-.pt-head .page-lede { margin-bottom: 0; }
+.pt-head .page-title { margin: 0 0 6px; font-size: 30px; font-weight: 780; letter-spacing: -.032em; line-height: 1.05; }
+.pt-head .page-lede { max-width: 64ch; margin: 0; font-size: 14px; line-height: 1.55; color: var(--muted); }
 
 /* Tabs: sliding pill (transform only — width is never animated) */
 .pt-tabs { position: relative; display: inline-flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--text) 10%, transparent); background: color-mix(in srgb, var(--text) 3%, transparent); }
@@ -11281,8 +11281,7 @@ html[data-reduce-motion="true"] .ga-mtrack i { animation: none; }
 
 /* Games band: the two cards share one frame height while both are previews; an expanded list
    stops stretching the other card (and a long games list pins the short sessions card). */
-.pt-sec .pt-two-col { align-items: stretch; }
-.pt-sec .pt-two-col.is-tall { align-items: start; }
+.pt-sec .pt-two-col { align-items: start; }
 /* the pinned sessions card sits where a jump lands: strip height + the SAME section gap (Playtime
    publishes both --pt-secnav-h and --pt-sec-gap next to --pt-secnav-top) */
 .pt-sec .pt-two-col.is-sticky-sess .pt-sessions { position: sticky; top: calc(var(--pt-secnav-top, 0px) + var(--pt-secnav-h, 37px) + var(--pt-sec-gap, 20px)); }
@@ -12464,9 +12463,7 @@ html[data-reduce-motion="true"] .set-page .set-tab.active svg { transform: none;
    Unifies the card surface with Settings/Discover/Achievements,
    lifts micro-copy contrast, and styles the split-day affordance.
    ============================================================ */
-.pt-page { padding-bottom: 28px; animation: discPageIn .34s var(--ease-out) both; }
-.pt-page .pt-head .page-title { margin: 0 0 6px; font-size: 30px; font-weight: 780; letter-spacing: -.032em; line-height: 1.05; }
-.pt-page .pt-head .page-lede { max-width: 64ch; margin: 0; font-size: 14px; line-height: 1.55; color: var(--muted); }
+.pt-page { padding-bottom: 28px; }
 
 .pt-page .card {
   border-radius: 18px;
@@ -12476,12 +12473,9 @@ html[data-reduce-motion="true"] .set-page .set-tab.active svg { transform: none;
 }
 .pt-page .pt-summary { padding: 22px 26px 20px; }
 .pt-page .pt-fact-value { font-variation-settings: "wdth" 86; font-weight: 680; letter-spacing: -.015em; }
-.pt-page .pt-fact-label { color: color-mix(in srgb, var(--text) 60%, transparent); }
 .pt-page .pt-rowhead { color: color-mix(in srgb, var(--text) 56%, transparent); }
 .pt-page .pt-share, .pt-page .pt-last { color: color-mix(in srgb, var(--text) 60%, transparent); }
 .pt-page .pt-sess-total { color: color-mix(in srgb, var(--text) 62%, transparent); }
-.pt-page .pt-sess-group + .pt-sess-group { margin-top: 12px; }
-.pt-page .pt-sess-head { padding: 0 4px 7px; }
 .pt-page .pt-heat-days { color: color-mix(in srgb, var(--text) 54%, transparent); }
 .pt-page .pt-heat-months { color: color-mix(in srgb, var(--text) 62%, transparent); }
 .pt-page .yr-month-label { color: color-mix(in srgb, var(--text) 56%, transparent); }
@@ -12498,11 +12492,8 @@ html[data-reduce-motion="true"] .set-page .set-tab.active svg { transform: none;
 button.pt-sess-more:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 button.pt-sess-more:active { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 button.pt-sess-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-p.pt-sess-more { color: color-mix(in srgb, var(--text) 58%, transparent); cursor: default; }
 
 @media (prefers-reduced-motion: reduce) {
-  .pt-page { animation: none; }
   .pt-sess-more { transition: none; }
 }
-html[data-reduce-motion="true"] .pt-page { animation: none; }
 html[data-reduce-motion="true"] .pt-sess-more { transition: none; }

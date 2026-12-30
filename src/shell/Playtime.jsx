@@ -791,7 +791,6 @@ export default function PlaytimePage() {
                       className={
                         "pt-two-col" +
                         (sessions.length > 0 ? "" : " is-single") +
-                        " is-tall" +
                         (showAllGames && !showAll ? " is-sticky-sess" : "")
                       }
                     >
@@ -954,21 +953,16 @@ export default function PlaytimePage() {
                                     </li>
                                   ))}
                                 </ul>
-                                {hiddenRows > 0 &&
-                                  (showAll ? (
-                                    <p className="pt-sess-more" data-testid="pt-sess-more">
-                                      +{hiddenRows} more on this day
-                                    </p>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      className="pt-sess-more"
-                                      data-testid="pt-sess-more"
-                                      onClick={() => setShowAll(true)}
-                                    >
-                                      +{hiddenRows} more on this day
-                                    </button>
-                                  ))}
+                                {hiddenRows > 0 && !showAll && (
+                                  <button
+                                    type="button"
+                                    className="pt-sess-more"
+                                    data-testid="pt-sess-more"
+                                    onClick={() => setShowAll(true)}
+                                  >
+                                    +{hiddenRows} more on this day, show all {data.sessionCount} sessions
+                                  </button>
+                                )}
                               </div>
                               );
                             })}
