@@ -693,6 +693,7 @@ function OverlayCard() {
 function PlaytimeCard() {
   const [pauseUnfocused, setPauseUnfocused] = useSetting("mspPlaytimePauseUnfocused", true);
   const [focusSupported, setFocusSupported] = useState(null);
+  const [probeDone, setProbeDone] = useState(false);
   useEffect(() => {
     let alive = true;
     let timer = null;
@@ -706,10 +707,14 @@ function PlaytimeCard() {
           if (value === false && tries < 4) {
             tries += 1;
             timer = setTimeout(probe, 2500);
+            return;
           }
+          setProbeDone(true);
         })
         .catch(() => {
-          if (alive) setFocusSupported(false);
+          if (!alive) return;
+          setFocusSupported(false);
+          setProbeDone(true);
         });
     };
     probe();
@@ -736,7 +741,7 @@ function PlaytimeCard() {
       readHotkeyState={readPlaytimeHotkeyState}
       platform={window.electron?.msp?.overlay?.platform}
     >
-      <label className="row sc-toggle" data-focus-probe={focusSupported === null ? "pending" : "done"}>
+      <label className="row sc-toggle" data-focus-probe={probeDone ? "done" : "pending"}>
         <input
           type="checkbox"
           data-testid="set-pause-unfocused"
