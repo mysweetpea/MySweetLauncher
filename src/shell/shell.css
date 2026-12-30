@@ -5420,7 +5420,6 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 .ach-form-body input[list]::-webkit-calendar-picker-indicator { display: none; }
-.ach-form-flags { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; padding-top: 2px; }
 .ach-flag {
   display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--text) 13%, transparent); background: transparent;
@@ -12273,7 +12272,6 @@ html[data-reduce-motion="true"] .disc-page .guide-toggle svg { transition: none;
   .ach-page .ach-game-row { flex-wrap: wrap; }
   .ach-page .ach-game-progress { width: 100%; justify-content: flex-start; padding-left: 52px; }
   .ach-page .ach-hub-tools .ach-search { flex: 1 1 100%; }
-  .ach-page .ach-rarity-row { grid-template-columns: 78px minmax(0, 1fr) 48px 90px; gap: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { ArrowDown, ArrowUp, Bell, Check, ChevronDown, ChevronRight, Download, ExternalLink, Eye, EyeOff, Image as ImageIcon, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Trash2, Trophy, Upload } from "lucide-react";
@@ -119,6 +119,15 @@ function sortHubGames(list, sort) {
 /** One tracked game in the hub list. Memoised so a 4s poll that changes nothing repaints nothing. */
 const HubGameRow = memo(function HubGameRow({ game }) {
   const share = game.total > 0 ? Math.min(1, game.unlocked / game.total) : 0;
+  const emuLabel = game.emulatorLabel || game.emulator || "";
+  // Single source for the meta line: array of parts, rendered with plain-space separators so
+  // textContent / screen readers get " · ".join-style spacing without visual dots (flex gap lays it out).
+  const metaParts = [
+    <span className="ach-game-appid" key="appid">{game.appid ? `appid ${game.appid}` : "no appid"}</span>,
+    emuLabel ? <span className="ach-game-emu" key="emu">{emuLabel}</span> : null,
+    game.playtimeSeconds ? <span key="played">{`${formatHours(game.playtimeSeconds)} played`}</span> : null,
+    game.lastUnlockedAt ? <span key="last">{`last unlock ${formatDate(game.lastUnlockedAt)}`}</span> : null,
+  ].filter(Boolean);
   return (
     <li
       className={"ach-game-row" + (game.completed ? " is-complete" : "") + (game.total > 0 ? "" : " is-nodata")}
@@ -135,15 +144,12 @@ const HubGameRow = memo(function HubGameRow({ game }) {
           )}
         </span>
         <span className="ach-game-meta muted-text">
-          <span className="ach-game-appid">{game.appid ? `appid ${game.appid}` : "no appid"}</span>{" "}
-          {game.emulatorLabel || game.emulator ? (
-            <>
-              <span className="ach-game-emu">{game.emulatorLabel || game.emulator}</span>{" "}
-            </>
-          ) : null}
-          {game.playtimeSeconds ? <span>{`${formatHours(game.playtimeSeconds)} played`}</span> : null}
-          {game.playtimeSeconds && game.lastUnlockedAt ? " " : null}
-          {game.lastUnlockedAt ? <span>{`last unlock ${formatDate(game.lastUnlockedAt)}`}</span> : null}
+          {metaParts.map((node, index) => (
+            <Fragment key={index}>
+              {index > 0 ? " " : null}
+              {node}
+            </Fragment>
+          ))}
         </span>
       </Link>
       <span className="ach-game-progress" data-testid="ach-game-progress">
