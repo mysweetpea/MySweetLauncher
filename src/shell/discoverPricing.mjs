@@ -8,12 +8,12 @@ const SIGN = { USD: "$", EUR: "€", GBP: "£" };
 /** Currency prefix; unknown codes fall back to the code itself, a missing currency adds no symbol. */
 export function signOf(currency) {
   if (!currency) return "";
-  return SIGN[currency] || `${currency} `;
+  return Object.hasOwn(SIGN, currency) ? SIGN[currency] : `${currency} `;
 }
 
 /** Steam's catalogue price: cents + optional discountPercent. */
 export function steamMoney(price) {
-  if (!price || typeof price.final !== "number") return null;
+  if (!price || typeof price.final !== "number" || !Number.isFinite(price.final)) return null;
   const currency = price.currency || null;
   const sign = signOf(currency);
   const initial = typeof price.initial === "number" ? price.initial : null;
@@ -32,7 +32,9 @@ export function storeMoney(entry) {
   if (!price || price.amount === undefined || price.amount === null) return null;
   const currency = price.currency || null;
   const sign = signOf(currency);
+  if (typeof price.amount === "string" && price.amount.trim() === "") return null; // empty string is not $0.00
   const final = Number(price.amount);
+  if (!Number.isFinite(final)) return null; // malformed snapshot amount (NaN, garbage)
   const base = Number(price.base);
   return {
     final: `${sign}${final.toFixed(2)}`,
@@ -47,7 +49,7 @@ export function storeMoney(entry) {
  * Only returns a winner when every priced row reports the same, known currency:
  * unknown or mixed currencies never earn a "Best price" badge.
  */
-export function bestPriceKey(prices) {
+export function bestPriceKey(prices = {}) {
   const rows = [
     {
       key: "steam",

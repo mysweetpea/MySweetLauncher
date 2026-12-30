@@ -25,6 +25,8 @@ import { bestPriceKey, steamMoney, storeMoney } from "./discoverPricing.mjs";
 
 const SUGGESTIONS = ["Hades", "Baldur's Gate 3", "Hollow Knight", "Disco Elysium"];
 
+const PLATFORM_LABELS = { windows: "Windows", mac: "macOS", linux: "Linux" };
+
 function platformLine(platforms) {
   if (!platforms) return "";
   return Object.keys(PLATFORM_LABELS)
