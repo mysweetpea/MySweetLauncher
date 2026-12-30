@@ -59,7 +59,7 @@ const env = {
   // deterministic Hyprland session: an empty runtime dir hides any real compositor socket, while
   // an absolute WAYLAND_DISPLAY keeps Electron on the test display
   XDG_RUNTIME_DIR: runtimeDir,
-  ...(waylandSocket ? { WAYLAND_DISPLAY: waylandSocket } : {}),
+  ...(waylandSocket ? { WAYLAND_DISPLAY: waylandSocket } : { WAYLAND_DISPLAY: "" }),
   MSP_DISABLE_ONBOARDING: "1",
   MSP_DISABLE_AUTO_ACH: "1",
   MSP_DISABLE_ENRICH: "1",

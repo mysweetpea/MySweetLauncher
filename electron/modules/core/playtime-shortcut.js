@@ -99,13 +99,9 @@ function toggle() {
 function registerHandlers() {
   if (host) return;
   ipcMain.handle("msp:playtime:toggle", () => toggle());
-  // Focus-aware auto-pause needs the compositor's active window (Hyprland today); probe hyprctl
-  // for real so a session without a working hyprctl does not present an enabled switch.
-  ipcMain.handle("msp:playtime:focus-supported", async () => {
-    const hyprland = require("./hyprland-hotkey");
-    if (!hyprland.available()) return false;
-    return typeof (await hyprland.runHyprctlAsync(["-j", "activewindow"])) === "string";
-  });
+  // Focus-aware auto-pause needs the compositor's active window (Hyprland today); reuse the
+  // watcher's own probe so the switch only enables when active-window reads actually parse.
+  ipcMain.handle("msp:playtime:focus-supported", async () => (await launchIpc.activeWindowPid()) !== null);
   host = createShortcutHost({
     name: "playtime",
     defaultAccelerator: DEFAULT_HOTKEY,

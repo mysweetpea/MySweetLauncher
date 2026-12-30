@@ -536,11 +536,7 @@ function alivePid(pid) {
   }
 }
 
-/**
- * Pids whose environment carries our per-launch token. Proton/umu/wine spawn
- * through pressure-vessel (new sessions) and can spawn during shutdown; the
- * token finds every process that escaped the descendant snapshot.
- */
+/** True when `pid`'s environment carries our per-launch token. */
 function pidHasToken(pid, token) {
   if (!token || !(Number(pid) > 0)) return false;
   try {
@@ -551,6 +547,11 @@ function pidHasToken(pid, token) {
   }
 }
 
+/**
+ * Pids whose environment carries our per-launch token. Proton/umu/wine spawn
+ * through pressure-vessel (new sessions) and can spawn during shutdown; the
+ * token finds every process that escaped the descendant snapshot.
+ */
 function pidsWithToken(token) {
   const out = [];
   if (!token) return out;
@@ -715,4 +716,4 @@ function registerHandlers() {
   );
 }
 
-module.exports = { registerHandlers, settleRunningSessions, togglePlaytimePause, state };
+module.exports = { registerHandlers, settleRunningSessions, togglePlaytimePause, state, activeWindowPid };
