@@ -12412,7 +12412,8 @@ html[data-reduce-motion="true"] .ach-page .ach-recent-item:hover { transform: no
 .set-page .ap-name { font-size: 13px; font-weight: 640; }
 
 /* About: hairline key/value table + backup rows with a kind chip */
-.set-page .kv { grid-template-columns: 148px minmax(0, 1fr); gap: 0 20px; }
+.set-page .kv { grid-template-columns: 148px minmax(0, 1fr); gap: 0; }
+.set-page .kv dt { padding-right: 20px; }
 .set-page .kv dt, .set-page .kv dd { margin: 0; padding: 10px 0; border-top: 1px solid color-mix(in srgb, var(--text) 6%, transparent); }
 .set-page .kv dt:nth-child(1), .set-page .kv dd:nth-child(2) { border-top: 0; padding-top: 0; }
 .set-page .set-sections > .card > .kv { margin-top: 10px; }
@@ -12434,7 +12435,7 @@ html[data-reduce-motion="true"] .ach-page .ach-recent-item:hover { transform: no
 .set-page .backup-meta { font-size: 11.5px; color: var(--muted); }
 .set-page .backup-row .btn { height: 30px; padding: 0 12px; border-radius: 999px; font-size: 12px; }
 
-@media (max-width: 900px) {
+@media (max-width: 980px) {
   .set-page .set-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .set-page .set-rail { position: static; flex-direction: row; overflow-x: auto; gap: 4px; padding: 0 0 4px 0; }
   .set-page .set-tab { flex: none; min-height: 38px; padding: 0 12px; }
