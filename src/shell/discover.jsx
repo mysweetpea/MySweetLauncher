@@ -21,54 +21,9 @@ import { getGame, getGuides, searchGames } from "./discoverApi.mjs";
 import { SteamExtras } from "./steamExtras.jsx";
 import { StoreLogo } from "./wizardIcons.jsx";
 import { isFormTarget } from "../utils/dom.js";
+import { bestPriceKey, steamMoney, storeMoney } from "./discoverPricing.mjs";
 
 const SUGGESTIONS = ["Hades", "Baldur's Gate 3", "Hollow Knight", "Disco Elysium"];
-
-const SIGN = { USD: "$", EUR: "€", GBP: "£" };
-const signOf = currency => SIGN[currency] || `${currency || "USD"} `;
-const PLATFORM_LABELS = { windows: "Windows", mac: "macOS", linux: "Linux" };
-
-function steamMoney(price) {
-  if (!price || typeof price.final !== "number") return null;
-  const sign = signOf(price.currency);
-  const initial = typeof price.initial === "number" ? price.initial : null;
-  const derived = initial && initial > price.final ? Math.round((1 - price.final / initial) * 100) : 0;
-  return {
-    final: `${sign}${(price.final / 100).toFixed(2)}`,
-    base: initial && initial > price.final ? `${sign}${(initial / 100).toFixed(2)}` : null,
-    discount: price.discountPercent || derived,
-    currency: price.currency || "USD",
-  };
-}
-
-function storeMoney(entry) {
-  const price = entry && entry.price;
-  if (!price || price.amount === undefined || price.amount === null) return null;
-  const sign = signOf(price.currency);
-  const final = Number(price.amount);
-  const base = Number(price.base);
-  return {
-    final: `${sign}${final.toFixed(2)}`,
-    base: Number.isFinite(base) && base > final ? `${sign}${base.toFixed(2)}` : null,
-    discount: price.discountPercent || (Number.isFinite(base) && base > final ? Math.round((1 - final / base) * 100) : 0),
-    currency: price.currency || "USD",
-  };
-}
-
-/** Cheapest listed store across Steam, Epic and GOG (null unless one clear same-currency winner). */
-function bestPriceKey(prices) {
-  const rows = [
-    { key: "steam", amount: prices.steam && typeof prices.steam.final === "number" ? prices.steam.final / 100 : null, currency: prices.steam?.currency || null },
-    { key: "epic", amount: prices.epic?.price?.amount != null ? Number(prices.epic.price.amount) : null, currency: prices.epic?.price?.currency || null },
-    { key: "gog", amount: prices.gog?.price?.amount != null ? Number(prices.gog.price.amount) : null, currency: prices.gog?.price?.currency || null },
-  ].filter(row => Number.isFinite(row.amount) && row.amount > 0);
-  if (rows.length < 2) return null;
-  if (rows.some(row => !row.currency)) return null; // unknown currency: never guess
-  if (new Set(rows.map(row => row.currency)).size > 1) return null; // never compare across currencies
-  const min = Math.min(...rows.map(row => row.amount));
-  const winners = rows.filter(row => row.amount === min);
-  return winners.length === 1 ? winners[0].key : null;
-}
 
 function platformLine(platforms) {
   if (!platforms) return "";
@@ -454,7 +409,7 @@ function PriceRow({ store, logoId, testId, money, note, best }) {
           {money.discount > 0 ? <span className="dd-discount">−{money.discount}%</span> : null}
           {money.base ? <s className="dd-price-base">{money.base}</s> : null}
           <strong>{money.final}</strong>
-          <span className="dd-price-cur">{money.currency}</span>
+          {money.currency ? <span className="dd-price-cur">{money.currency}</span> : null}
         </span>
       ) : (
         <span className="dd-price-none">{note || "Not listed"}</span>
