@@ -49,9 +49,12 @@ test("bestPriceKey tolerates a missing prices object", () => {
   assert.equal(bestPriceKey(null), null);
 });
 
-test("signOf ignores prototype keys and non-finite steam base prices", () => {
+test("signOf falls back to the raw code for prototype keys", () => {
   assert.equal(signOf("constructor"), "constructor ");
   assert.equal(signOf("toString"), "toString ");
+});
+
+test("steamMoney ignores a non-finite base price", () => {
   const huge = steamMoney({ currency: "USD", initial: Infinity, final: 800 });
   assert.equal(huge.base, null);
   assert.equal(huge.discount, 0);
