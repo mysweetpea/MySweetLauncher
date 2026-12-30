@@ -38,6 +38,7 @@ contextBridge.exposeInMainWorld("electron", {
     playtime: {
       toggle: () => ipcRenderer.invoke("msp:playtime:toggle"),
       hotkeyState: () => ipcRenderer.invoke("msp:playtime:hotkey-state"),
+      focusSupported: () => ipcRenderer.invoke("msp:playtime:focus-supported"),
       onNotice: callback => {
         const listener = (_event, payload) => callback(payload);
         ipcRenderer.on("msp:playtime:notice", listener);

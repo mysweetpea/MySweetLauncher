@@ -691,6 +691,19 @@ function OverlayCard() {
 }
 
 function PlaytimeCard() {
+  const [pauseUnfocused, setPauseUnfocused] = useSetting("mspPlaytimePauseUnfocused", true);
+  const [focusSupported, setFocusSupported] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    Promise.resolve(window.electron?.msp?.playtime?.focusSupported?.())
+      .then(value => {
+        if (alive) setFocusSupported(value !== false);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
   return (
     <ShortcutCard
       testId="playtime-card"
@@ -708,7 +721,25 @@ function PlaytimeCard() {
       statusTestId="set-playtime-hotkey-status"
       readHotkeyState={readPlaytimeHotkeyState}
       platform={window.electron?.msp?.overlay?.platform}
-    />
+    >
+      <label className="row sc-toggle">
+        <input
+          type="checkbox"
+          data-testid="set-pause-unfocused"
+          checked={pauseUnfocused !== false}
+          disabled={focusSupported === false}
+          onChange={event => setPauseUnfocused(event.target.checked)}
+        />
+        <span className="sc-toggle-text">
+          <strong>Pause playtime when the game loses focus</strong>
+          <span className="hint">
+            {focusSupported === false
+              ? "Not available on this desktop session (needs Hyprland’s active-window info)."
+              : "The clock stops while another window is active and resumes when the game is focused again."}
+          </span>
+        </span>
+      </label>
+    </ShortcutCard>
   );
 }
 

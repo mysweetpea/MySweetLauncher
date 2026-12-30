@@ -20,6 +20,7 @@ const HEARTBEAT_MS = 30000;
 const STOP_GRACE_MS = 5000;
 const FOLDER_POLL_MS = 5000;
 const HANDOFF_POLL_MS = 2000; // tighter poll for the dynamic steam/xdg-open watcher (start/stop accuracy)
+const FOCUS_POLL_MS = 2000; // how often a running game's window focus is checked
 const FOLDER_GRACE_MS = 15000; // a short-lived wrapper may hand off to the real game (proton wineboot etc.)
 const FOLDER_WAIT_MS = 20 * 60 * 1000; // Steam handoff: how long the real game may take to appear (shader compiles)
 const FOLDER_MAX_MS = 12 * 60 * 60 * 1000;
@@ -167,6 +168,109 @@ function resumeSession(entry, now = Date.now()) {
   return true;
 }
 
+/**
+ * Focus-aware auto-pause: freezes a running session's clock while the game window is not the
+ * compositor's active window and resumes it when the game is focused again. The active window
+ * comes from Hyprland (`hyprctl activewindow`); where that is unavailable the clock is left alone.
+ */
+let focusTimer = null;
+let focusPolling = false;
+
+function focusPauseEnabled() {
+  try {
+    return require("./settings").getSettingsManager().getSettings().mspPlaytimePauseUnfocused !== false;
+  } catch {
+    return true;
+  }
+}
+
+/** Active window pid: >0 for a window, 0 = no active window, null = cannot tell. */
+async function activeWindowPid() {
+  const hyprland = require("./hyprland-hotkey");
+  if (!hyprland.available()) return null;
+  const out = await hyprland.runHyprctlAsync(["-j", "activewindow"]);
+  if (!out) return null;
+  try {
+    const info = JSON.parse(out);
+    const pid = Number(info && info.pid);
+    return Number.isFinite(pid) && pid > 0 ? pid : 0;
+  } catch {
+    return null;
+  }
+}
+
+/** True when `pid` is the tracked game: the launcher child, a token-bearing process, or exe in the install folder. */
+function pidIsGame(entry, pid) {
+  if (!pid || pid <= 0) return false;
+  if (entry.pid && pid === entry.pid) return true;
+  if (entry.token) {
+    try {
+      const needle = Buffer.from("MSP_LAUNCH_TOKEN=" + entry.token + "\0");
+      if (fs.readFileSync(`/proc/${pid}/environ`).includes(needle)) return true;
+    } catch {}
+  }
+  return Boolean(entry.folderDir) && launch.pidInFolder(pid, entry.folderDir);
+}
+
+/** Effective pause = manual shortcut OR focus loss; pauses/resumes the clock to match. True when it changed. */
+function syncPauseState(entry, now = Date.now()) {
+  if (entry.manualPaused || entry.focusPaused) {
+    if (entry.pausedAt) return false;
+    return pauseSession(entry, now);
+  }
+  if (!entry.pausedAt) return false;
+  return resumeSession(entry, now);
+}
+
+function broadcastEntry(entry, now) {
+  broadcast({
+    gameId: entry.gameId,
+    name: entry.name || "",
+    running: true,
+    pid: entry.pid,
+    startedAt: new Date(entry.startedMs).toISOString(),
+    pending: false,
+    paused: Boolean(entry.pausedAt),
+    seconds: sessionSeconds(entry, now),
+  });
+}
+
+async function pollFocus() {
+  if (focusPolling) return;
+  const entries = [...running.values()].filter(
+    entry => !entry.finished && !entry.stopping && entry.sessionId && !entry.pending
+  );
+  if (!entries.length) return;
+  focusPolling = true;
+  try {
+    const enabled = focusPauseEnabled();
+    const activePid = enabled ? await activeWindowPid() : 0;
+    // no compositor answer (or hyprctl failed): keep the current state instead of guessing
+    if (enabled && activePid === null) return;
+    const now = Date.now();
+    for (const entry of entries) {
+      const unfocused = enabled && !(activePid > 0 && pidIsGame(entry, activePid));
+      if (Boolean(entry.focusPaused) === unfocused) continue;
+      entry.focusPaused = unfocused;
+      if (syncPauseState(entry, now)) broadcastEntry(entry, now);
+    }
+  } catch {
+    // focus polling must never crash the launcher
+  } finally {
+    focusPolling = false;
+  }
+}
+
+function ensureFocusWatch() {
+  if (focusTimer) return;
+  focusTimer = setInterval(() => {
+    if (!running.size) return;
+    pollFocus();
+  }, FOCUS_POLL_MS);
+  focusTimer.unref?.();
+}
+
+
 /** Shared teardown: stop timers, release the slot, finalize the session row. Returns true when a session closed. */
 function releaseEntry(entry, db) {
   if (entry.heartbeat) {
@@ -218,6 +322,9 @@ async function play(_event, gameId) {
     heartbeat: null,
     pausedAt: null,
     pausedMs: 0,
+    manualPaused: false,
+    focusPaused: false,
+    folderDir: "",
   };
   running.set(gameId, entry);
 
@@ -286,6 +393,7 @@ async function play(_event, gameId) {
   entry.startedMs = startedMs;
   entry.sessionId = sessionId;
   entry.token = token;
+  entry.folderDir = folderDir;
   entry.watchForGame = watchForGame;
   entry.pending = watchForGame; // handoff launch: waiting for the game process to show up
 
@@ -549,39 +657,24 @@ function togglePlaytimePause() {
     entry => !entry.finished && !entry.stopping && entry.sessionId && !entry.pending
   );
   if (!entries.length) return { ok: true, paused: false, count: 0, reason: "no-session" };
-  const shouldPause = entries.some(entry => !entry.pausedAt);
   const now = Date.now();
+  const shouldPause = entries.some(entry => !entry.manualPaused);
   let pausedForMs = 0;
-  const changed = [];
   for (const entry of entries) {
-    if (shouldPause) {
-      if (pauseSession(entry, now)) changed.push(entry);
-      continue;
-    }
-    if (entry.pausedAt) pausedForMs = Math.max(pausedForMs, now - entry.pausedAt);
-    if (resumeSession(entry, now)) changed.push(entry);
+    if (!shouldPause && entry.pausedAt) pausedForMs = Math.max(pausedForMs, now - entry.pausedAt);
+    entry.manualPaused = shouldPause;
+    syncPauseState(entry, now);
   }
-  if (!changed.length) return { ok: true, paused: false, count: 0, reason: "no-session" };
-  const seconds = sessionSeconds(changed[0], now);
-  for (const entry of changed) {
-    broadcast({
-      gameId: entry.gameId,
-      name: entry.name || "",
-      running: true,
-      pid: entry.pid,
-      startedAt: new Date(entry.startedMs).toISOString(),
-      pending: false,
-      paused: Boolean(entry.pausedAt),
-      seconds: sessionSeconds(entry, now),
-    });
-  }
+  // report the clock state the sessions actually end up in (a focus-paused game stays paused)
+  const paused = entries.some(entry => Boolean(entry.pausedAt));
+  for (const entry of entries) broadcastEntry(entry, now);
   return {
     ok: true,
-    paused: shouldPause,
-    count: changed.length,
+    paused,
+    count: entries.length,
     reason: "",
-    gameName: changed.map(entry => entry.name || entry.gameId).join(", "),
-    seconds,
+    gameName: entries.map(entry => entry.name || entry.gameId).join(", "),
+    seconds: sessionSeconds(entries[0], now),
     pausedForMs,
   };
 }
@@ -602,6 +695,7 @@ function registerHandlers() {
     console.error("[msp-launch] session recovery failed:", error.message);
   }
   app.on("before-quit", settleRunningSessions);
+  ensureFocusWatch();
   ipcMain.handle("msp:launch:play", play);
   ipcMain.handle("msp:launch:stop", stop);
   ipcMain.handle("msp:launch:state", state);

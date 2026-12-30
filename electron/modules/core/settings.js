@@ -151,6 +151,8 @@ class SettingsManager {
       // Playtime pause shortcut (Settings → General → Playtime): freezes/resumes the playtime clock
       mspPlaytimeHotkey: PLAYTIME_HOTKEY,
       mspPlaytimeHotkeyEnabled: true,
+      // Auto-pause playtime while the running game is not the focused window (Settings → General → Playtime)
+      mspPlaytimePauseUnfocused: true,
       // Section opened when the launcher starts (Settings → General → Open on launch)
       mspStartPage: "library",
       mspCoverSize: "medium",

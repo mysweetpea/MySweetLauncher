@@ -101,6 +101,8 @@ async function main() {
     await page.waitForSelector('[data-testid="pnl-page"]', { timeout: 60000 });
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(win => win.mspMainWindow)?.focus());
     await page.bringToFront();
+    // Focus-loss auto-pause has its own smoke (focus-pause-smoke); keep this stub's clock free-running.
+    await page.evaluate(() => window.electron.updateSetting("mspPlaytimePauseUnfocused", false));
 
     // A tracked command-runner game: a 60 s sleep session.
     const game = await page.evaluate(

@@ -133,10 +133,19 @@ running. Paused time is excluded from the heartbeat, from the finished `play_ses
 from the game total; quitting or stopping while paused settles the session with the paused span
 subtracted.
 
-- `launch-ipc.js` keeps per-entry `pausedAt` / `pausedMs`: `togglePlaytimePause()` pauses or
-  resumes all open sessions and broadcasts `msp:launch:state` with `paused` + active `seconds`;
-  `launch.state()` reports the same. `launch.js` `heartbeatSession` / `finishSession` accept
-  `pausedMs`.
+- `launch-ipc.js` keeps per-entry `pausedAt` / `pausedMs` plus `manualPaused` / `focusPaused`:
+  `togglePlaytimePause()` toggles the manual flag on all open sessions and `syncPauseState()`
+  pauses/resumes the clock for `manualPaused || focusPaused`, broadcasting `msp:launch:state`
+  with `paused` + active `seconds`; `launch.state()` reports the same. `launch.js`
+  `heartbeatSession` / `finishSession` accept `pausedMs`.
+- Focus-loss auto-pause (settings key `mspPlaytimePauseUnfocused`, default on): every 2 s while a
+  session is open, `pollFocus()` asks the compositor for the active window (`hyprctl -j
+  activewindow` via `hyprland-hotkey.runHyprctlAsync`; no answer elsewhere → the clock is left
+  alone) and compares its pid with the tracked game: the launcher child pid, any process whose
+  `/proc/<pid>/environ` carries `MSP_LAUNCH_TOKEN=<token>`, or a process running from the install
+  folder (`launch.pidInFolder`, covers Steam hand off games). Unfocused → `focusPaused = true` and
+  the clock freezes; focused again → resumes. Turning the setting off clears `focusPaused` and
+  resumes. No toast is shown for auto pause/resume.
 - Registration rides `electron/modules/core/shortcut-host.js` (`createShortcutHost`), the shared
   host extracted from the overlay: Electron `globalShortcut` elsewhere, the Hyprland
   `hl.bind` + trigger-file bridge on Hyprland, with its own `playtime-hotkey.trigger` /
@@ -152,11 +161,13 @@ subtracted.
 |---|---|---|
 | `msp:playtime:toggle` | main window -> main | Toggle playtime pause (`window.electron.msp.playtime.toggle()`). |
 | `msp:playtime:hotkey-state` | main window -> main | `{ accelerator, enabled, ok, error, backend }` for the settings card. |
+| `msp:playtime:focus-supported` | main window -> main | `boolean` — whether the active window can be read (Hyprland); the Settings switch is disabled with a note otherwise. |
 | `msp:playtime:notice` | main -> windows | In-launcher toast payload (`inApp: true` only for the focused launcher). |
 
 Settings → General → Playtime (`ShortcutCard.jsx`, shared with Overlay) offers the enable switch,
 the key recorder, Reset, and the armed status ("Shortcut active" / "Active in Hyprland, works in
-fullscreen games" / "Shortcut is off").
+fullscreen games" / "Shortcut is off"). It also carries the "Pause playtime when the game loses
+focus" switch (`set-pause-unfocused`).
 
 ## Settings persistence
 

@@ -709,16 +709,41 @@ function winePathToUnix(arg) {
   return raw.slice(2).replace(/\\/g, "/");
 }
 
-function folderProcessRunning(dir) {
-  if (!dir) return false;
+function folderPrefix(dir) {
   let root;
   try {
     root = fs.realpathSync(dir);
   } catch {
     root = path.resolve(dir);
   }
-  const prefix = root.endsWith(path.sep) ? root : root + path.sep;
-  const inFolder = file => typeof file === "string" && file.startsWith(prefix);
+  return root.endsWith(path.sep) ? root : root + path.sep;
+}
+
+/** True when the process `pid` executes a binary (or wine argv target) inside `prefix`. */
+function pidRunsFromFolder(pid, prefix) {
+  try {
+    if (fs.readlinkSync(`/proc/${pid}/exe`).replace(/ \(deleted\)$/, "").startsWith(prefix)) return true;
+  } catch {}
+  try {
+    // Scripts, AppImages and wine wrappers keep their ELF elsewhere: match command-line paths too
+    const args = fs.readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0");
+    // wine/proton games keep the exe as a Z:\\... Windows path in argv (exe link is wine-preloader)
+    if (args.some(arg => typeof arg === "string" && (arg.startsWith(prefix) || (winePathToUnix(arg) || "").startsWith(prefix)))) {
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
+/** True when process `pid` runs from inside `dir` (focus matching for folder-tracked games). */
+function pidInFolder(pid, dir) {
+  if (!dir || !(Number(pid) > 0)) return false;
+  return pidRunsFromFolder(String(pid), folderPrefix(dir));
+}
+
+function folderProcessRunning(dir) {
+  if (!dir) return false;
+  const prefix = folderPrefix(dir);
   let entries;
   try {
     entries = fs.readdirSync("/proc");
@@ -727,15 +752,7 @@ function folderProcessRunning(dir) {
   }
   for (const name of entries) {
     if (!/^\d+$/.test(name)) continue;
-    try {
-      if (inFolder(fs.readlinkSync(`/proc/${name}/exe`).replace(/ \(deleted\)$/, ""))) return true;
-    } catch {}
-    try {
-      // Scripts, AppImages and wine wrappers keep their ELF elsewhere: match command-line paths too
-      const args = fs.readFileSync(`/proc/${name}/cmdline`, "utf8").split("\0");
-      // wine/proton games keep the exe as a Z:\\... Windows path in argv (exe link is wine-preloader)
-      if (args.some(arg => inFolder(arg) || inFolder(winePathToUnix(arg)))) return true;
-    } catch {}
+    if (pidRunsFromFolder(name, prefix)) return true;
   }
   return false;
 }
@@ -863,5 +880,6 @@ module.exports = {
   discardSession,
   recoverOpenSessions,
   folderProcessRunning,
+  pidInFolder,
   winePathToUnix,
 };

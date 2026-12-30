@@ -99,6 +99,8 @@ function toggle() {
 function registerHandlers() {
   if (host) return;
   ipcMain.handle("msp:playtime:toggle", () => toggle());
+  // Focus-aware auto-pause needs the compositor's active window (Hyprland today).
+  ipcMain.handle("msp:playtime:focus-supported", () => require("./hyprland-hotkey").available());
   host = createShortcutHost({
     name: "playtime",
     defaultAccelerator: DEFAULT_HOTKEY,

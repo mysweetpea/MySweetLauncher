@@ -542,6 +542,10 @@ test("folderProcessRunning matches executables and command lines inside the fold
   const link = path.join(dir, "node-link");
   fs.symlinkSync(nodeDir, link);
   assert.equal(launch.folderProcessRunning(link), true);
+  // single-pid variant used to match a focused window: this process runs from nodeDir, not dir
+  assert.equal(launch.pidInFolder(process.pid, nodeDir), true);
+  assert.equal(launch.pidInFolder(process.pid, path.join(dir, "nowhere")), false);
+  assert.equal(launch.pidInFolder(0, nodeDir), false);
 });
 
 test("buildLaunchPlan runs native .exe games through Proton automatically", t => {

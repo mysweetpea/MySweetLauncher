@@ -26,6 +26,7 @@ export default function ShortcutCard({
   shortcutHint = "Click, then press the keys you want. Escape cancels.",
   readHotkeyState,
   platform,
+  children,
 }) {
   const [enabled, setEnabled] = useSetting(enabledSetting, true);
   const [hotkey, setHotkey] = useSetting(hotkeySetting, defaultHotkey);
@@ -158,6 +159,8 @@ export default function ShortcutCard({
           <span className="hint">{toggleHint}</span>
         </span>
       </label>
+
+      {children}
 
       <div className={"row set-row sc-key-row" + (off ? " is-off" : "")}>
         <span className="sc-key-copy">
