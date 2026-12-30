@@ -60,6 +60,25 @@ const SECTIONS = [
   ["games", "Games"],
   ["year", "Year in review"],
 ];
+/**
+ * Wording for the sessions card. The main process caps the expanded list (sessionAllCap), so
+ * every label has to say "latest N" instead of "all" when the cap bites. Null-safe: the card
+ * computes these before data arrives.
+ */
+function sessionsCardCopy(data, showAll) {
+  const total = Number(data && data.sessionCount) || 0;
+  const cap = Number(data && data.sessionAllCap) || 0;
+  const capped = cap > 0 && total > cap;
+  let title = "Recent sessions";
+  if (showAll) title = capped ? `Latest ${cap} sessions` : "All sessions";
+  let toggle = `Show all ${total}`;
+  if (showAll) toggle = "Show recent";
+  else if (capped) toggle = `Show latest ${cap}`;
+  const expand = capped ? `see the latest ${cap} sessions` : `show all ${total} sessions`;
+  const cappedNote = capped ? ` (list capped at the latest ${cap} sessions)` : "";
+  return { capped, title, toggle, expand, cappedNote };
+}
+
 /** Launches per played game: "<0.1" for a trickle, two decimals under one, one decimal above. */
 const launchRateText = rate => {
   if (rate <= 0) return "0";
@@ -529,10 +548,7 @@ export default function PlaytimePage() {
   });
   const maxSessionSeconds = Math.max(...shownSessions.map(session => Number(session.seconds) || 0), 1);
   const canExpandSessions = sessions.length > SESSIONS_PREVIEW;
-  // The main process caps the expanded list; labels and the card title must say so.
-  const sessionCapped = Boolean(data && data.sessionAllCap && data.sessionCount > data.sessionAllCap);
-  const sessionsTitle = showAll ? (sessionCapped ? `Latest ${data.sessionAllCap} sessions` : "All sessions") : "Recent sessions";
-  const sessionsToggleText = showAll ? "Show recent" : sessionCapped ? `Show latest ${data.sessionAllCap}` : `Show all ${data.sessionCount}`;
+  const sessionsCopy = sessionsCardCopy(data, showAll);
 
   // The switchable breakdown card reads one dimension at a time.
   const dimRows = {
@@ -885,7 +901,7 @@ export default function PlaytimePage() {
                           <div className="pt-card-head">
                             <h3 className="card-title">
                               <Play size={15} aria-hidden="true" />{" "}
-                              {sessionsTitle}
+                              {sessionsCopy.title}
                             </h3>
                             {canExpandSessions && (
                               <button
@@ -894,7 +910,7 @@ export default function PlaytimePage() {
                                 data-testid="pt-sessions-toggle"
                                 onClick={() => setShowAll(value => !value)}
                               >
-                                {sessionsToggleText}
+                                {sessionsCopy.toggle}
                               </button>
                             )}
                           </div>
@@ -956,8 +972,7 @@ export default function PlaytimePage() {
                                 {hiddenRows > 0 &&
                                   (showAll ? (
                                     <p className="pt-sess-more">
-                                      +{hiddenRows} more on this day
-                                      {sessionCapped ? ` (list capped at the latest ${data.sessionAllCap} sessions)` : ""}
+                                      +{hiddenRows} more on this day{sessionsCopy.cappedNote}
                                     </p>
                                   ) : (
                                     <button
@@ -966,10 +981,7 @@ export default function PlaytimePage() {
                                       data-testid="pt-sess-more"
                                       onClick={() => setShowAll(true)}
                                     >
-                                      +{hiddenRows} more on this day,{" "}
-                                      {sessionCapped
-                                        ? `see the latest ${data.sessionAllCap} sessions`
-                                        : `show all ${data.sessionCount} sessions`}
+                                      +{hiddenRows} more on this day, {sessionsCopy.expand}
                                     </button>
                                   ))}
                               </div>
