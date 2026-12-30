@@ -11453,3 +11453,548 @@ html[data-reduce-motion="true"] .ach-page .ach-game-row { transition: none; }
   overflow: hidden; pointer-events: none;
 }
 .gd-main { position: relative; }
+
+/* ============================================================
+   Discover — search surface, result cards, game detail, guides, wishlist.
+   Appended layer (2026-12-30) scoped under .disc-page / .dd-page so it
+   outranks the Phase 7 rules above without deleting them.
+   ============================================================ */
+@keyframes discPageIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes discCardIn { from { opacity: 0; transform: translateY(10px) scale(.99); } to { opacity: 1; transform: none; } }
+@keyframes ddHeroIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes guideBodyIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes discSpin { to { transform: rotate(360deg); } }
+@keyframes discPulse { from { opacity: .5; } to { opacity: 1; } }
+
+/* ---- shared Discover header + search ---- */
+.disc-page { max-width: 1180px; margin-inline: auto; padding-bottom: 28px; animation: discPageIn .34s var(--ease-out) both; }
+.disc-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px 24px; flex-wrap: wrap; margin: 0 0 22px; }
+.disc-title { margin: 0; font-size: 30px; font-weight: 780; letter-spacing: -.032em; line-height: 1.05; overflow-wrap: break-word; min-width: 0; }
+.disc-lede { max-width: 64ch; margin: 8px 0 0; font-size: 14px; line-height: 1.55; color: var(--muted); }
+.disc-head-links { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.disc-head-link {
+  display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px;
+  border-radius: 999px; border: 1px solid transparent; background: transparent;
+  color: color-mix(in srgb, var(--text) 78%, transparent); font-size: 13px; font-weight: 600;
+  text-decoration: none; white-space: nowrap;
+  transition: background var(--dur-quick) var(--ease-out), color var(--dur-quick) var(--ease-out), border-color var(--dur-quick) var(--ease-out);
+}
+.disc-head-link:hover { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); }
+.disc-head-link:active { transform: scale(.97); }
+.disc-head-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.disc-head-count {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px;
+  border-radius: 999px; background: color-mix(in srgb, var(--text) 8%, transparent);
+  font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted);
+}
+
+.disc-page .disc-search {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; max-width: 760px; height: 52px; margin: 0 0 12px; padding: 0 6px 0 16px;
+  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent); border-radius: 18px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--text) 5%, var(--surface)) 0%, var(--surface) 100%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent), 0 18px 36px -30px var(--sh-deep);
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+.disc-page .disc-search:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 62%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent), 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.disc-search-ico { flex: none; color: color-mix(in srgb, var(--text) 46%, transparent); }
+.disc-page .disc-search input {
+  flex: 1 1 auto; min-width: 0; height: 100%; padding: 0; border: 0; outline: none;
+  background: transparent; color: var(--text); font: inherit; font-size: 15px; font-weight: 500;
+}
+.disc-page .disc-search input::placeholder { color: color-mix(in srgb, var(--text) 44%, transparent); }
+.disc-page .disc-search input:focus-visible { outline: none; }
+.disc-search-key {
+  flex: none; display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px;
+  border-radius: 6px; border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  font-family: var(--font); font-size: 11px; font-weight: 600;
+  color: color-mix(in srgb, var(--text) 48%, transparent);
+  transition: opacity var(--dur-quick) var(--ease-out);
+}
+.disc-search:focus-within .disc-search-key, .disc-search.has-value .disc-search-key { opacity: 0; }
+.disc-page .disc-search-btn {
+  flex: none; gap: 7px; height: 40px; padding: 0 20px; border-radius: 12px;
+  font-size: 13.5px; font-weight: 650;
+  background: var(--accent); color: var(--accent-ink); border-color: transparent;
+  box-shadow: 0 10px 22px -14px color-mix(in srgb, var(--accent) 80%, transparent), inset 0 1px 0 color-mix(in srgb, var(--text) 30%, transparent);
+  transition: transform var(--dur-quick) var(--ease-out), filter var(--dur-quick) var(--ease-out), background var(--dur-quick) var(--ease-out);
+}
+.disc-page .disc-search-btn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.04); }
+.disc-page .disc-search-btn:active:not(:disabled) { transform: translateY(0) scale(.97); }
+.disc-page .disc-search-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.disc-page .disc-search-btn:disabled { cursor: not-allowed; }
+.disc-spin { animation: discSpin .9s linear infinite; }
+
+.disc-page .disc-suggest { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 24px; }
+.disc-suggest-label { margin-right: 2px; font-size: 12px; color: var(--muted); }
+.disc-chip {
+  height: 30px; padding: 0 13px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  color: color-mix(in srgb, var(--text) 80%, transparent);
+  font: inherit; font-size: 13px; font-weight: 550; cursor: pointer; white-space: nowrap;
+  transition: background var(--dur-quick) var(--ease-out), border-color var(--dur-quick) var(--ease-out), color var(--dur-quick) var(--ease-out), transform var(--dur-quick) var(--ease-out);
+}
+.disc-chip:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 9%, transparent); border-color: color-mix(in srgb, var(--text) 18%, transparent); color: var(--text); }
+.disc-chip:active:not(:disabled) { transform: scale(.97); }
+.disc-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.disc-chip:disabled { cursor: not-allowed; opacity: .5; }
+
+/* ---- idle hints (what Discover shows) ---- */
+.disc-hints {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid color-mix(in srgb, var(--text) 9%, transparent); border-radius: 18px; overflow: hidden;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--text) 3%, var(--surface)) 0%, var(--surface) 100%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 5%, transparent);
+}
+.disc-hint { display: flex; align-items: flex-start; gap: 11px; padding: 18px 20px; min-width: 0; }
+.disc-hint + .disc-hint { border-left: 1px solid color-mix(in srgb, var(--text) 7%, transparent); }
+.disc-hint-ico { flex: none; margin-top: 2px; color: var(--accent); }
+.disc-hint h2 { margin: 0 0 3px; font-size: 13.5px; font-weight: 650; letter-spacing: -.005em; }
+.disc-hint p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
+
+/* ---- results ---- */
+.disc-page .disc-results {
+  list-style: none; margin: 4px 0 0; padding: 0;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px;
+}
+.disc-page .disc-card {
+  display: flex; flex-direction: column; min-width: 0; overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--text) 9%, transparent); border-radius: 16px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--text) 4%, var(--surface)) 0%, var(--surface) 58%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 5%, transparent), 0 16px 30px -26px var(--sh-deep);
+  transition: transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+  animation: discCardIn .38s var(--ease-soft) backwards;
+  animation-delay: calc(var(--i, 0) * 28ms);
+}
+.disc-page .disc-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent) 38%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent), 0 24px 40px -26px var(--sh-deep);
+}
+.disc-page .disc-result {
+  display: flex; flex-direction: column; align-items: stretch; gap: 0; flex: 1 1 auto; width: 100%;
+  min-width: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--text);
+  text-align: left; font: inherit; cursor: pointer;
+}
+.disc-page .disc-result:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 13px; }
+.disc-result-art {
+  position: relative; display: block; width: 100%; aspect-ratio: 460 / 215; overflow: hidden;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--text) 7%, var(--surface-2)) 0%, var(--surface) 100%);
+}
+.disc-page .disc-result-img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 0; background: transparent; }
+.disc-result-glyph {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font-size: 44px; font-weight: 780; letter-spacing: -.04em;
+  color: color-mix(in srgb, var(--text) 30%, transparent);
+}
+.disc-page .disc-result-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 auto; padding: 12px 14px 2px; }
+.disc-page .disc-result-name { font-size: 14.5px; font-weight: 650; letter-spacing: -.012em; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.disc-result-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 10px; font-size: 12.5px; color: var(--muted); }
+.disc-result-score { color: color-mix(in srgb, var(--text) 74%, transparent); font-weight: 600; }
+.disc-result-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 10px; margin-top: auto; padding: 8px 12px 12px 14px; }
+.disc-result-price { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; min-width: 0; font-variant-numeric: tabular-nums; }
+.disc-result-price b { font-size: 14.5px; font-weight: 720; }
+.disc-result-off { padding: 2px 6px; border-radius: 6px; font-size: 12px; font-weight: 700; color: var(--accent); background: var(--accent-dim); }
+.disc-result-base { color: var(--muted); font-size: 12.5px; }
+.disc-result-none { color: var(--muted); font-size: 12.5px; }
+.disc-wish {
+  display: inline-flex; align-items: center; gap: 6px; flex: none; height: 32px; padding: 0 12px;
+  border-radius: 999px; border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  color: color-mix(in srgb, var(--text) 82%, transparent);
+  font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  transition: background var(--dur-quick) var(--ease-out), border-color var(--dur-quick) var(--ease-out), color var(--dur-quick) var(--ease-out), transform var(--dur-quick) var(--ease-out);
+}
+.disc-wish:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 50%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); }
+.disc-wish:active:not(:disabled) { transform: scale(.97); }
+.disc-wish:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.disc-wish.is-on, .disc-wish:disabled { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 34%, transparent); background: var(--accent-dim); cursor: default; }
+
+/* ---- loading skeletons + empty/error states ---- */
+.disc-page .disc-skeleton { pointer-events: none; }
+.disc-card-skel { animation: none; padding-bottom: 14px; }
+.disc-skel-art { display: block; width: 100%; aspect-ratio: 460 / 215; background: color-mix(in srgb, var(--text) 5%, transparent); }
+.disc-skel-line { display: block; height: 12px; margin: 12px 14px 0; border-radius: 6px; background: color-mix(in srgb, var(--text) 6%, transparent); }
+.disc-skel-line.w60 { width: 60%; }
+.disc-skel-line.w40 { width: 40%; }
+.disc-skel-art, .disc-skel-line, .dd-skel-line, .dd-skel-block { animation: discPulse 1.4s ease-in-out infinite alternate; }
+
+.disc-page .disc-state {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 8px;
+  padding: 34px 26px; text-align: center;
+  border: 1px solid color-mix(in srgb, var(--text) 9%, transparent); border-radius: 18px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--text) 3%, var(--surface)) 0%, var(--surface) 100%);
+}
+.disc-state-ico {
+  display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 4px;
+  border-radius: 14px; border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  background: color-mix(in srgb, var(--text) 5%, transparent); color: color-mix(in srgb, var(--text) 55%, transparent);
+}
+.disc-page .disc-state .card-title { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.012em; }
+.disc-page .disc-state .muted-text { max-width: 46ch; margin: 0 0 10px; font-size: 13px; line-height: 1.55; }
+.disc-page .disc-state .btn { height: 34px; padding: 0 16px; border-radius: 999px; font-size: 12.5px; }
+
+/* ---- detail page ---- */
+.dd-page { padding-bottom: 28px; animation: discPageIn .34s var(--ease-out) both; }
+.dd-top { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; }
+.disc-back {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 9px;
+  border-radius: 999px; border: 1px solid transparent; background: transparent;
+  color: color-mix(in srgb, var(--text) 74%, transparent); font: inherit; font-size: 13px; font-weight: 600;
+  cursor: pointer; white-space: nowrap;
+  transition: background var(--dur-quick) var(--ease-out), color var(--dur-quick) var(--ease-out), transform var(--dur-quick) var(--ease-out);
+}
+.disc-back:hover { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); }
+.disc-back:active { transform: scale(.97); }
+.disc-back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.dd-page .dd-cached {
+  display: flex; align-items: center; gap: 9px; margin: 0 0 14px; padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+  color: color-mix(in srgb, var(--text) 86%, transparent); font-size: 12.5px; line-height: 1.45;
+}
+.dd-page .dd-cached svg { flex: none; color: var(--accent); }
+
+.dd-page .dd-hero {
+  position: relative; overflow: hidden; margin: 0 0 22px;
+  border: 1px solid color-mix(in srgb, var(--text) 10%, transparent); border-radius: 22px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--text) 5%, var(--surface)) 0%, var(--surface) 62%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent), 0 24px 44px -34px var(--sh-deep);
+  animation: ddHeroIn .42s var(--ease-out) both;
+}
+.dd-hero-art {
+  display: block; width: 100%; aspect-ratio: 460 / 215; max-height: 320px;
+  object-fit: cover; object-position: center top;
+  -webkit-mask-image: linear-gradient(180deg, var(--text) 64%, transparent 100%);
+  mask-image: linear-gradient(180deg, var(--text) 64%, transparent 100%);
+}
+.dd-hero-body { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; min-width: 0; padding: 24px 26px; }
+.dd-page .dd-hero.has-art .dd-hero-body { margin-top: -54px; padding-top: 0; }
+.dd-title {
+  margin: 0; font-size: clamp(30px, 3.6vw, 40px); font-weight: 780; letter-spacing: -.035em; line-height: 1.04;
+  overflow-wrap: break-word; min-width: 0; text-shadow: 0 2px 16px var(--sh-text);
+}
+.dd-hero-meta { margin: 0; font-size: 13.5px; color: color-mix(in srgb, var(--text) 74%, transparent); }
+.dd-page .dd-hero .dd-tags { margin-top: 4px; }
+.dd-hero-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+
+.dd-price-badge {
+  display: inline-flex; align-items: baseline; gap: 8px; height: 42px; padding: 0 15px;
+  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent); border-radius: 12px;
+  background: color-mix(in srgb, var(--bg) 55%, var(--surface));
+  font-family: var(--font); font-size: 14px; font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(6px);
+}
+.dd-price-badge strong { font-size: 18px; font-weight: 750; }
+.dd-page .dd-discount { color: var(--accent); font-size: 12px; font-weight: 700; }
+.dd-page .dd-price-base { color: var(--muted); }
+.dd-page .dd-wish-btn { height: 42px; padding: 0 17px; border-radius: 12px; gap: 8px; font-size: 13px; font-weight: 620; }
+.dd-page .dd-wish-btn.is-on { border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent); background: var(--accent-dim); }
+
+.dd-sec-title { margin: 0 0 12px; font-size: 17px; font-weight: 720; letter-spacing: -.015em; line-height: 1.2; }
+.dd-page .dd-section {
+  margin-top: 16px; padding: 20px 22px; border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--text) 3%, var(--surface)) 0%, var(--surface) 100%);
+}
+.dd-page .dd-about { margin-top: 22px; }
+.dd-lead { margin: 0; max-width: 68ch; font-size: 17px; line-height: 1.55; letter-spacing: -.005em; color: color-mix(in srgb, var(--text) 90%, transparent); }
+.dd-page .dd-long {
+  margin: 9px 0 0; max-width: 68ch; font-size: 14.5px; line-height: 1.65;
+  color: color-mix(in srgb, var(--text) 80%, transparent); white-space: pre-line;
+}
+.dd-page .dd-long.is-clamped {
+  display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden;
+  -webkit-mask-image: linear-gradient(180deg, var(--text) 72%, transparent 100%);
+  mask-image: linear-gradient(180deg, var(--text) 72%, transparent 100%);
+}
+.dd-more {
+  display: inline-flex; align-items: center; gap: 5px; margin-top: 10px; height: 30px; padding: 0 12px;
+  border-radius: 999px; border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+  background: color-mix(in srgb, var(--text) 4%, transparent); color: var(--text);
+  font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  transition: border-color var(--dur-quick) var(--ease-out), color var(--dur-quick) var(--ease-out), background var(--dur-quick) var(--ease-out);
+}
+.dd-more:hover { border-color: color-mix(in srgb, var(--accent) 46%, transparent); color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.dd-more:active { transform: scale(.97); }
+.dd-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dd-more svg { transition: transform var(--dur-fast) var(--ease-out); }
+.dd-more[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+.dd-page .dd-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.dd-page .dd-tag {
+  font-size: 11.5px; padding: 2px 9px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+  background: color-mix(in srgb, var(--text) 3%, transparent); color: var(--muted);
+}
+
+/* at a glance: three feature stats + a 3 x 2 fact grid, separated by hairlines (no nested cards) */
+.dd-page .dd-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 26px; margin: 0 0 4px; }
+.dd-page .dd-stat { min-width: 0; padding: 0; }
+.dd-stat-label { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 7px; font-size: 12.5px; font-weight: 560; color: var(--muted); }
+.dd-stat-body { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.dd-stat-sub { display: block; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.dd-metrics { display: flex; flex-direction: column; gap: 5px; }
+.dd-metric { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; min-width: 0; }
+.dd-metric-k { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dd-metric-v { font-size: 15px; font-weight: 720; letter-spacing: -.015em; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dd-page .dd-tier {
+  display: inline-flex; align-items: center; height: 24px; padding: 0 10px; margin-right: 0;
+  border-radius: 999px; font-size: 12px; font-weight: 650; letter-spacing: 0; line-height: 1;
+}
+.dd-page .dd-hltb-link {
+  display: block; width: 100%; padding: 0; border: 0; background: none;
+  font: inherit; color: inherit; cursor: pointer; text-align: left;
+}
+.dd-page .dd-hltb-link .dd-stat-label { color: var(--muted); }
+.dd-page .dd-hltb-link .dd-metric-v { transition: color var(--dur-quick) var(--ease-out); }
+.dd-page .dd-hltb-link:hover .dd-metric-v, .dd-page .dd-hltb-link:focus-visible .dd-metric-v { color: var(--accent); }
+.dd-page .dd-hltb-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
+.dd-hltb-extra { margin-top: 6px; }
+.dd-page .dd-facts {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 26px;
+  margin: 16px 0 0; padding-top: 16px; border-top: 1px solid color-mix(in srgb, var(--text) 7%, transparent);
+}
+.dd-fact { min-width: 0; }
+.dd-page .dd-fact-label { margin: 0; font-size: 12.5px; font-weight: 560; color: var(--muted); text-transform: none; letter-spacing: 0; }
+.dd-page .dd-fact-value { margin-top: 3px; font-size: 14px; line-height: 1.4; color: var(--text); }
+
+/* prices: hairline rows, store mark, best-price pill */
+.dd-page .dd-prices { display: flex; flex-direction: column; margin: 0; }
+.dd-page .dd-price-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 11px 2px; border: 0; border-radius: 0; background: transparent;
+}
+.dd-page .dd-price-row + .dd-price-row { border-top: 1px solid color-mix(in srgb, var(--text) 7%, transparent); }
+.dd-price-store { display: inline-flex; align-items: center; gap: 10px; min-width: 0; font-size: 13.5px; font-weight: 600; }
+.dd-price-mark {
+  display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+.dd-price-mark.st-steam { color: var(--st-steam); }
+.dd-price-mark.st-epic { color: var(--st-epic); }
+.dd-price-mark.st-gog { color: var(--st-gog); }
+.dd-price-mark .wz-store-logo { width: 14px; height: 14px; }
+.dd-price-best {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 999px;
+  font-size: 11px; font-weight: 650; color: var(--accent); background: var(--accent-dim);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent); white-space: nowrap;
+}
+.dd-page .dd-price-value { display: flex; align-items: baseline; gap: 7px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dd-page .dd-price-value strong { font-size: 15px; font-weight: 720; }
+.dd-page .dd-price-cur { color: var(--muted); font-size: 11px; }
+.dd-page .dd-price-none { color: var(--muted); font-size: 12.5px; font-style: normal; }
+.dd-page .dd-price-note { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid color-mix(in srgb, var(--text) 6%, transparent); font-size: 12.5px; }
+
+/* screenshots strip */
+.dd-page .dd-shots-sec { margin-top: 26px; }
+.dd-page .dd-shot-row {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 370px); gap: 10px;
+  margin: 0; padding-bottom: 6px; overflow-x: auto; scroll-snap-type: x proximity;
+  scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 14%, transparent) transparent;
+}
+.dd-page .dd-shot {
+  display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover;
+  border-radius: 12px; border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+  background: var(--surface); scroll-snap-align: start;
+}
+
+/* requirements: spec rows with hairline separators */
+.dd-page .dd-req-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; margin: 0; }
+.dd-req-head { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: none; letter-spacing: 0; }
+.dd-page .dd-req-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.dd-page .dd-req-list li {
+  margin: 0; padding: 7px 0; font-size: 13px; line-height: 1.45;
+  color: color-mix(in srgb, var(--text) 82%, transparent);
+}
+.dd-page .dd-req-list li + li { border-top: 1px solid color-mix(in srgb, var(--text) 6%, transparent); }
+.dd-req-k { color: var(--muted); }
+
+.dd-crack-line { margin: 0; font-size: 13.5px; line-height: 1.5; color: color-mix(in srgb, var(--text) 86%, transparent); }
+.dd-crack-line.is-muted { color: var(--muted); }
+
+/* sources footer as chips */
+.dd-page .dd-sources {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
+  margin: 20px 0 0; padding-top: 14px; border-top: 1px solid color-mix(in srgb, var(--text) 7%, transparent);
+  font-size: 12.5px; color: var(--muted);
+}
+.dd-sources-label { margin-right: 2px; color: color-mix(in srgb, var(--text) 52%, transparent); }
+.dd-source {
+  display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+  font-size: 12px; color: color-mix(in srgb, var(--text) 78%, transparent);
+}
+.dd-sources-at { margin-left: auto; }
+
+/* detail loading skeleton */
+.dd-skeleton { display: flex; flex-direction: column; gap: 12px; }
+.dd-skel-line, .dd-skel-block { display: block; border-radius: 10px; background: color-mix(in srgb, var(--text) 6%, transparent); }
+.dd-skel-title { width: min(420px, 62%); height: 34px; }
+.dd-skel-meta { width: min(260px, 40%); height: 14px; }
+.dd-skel-block { height: 210px; border-radius: 22px; }
+.dd-skel-block.short { height: 96px; }
+
+/* Steam live (SteamExtras) restyled inside Discover's detail page */
+.dd-page .se-root { gap: 14px; }
+.dd-page .se-players { font-family: var(--font); font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.dd-page .se-block { border-top: 1px solid color-mix(in srgb, var(--text) 7%, transparent); padding-top: 12px; }
+.dd-page .se-title { margin: 0 0 8px; font-size: 13.5px; font-weight: 650; letter-spacing: -.005em; text-transform: none; color: color-mix(in srgb, var(--text) 84%, transparent); }
+.dd-page .se-head { margin-bottom: 8px; gap: 8px 12px; }
+.dd-page .se-head .se-title { margin: 0; }
+.dd-page .se-review-summary { font-size: 13px; color: var(--muted); }
+.dd-page .se-review-list { gap: 0; }
+.dd-page .se-review { border: 0; border-radius: 0; background: transparent; padding: 10px 0 0; }
+.dd-page .se-review + .se-review { margin-top: 10px; border-top: 1px solid color-mix(in srgb, var(--text) 7%, transparent); }
+.dd-page .se-vote { font-size: 12px; }
+.dd-page .se-review-meta { font-size: 12px; }
+.dd-page .se-review-text { margin-top: 5px; font-size: 13.5px; line-height: 1.55; color: color-mix(in srgb, var(--text) 86%, transparent); }
+.dd-page .se-news-meta, .dd-page .se-igdb-meta, .dd-page .se-similar { font-size: 12px; }
+.dd-page .se-news-link { font-size: 13.5px; }
+.dd-page .se-news-text { font-size: 13px; line-height: 1.5; }
+
+/* ---- guides ---- */
+.disc-page .guide-list { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
+.disc-page .guide-card {
+  padding: 18px 20px; border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--text) 3%, var(--surface)) 0%, var(--surface) 100%);
+  transition: border-color var(--dur-fast) var(--ease-out);
+  animation: discCardIn .38s var(--ease-soft) backwards;
+  animation-delay: calc(var(--i, 0) * 30ms);
+}
+.disc-page .guide-card:hover { border-color: color-mix(in srgb, var(--text) 16%, transparent); }
+.disc-page .guide-card.is-open { border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+.disc-page .guide-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.guide-head-main { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.guide-title { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -.012em; line-height: 1.25; }
+.guide-summary { margin: 0; max-width: 62ch; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.guide-toggle {
+  display: inline-flex; align-items: center; gap: 6px; flex: none; height: 32px; padding: 0 12px;
+  border-radius: 999px; border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+  background: color-mix(in srgb, var(--text) 4%, transparent); color: var(--text);
+  font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  transition: border-color var(--dur-quick) var(--ease-out), background var(--dur-quick) var(--ease-out), color var(--dur-quick) var(--ease-out), transform var(--dur-quick) var(--ease-out);
+}
+.guide-toggle:hover { border-color: color-mix(in srgb, var(--accent) 46%, transparent); background: color-mix(in srgb, var(--accent) 8%, transparent); color: var(--accent); }
+.guide-toggle:active { transform: scale(.97); }
+.guide-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.guide-toggle svg { transition: transform var(--dur-fast) var(--ease-out); }
+.guide-toggle.is-open svg { transform: rotate(180deg); }
+.disc-page .guide-body {
+  margin-top: 14px; padding-top: 14px; border-top: 1px solid color-mix(in srgb, var(--text) 7%, transparent);
+  animation: guideBodyIn .26s var(--ease-out) both;
+}
+.disc-page .guide-body p { margin: 0 0 10px; max-width: 68ch; font-size: 13.5px; line-height: 1.65; color: color-mix(in srgb, var(--text) 86%, transparent); }
+.guide-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+.disc-page .guide-links a {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+  color: var(--accent); font-size: 12.5px; font-weight: 600; text-decoration: none;
+  transition: border-color var(--dur-quick) var(--ease-out), background var(--dur-quick) var(--ease-out);
+}
+.disc-page .guide-links a:hover { border-color: color-mix(in srgb, var(--accent) 46%, transparent); background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.disc-page .guide-links a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.disc-page .guide-updated { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+
+/* ---- wishlist ---- */
+.disc-page .wish-list { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
+.disc-page .wish-card {
+  display: flex; align-items: stretch; gap: 0; padding: 0; overflow: hidden; min-width: 0;
+  border: 1px solid color-mix(in srgb, var(--text) 9%, transparent); border-radius: 16px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--text) 4%, var(--surface)) 0%, var(--surface) 58%);
+  transition: border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+  animation: discCardIn .38s var(--ease-soft) backwards;
+  animation-delay: calc(var(--i, 0) * 28ms);
+}
+.disc-page .wish-card:hover { border-color: color-mix(in srgb, var(--accent) 34%, transparent); transform: translateY(-1px); }
+.disc-page .wish-open {
+  display: flex; align-items: center; gap: 12px; flex: 1 1 auto; min-width: 0; padding: 10px;
+  border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.disc-page .wish-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 13px; }
+.wish-art {
+  position: relative; flex: none; display: block; width: 112px; aspect-ratio: 460 / 215;
+  border-radius: 10px; overflow: hidden; background: linear-gradient(150deg, color-mix(in srgb, var(--text) 7%, var(--surface-2)) 0%, var(--surface) 100%);
+}
+.wish-art .disc-result-glyph { font-size: 22px; }
+.wish-name { font-size: 14px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wish-meta { display: block; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.disc-page .wish-remove {
+  display: inline-flex; align-items: center; gap: 5px; flex: none; align-self: center; margin-right: 10px;
+  height: 30px; padding: 0 11px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--text) 10%, transparent); background: transparent;
+  color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  transition: border-color var(--dur-quick) var(--ease-out), background var(--dur-quick) var(--ease-out), color var(--dur-quick) var(--ease-out), transform var(--dur-quick) var(--ease-out);
+}
+.disc-page .wish-remove:hover { color: var(--danger); border-color: var(--danger-line); background: var(--danger-soft); }
+.disc-page .wish-remove:active { transform: scale(.97); }
+.disc-page .wish-remove:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 900px) {
+  .disc-hints { grid-template-columns: minmax(0, 1fr); }
+  .disc-hint + .disc-hint { border-left: 0; border-top: 1px solid color-mix(in srgb, var(--text) 7%, transparent); }
+  .dd-page .dd-stats { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .dd-page .dd-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .disc-page .disc-search { height: auto; flex-wrap: wrap; padding: 10px 10px 10px 14px; }
+  .disc-page .disc-search input { flex: 1 1 100%; height: 30px; order: 2; }
+  .disc-search-ico { order: 1; }
+  .disc-search-key { display: none; }
+  .disc-page .disc-search-btn { order: 3; width: 100%; }
+  .disc-page .disc-head { align-items: flex-start; }
+  .disc-page .disc-results { grid-template-columns: minmax(0, 1fr); }
+  .disc-page .dd-req-cols { grid-template-columns: minmax(0, 1fr); }
+  .disc-page .dd-facts { grid-template-columns: minmax(0, 1fr); }
+  .disc-page .wish-list { grid-template-columns: minmax(0, 1fr); }
+  .disc-page .guide-head { flex-direction: column; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .disc-page, .dd-page, .disc-page .disc-card, .disc-page .guide-card, .disc-page .wish-card,
+  .dd-page .dd-hero, .disc-page .guide-body, .disc-spin, .disc-skel-art, .disc-skel-line,
+  .dd-skel-line, .dd-skel-block { animation: none; }
+  .disc-page .disc-card, .disc-page .disc-chip, .disc-page .disc-search, .disc-page .disc-head-link,
+  .disc-page .disc-result, .disc-page .disc-wish, .disc-page .guide-toggle, .disc-page .wish-remove,
+  .disc-page .wish-card, .disc-page .guide-card, .disc-page .guide-links a, .dd-page .dd-more,
+  .dd-page .dd-more svg, .disc-back, .disc-search-key, .disc-page .disc-state .btn,
+  .disc-page .guide-toggle svg { transition: none; }
+}
+html[data-reduce-motion="true"] .disc-page,
+html[data-reduce-motion="true"] .dd-page,
+html[data-reduce-motion="true"] .disc-page .disc-card,
+html[data-reduce-motion="true"] .disc-page .guide-card,
+html[data-reduce-motion="true"] .disc-page .wish-card,
+html[data-reduce-motion="true"] .dd-page .dd-hero,
+html[data-reduce-motion="true"] .disc-page .guide-body,
+html[data-reduce-motion="true"] .disc-spin,
+html[data-reduce-motion="true"] .disc-skel-art,
+html[data-reduce-motion="true"] .disc-skel-line,
+html[data-reduce-motion="true"] .dd-skel-line,
+html[data-reduce-motion="true"] .dd-skel-block { animation: none; }
+html[data-reduce-motion="true"] .disc-page .disc-card,
+html[data-reduce-motion="true"] .disc-page .disc-chip,
+html[data-reduce-motion="true"] .disc-page .disc-search,
+html[data-reduce-motion="true"] .disc-page .disc-head-link,
+html[data-reduce-motion="true"] .disc-page .disc-result,
+html[data-reduce-motion="true"] .disc-page .disc-wish,
+html[data-reduce-motion="true"] .disc-page .guide-toggle,
+html[data-reduce-motion="true"] .disc-page .wish-remove,
+html[data-reduce-motion="true"] .disc-page .wish-card,
+html[data-reduce-motion="true"] .disc-page .guide-card,
+html[data-reduce-motion="true"] .disc-page .guide-links a,
+html[data-reduce-motion="true"] .dd-page .dd-more,
+html[data-reduce-motion="true"] .dd-page .dd-more svg,
+html[data-reduce-motion="true"] .disc-back,
+html[data-reduce-motion="true"] .disc-search-key,
+html[data-reduce-motion="true"] .disc-page .disc-state .btn,
+html[data-reduce-motion="true"] .disc-page .guide-toggle svg { transition: none; }

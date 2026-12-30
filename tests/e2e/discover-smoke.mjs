@@ -205,8 +205,8 @@ async function main() {
   assert.equal(await text('[data-testid="dd-meta"]'), "Sep 17, 2020 · Supergiant Games");
   assert.match(await text('[data-testid="dd-synopsis"]'), /rogue-lite dungeon crawler/);
   assert.match(await text('[data-testid="dd-proton"]'), /platinum.*91% · 766 reports/);
-  assert.match(await text('[data-testid="dd-hltb"]'), /23\.6h main · 48\.7h \+ extras · 95\.3h completionist/);
-  assert.match(await text('[data-testid="dd-ratings"]'), /Metacritic 93 · 289,325 Steam recommendations/);
+  assert.match(await text('[data-testid="dd-hltb"]'), /main 23\.6h\s*\+ extras 48\.7h\s*completionist 95\.3h/);
+  assert.match(await text('[data-testid="dd-ratings"]'), /Metacritic\s*93.*Steam recommendations\s*289,325/);
   assert.match(await text('[data-testid="dd-controller"]'), /Controller support\s*Full/);
   assert.match(await text('[data-testid="dd-achievements"]'), /Achievements\s*49/);
   assert.match(await text('[data-testid="dd-size"]'), /Install size\s*Not published/);
@@ -217,8 +217,8 @@ async function main() {
   assert.match(await text('[data-testid="price-steam"]'), /−75%.*\$24\.99.*\$6\.24/);
   assert.match(await text('[data-testid="price-gog"]'), /−50%.*\$24\.99.*\$12\.49/);
   assert.match(await text('[data-testid="price-epic"]'), /Not listed/);
-  assert.match(await text('[data-testid="dd-crack"]'), /Not available — no crack-status source configured/);
-  assert.match(await text('[data-testid="dd-sources"]'), /Steam · ProtonDB · HowLongToBeat · GOG/);
+  assert.match(await text('[data-testid="dd-crack"]'), /Not available: no crack-status source configured/);
+  assert.match(await text('[data-testid="dd-sources"]'), /Sources\s*Steam\s*ProtonDB\s*HowLongToBeat\s*GOG/);
   assert.equal(await text('[data-testid="dd-wishlist"]'), "Remove from wishlist");
   const detailLinks = await page.evaluate(() =>
     [...document.querySelectorAll('[data-testid="dd-page"] a[href]')].map(anchor => anchor.getAttribute("href"))
@@ -245,7 +245,7 @@ async function main() {
   await new Promise(resolve => server.close(resolve));
   await go("#/discover/1145360");
   await page.waitForSelector('[data-testid="dd-cached"]', { timeout: 15000 });
-  assert.match(await text('[data-testid="dd-cached"]'), /Offline — showing cached data from/);
+  assert.match(await text('[data-testid="dd-cached"]'), /Offline\. Showing cached data from/);
   assert.equal(await text('[data-testid="dd-name"]'), "Hades", "detail renders from cache while offline");
   assert.match(await text('[data-testid="price-gog"]'), /\$12\.49/);
   await shot("phase-7-detail-offline.png");
@@ -261,7 +261,7 @@ async function main() {
   await go("#/guides");
   await page.waitForSelector('[data-testid="guides-cached"]', { timeout: 15000 });
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="guide-card"]').length === 2, null, { timeout: 10000 });
-  assert.match(await text('[data-testid="guides-cached"]'), /Offline — showing cached guides from/);
+  assert.match(await text('[data-testid="guides-cached"]'), /Offline\. Showing cached guides from/);
 
   const requestedDetail = state.hits.filter(hit => hit === "/api/game/1145360").length;
   assert.ok(requestedDetail >= 1, "the mock service was called");
