@@ -289,6 +289,21 @@ async function main() {
   assert.match((await text('[data-testid="pnd-statcard"]')).toLowerCase(), /build 11111111/);
   assert.equal(await page.locator('[data-testid^="pnd-tab-"]').count(), 6, "six detail tabs");
 
+  // banner art paints a 16:9 band at the top of the pane (never a full-pane cover background that
+  // stretches 16:9 art past its pixels on a tall scrolling pane)
+  const band = await page.evaluate(() => {
+    const bg = document.querySelector(".gd-bg");
+    const pane = document.querySelector('[data-testid="pnd-pane"]');
+    if (!bg) return null;
+    const rect = bg.getBoundingClientRect();
+    const paneRect = pane.getBoundingClientRect();
+    return { w: rect.width, h: rect.height, paneH: paneRect.height, paneBg: getComputedStyle(pane).backgroundImage };
+  });
+  assert.ok(band, "detail background renders a .gd-bg band");
+  const expectedBand = Math.min(band.w * 9 / 16, band.paneH - 2);
+  assert.ok(Math.abs(band.h - expectedBand) <= 3, `banner band is 16:9 or pane-tall (got ${band.h}, expected ${expectedBand})`);
+  assert.equal(band.paneBg, "none", "the tall pane no longer paints the banner as a cover background");
+
   // clean hero: no subline (play style / play time / status line gone), favourite heart replaced by
   // the status dropdown in the action row; favourite moved into the More menu
   assert.equal(await page.locator('[data-testid="pnd-subline"]').count(), 0, "hero subline removed");

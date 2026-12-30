@@ -2002,11 +2002,14 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
   const critic = meta && meta.ratings && meta.ratings.metacritic ? meta.ratings.metacritic : null;
   const background = game.media.background ? artUrl(game.id, "background", game) : "";
   const cover = game.media.cover ? artUrl(game.id, "cover", game) : "";
-  const paneBg = background
+  // Banner art lives in its own 16:9 band (see .gd-bg) instead of `background-size: cover` on the
+  // whole detail pane: a tall pane stretched the 16:9 artwork past its stored pixels (a 1369×1413
+  // pane upscaled a 2560×1440 background 1.3× — the pixelated/grainy banner).
+  const bannerBg = background
     ? {
         // centred hero needs a centred scrim: top-down fade + a soft dark pool behind the wordmark
         // (the old left-heavy horizontal gradient belonged to the left-aligned layout)
-        backgroundImage: `linear-gradient(180deg, color-mix(in srgb, var(--bg) 16%, transparent) 0%, color-mix(in srgb, var(--bg) 30%, transparent) 26%, color-mix(in srgb, var(--bg) 78%, transparent) 56%, color-mix(in srgb, var(--bg) 94%, transparent) 100%), radial-gradient(86% 58% at 50% 21%, color-mix(in srgb, var(--bg) 78%, transparent) 0%, color-mix(in srgb, var(--bg) 52%, transparent) 52%, transparent 82%), url(${JSON.stringify(background)})`,
+        backgroundImage: `linear-gradient(180deg, color-mix(in srgb, var(--bg) 16%, transparent) 0%, color-mix(in srgb, var(--bg) 30%, transparent) 26%, color-mix(in srgb, var(--bg) 78%, transparent) 56%, var(--bg) 100%), radial-gradient(86% 58% at 50% 21%, color-mix(in srgb, var(--bg) 78%, transparent) 0%, color-mix(in srgb, var(--bg) 52%, transparent) 52%, transparent 82%), url(${JSON.stringify(background)})`,
         backgroundSize: "cover",
         backgroundPosition: "center 45%",
         backgroundRepeat: "no-repeat",
@@ -2208,9 +2211,9 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
       className="pnd gd"
       data-testid="pnd-pane"
       ref={scrollerRef}
-      style={paneBg}
       aria-label={`${game.name} details`}
     >
+      {bannerBg && <div className="gd-bg" aria-hidden="true" style={bannerBg} />}
       <header className="gd-hero">
         <div className="gd-topbar">
           {onBack && (

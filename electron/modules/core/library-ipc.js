@@ -62,32 +62,52 @@ function removeKindFiles(dir, kind, keep = "") {
   }
 }
 
-// Stored artwork sizes: large sources are downscaled once so the UI never has to
-// smooth a 7680px hero (or upscale a small file) while scrolling the library.
-const ARTWORK_MAX_WIDTH = { background: 2560, cover: 1200, logo: 1024, icon: 512 };
+// Stored artwork bounds: large sources are downscaled once (never upscaled) so the UI never
+// decodes a 7680px image while keeping enough pixels for a 4K display — the detail banner is a
+// 16:9 band up to full window width (~3789 device px on a 4K screen at 1.33 scaling).
+const ARTWORK_MAX_SIZE = {
+  background: { width: 3840, height: 2160 },
+  cover: { width: 1200, height: 1800 },
+  logo: { width: 1536, height: 1536 },
+  icon: { width: 512, height: 512 },
+};
+
+/** Fit `dims` inside an artwork kind's bounds (never upscale); returns the stored pixel size. */
+function artFit(dims, limit) {
+  const scale = Math.min(1, limit.width / dims.width, limit.height / dims.height);
+  return {
+    width: Math.max(1, Math.round(dims.width * scale)),
+    height: Math.max(1, Math.round(dims.height * scale)),
+  };
+}
 
 function optimizeArtwork(kind, bytes, ext) {
-  if (ext !== ".jpg" && ext !== ".jpeg" && ext !== ".png") return { bytes, ext };
-  const maxWidth = ARTWORK_MAX_WIDTH[kind];
-  if (!maxWidth) return { bytes, ext };
+  const limit = ARTWORK_MAX_SIZE[kind];
+  if (!limit) return { bytes, ext };
+  // Magic bytes beat the file name / Content-Type: a PNG served as image/jpeg must stay PNG,
+  // else re-encoding flattens its transparency to black.
+  const sniffed = sniffImageExt(bytes);
+  const actualExt = sniffed || (ext === ".jpeg" ? ".jpg" : ext);
+  if (actualExt !== ".jpg" && actualExt !== ".png") return { bytes, ext: actualExt };
+  // PNG/JPEG headers always parse, so unknown dims mean a corrupt file: never decode those
+  const dims = imageDimensions(bytes);
+  if (!dims || !dims.width || !dims.height) return { bytes, ext: actualExt };
+  if (dims.width * dims.height > MAX_DECODE_PIXELS) {
+    throw new Error(`Image is too large (max ${MAX_DECODE_PIXELS / 1_000_000} MP)`);
+  }
+  const target = artFit(dims, limit);
+  if (target.width >= dims.width && target.height >= dims.height) return { bytes, ext: actualExt };
   try {
-    // PNG/JPEG headers always parse, so unknown dims mean a corrupt file: never decode those
-    const dims = imageDimensions(bytes);
-    if (!dims || !dims.width || !dims.height) return { bytes, ext };
-    // ponytail: synchronous resize on the main process; skip giant images instead of blocking the loop
-    if (dims.width * dims.height > MAX_DECODE_PIXELS) return { bytes, ext };
-    if (dims.width <= maxWidth) return { bytes, ext };
+    // ponytail: synchronous resize on the main process; the pixel cap above stops giant decodes
     const image = nativeImage.createFromBuffer(bytes);
-    if (image.isEmpty()) return { bytes, ext };
-    const { width } = image.getSize();
-    if (!width || width <= maxWidth) return { bytes, ext };
-    const resized = image.resize({ width: maxWidth, quality: "best" });
-    const keepPng = ext === ".png"; // PNG stays PNG so transparency never flattens to black
+    if (image.isEmpty()) return { bytes, ext: actualExt };
+    const resized = image.resize({ width: target.width, height: target.height, quality: "best" });
+    const keepPng = actualExt === ".png"; // PNG stays PNG so transparency never flattens to black
     const encoded = keepPng ? resized.toPNG() : resized.toJPEG(92);
-    if (!encoded || !encoded.length) return { bytes, ext };
+    if (!encoded || !encoded.length) return { bytes, ext: actualExt };
     return { bytes: encoded, ext: keepPng ? ".png" : ".jpg" };
   } catch {
-    return { bytes, ext };
+    return { bytes, ext: actualExt };
   }
 }
 
@@ -402,7 +422,8 @@ async function downloadImage(rawUrl, options = {}) {
       throw new Error(`Could not download the image: ${fetchError || "network error"}`);
     }
   }
-  const ext = EXT_BY_TYPE[type] || sniffImageExt(bytes);
+  // Magic bytes beat the Content-Type header (servers often lie; sniffImageExt is the truth)
+  const ext = sniffImageExt(bytes) || EXT_BY_TYPE[type];
   if (!ext) throw new Error("URL is not a PNG, JPG, WebP or GIF image");
   if (!bytes.length) throw new Error("Image download was empty");
   if (bytes.length > MAX_ARTWORK_BYTES) throw new Error("Image is too large (max 15 MB)");

@@ -11438,3 +11438,13 @@ html[data-reduce-motion="true"] .ach-bar-fill,
 html[data-reduce-motion="true"] .ach-chip,
 html[data-reduce-motion="true"] .ach-clear,
 html[data-reduce-motion="true"] .ach-page .ach-game-row { transition: none; }
+
+/* Detail banner band: the background art paints a 16:9 layer at the top of the pane instead of
+   `cover` across the whole (often tall) scroller. Full-pane cover scaled 16:9 art by the pane
+   height on tiled windows (1369×1413 CSS upscaled a 2560×1440 image 1.3× — pixelated banner). */
+.gd-bg {
+  position: absolute; top: 0; left: 0; right: 0;
+  aspect-ratio: 16 / 9; max-height: 100%;
+  overflow: hidden; pointer-events: none; z-index: 0;
+}
+.gd-main { position: relative; z-index: 1; }

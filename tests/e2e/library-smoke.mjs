@@ -252,6 +252,30 @@ async function main() {
     { name: "Hollow Knight", dataUrl: probeResult.dataUrl }
   );
   assert.ok(savedFromData && savedFromData.file, `data URL artwork save failed: ${savedFromData?.error || ""}`);
+  // picked artwork larger than the stored bounds is downscaled once to the kind's cap (cover 1200×1800)
+  const bigCover = await page.evaluate(async name => {
+    const games = await window.electron.msp.library.list({ q: name });
+    const game = games.find(entry => entry.name === name);
+    if (!game) return { error: "game missing" };
+    const canvas = document.createElement("canvas");
+    canvas.width = 1800;
+    canvas.height = 2700;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ffb35c";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    try {
+      await window.electron.msp.library.artworkFromUrl(game.id, "cover", canvas.toDataURL("image/png"));
+      return await window.electron.msp.library.artworkInfo(game.id, "cover");
+    } catch (error) {
+      return { error: error.message };
+    }
+  }, "Hollow Knight");
+  assert.deepEqual(
+    { width: bigCover.width, height: bigCover.height },
+    { width: 1200, height: 1800 },
+    `oversized picked cover is downscaled to the stored bounds: ${bigCover.error || ""}`
+  );
+  assert.equal(bigCover.file, "cover.png", "a PNG cover stays PNG after the downscale");
   const blockedProbe = await page.evaluate(async url => {
     try {
       await window.electron.msp.artwork.probeImage(url);
