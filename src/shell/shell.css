@@ -11281,7 +11281,6 @@ html[data-reduce-motion="true"] .ga-mtrack i { animation: none; }
 
 /* Games band: the two cards share one frame height while both are previews; an expanded list
    stops stretching the other card (and a long games list pins the short sessions card). */
-.pt-sec .pt-two-col { align-items: start; }
 /* the pinned sessions card sits where a jump lands: strip height + the SAME section gap (Playtime
    publishes both --pt-secnav-h and --pt-sec-gap next to --pt-secnav-top) */
 .pt-sec .pt-two-col.is-sticky-sess .pt-sessions { position: sticky; top: calc(var(--pt-secnav-top, 0px) + var(--pt-secnav-h, 37px) + var(--pt-sec-gap, 20px)); }
@@ -12492,6 +12491,7 @@ html[data-reduce-motion="true"] .set-page .set-tab.active svg { transform: none;
 button.pt-sess-more:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 button.pt-sess-more:active { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 button.pt-sess-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+p.pt-sess-more { color: color-mix(in srgb, var(--text) 58%, transparent); cursor: default; }
 
 @media (prefers-reduced-motion: reduce) {
   .pt-sess-more { transition: none; }

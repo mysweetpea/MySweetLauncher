@@ -529,6 +529,8 @@ export default function PlaytimePage() {
   });
   const maxSessionSeconds = Math.max(...shownSessions.map(session => Number(session.seconds) || 0), 1);
   const canExpandSessions = sessions.length > SESSIONS_PREVIEW;
+  // The main process caps the expanded list; labels and the card title must say so.
+  const sessionCapped = Boolean(data && data.sessionAllCap && data.sessionCount > data.sessionAllCap);
 
   // The switchable breakdown card reads one dimension at a time.
   const dimRows = {
@@ -881,11 +883,7 @@ export default function PlaytimePage() {
                           <div className="pt-card-head">
                             <h3 className="card-title">
                               <Play size={15} aria-hidden="true" />{" "}
-                              {showAll
-                                ? data.sessionAllCap && data.sessionCount > data.sessionAllCap
-                                  ? `Latest ${data.sessionAllCap} sessions`
-                                  : "All sessions"
-                                : "Recent sessions"}
+                              {showAll ? (sessionCapped ? `Latest ${data.sessionAllCap} sessions` : "All sessions") : "Recent sessions"}
                             </h3>
                             {canExpandSessions && (
                               <button
@@ -953,16 +951,22 @@ export default function PlaytimePage() {
                                     </li>
                                   ))}
                                 </ul>
-                                {hiddenRows > 0 && !showAll && (
-                                  <button
-                                    type="button"
-                                    className="pt-sess-more"
-                                    data-testid="pt-sess-more"
-                                    onClick={() => setShowAll(true)}
-                                  >
-                                    +{hiddenRows} more on this day, show all {data.sessionCount} sessions
-                                  </button>
-                                )}
+                                {hiddenRows > 0 &&
+                                  (showAll ? (
+                                    <p className="pt-sess-more">+{hiddenRows} more on this day</p>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="pt-sess-more"
+                                      data-testid="pt-sess-more"
+                                      onClick={() => setShowAll(true)}
+                                    >
+                                      +{hiddenRows} more on this day,{" "}
+                                      {sessionCapped
+                                        ? `see the latest ${data.sessionAllCap} sessions`
+                                        : `show all ${data.sessionCount} sessions`}
+                                    </button>
+                                  ))}
                               </div>
                               );
                             })}
