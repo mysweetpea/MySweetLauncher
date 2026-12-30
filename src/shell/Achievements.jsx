@@ -123,10 +123,10 @@ const HubGameRow = memo(function HubGameRow({ game }) {
   // Single source for the meta line: array of parts, rendered with plain-space separators so
   // textContent / screen readers get " · ".join-style spacing without visual dots (flex gap lays it out).
   const metaParts = [
-    <span className="ach-game-appid" key="appid">{game.appid ? `appid ${game.appid}` : "no appid"}</span>,
-    emuLabel ? <span className="ach-game-emu" key="emu">{emuLabel}</span> : null,
-    game.playtimeSeconds ? <span key="played">{`${formatHours(game.playtimeSeconds)} played`}</span> : null,
-    game.lastUnlockedAt ? <span key="last">{`last unlock ${formatDate(game.lastUnlockedAt)}`}</span> : null,
+    { key: "appid", content: <span className="ach-game-appid">{game.appid ? `appid ${game.appid}` : "no appid"}</span> },
+    emuLabel ? { key: "emu", content: <span className="ach-game-emu">{emuLabel}</span> } : null,
+    game.playtimeSeconds ? { key: "played", content: <span>{`${formatHours(game.playtimeSeconds)} played`}</span> } : null,
+    game.lastUnlockedAt ? { key: "last", content: <span>{`last unlock ${formatDate(game.lastUnlockedAt)}`}</span> } : null,
   ].filter(Boolean);
   return (
     <li
@@ -144,10 +144,10 @@ const HubGameRow = memo(function HubGameRow({ game }) {
           )}
         </span>
         <span className="ach-game-meta muted-text">
-          {metaParts.map((node, index) => (
-            <Fragment key={node.key}>
+          {metaParts.map(({ key, content }, index) => (
+            <Fragment key={key}>
               {index > 0 ? " " : null}
-              {node}
+              {content}
             </Fragment>
           ))}
         </span>
