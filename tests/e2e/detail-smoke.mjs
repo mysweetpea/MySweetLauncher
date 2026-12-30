@@ -296,13 +296,20 @@ async function main() {
     const pane = document.querySelector('[data-testid="pnd-pane"]');
     if (!bg) return null;
     const rect = bg.getBoundingClientRect();
-    return { w: rect.width, h: rect.height, paneH: pane.clientHeight, paneBg: getComputedStyle(pane).backgroundImage };
+    return {
+      w: rect.width,
+      h: rect.height,
+      paneH: pane.clientHeight,
+      paneBg: getComputedStyle(pane).backgroundImage,
+      mainPosition: getComputedStyle(document.querySelector(".gd-main")).position,
+    };
   });
   assert.ok(band, "detail background renders a .gd-bg band");
   assert.ok(band.w > 0 && band.h > 0, `banner band paints a visible 16:9 layer (got ${band.w}×${band.h})`);
   const expectedBand = Math.min(band.w * 9 / 16, band.paneH);
   assert.ok(Math.abs(band.h - expectedBand) <= 3, `banner band is 16:9 or pane-tall (got ${band.h}, expected ${expectedBand})`);
   assert.equal(band.paneBg, "none", "the tall pane no longer paints the banner as a cover background");
+  assert.notEqual(band.mainPosition, "static", ".gd-main stays positioned above the .gd-bg band");
 
   // clean hero: no subline (play style / play time / status line gone), favourite heart replaced by
   // the status dropdown in the action row; favourite moved into the More menu
