@@ -7,6 +7,7 @@ import {
   longestStreak,
   groupSessionsByDay,
   hasActiveFilters,
+  hiddenSessionRows,
   playTip,
   sessionCountLabel,
   wholeShares,
@@ -145,4 +146,15 @@ test("hasActiveFilters ignores blank values and treats a partial filters object 
   assert.equal(hasActiveFilters({ store: "Steam" }), true);
   assert.equal(hasActiveFilters({ installed: "missing" }), true);
   assert.equal(hasActiveFilters({ q: "osu" }), true);
+});
+
+test("hiddenSessionRows counts the rows of a day group the preview did not render", () => {
+  const [day] = groupSessionsByDay([
+    { id: "s1", startedAt: "2026-12-30T10:00:00", seconds: 60 },
+    { id: "s2", startedAt: "2026-12-30T11:00:00", seconds: 60 },
+  ]);
+  assert.equal(hiddenSessionRows(day), 0, "a complete day hides nothing");
+  assert.equal(hiddenSessionRows({ ...day, count: 22 }), 20, "the daily roll-up count minus the shown rows");
+  assert.equal(hiddenSessionRows({ count: 4, items: undefined }), 4, "a group without items counts all rows as hidden");
+  assert.equal(hiddenSessionRows(null), 0);
 });

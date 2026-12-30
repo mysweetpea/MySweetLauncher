@@ -12458,3 +12458,51 @@ html[data-reduce-motion="true"] .set-page .ap-theme,
 html[data-reduce-motion="true"] .set-page .backup-row { transition: none; }
 html[data-reduce-motion="true"] .set-page .ap-theme:hover { transform: none; }
 html[data-reduce-motion="true"] .set-page .set-tab.active svg { transform: none; }
+
+/* ============================================================
+   Playtime — final polish pass (Dec 30 2026)
+   Unifies the card surface with Settings/Discover/Achievements,
+   lifts micro-copy contrast, and styles the split-day affordance.
+   ============================================================ */
+.pt-page { padding-bottom: 28px; animation: discPageIn .34s var(--ease-out) both; }
+.pt-page .pt-head .page-title { margin: 0 0 6px; font-size: 30px; font-weight: 780; letter-spacing: -.032em; line-height: 1.05; }
+.pt-page .pt-head .page-lede { max-width: 64ch; margin: 0; font-size: 14px; line-height: 1.55; color: var(--muted); }
+
+.pt-page .card {
+  border-radius: 18px;
+  border-color: color-mix(in srgb, var(--text) 8%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--text) 3%, var(--surface)) 0%, var(--surface) 100%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 5%, transparent);
+}
+.pt-page .pt-summary { padding: 22px 26px 20px; }
+.pt-page .pt-fact-value { font-variation-settings: "wdth" 86; font-weight: 680; letter-spacing: -.015em; }
+.pt-page .pt-fact-label { color: color-mix(in srgb, var(--text) 60%, transparent); }
+.pt-page .pt-rowhead { color: color-mix(in srgb, var(--text) 56%, transparent); }
+.pt-page .pt-share, .pt-page .pt-last { color: color-mix(in srgb, var(--text) 60%, transparent); }
+.pt-page .pt-sess-total { color: color-mix(in srgb, var(--text) 62%, transparent); }
+.pt-page .pt-sess-group + .pt-sess-group { margin-top: 12px; }
+.pt-page .pt-sess-head { padding: 0 4px 7px; }
+.pt-page .pt-heat-days { color: color-mix(in srgb, var(--text) 54%, transparent); }
+.pt-page .pt-heat-months { color: color-mix(in srgb, var(--text) 62%, transparent); }
+.pt-page .yr-month-label { color: color-mix(in srgb, var(--text) 56%, transparent); }
+.pt-page .yr-subtitle { font-size: 12px; color: color-mix(in srgb, var(--text) 58%, transparent); }
+.pt-page .tl-day-head { padding: 0 4px; }
+
+/* a day sliced by the 10-row session preview says how many rows it still hides */
+.pt-sess-more {
+  display: inline-flex; align-items: center; align-self: flex-start;
+  margin: 2px 0 2px 4px; padding: 5px 9px; border: 0; border-radius: 8px; background: none;
+  color: var(--accent); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+  transition: background var(--dur-quick) var(--ease-out);
+}
+button.pt-sess-more:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+button.pt-sess-more:active { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+button.pt-sess-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+p.pt-sess-more { color: color-mix(in srgb, var(--text) 58%, transparent); cursor: default; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pt-page { animation: none; }
+  .pt-sess-more { transition: none; }
+}
+html[data-reduce-motion="true"] .pt-page { animation: none; }
+html[data-reduce-motion="true"] .pt-sess-more { transition: none; }

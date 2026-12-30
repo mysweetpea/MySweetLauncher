@@ -16,6 +16,7 @@ import {
   dayFullLabel,
   groupSessionsByDay,
   hasActiveFilters,
+  hiddenSessionRows,
   heatmapWeeks,
   longestStreak,
   playTip,
@@ -790,7 +791,7 @@ export default function PlaytimePage() {
                       className={
                         "pt-two-col" +
                         (sessions.length > 0 ? "" : " is-single") +
-                        (showAllGames || showAll ? " is-tall" : "") +
+                        " is-tall" +
                         (showAllGames && !showAll ? " is-sticky-sess" : "")
                       }
                     >
@@ -899,7 +900,9 @@ export default function PlaytimePage() {
                             )}
                           </div>
                           <div className="pt-sess-groups">
-                            {sessionGroups.map(group => (
+                            {sessionGroups.map(group => {
+                              const hiddenRows = hiddenSessionRows(group);
+                              return (
                               <div className="pt-sess-group" key={group.key} data-testid="pt-sess-group">
                                 <div className="pt-sess-head">
                                   <span className="pt-sess-day">{group.label}</span>
@@ -951,8 +954,24 @@ export default function PlaytimePage() {
                                     </li>
                                   ))}
                                 </ul>
+                                {hiddenRows > 0 &&
+                                  (showAll ? (
+                                    <p className="pt-sess-more" data-testid="pt-sess-more">
+                                      +{hiddenRows} more on this day
+                                    </p>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="pt-sess-more"
+                                      data-testid="pt-sess-more"
+                                      onClick={() => setShowAll(true)}
+                                    >
+                                      +{hiddenRows} more on this day
+                                    </button>
+                                  ))}
                               </div>
-                            ))}
+                              );
+                            })}
                           </div>
                           <div className="pt-sess-foot">
                             <button

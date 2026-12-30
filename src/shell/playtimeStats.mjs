@@ -188,6 +188,18 @@ export function groupSessionsByDay(sessions) {
 }
 
 /**
+ * How many rows of a day group an unexpanded session preview still hides. The preview slices to
+ * a fixed row count, so its last visible day can report more sessions (from the daily roll-up)
+ * than rows rendered; the card shows this number as an affordance to load the rest.
+ */
+export function hiddenSessionRows(group) {
+  if (!group) return 0;
+  const total = Number(group.count) || 0;
+  const shown = Array.isArray(group.items) ? group.items.length : 0;
+  return Math.max(0, total - shown);
+}
+
+/**
  * Round percentage shares (values summing to ~100) with the largest-remainder method so the
  * whole numbers still add up to 100. Values that do not sum to 100 are rounded as-is.
  */
