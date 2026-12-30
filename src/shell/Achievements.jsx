@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { ArrowDown, ArrowUp, Bell, Check, ChevronDown, ChevronRight, Download, ExternalLink, Eye, EyeOff, Image as ImageIcon, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Trash2, Upload } from "lucide-react";
+import { ArrowDown, ArrowUp, Bell, Check, ChevronDown, ChevronRight, Download, ExternalLink, Eye, EyeOff, Image as ImageIcon, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Trash2, Trophy, Upload } from "lucide-react";
 import Select from "./Select.jsx";
 import SteamMatchDialog from "./SteamMatch.jsx";
 import { GameIcon } from "./GameIcon.jsx";
@@ -135,10 +135,12 @@ const HubGameRow = memo(function HubGameRow({ game }) {
           )}
         </span>
         <span className="ach-game-meta muted-text">
-          {game.appid ? `appid ${game.appid}` : "no appid"}
-          {game.emulatorLabel || game.emulator ? ` · ${game.emulatorLabel || game.emulator}` : ""}
-          {game.playtimeSeconds ? ` · ${formatHours(game.playtimeSeconds)} played` : ""}
-          {game.lastUnlockedAt ? ` · last unlock ${formatDate(game.lastUnlockedAt)}` : ""}
+          <span className="ach-game-appid">{game.appid ? `appid ${game.appid}` : "no appid"}</span>
+          {game.emulatorLabel || game.emulator ? (
+            <span className="ach-game-emu">{game.emulatorLabel || game.emulator}</span>
+          ) : null}
+          {game.playtimeSeconds ? <span>{`${formatHours(game.playtimeSeconds)} played`}</span> : null}
+          {game.lastUnlockedAt ? <span>{`last unlock ${formatDate(game.lastUnlockedAt)}`}</span> : null}
         </span>
       </Link>
       <span className="ach-game-progress" data-testid="ach-game-progress">
@@ -389,10 +391,20 @@ export function AchievementsPage() {
         </div>
       )}
 
-      {state.loading && <p className="page-lede">Loading…</p>}
+      {state.loading && (
+        <div className="ach-skel" data-testid="ach-loading" role="status" aria-label="Loading achievements">
+          <span className="ach-skel-hero" />
+          <span className="ach-skel-row" />
+          <span className="ach-skel-row" />
+          <span className="ach-skel-row" />
+        </div>
+      )}
 
       {!state.loading && games.length === 0 && (
         <div className="card disc-state" data-testid="ach-empty">
+          <span className="disc-state-ico">
+            <Trophy size={21} aria-hidden="true" />
+          </span>
           <h2 className="card-title">No tracked games yet</h2>
           <p className="muted-text">
             Add your DRM-free games to the library with their executable path, import your Playnite Achievements data, or add
@@ -408,9 +420,12 @@ export function AchievementsPage() {
           <section className="card ach-hero" id="ach-sec-summary" data-testid="ach-summary">
             <div className="ach-hero-lead">
               <span className="ach-hero-label">Achievements unlocked</span>
-              <strong className="ach-hero-total" data-testid="ach-summary-unlocked">
-                {thousands(summary.unlocked)}
-              </strong>
+              <div className="ach-hero-number">
+                <strong className="ach-hero-total" data-testid="ach-summary-unlocked">
+                  {thousands(summary.unlocked)}
+                </strong>
+                {summary.total > 0 && <span className="ach-hero-of">of {thousands(summary.total)} tracked</span>}
+              </div>
               <div
                 className="ach-hero-bar"
                 role="progressbar"
@@ -422,7 +437,7 @@ export function AchievementsPage() {
                 <i style={{ transform: `scaleX(${Math.min(1, trackedPct / 100)})` }} />
               </div>
               <p className="ach-hero-legend">
-                <b>{trackedPct.toFixed(1)}%</b> of {thousands(summary.total)} tracked
+                <b>{trackedPct.toFixed(1)}%</b> unlocked
                 <span className="ach-dotsep" aria-hidden="true">·</span>
                 {thousands(summary.games)} {summary.games === 1 ? "game" : "games"}
               </p>
@@ -519,7 +534,7 @@ export function AchievementsPage() {
                 <button type="button" className="btn btn-sm" data-testid="ach-rescan" disabled={busy} onClick={rescan}>
                   {busy ? "Scanning…" : "Rescan now"}
                 </button>
-                <button type="button" className="btn btn-sm" data-testid="ach-refresh-all" disabled={refreshingAll} onClick={refreshAll}>
+                <button type="button" className="btn btn-sm btn-primary" data-testid="ach-refresh-all" disabled={refreshingAll} onClick={refreshAll}>
                   {refreshingAll ? "Refreshing…" : "Refresh all"}
                 </button>
               </div>
@@ -536,8 +551,9 @@ export function AchievementsPage() {
             <section className="ach-sec" id="ach-sec-recent" data-testid="ach-recent">
               <BandHead title="Recent unlocks" desc="The newest achievements across every tracked game." meta={`${recentUnlocks.length} latest`} />
               <div className="ach-recent-list">
-                  {recentUnlocks.map(item => {
+                  {recentUnlocks.map((item, index) => {
                     const rarity = rarityMeta({ rarity: item.rarity, rarityLabel: item.rarityLabel });
+                    const showTone = Boolean(rarity.label) && (rarity.tone === "rare" || rarity.tone === "ultra");
                     return (
                       <Link
                         className="ach-recent-item"
@@ -546,10 +562,14 @@ export function AchievementsPage() {
                         data-testid="ach-recent-item"
                         data-tone={rarity.label ? rarity.tone : undefined}
                         title={rarity.label ? rarityTitle(rarity) : undefined}
+                        style={{ "--i": Math.min(index, 9) }}
                       >
                         {item.icon ? <img src={item.icon} alt="" loading="lazy" /> : <span className="ach-recent-fallback" aria-hidden="true">★</span>}
                         <span className="ach-recent-text">
-                          <strong title={item.name}>{item.name}</strong>
+                          <span className="ach-recent-title-row">
+                            <strong title={item.name}>{item.name}</strong>
+                            {showTone ? <span className="ach-recent-tone" data-tone={rarity.tone}>{rarity.label}</span> : null}
+                          </span>
                           <span className="muted-text" title={`${item.gameName} · ${formatDate(item.unlockedAt)}`}>
                             {item.gameName} · {formatDate(item.unlockedAt)}
                           </span>
@@ -564,8 +584,8 @@ export function AchievementsPage() {
           {stats && (
             <section className="ach-sec" id="ach-sec-breakdown" data-testid="ach-breakdown">
               <BandHead title="Breakdown" desc="Rarity tiers and the scores they add up to." />
-              <div className="ach-break-grid">
-                <section className="card ach-rarity-card" data-testid="ach-rarity">
+              <div className="card ach-break-card">
+                <section className="ach-break-col ach-rarity-card" data-testid="ach-rarity">
                   <div className="pt-card-head">
                     <h3 className="card-title">Rarity</h3>
                     <span className="pt-card-sub">unlocked of tracked, per tier</span>
@@ -592,7 +612,7 @@ export function AchievementsPage() {
                     <p className="muted-text pt-empty-line">No rarity tiers yet.</p>
                   )}
                 </section>
-                <section className="card ach-scores" data-testid="ach-scores">
+                <section className="ach-break-col ach-scores" data-testid="ach-scores">
                   <div className="pt-card-head">
                     <h3 className="card-title">Scores</h3>
                     <span className="pt-card-sub">weighted by rarity</span>
