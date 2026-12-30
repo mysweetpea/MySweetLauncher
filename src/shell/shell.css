@@ -11361,9 +11361,6 @@ html[data-reduce-motion="true"] .pt-sess-link { transition: none; }
 .ach-recent-item[data-tone="common"] img, .ach-recent-item[data-tone="common"] .ach-recent-fallback { border-color: color-mix(in srgb, var(--text) 18%, transparent); }
 
 /* breakdown: rarity + scores */
-.ach-break-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: start; }
-.ach-page .ach-rarity-card, .ach-page .ach-scores { display: block; padding: 16px 20px 18px; margin: 0; }
-.ach-page .ach-rarity-card .pt-card-head, .ach-page .ach-scores .pt-card-head { margin-bottom: 14px; }
 .ach-rarity-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
 .ach-rarity-row { display: grid; grid-template-columns: 86px minmax(0, 1fr) 54px 104px; align-items: center; gap: 12px; font-size: 12.5px; }
 .ach-rarity-label { font-weight: 650; color: color-mix(in srgb, var(--text) 86%, transparent); white-space: nowrap; }
@@ -11421,13 +11418,6 @@ html[data-reduce-motion="true"] .pt-sess-link { transition: none; }
 .ach-page .ach-empty-block { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 26px 18px; }
 .ach-page .ach-empty-block p { margin: 0; }
 
-@media (max-width: 900px) {
-  .ach-page .ach-hero { grid-template-columns: minmax(0, 1fr); padding: 18px 18px 0; }
-  .ach-track { margin: 4px -18px 0; padding: 12px 18px; }
-  .ach-break-grid { grid-template-columns: minmax(0, 1fr); }
-  .ach-rarity-row { grid-template-columns: 78px minmax(0, 1fr) 48px 90px; gap: 8px; }
-  .ach-page .ach-game-progress { min-width: 0; }
-}
 @media (prefers-reduced-motion: reduce) {
   .ach-hero-bar i, .ach-rarity-bar i, .ach-score-track i, .ach-bar-fill, .ach-chip, .ach-clear, .ach-page .ach-game-row { transition: none; }
 }
@@ -12006,8 +11996,12 @@ html[data-reduce-motion="true"] .disc-page .guide-toggle svg { transition: none;
 
 /* ============================================================
    Achievements hub — trophy room pass (Dec 30 2026).
-   Appended layer scoped under .ach-page so it outranks the
-   organization-pass rules above without deleting them.
+   Scoped under .ach-page so it outranks the organization-pass
+   rules above. Exception: .ach-flag / .ach-flag-dot / .ach-flag-sm /
+   .ach-form-flags / .ach-watcher-pill / .ach-skel* / .ach-recent-*
+   are unscoped on purpose — the notify/gallery modals portal to
+   document.body, outside .ach-page. This block is the single owner
+   of those toggles now; do not re-add a second definition above.
    ============================================================ */
 .ach-page { max-width: 1180px; margin-inline: auto; padding-bottom: 28px; animation: discPageIn .34s var(--ease-out) both; }
 .ach-page .ach-head { margin: 0 0 22px; }
@@ -12069,7 +12063,7 @@ html[data-reduce-motion="true"] .disc-page .guide-toggle svg { transition: none;
 .ach-watcher-pill.is-on { color: color-mix(in srgb, var(--text) 82%, transparent); }
 .ach-watcher-pill.is-on i { background: var(--accent); box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 66%, transparent); }
 
-.ach-form-flags { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-top: 2px; }
+.ach-form-flags { flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-top: 2px; }
 .ach-form-flags .ach-flag { width: 100%; height: 40px; justify-content: space-between; border-radius: 12px; padding: 0 12px; }
 
 /* settings toggles read as real switches (label + pill switch); also used inside the notify modal */
@@ -12264,6 +12258,7 @@ html[data-reduce-motion="true"] .disc-page .guide-toggle svg { transition: none;
 
 @media (max-width: 900px) {
   .ach-page .ach-hero { grid-template-columns: minmax(0, 1fr); }
+  .ach-page .ach-rarity-row { grid-template-columns: 78px minmax(0, 1fr) 48px 90px; gap: 8px; }
   .ach-page .ach-hero-lead { padding: 20px 18px 16px; }
   .ach-page .ach-hero-facts { padding: 16px 18px 18px; border-left: 0; border-top: 1px solid color-mix(in srgb, var(--text) 7%, transparent); }
   .ach-page .ach-track { padding: 12px 16px; }

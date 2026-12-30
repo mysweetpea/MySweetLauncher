@@ -135,11 +135,14 @@ const HubGameRow = memo(function HubGameRow({ game }) {
           )}
         </span>
         <span className="ach-game-meta muted-text">
-          <span className="ach-game-appid">{game.appid ? `appid ${game.appid}` : "no appid"}</span>
+          <span className="ach-game-appid">{game.appid ? `appid ${game.appid}` : "no appid"}</span>{" "}
           {game.emulatorLabel || game.emulator ? (
-            <span className="ach-game-emu">{game.emulatorLabel || game.emulator}</span>
+            <>
+              <span className="ach-game-emu">{game.emulatorLabel || game.emulator}</span>{" "}
+            </>
           ) : null}
           {game.playtimeSeconds ? <span>{`${formatHours(game.playtimeSeconds)} played`}</span> : null}
+          {game.playtimeSeconds && game.lastUnlockedAt ? " " : null}
           {game.lastUnlockedAt ? <span>{`last unlock ${formatDate(game.lastUnlockedAt)}`}</span> : null}
         </span>
       </Link>
@@ -392,7 +395,7 @@ export function AchievementsPage() {
       )}
 
       {state.loading && (
-        <div className="ach-skel" data-testid="ach-loading" role="status" aria-label="Loading achievements">
+        <div className="ach-skel" data-testid="ach-hub-loading" role="status" aria-label="Loading achievements">
           <span className="ach-skel-hero" />
           <span className="ach-skel-row" />
           <span className="ach-skel-row" />
@@ -553,7 +556,7 @@ export function AchievementsPage() {
               <div className="ach-recent-list">
                   {recentUnlocks.map((item, index) => {
                     const rarity = rarityMeta({ rarity: item.rarity, rarityLabel: item.rarityLabel });
-                    const showTone = Boolean(rarity.label) && (rarity.tone === "rare" || rarity.tone === "ultra");
+                    const showRarityBadge = rarity.tone === "rare" || rarity.tone === "ultra";
                     return (
                       <Link
                         className="ach-recent-item"
@@ -568,7 +571,7 @@ export function AchievementsPage() {
                         <span className="ach-recent-text">
                           <span className="ach-recent-title-row">
                             <strong title={item.name}>{item.name}</strong>
-                            {showTone ? <span className="ach-recent-tone" data-tone={rarity.tone}>{rarity.label}</span> : null}
+                            {showRarityBadge ? <span className="ach-recent-tone" data-tone={rarity.tone}>{rarity.label}</span> : null}
                           </span>
                           <span className="muted-text" title={`${item.gameName} · ${formatDate(item.unlockedAt)}`}>
                             {item.gameName} · {formatDate(item.unlockedAt)}
