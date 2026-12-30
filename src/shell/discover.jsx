@@ -58,11 +58,12 @@ function storeMoney(entry) {
 /** Cheapest listed store across Steam, Epic and GOG (null unless one clear same-currency winner). */
 function bestPriceKey(prices) {
   const rows = [
-    { key: "steam", amount: prices.steam && typeof prices.steam.final === "number" ? prices.steam.final / 100 : null, currency: prices.steam?.currency || "USD" },
-    { key: "epic", amount: prices.epic?.price?.amount != null ? Number(prices.epic.price.amount) : null, currency: prices.epic?.price?.currency || "USD" },
-    { key: "gog", amount: prices.gog?.price?.amount != null ? Number(prices.gog.price.amount) : null, currency: prices.gog?.price?.currency || "USD" },
+    { key: "steam", amount: prices.steam && typeof prices.steam.final === "number" ? prices.steam.final / 100 : null, currency: prices.steam?.currency || null },
+    { key: "epic", amount: prices.epic?.price?.amount != null ? Number(prices.epic.price.amount) : null, currency: prices.epic?.price?.currency || null },
+    { key: "gog", amount: prices.gog?.price?.amount != null ? Number(prices.gog.price.amount) : null, currency: prices.gog?.price?.currency || null },
   ].filter(row => Number.isFinite(row.amount) && row.amount > 0);
   if (rows.length < 2) return null;
+  if (rows.some(row => !row.currency)) return null; // unknown currency: never guess
   if (new Set(rows.map(row => row.currency)).size > 1) return null; // never compare across currencies
   const min = Math.min(...rows.map(row => row.amount));
   const winners = rows.filter(row => row.amount === min);

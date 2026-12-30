@@ -11618,7 +11618,7 @@ html[data-reduce-motion="true"] .ach-page .ach-game-row { transition: none; }
 .disc-wish.is-on, .disc-wish:disabled { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 34%, transparent); background: var(--accent-dim); cursor: default; }
 
 /* ---- loading skeletons + empty/error states ---- */
-.disc-page .disc-skeleton { pointer-events: none; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.disc-page .disc-skeleton { pointer-events: none; }
 .disc-page .disc-card-skel { animation: none; padding-bottom: 14px; }
 .disc-skel-art { display: block; width: 100%; aspect-ratio: 460 / 215; background: color-mix(in srgb, var(--text) 5%, transparent); }
 .disc-skel-line { display: block; height: 12px; margin: 12px 14px 0; border-radius: 6px; background: color-mix(in srgb, var(--text) 6%, transparent); }
