@@ -340,12 +340,14 @@ function buildPlan() {
     } catch {
       detected = null;
     }
-    // the launch working dir can be the game root while the emulator files live beside the exe
-    if (!detected && exeDir && exeDir !== appDir && fs.existsSync(exeDir)) {
+    // the launch working dir can be the game root while the emulator files live beside the exe;
+    // a weak steam_appid.txt alone yields emulator "unknown", which the exe dir may still improve
+    if ((!detected || detected.emulator === "unknown") && exeDir && exeDir !== appDir && fs.existsSync(exeDir)) {
       try {
-        detected = ach.detectEmulator(exeDir);
+        const exeDetected = ach.detectEmulator(exeDir);
+        if (exeDetected && (exeDetected.emulator !== "unknown" || !detected)) detected = exeDetected;
       } catch {
-        detected = null;
+        // keep the working-dir result
       }
     }
     const expectedAppid = expectedSteamAppid(db, row.id);
