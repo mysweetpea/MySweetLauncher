@@ -135,10 +135,14 @@ function readBackupManifest(gameDir) {
 }
 
 /** Remember the pre-Goldberg state of relPaths (once per path) before we write them. */
-function savedBackupWritePath(root, rel, filesDir, gameDir, hasLegacyTopDir) {
-  if (filesDir === gameDir && !hasLegacyTopDir) return path.join(root, "files", rel);
+function hashedDirBackupPath(root, rel, filesDir) {
   const tag = require("crypto").createHash("sha1").update(String(filesDir)).digest("hex").slice(0, 12);
   return path.join(root, "files-dirs", tag, rel);
+}
+
+function savedBackupWritePath(root, rel, filesDir, gameDir, hasLegacyTopDir) {
+  if (filesDir === gameDir && !hasLegacyTopDir) return path.join(root, "files", rel);
+  return hashedDirBackupPath(root, rel, filesDir);
 }
 
 /** Directory a standalone backup's schema/settings live in (reads per-entry dir and legacy top-level filesDir). */
@@ -430,16 +434,16 @@ function restoreBackup(gameDir) {
     if (!rel) continue;
     const target = path.join(entry.dir || manifest.filesDir || gameDir, rel);
     if (entry.existed) {
-      const entryDir = entry.dir || manifest.filesDir || gameDir;
-      const legacyHashed =
-        entryDir !== gameDir
-          ? path.join(root, "files-dirs", require("crypto").createHash("sha1").update(String(entryDir)).digest("hex").slice(0, 12), rel)
-          : "";
-      const saved = entry.saved
-        ? path.join(root, entry.saved)
-        : legacyHashed && fs.existsSync(legacyHashed)
-          ? legacyHashed
-          : path.join(root, "files", rel);
+      let saved = path.join(root, "files", rel);
+      if (entry.saved) {
+        saved = path.join(root, entry.saved);
+      } else {
+        const entryDir = entry.dir || manifest.filesDir || gameDir;
+        if (entryDir !== gameDir) {
+          const legacyHashed = hashedDirBackupPath(root, rel, entryDir);
+          if (fs.existsSync(legacyHashed)) saved = legacyHashed;
+        }
+      }
       if (fs.existsSync(saved)) {
         fs.mkdirSync(path.dirname(target), { recursive: true });
         fs.copyFileSync(saved, target);

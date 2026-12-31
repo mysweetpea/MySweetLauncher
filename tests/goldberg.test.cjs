@@ -624,6 +624,26 @@ test("goldberg legacy top-level filesDir manifest compatibility (manifestTargetD
     goldberg.restoreBackup(gameDir);
     assert.equal(fs.readFileSync(path.join(winDir, "steam_api64.dll")).equals(bridge), true, "legacy filesDir restored to winDir, not gameDir");
     assert.equal(fs.readFileSync(path.join(gameDir, "steam_api64.dll")).equals(exeOrig), true, "gameDir entry restored to its own original DLL");
+
+    // intermediate-format manifest: entry.dir without entry.saved -> restores from hashed files-dirs/<sha12>/<rel>
+    const win2 = path.join(dir, "intermediate-Steamv139", "Win64");
+    fs.mkdirSync(win2, { recursive: true });
+    fs.writeFileSync(path.join(win2, "steam_api64.dll"), Buffer.from("MODIFIED2"));
+    const bridge2 = Buffer.from("HASHED-LEGACY-ORIGINAL");
+    const hashPath = (rel, dirKey) => {
+      const tag = require("crypto").createHash("sha1").update(String(dirKey)).digest("hex").slice(0, 12);
+      return path.join(goldberg.backupRoot(gameDir), "files-dirs", tag, rel);
+    };
+    const hp = hashPath("steam_api64.dll", win2);
+    fs.mkdirSync(path.dirname(hp), { recursive: true });
+    fs.writeFileSync(hp, bridge2);
+    fs.writeFileSync(path.join(goldberg.backupRoot(gameDir), "manifest.json"), JSON.stringify({
+      version: 1,
+      gameId: "mid1",
+      files: [{ path: "steam_api64.dll", dir: win2, existed: true }],
+    }));
+    goldberg.restoreBackup(gameDir);
+    assert.equal(fs.readFileSync(path.join(win2, "steam_api64.dll")).equals(bridge2), true, "entry.dir without saved restores from hashed files-dirs path");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
