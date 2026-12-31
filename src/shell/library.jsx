@@ -206,24 +206,6 @@ export function LibraryPage() {
   const [showHidden, setShowHidden] = useState(false);
   const [sort, setSort] = useState("name");
   const [dir, setDir] = useState("asc");
-  // list state that defines which rows the grid shows; an offset only makes sense when the list
-  // looks the same as when the game was opened (filters/sort/search reset when the page remounts)
-  const listSignature = () => JSON.stringify([search, statusId, platformId, genreId, tagId, showHidden, sort, dir]);
-  const openGame = id => {
-    const content = contentScroller();
-    gridReturn = { key: location.key, top: content ? content.scrollTop : 0, sig: listSignature() };
-    navigate(`/library/${id}`);
-  };
-  // back from a detail route returns to the scroll offset this grid entry had
-  useEffect(() => {
-    if (!loaded || !gridReturn) return;
-    const saved = gridReturn;
-    gridReturn = null;
-    if (saved.key !== location.key) return;
-    if (saved.sig !== listSignature()) return; // different list → start at the top
-    const content = contentScroller();
-    if (content) content.scrollTop = saved.top;
-  }, [loaded, location.key]);
   const [mindOpen, setMindOpen] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [verifyResult, setVerifyResult] = useState(null);
@@ -232,6 +214,26 @@ export function LibraryPage() {
   const allPreset = presets.find(isAllPreset);
   const [presetId, setPresetId] = useState("");
   const [categoryId, setCategoryId] = useState("");
+  // list state that defines which rows the grid shows; an offset only makes sense when the list
+  // looks the same as when the game was opened (filters/sort/search reset when the page remounts)
+  const listSignature = () =>
+    JSON.stringify([search, statusId, platformId, genreId, tagId, showHidden, sort, dir, categoryId, presetId]);
+  const openGame = id => {
+    const content = contentScroller();
+    gridReturn = { key: location.key, top: content ? content.scrollTop : 0, sig: listSignature() };
+    navigate(`/library/${id}`);
+  };
+  // Back from a detail route returns to the scroll offset this grid entry had, once the list
+  // state (incl. async preset sort init) matches what it was when the game was opened.
+  useEffect(() => {
+    if (!loaded || !gridReturn || gridReturn.key !== location.key) return;
+    if (gridReturn.sig !== listSignature()) return; // different list → wait/start at the top
+    const saved = gridReturn;
+    gridReturn = null;
+    const content = contentScroller();
+    if (content) content.scrollTop = saved.top;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, location.key, search, statusId, platformId, genreId, tagId, showHidden, sort, dir, categoryId, presetId]);
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState(() => new Set());
   const [bulkMsg, setBulkMsg] = useState("");

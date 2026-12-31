@@ -731,12 +731,16 @@ export default function LibraryHub({
   const q = query.trim();
   const ql = q.toLowerCase();
   const viewKey = ql ? `search:${ql}` : view ? `${view.kind}:${view.id || view.key}` : "hub";
+  // the view this hub instance mounted with — a restore only belongs to that view, never to a
+  // later view change (e.g. a card clicked while the retry loop is still settling)
+  const mountViewRef = useRef(viewKey);
 
   // a new view starts at the top — unless the user is coming back from a game detail, in which
   // case restoreScrollTop puts them back where they were (the windowed grid settles over a few
   // frames, so a single assignment can clamp to 0 → retry until it sticks)
   useEffect(() => {
     const scroller = scrollRef.current;
+    const isRestoreView = restoring && viewKey === mountViewRef.current;
     let rafId = 0;
     let cancelled = false;
     // a user wheel/touch/key while the retry is still settling wins over the restore
@@ -758,8 +762,8 @@ export default function LibraryHub({
       onRestoreApplied?.();
     };
     if (scroller) {
-      scroller.scrollTop = restoreScrollTop || 0;
-      if (restoreScrollTop > 0) {
+      scroller.scrollTop = isRestoreView ? restoreScrollTop || 0 : 0;
+      if (isRestoreView && restoreScrollTop > 0) {
         scroller.addEventListener("wheel", stop, { passive: true, once: true });
         scroller.addEventListener("touchstart", stop, { passive: true, once: true });
         window.addEventListener("keydown", onKey);
@@ -788,7 +792,7 @@ export default function LibraryHub({
     }
     setShowTop(false);
     // restoring after a detail keeps the store filter/query the user had (the offset belongs to it)
-    if (!restoring) {
+    if (!isRestoreView) {
       setLocalFilter("all");
       onStoreFilterChange?.("all");
       setLocalStoreQuery("");
@@ -800,7 +804,7 @@ export default function LibraryHub({
       detach();
       // a view change abandons the restore: drop the pending offset so the next view starts at the
       // top instead of inheriting the old hub position
-      if (restoring) onRestoreApplied?.();
+      if (isRestoreView) onRestoreApplied?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewKey]);
@@ -1763,7 +1767,7 @@ export default function LibraryHub({
         const top = event.currentTarget.scrollTop;
         const next = top > BACK_TO_TOP_OFFSET && viewMode !== "home";
         setShowTop(prev => (prev === next ? prev : next));
-        onScrollTop?.(top);
+        onScrollTop?.(top, viewKey);
       }}
       onClick={event => {
         if (event.target.closest(".hub-inline-view, button, a, input, select, textarea")) return;

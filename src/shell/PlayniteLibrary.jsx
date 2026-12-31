@@ -95,12 +95,15 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
   const hubScrollRef = useRef({ top: 0, section: "" });
   const [pendingRestore, setPendingRestore] = useState(null); // null = none, number (incl. 0) = offset
   const peekRef = useRef(null);
-  // Remember how far down the hub was scrolled (LibraryHub reports its .hub-scroll offset) and
-  // which inline tray was open, so closing a detail returns the user exactly where they were.
+  // Remember how far down the hub was scrolled (LibraryHub reports its .hub-scroll offset + view)
+  // and which inline tray was open, so closing a detail returns the user exactly where they were.
   // Close handlers call queueReturnRestore() before clearing selectedId; pending stays until
   // LibraryHub actually mounts (it may be waiting on data/refresh) and reports back applied.
   const queueReturnRestore = () => {
-    setPendingRestore(section === "games" && hubScrollRef.current.section === section ? hubScrollRef.current.top : null);
+    const q = query.trim().toLowerCase();
+    const viewKey = q ? `search:${q}` : view ? `${view.kind}:${view.id || view.key}` : "hub";
+    const saved = hubScrollRef.current;
+    setPendingRestore(section === "games" && saved.section === section && saved.viewKey === viewKey ? saved.top : null);
   };
   const restoring = pendingRestore !== null;
   const restoreScrollTop = pendingRestore || 0;
@@ -1075,8 +1078,8 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
               onStoreFilterChange={setStoreFilter}
               storeQuery={storeQuery}
               onStoreQueryChange={setStoreQuery}
-              onScrollTop={top => {
-                hubScrollRef.current = { top, section };
+              onScrollTop={(top, viewKey) => {
+                hubScrollRef.current = { top, section, viewKey };
               }}
               restoreScrollTop={restoreScrollTop}
               restoring={restoring}
