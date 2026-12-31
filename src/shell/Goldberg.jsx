@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import Select from "./Select.jsx";
 
 const api = () => window.electron?.msp?.goldberg;
@@ -23,6 +24,7 @@ export function GoldBergCard({ gameId, onChanged }) {
   const [ovPickMode, setOvPickMode] = useState("");
   const [ovMessage, setOvMessage] = useState("");
   const [ovError, setOvError] = useState("");
+  const [ovOpen, setOvOpen] = useState(false);
   const formLocked = ovBusy || Boolean(ovPickMode) || busy || restoring;
 
   const gameIdRef = useRef(gameId);
@@ -53,6 +55,7 @@ export function GoldBergCard({ gameId, onChanged }) {
     setOvPickMode("");
     setOvMessage("");
     setOvError("");
+    setOvOpen(false);
     setMessage("");
     setError("");
     refresh();
@@ -299,7 +302,7 @@ export function GoldBergCard({ gameId, onChanged }) {
         </p>
         <button
           type="button"
-          className="btn btn-sm"
+          className="btn btn-sm btn-primary"
           data-testid="goldberg-manual-jump"
           onClick={() => {
             const section = document.querySelector('[data-testid="ach-section"]');
@@ -333,7 +336,7 @@ export function GoldBergCard({ gameId, onChanged }) {
       {allowPrepare && status.canPrepare && (
         <button
           type="button"
-          className="btn btn-sm"
+          className="btn btn-sm btn-primary"
           data-testid="goldberg-prepare"
           disabled={formLocked}
           onClick={prepare}
@@ -360,21 +363,52 @@ export function GoldBergCard({ gameId, onChanged }) {
   let ovButtonLabel = "Save override";
   if (ovBusy) ovButtonLabel = isClearing ? "Clearing…" : "Saving…";
   else if (isClearing) ovButtonLabel = "Clear override";
-  const renderOverridePanel = ({ description, body, actions }) => (
-    <div className="gb-override" data-testid="gb-override">
-      <p className="gb-override-title">Emulator override</p>
-      <p className="muted-text gb-note">{description}</p>
-      {body}
-      {status.overrideNeedsAppid && !status.usingLoader && (
-        <p className="muted-text gb-note" data-testid="gb-override-needs-appid">
-          Add an app id above — a pinned state file is only read once the game has one.
-        </p>
-      )}
-      {ovError && <div className="form-error" data-testid="gb-override-error">{ovError}</div>}
-      {ovMessage && <p className="muted-text gb-note" data-testid="gb-override-message">{ovMessage}</p>}
-      {actions && <div className="gb-actions">{actions}</div>}
-    </div>
-  );
+  let ovSummary = "Auto (detected)";
+  if (ovEmulator) {
+    const fam = emulatorFamilies.find(item => item.id === ovEmulator);
+    ovSummary = fam ? fam.label : ovEmulator;
+  }
+  const renderOverridePanel = ({ description, body, actions }) => {
+    // Override fields are advanced setup: keep them collapsed until asked for, so the
+    // card stays a compact status banner above the checklist.
+    const panelOpen = !body || ovOpen;
+    const inner = (
+      <>
+        <p className="muted-text gb-note">{description}</p>
+        {body}
+        {status.overrideNeedsAppid && !status.usingLoader && (
+          <p className="muted-text gb-note" data-testid="gb-override-needs-appid">
+            Add an app id above: a pinned state file is only read once the game has one.
+          </p>
+        )}
+        {ovError && <div className="form-error" data-testid="gb-override-error">{ovError}</div>}
+        {ovMessage && <p className="muted-text gb-note" data-testid="gb-override-message">{ovMessage}</p>}
+        {actions && <div className="gb-actions">{actions}</div>}
+      </>
+    );
+    let headEl = <p className="gb-override-title">Emulator override</p>;
+    if (body) {
+      headEl = (
+        <button
+          type="button"
+          className="gb-override-toggle"
+          data-testid="gb-override-toggle"
+          aria-expanded={panelOpen}
+          onClick={() => setOvOpen(v => !v)}
+        >
+          <span className="gb-override-title">Emulator override</span>
+          <span className="gb-override-current">{ovSummary}</span>
+          <ChevronDown size={14} aria-hidden="true" className="gb-ov-chev" />
+        </button>
+      );
+    }
+    return (
+      <div className={"gb-override" + (panelOpen ? " is-open" : "")} data-testid="gb-override">
+        {headEl}
+        {panelOpen && <div className="gb-override-body">{inner}</div>}
+      </div>
+    );
+  };
   const overrideFields = (
     <>
       <div className="gb-override-row">
@@ -469,7 +503,7 @@ export function GoldBergCard({ gameId, onChanged }) {
     : null;
 
   const hasActions = Boolean((canSwitch && status.canPrepare) || status.backup);
-  const actions = hasActions ? <div className="gb-actions">{renderActionButtons(canSwitch)}</div> : null;
+  const actions = hasActions ? <div className="gb-actions gb-head-actions">{renderActionButtons(canSwitch)}</div> : null;
 
   let uplayText = "";
   if (uplayInfo) {
@@ -504,6 +538,7 @@ export function GoldBergCard({ gameId, onChanged }) {
         <div className="gb-head">
           <h2 className="card-title">Steam emulator</h2>
           <span className="gb-pill is-on" data-testid="goldberg-state">Active · Goldberg</span>
+          {(status.canPrepare || status.backup) && <div className="gb-actions gb-head-actions">{renderActionButtons(true)}</div>}
         </div>
         <p className="muted-text" data-testid="goldberg-state-text">
           This game launches through the Goldberg Steam emulator ({status.exeName}). Achievements unlock into Goldberg's
@@ -542,7 +577,6 @@ export function GoldBergCard({ gameId, onChanged }) {
             ) : null,
           })}
         {alerts}
-        {(status.canPrepare || status.backup) && <div className="gb-actions">{renderActionButtons(true)}</div>}
       </div>
     );
   }
@@ -553,6 +587,7 @@ export function GoldBergCard({ gameId, onChanged }) {
         <div className="gb-head">
           <h2 className="card-title">{cardTitle}</h2>
           <span className="gb-pill is-on" data-testid="goldberg-state">Active · {emulator.label}</span>
+          {actions}
         </div>
         <p className="muted-text" data-testid="goldberg-state-text">
           {`${status.override ? "Pinned" : "Detected"} the ${emulator.label} emulator${appidNote} — the achievement watcher reads its state files, so achievements track automatically.`}
@@ -598,7 +633,6 @@ export function GoldBergCard({ gameId, onChanged }) {
           </div>
         )}
         {alerts}
-        {actions}
         {overrideBox}
       </div>
     );
@@ -637,6 +671,7 @@ export function GoldBergCard({ gameId, onChanged }) {
       <div className="gb-head">
         <h2 className="card-title">{cardTitle}</h2>
         <span className="gb-pill" data-testid="goldberg-state">Not active</span>
+        {actions}
       </div>
       {hint && (
         <p className="muted-text game-updates-line" data-testid="goldberg-hint">{hint}</p>
@@ -650,7 +685,6 @@ export function GoldBergCard({ gameId, onChanged }) {
         </p>
       )}
       {alerts}
-      {actions}
       {overrideBox}
     </div>
   );

@@ -106,6 +106,17 @@ async function overlayToastText(app, timeout = 25000, match = null) {
   return "";
 }
 
+async function focusMain(app) {
+  await app.evaluate(async ({ BrowserWindow }) => {
+    const main = BrowserWindow.getAllWindows().find(win => win.mspMainWindow);
+    if (!main || main.isDestroyed()) return;
+    main.show();
+    main.focus();
+    const start = Date.now();
+    while (!main.isFocused() && Date.now() - start < 3000) await new Promise(resolve => setTimeout(resolve, 50));
+  });
+}
+
 async function quit(app) {
   try {
     await app.evaluate(({ app: electronApp }) => setTimeout(() => electronApp.quit(), 50));
@@ -162,6 +173,7 @@ async function main() {
   assert.ok(plan.scanned >= 1, `watcher scanned ${plan.scanned} games`);
 
   // ---------- first Goldberg unlock while the launcher is focused → in-launcher toast (no overlay window)
+  await focusMain(first.app);
   writeGoldberg(realId, "1175460", { ACH_1: { earned: true, earned_time: Math.floor(Date.now() / 1000) } });
   const inAppText = (await inAppToastText(page, 25000, /ACH_1/)).replace(/\s+/g, " ");
   assert.match(inAppText, /ACHIEVEMENT UNLOCKED/i);
@@ -256,6 +268,8 @@ async function main() {
   }
   assert.equal(await visibleOverlayWindows(first.app), 0, "overlay toast hides after its dismissal");
 
+  // destroying an overlay window on a windowed desktop can hand focus to another window; refocus main explicitly
+  await focusMain(first.app);
   // ---------- manual unlock inside the launcher toasts too (no watcher involved)
   const plainId = created[1].id;
   await page.evaluate(plainIdArg => window.electron.msp.achievements.save({
@@ -288,6 +302,7 @@ async function main() {
   assert.deepEqual(newIds, [], "no extra toast when an unlocked achievement is re-unlocked or re-saved");
 
   // creating a manual achievement that is already unlocked toasts as well
+  await focusMain(first.app);
   await page.evaluate(plainIdArg => window.electron.msp.achievements.save({
     gameId: plainIdArg,
     achievement: { name: "Manual Blaze", apiName: "manual_blaze", unlocked: true },

@@ -190,6 +190,28 @@ function startMock() {
 const errors = [];
 let appRef = null;
 
+async function openLibraryTile(page, gameId, searchText) {
+const sel = `[data-testid="pnl-tile-${gameId}"]`;
+let lastErr = null;
+for (let attempt = 0; attempt < 5; attempt += 1) {
+  if (await page.locator('[data-testid="pnd-back"]').count()) await page.locator('[data-testid="pnd-back"]').first().click();
+  await page.waitForSelector('[data-testid="pnl-search"]', { state: "visible", timeout: 8000 });
+  await page.locator('[data-testid="pnl-search"]').fill(searchText);
+  await page.evaluate(() => {
+    for (const node of document.querySelectorAll(".hub-scroll, .content")) node.scrollTop = 0;
+  });
+  try {
+    await page.waitForSelector(sel, { state: "attached", timeout: 3000 });
+    await page.locator(sel).first().click({ timeout: 5000 });
+    return;
+  } catch (err) {
+    lastErr = err;
+    await page.waitForTimeout(300);
+  }
+}
+throw lastErr;
+}
+
 async function main() {
   fs.mkdirSync(home, { recursive: true });
   // A detected other-launcher prefix must not block saving metadata edits on existing entries
@@ -264,6 +286,10 @@ async function main() {
   await page.evaluate(({ id, url }) => window.electron.msp.library.artworkFromUrl(id, "background", url).catch(() => null), { id: hk.id, url: artBase });
 
   // ---------- open the detail from the Playnite library (tile click, not a deep link)
+  // fixtures were created over IPC after the library view mounted (explorer() loads once on mount);
+  // fire LIBRARY_CHANGED_EVENT so PlayniteLibrary re-reads them regardless of mount timing
+  await page.evaluate(() => window.dispatchEvent(new Event("msp:library-changed")));
+  await page.waitForTimeout(400);
   await go("#/library");
   await page.waitForSelector('[data-testid="pnl-page"]', { timeout: 30000 });
   await page.fill('[data-testid="pnl-search"]', "Hollow Knight");
@@ -471,7 +497,14 @@ async function main() {
   assert.match(await text('[data-testid="gb-override"]'), /Emulator override/);
   const stateBefore = await text('[data-testid="goldberg-state"]');
   const overrideOf = id => page.evaluate(async gid => (await window.electron.msp.goldberg.status(gid)).override, id);
+  const ensureOverrideOpen = async () => {
+    const sel = page.locator('[data-testid="gb-override-select"]');
+    if ((await sel.count()) && (await sel.isVisible())) return;
+    await page.locator('[data-testid="gb-override-toggle"]').click();
+    await page.waitForSelector('[data-testid="gb-override-select"]', { state: "visible", timeout: 4000 });
+  };
   try {
+    await ensureOverrideOpen();
     await pickSelect(page, "gb-override-select", "RUNE");
     await page.locator('[data-testid="gb-override-save"]').click();
     await page.waitForFunction(
@@ -485,6 +518,7 @@ async function main() {
       0,
       "an active trackable emulator never offers a switch to Goldberg"
     );
+    await ensureOverrideOpen();
     await pickSelect(page, "gb-override-select", "Auto (detected)");
     await page.locator('[data-testid="gb-override-save"]').click();
     await page.waitForFunction(
@@ -676,6 +710,9 @@ async function main() {
         launchConfig: { runner: "proton", executable: exe, args: "", workingDir: dir, env: {} },
       }), { dir: gdkDir, exe: path.join(gdkBin, "Palworld-WinGDK-Shipping.exe") });
     const gdkId = gdkGame.id || gdkGame.gameId || gdkGame;
+    // library.create over IPC does not emit LIBRARY_CHANGED_EVENT in the renderer; tell the open library to re-read
+    await page.evaluate(() => window.dispatchEvent(new Event("msp:library-changed")));
+    await page.waitForTimeout(400);
     try {
       const gdkSt = await page.evaluate(id => window.electron.msp.goldberg.status(id), gdkId);
       assert.equal(gdkSt.gdkOnlineFix, true);
@@ -683,12 +720,9 @@ async function main() {
       assert.equal(gdkSt.blockedFromSwitch, true);
       assert.equal(gdkSt.canPrepare, false);
 
-      // navigate from hk detail back to library and open GDK fixture's Achievements tab
+    // navigate from hk detail back to library and open GDK fixture's Achievements tab
       if (await page.locator('[data-testid="pnd-back"]').count()) await page.locator('[data-testid="pnd-back"]').click();
-      await page.waitForSelector('[data-testid="pnl-search"]', { timeout: 8000 });
-      await page.locator('[data-testid="pnl-search"]').fill("GDK Palworld Fixture");
-      await page.waitForSelector(`[data-testid="pnl-tile-${gdkId}"]`, { timeout: 8000 });
-      await page.locator(`[data-testid="pnl-tile-${gdkId}"]`).click();
+      await openLibraryTile(page, gdkId, "GDK Palworld Fixture");
       await page.waitForSelector('[data-testid="pnd-tab-achievements"]', { timeout: 10000 });
       await page.locator('[data-testid="pnd-tab-achievements"]').click();
       await page.waitForSelector('[data-testid="gd-ach-panel"] [data-testid="goldberg-card"]', { timeout: 8000 });
@@ -721,12 +755,11 @@ async function main() {
           return (hkRow && hkRow.name) || "";
         }, { id: gdkId, hkId: hk.id });
         fs.rmSync(gdkDir, { recursive: true, force: true });
+        await page.evaluate(() => window.dispatchEvent(new Event("msp:library-changed")));
+        await page.waitForTimeout(400);
         // return UI to hk's detail on Achievements tab (search hk's current name so windowed grid renders it)
         if (await page.locator('[data-testid="pnd-back"]').count()) await page.locator('[data-testid="pnd-back"]').click();
-        await page.waitForSelector('[data-testid="pnl-search"]', { timeout: 8000 });
-        await page.locator('[data-testid="pnl-search"]').fill(hkNameNow || "");
-        await page.waitForSelector(`[data-testid="pnl-tile-${hk.id}"]`, { timeout: 8000 });
-        await page.locator(`[data-testid="pnl-tile-${hk.id}"]`).click();
+        await openLibraryTile(page, hk.id, hkNameNow || "");
         await page.waitForSelector('[data-testid="pnd-tab-achievements"]', { timeout: 10000 });
         await page.locator('[data-testid="pnd-tab-achievements"]').click();
         await page.waitForSelector('[data-testid="gd-ach-panel"] [data-testid="goldberg-card"]', { timeout: 8000 });
@@ -794,6 +827,66 @@ async function main() {
   await pick("ach-filter-trophy", /^All$/);
   await pick("ach-sort", /^Name$/);
   assert.match(await text('[data-testid="ach-row-name"]'), /E2E Alpha/);
+
+  // Achievements tab polish: overflow Manage menu, sliding segmented indicator, clear/reset filters, modal focus
+  assert.equal(await page.locator('[data-testid="ach-change-steam"]').count(), 0, "Change Steam match lives in the Manage menu, not cluttering the page");
+  await page.locator('[data-testid="ach-manage-btn"]').click();
+  await page.waitForSelector('[data-testid="ach-manage-menu"]', { state: "visible", timeout: 4000 });
+  await page.waitForFunction(() => document.activeElement?.closest?.('[data-testid="ach-manage-menu"]'), null, { timeout: 4000 });
+  await page.keyboard.press("ArrowDown");
+  assert.match(await text('[data-testid="ach-export-csv"]'), /Export CSV/);
+  assert.equal(await page.locator('[data-testid="ach-import-csv"]').count(), 1, "Import CSV is in Manage menu");
+  assert.equal(await page.locator('[data-testid="pnd-pane"]').count(), 1, "Manage menu keeps the detail pane open");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector('[data-testid="ach-manage-menu"]'), null, { timeout: 4000 });
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.getAttribute("data-testid")),
+    "ach-manage-btn",
+    "Escape from Manage menu returns focus to its trigger"
+  );
+
+  const segX = () => page.evaluate(() => {
+    const el = document.querySelector('[data-testid="gd-ach-panel"] .ach-filter-ind');
+    const m = el ? getComputedStyle(el).transform : "";
+    return { inline: el?.style.transform || "", matrix: m };
+  });
+  const segAllBefore = await segX();
+  await page.locator('[data-testid="ach-filter-unlocked"]').click();
+  await page.waitForTimeout(260);
+  const segUnlockedAfter = await segX();
+  assert.notEqual(segUnlockedAfter.inline, segAllBefore.inline, "sliding indicator moves for the selected segment");
+
+  await page.locator('[data-testid="ach-search"]').fill("zzz-nothing-matches");
+  await page.waitForSelector('[data-testid="ach-empty-filter"]', { state: "visible", timeout: 4000 });
+  await page.locator('[data-testid="ach-empty-reset"]').click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="ach-search"]')?.value === "", null, { timeout: 4000 });
+  assert.equal(await page.locator('[data-testid="ach-filter-all"]').getAttribute("aria-pressed"), "true", "empty-state Clear filters resets status segment");
+  assert.ok((await page.locator('[data-testid="ach-row"]').count()) >= 2, "Clear filters restores rows");
+  await page.locator('[data-testid="ach-search"]').fill("E2E");
+  await page.locator('[data-testid="ach-search-clear"]').click();
+  assert.equal(await page.inputValue('[data-testid="ach-search"]'), "", "search clear button empties query");
+  await pick("ach-sort", /^Custom order$/);
+
+  await page.locator('[data-testid="ach-add"]').click();
+  await page.waitForSelector('[data-testid="ach-modal"]', { state: "visible", timeout: 4000 });
+  await page.waitForFunction(() => document.activeElement?.getAttribute("data-testid") === "achf-name", null, { timeout: 4000 });
+  assert.equal(await page.locator('[data-testid="achf-save"]').isDisabled(), true, "Add achievement disabled until Name is filled");
+  assert.match(await text('.ach-modal-foot-hint'), /Enter a name to save/);
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector('[data-testid="ach-modal"]'), null, { timeout: 4000 });
+
+  // polish round 3: progress bar renders real height, locked rows show an explicit Mark unlocked action, Edit lives in row menu
+  const barH = await page.evaluate(() => Math.round(document.querySelector('.gda-summary .ach-bar-wide')?.getBoundingClientRect().height || 0));
+  assert.ok(barH >= 6, `progress bar track has visible height (${barH}px)`);
+  assert.match(await text('[data-testid="ach-row"] .ach-toggle-btn'), /Mark unlocked/, "locked row shows labelled Mark unlocked button");
+  await page.locator('[data-testid="ach-row"] [data-testid="ach-menu-btn"]').first().click();
+  await page.waitForSelector('[data-testid="ach-menu"] [data-testid="ach-edit"]', { state: "visible", timeout: 4000 });
+  await page.locator('[data-testid="ach-menu"] [data-testid="ach-edit"]').click();
+  await page.waitForSelector('[data-testid="ach-modal"]', { state: "visible", timeout: 4000 });
+  assert.match(await text('#ach-modal-title'), /Edit achievement/);
+  assert.ok((await page.inputValue('[data-testid="achf-name"]')).length > 0, "row menu Edit prefills the achievement name");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector('[data-testid="ach-modal"]'), null, { timeout: 4000 });
 
   // reviews tab
   await page.locator('[data-testid="pnd-tab-reviews"]').click();
@@ -952,8 +1045,11 @@ async function main() {
 
   // Achievements tab: the game now links 291550, so the store search shows as "Change Steam match"
   await page.locator('[data-testid="pnd-tab-achievements"]').click();
-  await page.waitForSelector('[data-testid="ach-change-steam"]', { timeout: 8000 });
+  await page.waitForSelector('[data-testid="ach-manage-btn"]', { timeout: 8000 });
+  await page.locator('[data-testid="ach-manage-btn"]').click();
+  await page.waitForSelector('[data-testid="ach-change-steam"]', { state: "visible", timeout: 8000 });
   assert.match(await text('[data-testid="ach-change-steam"]'), /Change Steam match/);
+  await page.keyboard.press("Escape");
 
   // narrow window: the focused detail pane must fill the single-column split
   // (regression: with .pnl-left display:none, grid auto-flow dropped .pnd into the 0fr column)
@@ -984,7 +1080,8 @@ async function main() {
   const silkTile = page.locator(`[data-testid="pnl-tile-${silksong.id}"]`);
   await silkTile.waitFor({ timeout: 8000 });
   assert.equal((await silkTile.locator(".hub-tile-status").count()), 0, "no status → no status chip");
-  assert.equal((await silkTile.locator(".hub-tile-played").innerText()).trim(), "No playtime recorded");
+  // tiles use content-visibility:auto (offscreen skipped nodes return "" from innerText) -> read textContent
+  assert.equal((await silkTile.locator(".hub-tile-played").textContent()).trim(), "No playtime recorded");
   assert.ok(await silkTile.locator(".hub-tile-played.is-empty").count(), "empty playtime uses the muted state");
   // tile caption: name, genre, then the meta row (status set earlier + play time from the fixture).
   // The metadata-review step renamed this entry to "Brawlhalla", so search for it again to surface

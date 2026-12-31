@@ -1,7 +1,7 @@
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { ArrowDown, ArrowUp, Bell, Check, ChevronDown, ChevronRight, Download, ExternalLink, Eye, EyeOff, Image as ImageIcon, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Trash2, Trophy, Upload } from "lucide-react";
+import { ArrowDown, ArrowUp, Bell, Check, ChevronDown, ChevronRight, Download, ExternalLink, Eye, EyeOff, Image as ImageIcon, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Trash2, Trophy, Upload, X } from "lucide-react";
 import Select from "./Select.jsx";
 import SteamMatchDialog from "./SteamMatch.jsx";
 import { GameIcon } from "./GameIcon.jsx";
@@ -10,6 +10,13 @@ import { displayName, filterAndSortAchievements, rarityLabelForPct, rarityMeta, 
 import { BandHead, SectionNav, useSectionNav } from "./SectionNav.jsx";
 
 const api = () => window.electron?.msp?.achievements;
+
+function filteredCountValue(state) {
+  if (!state || !Array.isArray(state.items)) return 0;
+  let n = 0;
+  for (const item of state.items) if (item && item.filtered) n += 1;
+  return n;
+}
 
 /** Stable empty list so memos keyed on `games` keep their identity while a page has no rows. */
 const EMPTY_GAMES = [];
@@ -919,7 +926,7 @@ function AchievementModal({ initial, saving, error, onSave, onClose }) {
 
   return (
     <div
-      className="modal-backdrop"
+      className="modal-backdrop ach-modal-backdrop"
       onMouseDown={event => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -927,27 +934,32 @@ function AchievementModal({ initial, saving, error, onSave, onClose }) {
       <div className="modal ach-modal" role="dialog" aria-modal="true" aria-labelledby="ach-modal-title" data-testid="ach-modal">
         <header className="modal-head">
           <h2 id="ach-modal-title">{editing ? "Edit achievement" : "Add achievement"}</h2>
-          <button type="button" className="icon-btn" aria-label="Close" data-testid="achf-close" onClick={onClose}>
-            ×
+          <button type="button" className="icon-btn ach-modal-close" aria-label="Close" data-testid="achf-close" onClick={onClose}>
+            <X size={17} aria-hidden="true" />
           </button>
         </header>
         <form className="ach-form" onSubmit={submit}>
           <div className="ach-form-body">
             <label className="field field-wide">
-              <span>Name</span>
+              <span>Name <span className="ach-field-opt">(required)</span></span>
               <input ref={nameRef} data-testid="achf-name" maxLength={200} spellCheck={false} value={form.name} onChange={event => set("name", event.target.value)} />
             </label>
             <label className="field field-wide">
               <span>Description</span>
               <textarea rows={2} maxLength={600} data-testid="achf-description" value={form.description} onChange={event => set("description", event.target.value)} />
             </label>
+            <label className="field field-wide">
+              <span>Notes <span className="ach-field-opt">(only visible to you)</span></span>
+              <textarea rows={2} maxLength={600} data-testid="achf-notes" placeholder="Personal notes" value={form.notes} onChange={event => set("notes", event.target.value)} />
+            </label>
+            <div className="ach-form-sec" aria-hidden="true">Classification</div>
             <label className="field">
               <span>Category</span>
-              <input list="ach-category-list" data-testid="achf-category" maxLength={80} spellCheck={false} placeholder="Base" value={form.category} onChange={event => set("category", event.target.value)} />
+              <input list="ach-category-list" data-testid="achf-category" maxLength={80} spellCheck={false} placeholder="e.g. Base" value={form.category} onChange={event => set("category", event.target.value)} />
             </label>
             <label className="field">
-              <span>Category type</span>
-              <input list="ach-category-type-list" data-testid="achf-category-type" maxLength={40} spellCheck={false} placeholder="Optional" value={form.categoryType} onChange={event => set("categoryType", event.target.value)} />
+              <span>Category type <span className="ach-field-opt">(optional)</span></span>
+              <input list="ach-category-type-list" data-testid="achf-category-type" maxLength={40} spellCheck={false} placeholder="e.g. DLC" value={form.categoryType} onChange={event => set("categoryType", event.target.value)} />
             </label>
             <datalist id="ach-category-list">
               {[...new Set([...(initial?._categories || []), ...CATEGORY_TYPES])].map(name => (
@@ -1020,24 +1032,22 @@ function AchievementModal({ initial, saving, error, onSave, onClose }) {
               <span>Points</span>
               <input type="number" inputMode="numeric" min="0" step="1" data-testid="achf-points" value={form.points} onChange={event => set("points", event.target.value)} />
             </label>
+            <div className="ach-form-sec" aria-hidden="true">Progress</div>
             <div className="ach-form-trio">
               <label className="field">
-                <span>Progress num</span>
+                <span>Current progress</span>
                 <input type="number" inputMode="numeric" min="0" step="1" data-testid="achf-progress-num" value={form.progressNum} onChange={event => set("progressNum", event.target.value)} />
               </label>
               <label className="field">
-                <span>Progress denom</span>
+                <span>Total steps</span>
                 <input type="number" inputMode="numeric" min="0" step="1" data-testid="achf-progress-denom" value={form.progressDenom} onChange={event => set("progressDenom", event.target.value)} />
               </label>
               <label className="field">
-                <span>Progress max</span>
+                <span>Maximum value</span>
                 <input type="number" inputMode="numeric" min="0" step="1" data-testid="achf-progress-max" value={form.progressMax} onChange={event => set("progressMax", event.target.value)} />
               </label>
             </div>
-            <label className="field field-wide">
-              <span>Notes</span>
-              <textarea rows={2} maxLength={600} data-testid="achf-notes" placeholder="Only visible to you" value={form.notes} onChange={event => set("notes", event.target.value)} />
-            </label>
+            <div className="ach-form-sec" aria-hidden="true">Artwork and visibility</div>
             <label className="field">
               <span>Locked icon URL</span>
               <input data-testid="achf-icon-locked" maxLength={500} spellCheck={false} value={form.iconLocked} onChange={event => set("iconLocked", event.target.value)} />
@@ -1066,13 +1076,16 @@ function AchievementModal({ initial, saving, error, onSave, onClose }) {
               {error}
             </p>
           )}
-          <footer className="modal-foot">
-            <button type="button" className="btn" onClick={onClose}>
-              Cancel
-            </button>
-            <button type="submit" className="btn btn-primary" data-testid="achf-save" disabled={saving || !form.name.trim()}>
-              {saving ? "Saving…" : editing ? "Save changes" : "Add achievement"}
-            </button>
+          <footer className="modal-foot ach-modal-foot">
+            <span className="ach-modal-foot-hint">{!form.name.trim() ? "Enter a name to save" : editing ? "Applies to this game only" : "Added to this game only"}</span>
+            <span className="ach-modal-foot-btns">
+              <button type="button" className="btn" onClick={onClose}>
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-primary" data-testid="achf-save" disabled={saving || !form.name.trim()}>
+                {saving ? "Saving…" : editing ? "Save changes" : "Add achievement"}
+              </button>
+            </span>
           </footer>
         </form>
       </div>
@@ -1100,6 +1113,12 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
   const [collapsed, setCollapsed] = useState({});
   const [modal, setModal] = useState(null); // { item: null | achievement, saving, error }
   const [menu, setMenu] = useState(null); // { item, x, y }
+  const [manageOpen, setManageOpen] = useState(false);
+  const [managePos, setManagePos] = useState({ x: 0, y: 0 });
+  const manageBtnRef = useRef(null);
+  const filtersRef = useRef(null);
+  const [segInd, setSegInd] = useState({ x: 0, w: 0, ready: false });
+  const [badShots, setBadShots] = useState({});
   const [shot, setShot] = useState(null); // achievement whose unlock screenshot is open
 
   const load = useCallback(async () => {
@@ -1126,6 +1145,8 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     setTrophyFilter("all");
     setCategoryFilter("all");
     setSortBy("custom");
+    setManageOpen(false);
+    setBadShots({});
     setCsvNote("");
     setShowFiltered(false);
     setCollapsed({});
@@ -1156,6 +1177,84 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
       window.removeEventListener("resize", close);
     };
   }, [menu]);
+
+  const segTotal = (state.counts && state.counts.total) || 0;
+  const segUnlocked = (state.counts && state.counts.unlocked) || 0;
+  const segExtra = filteredCountValue(state);
+
+  useEffect(() => {
+    if (!manageOpen) return undefined;
+    const onPointer = event => {
+      if (event.target.closest?.(".ach-manage-menu")) return;
+      if (manageBtnRef.current && manageBtnRef.current.contains(event.target)) return;
+      setManageOpen(false);
+    };
+    const onKey = event => {
+      const menuEl = document.querySelector('[data-testid="ach-manage-menu"]');
+      if (!menuEl) return;
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        setManageOpen(false);
+        if (manageBtnRef.current) manageBtnRef.current.focus();
+        return;
+      }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        const opts = Array.from(menuEl.querySelectorAll("button:not(:disabled)"));
+        if (!opts.length) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const idx = opts.indexOf(document.activeElement);
+        const next = event.key === "ArrowDown"
+          ? (idx + 1) % opts.length
+          : (idx <= 0 ? opts.length - 1 : idx - 1);
+        opts[next].focus();
+      }
+    };
+    const onScroll = event => {
+      if (event.target && event.target.closest && event.target.closest(".ach-manage-menu")) return;
+      setManageOpen(false);
+    };
+    const raf = requestAnimationFrame(() => {
+      const first = document.querySelector('[data-testid="ach-manage-menu"] button:not(:disabled)');
+      if (first) first.focus();
+    });
+    window.addEventListener("pointerdown", onPointer, true);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onScroll);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("pointerdown", onPointer, true);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [manageOpen]);
+
+  useLayoutEffect(() => {
+    if (state.loading) return undefined;
+    const root = filtersRef.current;
+    if (!root) return undefined;
+    let raf = 0;
+    const measure = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const active = root.querySelector(".gda-seg-main.on");
+        if (!active) return;
+        setSegInd({ x: active.offsetLeft, w: active.offsetWidth, ready: true });
+      });
+    };
+    measure();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    if (ro) ro.observe(root);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure).catch(() => {});
+    window.addEventListener("resize", measure);
+    return () => {
+      cancelAnimationFrame(raf);
+      if (ro) ro.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [filter, showFiltered, segExtra, state.loading, segTotal, segUnlocked]);
 
   // Escape closes the edit modal / screenshot lightbox without tripping the library handlers behind it
   useEffect(() => {
@@ -1273,8 +1372,8 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
 
   const openRowMenu = (event, item) => {
     const rect = event.currentTarget.getBoundingClientRect();
-    const width = 196;
-    const height = item.origin === "manual" ? 178 : 146;
+    const width = 208;
+    const height = item.origin === "manual" ? 200 : 166;
     const x = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
     const y = window.innerHeight - rect.bottom >= height + 12 ? rect.bottom + 6 : Math.max(8, rect.top - height - 6);
     setMenu({ item, x, y });
@@ -1321,7 +1420,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     if (remaining === 0) heroSub = "All achievements unlocked";
     else if (nextUp) {
       const upPct = rarityPct(nextUp);
-      heroSub = `Next up: ${displayName(nextUp)}${upPct !== null && upPct > 0 ? ` (${upPct.toFixed(1)}%)` : ""}`;
+      heroSub = `Next up: ${displayName(nextUp)}${upPct !== null && upPct > 0 ? ` · ${upPct.toFixed(1)}% of players` : ""}`;
     } else heroSub = `${percent}% complete`;
   }
 
@@ -1346,6 +1445,108 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
   groups.sort((a, b) => (a.key === "__base" ? -1 : b.key === "__base" ? 1 : a.label.localeCompare(b.label)));
   const showGroupHeaders = groups.length > 1 || groups.some(group => group.type);
 
+  const hasActiveFilters =
+    filter !== "all" ||
+    query.trim() !== "" ||
+    rarityFilter !== "all" ||
+    (hasTrophyTypes && trophyFilter !== "all") ||
+    categoryFilter !== "all" ||
+    sortBy !== "custom";
+  const resetFilters = () => {
+    setFilter("all");
+    setQuery("");
+    setRarityFilter("all");
+    setTrophyFilter("all");
+    setCategoryFilter("all");
+    setSortBy("custom");
+  };
+  const manageToggle = () => {
+    if (manageOpen) {
+      setManageOpen(false);
+      return;
+    }
+    const rect = manageBtnRef.current ? manageBtnRef.current.getBoundingClientRect() : null;
+    if (rect) {
+      const width = 228;
+      const x = Math.max(8, Math.min(window.innerWidth - width - 8, rect.right - width));
+      const y = Math.min(rect.bottom + 6, Math.max(8, window.innerHeight - 248));
+      setManagePos({ x, y });
+    }
+    setManageOpen(true);
+  };
+
+  let countLineEl;
+  if (counts.total > 0) {
+    countLineEl = (
+      <span className="ach-detail-count" data-testid="ach-count">
+        {counts.unlocked} / {counts.total} unlocked · {percent}%
+      </span>
+    );
+  } else if (state.appid) {
+    countLineEl = (
+      <span className="muted-text" data-testid="ach-count">
+        appid {state.appid} ({state.emulatorLabel || state.emulator || "matched"}): no achievement info loaded yet
+      </span>
+    );
+  } else {
+    countLineEl = (
+      <span className="muted-text" data-testid="ach-count">
+        No emulator/Steam appid detected for this game.
+      </span>
+    );
+  }
+
+  const actionButtonsEl = (
+    <div className="ach-detail-actions gda-actions">
+      {state.appid && (
+        <button
+          type="button"
+          className="btn btn-sm gda-refresh-btn"
+          data-testid="ach-refresh"
+          disabled={busy || Boolean(state.meta && state.meta.excluded)}
+          onClick={() => refreshInfo()}
+        >
+          <RefreshCw size={14} aria-hidden="true" className={busy ? "gda-spin" : undefined} />{" "}
+          {busy ? "Fetching…" : counts.total > 0 ? "Refresh info" : "Fetch achievement info"}
+        </button>
+      )}
+      <button type="button" className="btn btn-sm" data-testid="ach-add" onClick={() => setModal({ item: null, saving: false, error: "" })}>
+        <Plus size={14} aria-hidden="true" /> Add achievement
+      </button>
+      <button
+        type="button"
+        ref={manageBtnRef}
+        className="btn btn-sm gda-manage-btn"
+        data-testid="ach-manage-btn"
+        aria-haspopup="menu"
+        aria-expanded={manageOpen}
+        onClick={manageToggle}
+      >
+        Manage <ChevronDown size={13} aria-hidden="true" className="gda-caret" />
+      </button>
+    </div>
+  );
+
+  const appidFormEl = !state.appid && !state.retro ? (
+    <div className="ach-appid-form gda-appid-form">
+      <input
+        type="text"
+        inputMode="numeric"
+        placeholder="Steam appid"
+        aria-label="Link Steam appid"
+        data-testid="ach-appid-input"
+        value={appidInput}
+        onChange={event => setAppidInput(event.target.value.replace(/[^0-9]/g, ""))}
+      />
+      <button type="button" className="btn btn-sm" data-testid="ach-link-appid" disabled={busy || !appidInput} onClick={() => refreshInfo(appidInput)}>
+        Link appid
+      </button>
+      <button type="button" className="btn btn-sm" data-testid="ach-find-steam" disabled={busy} onClick={() => setSteamOpen(true)}>
+        Find on Steam
+      </button>
+    </div>
+  ) : null;
+
   const renderRow = item => {
     const unlocked = Boolean(item.unlockedAt);
     const masked = item.hidden && !unlocked;
@@ -1364,7 +1565,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
           <img className="ach-icon" src={unlocked ? item.iconUnlocked || item.iconLocked : item.iconLocked || item.iconUnlocked} alt="" loading="lazy" />
         ) : (
           <span className="ach-icon ach-icon-placeholder" aria-hidden="true">
-            ★
+            <Trophy size={22} strokeWidth={1.6} />
           </span>
         )}
         <div className="ach-row-body">
@@ -1391,10 +1592,10 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
               </span>
             ) : null}
           </div>
-          <div className="ach-row-desc muted-text">{masked ? "Unlock to reveal what this is." : item.description || ""}</div>
+          <div className="ach-row-desc muted-text" title={masked || !item.description ? undefined : item.description}>{masked ? "Unlock to reveal what this is." : item.description || ""}</div>
           {showProgress && (
             <div className="ach-row-progress" data-testid="ach-progress">
-              <span className="ach-bar">
+              <span className="ach-bar" role="progressbar" aria-valuemin={0} aria-valuemax={item.progressDenom} aria-valuenow={Math.min(item.progressNum, item.progressDenom)}>
                 <span className="ach-bar-fill" style={{ transform: `scaleX(${Math.min(1, progressPct / 100)})` }} />
               </span>
               <span className="ach-row-progress-text">
@@ -1409,7 +1610,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
           )}
         </div>
         <div className="ach-row-side">
-          {item.screenshot && (
+          {item.screenshot && !badShots[item.screenshot] && (
             <button
               type="button"
               className="ach-shot-btn"
@@ -1418,7 +1619,12 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
               title="View unlock screenshot"
               onClick={() => setShot(item)}
             >
-              <img src={item.screenshot} alt="" loading="lazy" />
+              <img
+                src={item.screenshot}
+                alt=""
+                loading="lazy"
+                onError={() => setBadShots(prev => (prev[item.screenshot] ? prev : { ...prev, [item.screenshot]: true }))}
+              />
             </button>
           )}
           {rarity.label || rarity.pct !== null ? (
@@ -1433,45 +1639,37 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
           ) : null}
           <span className={`ach-row-state${unlocked ? " ach-state-on" : ""}`} data-testid="ach-row-state">
             {unlocked ? (
-              <>
-                <Check size={12} aria-hidden="true" /> Unlocked {formatDate(item.unlockedAt)}
-              </>
+              `Unlocked · ${formatDate(item.unlockedAt)}`
             ) : (
-              "Locked"
+              <>
+                <Lock size={11} aria-hidden="true" /> Locked
+              </>
             )}
           </span>
         </div>
         <div className="ach-row-actions">
           <button
             type="button"
-            className="ach-iconbtn"
-            aria-label={masked ? "Edit achievement" : `Edit ${item.name || item.apiName}`}
-            title="Edit"
-            data-testid="ach-edit"
-            onClick={() => setModal({ item, saving: false, error: "" })}
-          >
-            <Pencil size={14} />
-          </button>
-          <button
-            type="button"
-            className="ach-iconbtn"
+            className="ach-iconbtn ach-toggle-btn"
             aria-label={unlocked ? "Mark locked" : "Mark unlocked"}
+            aria-pressed={unlocked}
             title={unlocked ? "Mark locked" : "Mark unlocked"}
             data-testid="ach-toggle"
             disabled={busy}
             onClick={() => toggleUnlock(item)}
           >
-            {unlocked ? <Lock size={14} /> : <Check size={14} />}
+            <Check size={14} strokeWidth={2.4} aria-hidden="true" />
+            {!unlocked ? <span className="ach-toggle-label">Mark unlocked</span> : null}
           </button>
           <button
             type="button"
             className="ach-iconbtn"
             aria-label="More actions"
-            title="More"
+            title="More actions"
             data-testid="ach-menu-btn"
             onClick={event => openRowMenu(event, item)}
           >
-            <MoreHorizontal size={14} />
+            <MoreHorizontal size={15} aria-hidden="true" />
           </button>
         </div>
       </li>
@@ -1490,147 +1688,133 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
           {csvNote}
         </p>
       )}
-      <div className="ach-detail-head">
+      <div className="ach-detail-head gda-summary">
         {counts.total > 0 ? (
-          <div className="ach-hero-stat">
-            <span className="ach-hero-pct" aria-hidden="true">
-              {remaining > 0 ? remaining : 100}
-              <small>{remaining > 0 ? " left" : "%"}</small>
-            </span>
-            <div className="ach-hero-meta">
-              <span className="ach-detail-count" data-testid="ach-count">
-                {counts.unlocked} / {counts.total} unlocked · {percent}%
-              </span>
-              <span className="ach-hero-sub">{heroSub}</span>
-              {state.completion?.completed && (
-                <span className={`ach-badge ach-badge-${state.completion.badge || "completed"}`} data-testid="ach-completed-badge">
-                  {state.completion.badge === "platinum" ? "Platinum" : "Completed"}
+          <div className="gda-summary-body">
+            <div className="gda-summary-top">
+              <div className="ach-hero-stat gda-hero-stat">
+                <span className="ach-hero-pct" aria-hidden="true">
+                  {percent}
+                  <small>%</small>
                 </span>
-              )}
+                <div className="ach-hero-meta">
+                  {countLineEl}
+                  <span className="ach-hero-sub">{heroSub}</span>
+                  {state.completion?.completed && (
+                    <span className={`ach-badge ach-badge-${state.completion.badge || "completed"}`} data-testid="ach-completed-badge">
+                      {state.completion.badge === "platinum" ? "Platinum" : "Completed"}
+                    </span>
+                  )}
+                </div>
+              </div>
+              {actionButtonsEl}
             </div>
+            <div
+              className="ach-bar ach-bar-wide"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={counts.total}
+              aria-valuenow={counts.unlocked}
+              aria-label={`${counts.unlocked} of ${counts.total} achievements unlocked`}
+            >
+              <span className="ach-bar-fill" style={{ transform: `scaleX(${Math.min(1, percent / 100)})` }} />
+            </div>
+            {appidFormEl}
           </div>
-        ) : state.appid ? (
-          <span className="muted-text" data-testid="ach-count">
-            appid {state.appid} ({state.emulatorLabel || state.emulator || "matched"}) — no achievement info loaded yet
-          </span>
         ) : (
-          <span className="muted-text" data-testid="ach-count">
-            No emulator/Steam appid detected for this game.
-          </span>
-        )}
-        {counts.total > 0 && (
-          <div
-            className="ach-bar ach-bar-wide"
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={counts.total}
-            aria-valuenow={counts.unlocked}
-            aria-label={`${counts.unlocked} of ${counts.total} achievements unlocked`}
-          >
-            <span className="ach-bar-fill" style={{ transform: `scaleX(${Math.min(1, percent / 100)})` }} />
+          <div className="gda-summary-body">
+            <div className="gda-summary-top">
+              <div className="gda-empty-count">{countLineEl}</div>
+              {actionButtonsEl}
+            </div>
+            {appidFormEl}
           </div>
-        )}
-        <span className="ach-detail-actions">
-          <button type="button" className="btn btn-sm ach-add-btn" data-testid="ach-add" onClick={() => setModal({ item: null, saving: false, error: "" })}>
-            <Plus size={13} aria-hidden="true" /> Add achievement
-          </button>
-          {state.appid && (
-            <button type="button" className="btn btn-sm" data-testid="ach-change-steam" disabled={busy} onClick={() => setSteamOpen(true)}>
-              Change Steam match
-            </button>
-          )}
-          {state.appid && (
-            <button type="button" className="btn btn-sm" data-testid="ach-refresh" disabled={busy || Boolean(state.meta && state.meta.excluded)} onClick={() => refreshInfo()}>
-              <RefreshCw size={13} aria-hidden="true" /> {busy ? "Fetching…" : counts.total > 0 ? "Refresh info" : "Fetch achievement info"}
-            </button>
-          )}
-          {state.appid && (
-            <button
-              type="button"
-              className="btn btn-sm"
-              data-testid="ach-view-steam"
-              onClick={() => window.electron?.msp?.openExternal?.(`https://steamcommunity.com/stats/${state.appid}/achievements`)}
-              title="Open the Steam achievements page"
-            >
-              <ExternalLink size={13} aria-hidden="true" /> View on Steam
-            </button>
-          )}
-          {!state.retro && (
-            <button
-              type="button"
-              className={"btn btn-sm" + (state.meta && state.meta.excluded ? " ach-excluded-on" : "")}
-              data-testid="ach-exclude"
-              aria-pressed={Boolean(state.meta && state.meta.excluded)}
-              disabled={busy}
-              onClick={toggleExcluded}
-              title="Exclude this game from achievement refresh"
-            >
-              {state.meta && state.meta.excluded ? "Excluded from refresh" : "Exclude from refresh"}
-            </button>
-          )}
-          <button type="button" className="btn btn-sm" data-testid="ach-export-csv" disabled={busy || counts.total === 0} onClick={exportCsv}>
-            <Download size={13} aria-hidden="true" /> CSV
-          </button>
-          <button type="button" className="btn btn-sm" data-testid="ach-import-csv" disabled={busy} onClick={importCsv}>
-            <Upload size={13} aria-hidden="true" /> Import CSV
-          </button>
-        </span>
-        {!state.appid && !state.retro && (
-          <span className="ach-appid-form">
-            <input
-              type="text"
-              inputMode="numeric"
-              placeholder="Steam appid"
-              aria-label="Link Steam appid"
-              data-testid="ach-appid-input"
-              value={appidInput}
-              onChange={event => setAppidInput(event.target.value.replace(/[^0-9]/g, ""))}
-            />
-            <button
-              type="button"
-              className="btn btn-sm"
-              data-testid="ach-link-appid"
-              disabled={busy || !appidInput}
-              onClick={() => refreshInfo(appidInput)}
-            >
-              Link appid
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm"
-              data-testid="ach-find-steam"
-              disabled={busy}
-              onClick={() => setSteamOpen(true)}
-            >
-              Find on Steam
-            </button>
-          </span>
         )}
       </div>
       {counts.total > 0 && (
-        <div className="ach-toolbar">
-          <div className="ach-filters" data-testid="ach-filters">
-            <button type="button" className={"ach-filter" + (filter === "all" ? " on" : "")} aria-pressed={filter === "all"} data-testid="ach-filter-all" onClick={() => setFilter("all")}>
-              All <b>{counts.total}</b>
-            </button>
-            <button type="button" className={"ach-filter" + (filter === "unlocked" ? " on" : "")} aria-pressed={filter === "unlocked"} data-testid="ach-filter-unlocked" onClick={() => setFilter("unlocked")}>
-              Unlocked <b>{counts.unlocked}</b>
-            </button>
-            <button type="button" className={"ach-filter" + (filter === "locked" ? " on" : "")} aria-pressed={filter === "locked"} data-testid="ach-filter-locked" onClick={() => setFilter("locked")}>
-              Locked <b>{remaining}</b>
-            </button>
-            {filteredCount > 0 && (
-              <button type="button" className={"ach-filter" + (showFiltered ? " on" : "")} aria-pressed={showFiltered} data-testid="ach-filter-filtered" onClick={() => setShowFiltered(v => !v)}>
-                {showFiltered ? "Hide filtered" : `Show filtered (${filteredCount})`}
+        <div className="gda-toolbar-card">
+          <div className="ach-filters" data-testid="ach-filters" ref={filtersRef} role="group" aria-label="Filter by unlock status">
+              <span
+                className="ach-filter-ind"
+                aria-hidden="true"
+                style={segInd.ready ? { transform: `translate3d(${segInd.x}px, 0, 0)`, width: `${segInd.w}px` } : { opacity: 0 }}
+              />
+              <button type="button" className={"ach-filter gda-seg-main" + (filter === "all" ? " on" : "")} aria-pressed={filter === "all"} data-testid="ach-filter-all" onClick={() => setFilter("all")}>
+                All <b>{counts.total}</b>
               </button>
-            )}
-          </div>
+              <button type="button" className={"ach-filter gda-seg-main" + (filter === "unlocked" ? " on" : "")} aria-pressed={filter === "unlocked"} data-testid="ach-filter-unlocked" onClick={() => setFilter("unlocked")}>
+                Unlocked <b>{counts.unlocked}</b>
+              </button>
+              <button type="button" className={"ach-filter gda-seg-main" + (filter === "locked" ? " on" : "")} aria-pressed={filter === "locked"} data-testid="ach-filter-locked" onClick={() => setFilter("locked")}>
+                Locked <b>{remaining}</b>
+              </button>
+              {filteredCount > 0 && (
+                <button type="button" className={"ach-filter ach-filter-chip" + (showFiltered ? " on" : "")} aria-pressed={showFiltered} data-testid="ach-filter-filtered" onClick={() => setShowFiltered(v => !v)}>
+                  {showFiltered ? "Hide filtered" : `Show filtered (${filteredCount})`}
+                </button>
+              )}
+            </div>
           {pool.length !== counts.total ? (
             <span className="ach-toolbar-note" data-testid="ach-toolbar-note">
               Showing {pool.length} of {counts.total}
             </span>
           ) : null}
-          <label className="ach-search">
+          {hasActiveFilters ? (
+            <button type="button" className="gda-filter-reset" data-testid="ach-filter-reset" onClick={resetFilters}>
+              <X size={12} aria-hidden="true" /> Reset
+            </button>
+          ) : null}
+          <div className="ach-toolbar-filters gda-toolbar-sub" data-testid="ach-toolbar-filters">
+            <label className="ach-hub-select">
+              <span className="muted-text">Rarity</span>
+              <Select data-testid="ach-filter-rarity" aria-label="Filter by rarity" value={rarityFilter} onChange={event => setRarityFilter(event.target.value)}>
+                {RARITY_FILTER_OPTIONS.map(option => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            {hasTrophyTypes && (
+              <label className="ach-hub-select">
+                <span className="muted-text">Trophy</span>
+                <Select data-testid="ach-filter-trophy" aria-label="Filter by trophy" value={trophyFilter} onChange={event => setTrophyFilter(event.target.value)}>
+                  <option value="all">All</option>
+                  {TROPHY_TYPES.map(t => (
+                    <option key={t} value={t}>
+                      {t[0].toUpperCase() + t.slice(1)}
+                    </option>
+                  ))}
+                  <option value="none">None</option>
+                </Select>
+              </label>
+            )}
+            {categoryNames.length > 0 && (
+              <label className="ach-hub-select">
+                <span className="muted-text">Category</span>
+                <Select data-testid="ach-filter-category" aria-label="Filter by category" value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)}>
+                  <option value="all">All</option>
+                  {categoryNames.map(name => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+            )}
+            <label className="ach-hub-select gda-sort-select">
+              <span className="muted-text">Sort</span>
+              <Select data-testid="ach-sort" aria-label="Sort achievements" value={sortBy} onChange={event => setSortBy(event.target.value)}>
+                <option value="custom">Custom order</option>
+                <option value="unlocked">Unlocked date</option>
+                <option value="rarity">Rarest first</option>
+                <option value="rarity-common">Most common first</option>
+                <option value="name">Name</option>
+                <option value="points">Points</option>
+              </Select>
+            </label>
+          </div>
+          <div className="ach-search gda-search">
             <Search size={14} aria-hidden="true" />
             <input
               type="search"
@@ -1640,68 +1824,25 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
               value={query}
               onChange={event => setQuery(event.target.value)}
             />
-          </label>
-        </div>
-      )}
-      {counts.total > 0 && (
-        <div className="ach-toolbar-filters" data-testid="ach-toolbar-filters">
-          <label className="ach-hub-select">
-            <span className="muted-text">Rarity</span>
-            <Select data-testid="ach-filter-rarity" aria-label="Filter by rarity" value={rarityFilter} onChange={event => setRarityFilter(event.target.value)}>
-              {RARITY_FILTER_OPTIONS.map(option => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </Select>
-          </label>
-          {hasTrophyTypes && (
-            <label className="ach-hub-select">
-              <span className="muted-text">Trophy</span>
-              <Select data-testid="ach-filter-trophy" aria-label="Filter by trophy" value={trophyFilter} onChange={event => setTrophyFilter(event.target.value)}>
-                <option value="all">All</option>
-                {TROPHY_TYPES.map(t => (
-                  <option key={t} value={t}>
-                    {t[0].toUpperCase() + t.slice(1)}
-                  </option>
-                ))}
-                <option value="none">None</option>
-              </Select>
-            </label>
-          )}
-          {categoryNames.length > 0 && (
-            <label className="ach-hub-select">
-              <span className="muted-text">Category</span>
-              <Select data-testid="ach-filter-category" aria-label="Filter by category" value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)}>
-                <option value="all">All</option>
-                {categoryNames.map(name => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </Select>
-            </label>
-          )}
-          <label className="ach-hub-select">
-            <span className="muted-text">Sort</span>
-            <Select data-testid="ach-sort" aria-label="Sort achievements" value={sortBy} onChange={event => setSortBy(event.target.value)}>
-              <option value="custom">Custom order</option>
-              <option value="unlocked">Unlocked date</option>
-              <option value="rarity">Rarest first</option>
-              <option value="rarity-common">Most common first</option>
-              <option value="name">Name</option>
-              <option value="points">Points</option>
-            </Select>
-          </label>
+            {query ? (
+              <button type="button" className="gda-search-clear" data-testid="ach-search-clear" aria-label="Clear search" title="Clear search" onClick={() => setQuery("")}>
+                <X size={13} aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
         </div>
       )}
       {counts.total > 0 && pool.length === 0 && (
         <div className="ach-empty-block" data-testid="ach-empty-filter">
           <p className="muted-text">No achievements match these filters.</p>
+          <button type="button" className="btn btn-sm" data-testid="ach-empty-reset" onClick={resetFilters}>
+            Clear filters
+          </button>
         </div>
       )}
       {counts.total === 0 && (
         <div className="ach-empty-block" data-testid="ach-empty-block">
+          <span className="ach-empty-icon" aria-hidden="true"><Trophy size={22} strokeWidth={1.6} /></span>
           <p className="muted-text">
             No achievements tracked yet. Add achievements manually, or fetch the Steam list for this game
             {state.appid ? "" : " (link an appid first)"}.
@@ -1730,7 +1871,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
                 data-testid="ach-group-head"
                 onClick={() => setCollapsed(prev => ({ ...prev, [group.key]: !prev[group.key] }))}
               >
-                {isCollapsed ? <ChevronRight size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+                <ChevronDown size={15} aria-hidden="true" className={"gda-group-chev" + (isCollapsed ? " is-collapsed" : "")} />
                 <span className="ach-group-name">{group.label}</span>
                 {group.type ? <span className="ach-chip">{group.type}</span> : null}
                 <span className="ach-group-count">
@@ -1747,6 +1888,80 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
         );
       })
       )}
+      {manageOpen &&
+        createPortal(
+          <div className="ach-menu gd-menu ach-manage-menu" role="menu" aria-label="Achievement actions" data-testid="ach-manage-menu" style={{ left: managePos.x, top: managePos.y }}>
+            {state.appid && (
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="ach-change-steam"
+                disabled={busy}
+                onClick={() => {
+                  setManageOpen(false);
+                  setSteamOpen(true);
+                }}
+              >
+                <Search size={14} aria-hidden="true" /> Change Steam match
+              </button>
+            )}
+            {state.appid && (
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="ach-view-steam"
+                onClick={() => {
+                  setManageOpen(false);
+                  window.electron?.msp?.openExternal?.(`https://steamcommunity.com/stats/${state.appid}/achievements`);
+                }}
+              >
+                <ExternalLink size={14} aria-hidden="true" /> View on Steam
+              </button>
+            )}
+            {!state.retro && (
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={Boolean(state.meta && state.meta.excluded)}
+                data-testid="ach-exclude"
+                disabled={busy}
+                onClick={() => {
+                  setManageOpen(false);
+                  toggleExcluded();
+                }}
+              >
+                {state.meta && state.meta.excluded ? <Eye size={14} aria-hidden="true" /> : <EyeOff size={14} aria-hidden="true" />}
+                {state.meta && state.meta.excluded ? "Include in refresh" : "Exclude from refresh"}
+              </button>
+            )}
+            <div className="gda-menu-sep" role="separator" />
+            <button
+              type="button"
+              role="menuitem"
+              data-testid="ach-export-csv"
+              disabled={busy || counts.total === 0}
+              onClick={() => {
+                setManageOpen(false);
+                exportCsv();
+              }}
+            >
+              <Download size={14} aria-hidden="true" /> Export CSV
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              data-testid="ach-import-csv"
+              disabled={busy}
+              onClick={() => {
+                setManageOpen(false);
+                importCsv();
+              }}
+            >
+              <Upload size={14} aria-hidden="true" /> Import CSV
+            </button>
+          </div>,
+          document.body
+        )}
       {modal &&
         createPortal(
           <AchievementModal
@@ -1777,7 +1992,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
                   <span>Unlocked {formatDate(shot.unlockedAt)}</span>
                 </div>
                 <button type="button" className="icon-btn ach-shot-close" aria-label="Close screenshot" onClick={() => setShot(null)}>
-                  ×
+                  <X size={17} aria-hidden="true" />
                 </button>
               </figcaption>
             </figure>
@@ -1786,7 +2001,19 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
         )}
       {menu &&
         createPortal(
-          <div className="ach-menu gd-menu" style={{ left: menu.x, top: menu.y, width: 196 }} data-testid="ach-menu">
+          <div className="ach-menu gd-menu" style={{ left: menu.x, top: menu.y, width: 208 }} data-testid="ach-menu">
+            <button
+              type="button"
+              role="menuitem"
+              data-testid="ach-edit"
+              onClick={() => {
+                const target = menu.item;
+                setMenu(null);
+                setModal({ item: target, saving: false, error: "" });
+              }}
+            >
+              <Pencil size={14} aria-hidden="true" /> Edit achievement
+            </button>
             <button
               type="button"
               disabled={items.findIndex(i => i.apiName === menu.item.apiName) <= 0}
