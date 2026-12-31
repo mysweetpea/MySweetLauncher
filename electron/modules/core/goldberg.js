@@ -24,17 +24,32 @@ const PAYLOAD_FILES = [
   "GameOverlayRenderer.dll",
 ];
 
+const CLIENT_DLLS = { [LOADER]: "steamclient64.dll", [LOADER_X86]: "steamclient.dll" };
+
+/** Canonical loader name (case-insensitive), or "" when it is not one of the bundled loaders. */
+function canonicalLoader(name) {
+  const lower = String(name || "").toLowerCase();
+  return LOADERS.find(loader => loader.toLowerCase() === lower) || "";
+}
+
 /** Client DLL a ColdClientLoader build loads: x86 → steamclient.dll, x64 → steamclient64.dll. */
 function clientDllFor(loader) {
-  return loader === LOADER_X86 ? "steamclient.dll" : "steamclient64.dll";
+  const canonical = canonicalLoader(loader);
+  const dll = canonical ? CLIENT_DLLS[canonical] : "";
+  if (!dll) throw new Error(`No Goldberg client DLL for loader: ${loader}`);
+  return dll;
+}
+
+/** Loader + matching client DLL missing from a payload folder (empty = architecture complete). */
+function missingLoaderFiles(dir, loader) {
+  const canonical = canonicalLoader(loader);
+  if (!canonical) return [String(loader || "")];
+  return [canonical, clientDllFor(canonical)].filter(file => !fs.existsSync(path.join(dir, file)));
 }
 
 /** Imported Playnite copy in <data>/goldberg first, else the bundled binaries/goldberg. */
 function payloadDir(dataDir, requiredLoader = "") {
-  const usable = dir =>
-    payloadStatus(dir).ready &&
-    (!requiredLoader ||
-      (fs.existsSync(path.join(dir, requiredLoader)) && fs.existsSync(path.join(dir, clientDllFor(requiredLoader)))));
+  const usable = dir => payloadStatus(dir).ready && (!requiredLoader || missingLoaderFiles(dir, requiredLoader).length === 0);
   const custom = path.join(dataDir, "goldberg");
   if (usable(custom)) return custom;
   const bundled = [
@@ -52,8 +67,8 @@ function payloadStatusFor(dataDir, loader = "") {
   const dir = payloadDir(dataDir, loader);
   const status = payloadStatus(dir);
   if (!loader) return status;
-  const missing = [loader, clientDllFor(loader)].filter(file => !fs.existsSync(path.join(dir, file)));
-  return { ...status, dir, ready: status.ready && missing.length === 0, missing: status.ready ? missing : status.missing };
+  const missing = missingLoaderFiles(dir, loader);
+  return { ...status, ready: status.ready && missing.length === 0, missing: status.ready ? missing : status.missing };
 }
 
 function payloadStatus(dir) {
@@ -92,8 +107,7 @@ function loaderForExe(exePath) {
 }
 
 function isLoaderName(name) {
-  const lower = String(name || "").toLowerCase();
-  return LOADERS.some(loader => loader.toLowerCase() === lower);
+  return Boolean(canonicalLoader(name));
 }
 
 // ------------------------------------------------------------ backup / restore
@@ -436,10 +450,13 @@ function prepare({ payload, gameDir, exeName, args = "", appid = "", previous = 
   const name = validExeName(exeName);
   const exePath = path.join(gameDir, name);
   if (!fs.existsSync(exePath)) throw new Error(`Executable not found: ${name}`);
-  const canonical = LOADERS.find(loader => loader.toLowerCase() === String(presetLoader || "").toLowerCase()) || "";
-  const loaderName = canonical || loaderForExe(exePath);
-  const clientDll = clientDllFor(loaderName);
-  const missing = [loaderName, clientDll].filter(file => !fs.existsSync(path.join(payload, file)));
+  const canonical = canonicalLoader(presetLoader);
+  const detectedLoader = loaderForExe(exePath);
+  if (canonical && canonical !== detectedLoader) {
+    throw new Error(`${canonical} does not match the executable architecture (${detectedLoader} expected)`);
+  }
+  const loaderName = canonical || detectedLoader;
+  const missing = missingLoaderFiles(payload, loaderName);
   if (missing.length) {
     throw new Error(`Goldberg payload is missing ${missing.join(", ")} — it ships with MySweetLauncher in binaries/goldberg`);
   }
@@ -893,7 +910,9 @@ module.exports = {
   LOADER,
   LOADER_X86,
   LOADERS,
+  canonicalLoader,
   clientDllFor,
+  missingLoaderFiles,
   payloadStatusFor,
   isLoaderName,
   loaderForExe,

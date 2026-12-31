@@ -139,6 +139,18 @@ function resolveLaunchDirs(config = {}, { homedir = os.homedir(), requireExePath
 }
 
 /**
+ * Emulator detection roots shared by the watcher plan and the Goldberg card: the working dir when
+ * it exists (else the exe dir), plus the exe dir when it differs (emulator markers can sit beside
+ * the exe even when the launch working dir is elsewhere). One helper so card and watcher agree.
+ */
+function emulatorScanRoots({ workDir = "", exeDir = "" } = {}) {
+  const appDir = workDir && fs.existsSync(workDir) ? workDir : exeDir;
+  const extraDirs =
+    exeDir && appDir && fs.existsSync(exeDir) && path.resolve(exeDir) !== path.resolve(appDir) ? [exeDir] : [];
+  return { appDir, extraDirs };
+}
+
+/**
  * File facts for the "how to run" target check (path as typed → resolved, exists, is a file, runs).
  * Relative paths resolve the same way buildLaunchPlan resolves them: against `cwd` (the install dir),
  * else the home folder — never the Electron process cwd.
@@ -889,6 +901,7 @@ module.exports = {
   probeTarget,
   expandHome,
   resolveLaunchDirs,
+  emulatorScanRoots,
   toWindowsPath,
   detectProtonDir,
   resolveWinePrefix,

@@ -72,9 +72,7 @@ function target(game) {
       reason: "Set the game's launch executable to a Windows .exe first (Launch options).",
     };
   }
-  const appDir = workDir && fs.existsSync(workDir) ? workDir : exeDir;
-  // seed the exe folder too (buildPlan does the same) — the emulator can sit beside the exe
-  const extraDirs = exeDir && fs.existsSync(exeDir) && exeDir !== path.resolve(appDir) ? [exeDir] : [];
+  const { appDir, extraDirs } = require("./launch").emulatorScanRoots({ workDir, exeDir });
   return { ok: true, cfg, exeDir, exeName: path.basename(exePath), appDir, extraDirs };
 }
 
@@ -385,8 +383,9 @@ function restore(_event, gameId) {
   if (!game) throw new Error("Game not found");
   const cfg = game.launchConfig || {};
   const t = target(game);
-  const exeDir = t.ok ? t.exeDir : "";
-  if (!exeDir) return { ok: false, message: "No launch executable set for this game." };
+  const rawDir = cfg.executable && /[\\/]/.test(String(cfg.executable)) ? path.dirname(String(cfg.executable)) : "";
+  const exeDir = t.ok ? t.exeDir : rawDir;
+  if (!exeDir) return { ok: false, message: t.reason || "No launch executable set for this game." };
   if (gameRunning(exeDir)) {
     throw new Error("Close the game first — its files are in use while it is running.");
   }

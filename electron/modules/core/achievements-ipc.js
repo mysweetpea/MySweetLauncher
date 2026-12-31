@@ -343,12 +343,8 @@ function buildPlan() {
       { executable: row.executable || "", workingDir: row.working_dir || "", installDir: row.install_dir || "", runner: row.runner || "" },
       { homedir, requireExePath: true }
     );
-    const appDir = workDir && fs.existsSync(workDir) ? workDir : exeDir;
+    const { appDir, extraDirs } = require("./launch").emulatorScanRoots({ workDir, exeDir });
     if (!appDir || !fs.existsSync(appDir)) continue;
-    // the launch working dir can be the game root while the emulator files live beside the exe;
-    // seed the same scan with the exe folder (only when it sits inside the working dir)
-    // always seed the exe folder too (same rule as the Goldberg card): the emulator can sit beside the exe
-    const extraDirs = exeDir && fs.existsSync(exeDir) && exeDir !== path.resolve(appDir) ? [exeDir] : [];
     let detected = null;
     try {
       detected = ach.detectEmulator(appDir, extraDirs);

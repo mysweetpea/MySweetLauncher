@@ -761,7 +761,8 @@ function stateFiles({ prefix, home, appid, gameDir, exeDir, uplayDirs, emulator 
   if (gameDir && id) {
     // the launch working dir can be the game root while the emulator files sit beside a deeper
     // exe (UE Binaries/Win64): check both, gameDir first
-    const stateDirs = [gameDir, ...(isInsideDir(gameDir, exeDir, { allowSame: false }) ? [exeDir] : [])];
+    // exe dir is always seeded too (detection does the same): the state file can sit beside the exe
+    const stateDirs = [gameDir, ...(exeDir && path.resolve(exeDir) !== path.resolve(gameDir) ? [exeDir] : [])];
     for (const dir of stateDirs) {
       // TENOKE keeps its achievement state next to the game (SteamData/user_stats.ini)
       add(path.join(dir, "SteamData", "user_stats.ini"), "tenoke");
