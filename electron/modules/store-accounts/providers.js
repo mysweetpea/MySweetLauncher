@@ -130,7 +130,10 @@ async function request(fetcher, raw, options = {}, signal) {
     if (response.status === 429)
       throw storeError("The store is limiting requests. Try again later.", { retryable: true });
     if (!response.ok)
-      throw storeError("The store could not complete the request. Try again later.", { retryable: true });
+      throw storeError(
+        "The store could not complete the request. Try again later.",
+        response.status >= 500 ? { retryable: true } : { permanent: true }
+      );
     const reader = response.body.getReader();
     const chunks = [];
     let size = 0;
@@ -151,7 +154,7 @@ async function request(fetcher, raw, options = {}, signal) {
       throw storeError("The store returned an unexpected response. Reconnect your account.", { fatal: true });
     }
   } catch (error) {
-    if (error.retryable || error.reauth || error.fatal) throw error;
+    if (error.retryable || error.reauth || error.fatal || error.permanent) throw error;
     if (signal?.aborted) throw storeError("Account operation cancelled.", { aborted: true });
     throw storeError("Could not reach the store. Check your connection and try again.", { retryable: true });
   } finally {
@@ -288,6 +291,8 @@ async function steamWishlist(json, identity) {
 
 // Catalog lookups are the expensive part of an Epic sync (one request per library item). Keep the
 // trimmed metadata in memory for this app run so refreshes only fetch newly added items.
+const EPIC_CATALOG_ATTEMPTS = 3;
+const EPIC_CATALOG_CONCURRENCY = 6;
 const epicCatalogCache = new Map();
 const EPIC_CATALOG_CACHE_MAX = 5000;
 function resetEpicCatalogCache() {
@@ -307,12 +312,12 @@ function cacheEpicInfo(key, info) {
 function sleepAbortable(ms, signal) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
-      reject(new Error("Account operation cancelled."));
+      reject(storeError("Account operation cancelled.", { aborted: true }));
       return;
     }
     const onAbort = () => {
       clearTimeout(timer);
-      reject(new Error("Account operation cancelled."));
+      reject(storeError("Account operation cancelled.", { aborted: true }));
     };
     const timer = setTimeout(() => {
       signal?.removeEventListener("abort", onAbort);
@@ -324,24 +329,35 @@ function sleepAbortable(ms, signal) {
 
 /** Bounded-concurrency runner: runs at most `limit` workers over items, abort-aware. */
 async function pool(items, limit, worker, signal) {
+  const controller = new AbortController();
+  const onOuterAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) controller.abort();
+    else signal.addEventListener("abort", onOuterAbort, { once: true });
+  }
   let index = 0;
   let failure = null;
   const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
     while (index < items.length && !failure) {
-      if (signal?.aborted) {
+      if (controller.signal.aborted) {
         failure = failure || storeError("Account operation cancelled.", { aborted: true });
         break;
       }
       const item = items[index++];
       try {
-        await worker(item);
+        await worker(item, controller.signal);
       } catch (error) {
         if (!failure) failure = error;
+        controller.abort();
         break;
       }
     }
   });
-  await Promise.all(runners);
+  try {
+    await Promise.all(runners);
+  } finally {
+    if (signal) signal.removeEventListener("abort", onOuterAbort);
+  }
   if (failure) throw failure;
 }
 
@@ -357,7 +373,7 @@ async function syncLibrary(
   const retryBaseMs = Number.isFinite(options.retryBaseMs) ? options.retryBaseMs : 800;
   const epicCatalogInFlight = new Map();
   const fetcher = session.fetch.bind(session);
-  const json = (url, options) => request(fetcher, url, options, signal);
+  const json = (url, options, requestSignal) => request(fetcher, url, options, requestSignal || signal);
   if (store === "steam") {
     const identity = steamIdentity(
       await session.cookies.get({ url: "https://store.steampowered.com" })
@@ -462,7 +478,7 @@ async function syncLibrary(
     cursors.add(cursor);
   }
   const prevById = new Map(previousGames.map(item => [item.id, item]));
-  const fetchInfo = async (namespace, catalogId) => {
+  const fetchInfo = async (namespace, catalogId, itemSignal) => {
     const key = `${namespace}:${catalogId}`;
     if (epicCatalogCache.has(key)) {
       const hit = epicCatalogCache.get(key);
@@ -475,10 +491,10 @@ async function syncLibrary(
     const url = `https://catalog-public-service-prod06.ol.epicgames.com/catalog/api/shared/namespace/${encodeURIComponent(namespace)}/bulk/items?id=${encodeURIComponent(catalogId)}&includeMainGameDetails=true`;
     const pending = (async () => {
       let lastError;
-      for (let attempt = 0; attempt < 3; attempt++) {
-        if (signal?.aborted) throw new Error("Account operation cancelled.");
+      for (let attempt = 0; attempt < EPIC_CATALOG_ATTEMPTS; attempt++) {
+        if (itemSignal?.aborted) throw storeError("Account operation cancelled.", { aborted: true });
         try {
-          const metadata = await json(url, { headers });
+          const metadata = await json(url, { headers }, itemSignal);
           const raw = metadata[catalogId] || null;
           const info = raw
             ? { title: raw.title, categories: raw.categories, mainGameItem: raw.mainGameItem || null }
@@ -488,8 +504,8 @@ async function syncLibrary(
           return info;
         } catch (error) {
           lastError = error;
-          if (!error.retryable || attempt === 2) break;
-          await sleepAbortable(retryBaseMs * (attempt + 1), signal);
+          if (!error.retryable || attempt === EPIC_CATALOG_ATTEMPTS - 1) break;
+          await sleepAbortable(retryBaseMs * (attempt + 1), itemSignal);
         }
       }
       throw lastError;
@@ -497,11 +513,14 @@ async function syncLibrary(
     epicCatalogInFlight.set(key, pending);
     return pending;
   };
-  await pool(candidates, 6, async candidate => {
+  await pool(candidates, EPIC_CATALOG_CONCURRENCY, async (candidate, itemSignal) => {
     try {
-      candidate.info = await fetchInfo(candidate.namespace, candidate.catalogId);
+      candidate.info = await fetchInfo(candidate.namespace, candidate.catalogId, itemSignal);
     } catch (error) {
-      if (signal?.aborted || error.aborted) throw error;
+      if (signal?.aborted || itemSignal?.aborted || error.aborted) {
+        if (!error.aborted) throw storeError("Account operation cancelled.", { aborted: true });
+        throw error;
+      }
       // auth/contract failures must abort the sync so the user reconnects, not become warnings
       if (error.reauth || error.fatal) throw error;
       candidate.error = error;
@@ -514,7 +533,8 @@ async function syncLibrary(
     if (candidate.error || !candidate.info) {
       const previous = prevById.get(candidate.id);
       if (previous) games.push(previous);
-      failedLookups++;
+      // only failed requests warn; permanently absent/delisted catalog bundles stay silent
+      if (candidate.error) failedLookups++;
       continue;
     }
     if (!isEpicGame(candidate.info)) continue;

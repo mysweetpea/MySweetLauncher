@@ -100,6 +100,7 @@ test("owned games import into their Store category with installed / not-installe
     detectInstalled: store => (store === "steam" ? new Set(["620"]) : new Set()),
   });
   assert.equal(again.imported, 0);
+  assert.equal(again.importedIds.length, 0, "a no-op refresh marks nothing new");
   assert.equal(again.existing, 4);
   assert.equal(again.wishlistAdded, 0);
   assert.equal(again.playtimeChanged, 0);
@@ -107,7 +108,7 @@ test("owned games import into their Store category with installed / not-installe
 
 test("a game owned on two stores stays installed when either copy is installed", async t => {
   const db = freshDb(t);
-  await importFromAccounts({
+  const linkedSummary = await importFromAccounts({
     db,
     library,
     importer,
@@ -127,6 +128,7 @@ test("a game owned on two stores stays installed when either copy is installed",
     settings: {},
     detectInstalled: store => (store === "steam" ? new Set(["620"]) : new Set()),
   });
+  assert.equal(linkedSummary.importedIds.length, 1, "only the newly created row is marked new");
   // Portal 2 was matched by name: the Epic owned entry links to the same game row
   const games = library.listGames(db).filter(game => game.name === "Portal 2");
   assert.equal(games.length, 1, "one library row for both stores");

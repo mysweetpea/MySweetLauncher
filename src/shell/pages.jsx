@@ -382,6 +382,11 @@ function StoreAccountsCard() {
                   {account.error}
                 </span>
               )}
+              {account.warning && (
+                <span className="hint" data-testid={`store-account-${store}-warning`}>
+                  {account.warning}
+                </span>
+              )}
               <LauncherImportToggle
                 store={store}
                 label={label}

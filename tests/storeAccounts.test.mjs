@@ -92,8 +92,8 @@ test("aborting a manual refresh cancels the store jobs and skips the owned fold"
   const result = await pending;
   globalThis.__hangEpic = false;
   assert.equal(result.aborted, true);
-  assert.equal(result.refreshed, 0);
-  assert.deepEqual(calls, ["refresh:epic", "cancel:epic", "cancel:gog"]);
+  assert.equal(result.refreshed, 1, "GOG finished before the abort; Epic was cancelled");
+  assert.deepEqual(calls, ["refresh:epic", "refresh:gog", "cancel:epic", "cancel:gog"]);
   assert.ok(!calls.includes("import:"), "no fold after abort");
 });
 

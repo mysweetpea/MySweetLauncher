@@ -234,8 +234,11 @@ export default function Layout() {
         // otherwise just fold the cached vault (restores deleted owned entries); both fold once
         const startupStoreWork = autoRefreshStoreAccounts(settings)
           .then(result => {
-            surfaceProblems("Store accounts sync failed", result && result.errors);
-            surfaceProblems("Store catalog checks incomplete", result && result.warnings);
+            const problems = [
+              ...(Array.isArray(result && result.errors) ? result.errors : []),
+              ...(Array.isArray(result && result.warnings) ? result.warnings : []),
+            ];
+            surfaceProblems("Store accounts sync failed", problems);
           })
           .catch(error => {
             if (!disposed) setLibraryNotice(`Store accounts sync failed — ${(error && error.message) || String(error)}`);

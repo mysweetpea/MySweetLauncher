@@ -140,7 +140,14 @@ function localDate() {
  */
 export async function refreshConnectedStoreAccounts(signal) {
   const state = await storeAccountsState();
-  const connected = (state.accounts || []).filter(account => account.connected && !account.busy);
+  const rows = Array.isArray(state.accounts) ? state.accounts : [];
+  const connected = rows.filter(account => account.connected && !account.busy);
+  const errors = [];
+  const warnings = [];
+  if (state && state.error) errors.push(`store accounts: ${state.error}`);
+  for (const account of rows) {
+    if (account.connected && account.busy) warnings.push(`${account.store}: refresh already running — skipped`);
+  }
   const api = storeApi();
   const cancelAll = () => {
     for (const account of connected) {
@@ -157,34 +164,36 @@ export async function refreshConnectedStoreAccounts(signal) {
     else signal.addEventListener("abort", cancelAll, { once: true });
   }
   let refreshed = 0;
-  const errors = [];
-  const warnings = [];
   let aborted = Boolean(signal && signal.aborted);
   try {
-    for (const account of connected) {
-      if (signal && signal.aborted) {
-        aborted = true;
-        break;
-      }
-      try {
-        const data = unwrap(await api.refresh(account.store), "Could not refresh the store account");
-        // partial Epic catalog failures come back as per-account warnings (not thrown)
-        for (const row of Array.isArray(data && data.accounts) ? data.accounts : []) {
-          if (row && row.store === account.store && row.error) warnings.push(`${row.store}: ${row.error}`);
+    // stores use isolated sessions, so refresh them in parallel; one failure never blocks the rest
+    const outcomes = await Promise.all(
+      connected.map(async account => {
+        if (signal && signal.aborted) return { aborted: true };
+        try {
+          const data = unwrap(await api.refresh(account.store), "Could not refresh the store account");
+          const notes = [];
+          for (const row of Array.isArray(data && data.accounts) ? data.accounts : []) {
+            if (row && row.store === account.store && row.error) notes.push(`${row.store}: ${row.error}`);
+          }
+          // partial Epic catalog failures come back as per-account warnings (not thrown)
+          return { ok: true, notes };
+        } catch (error) {
+          if (signal && signal.aborted) return { aborted: true };
+          return { error: `${account.store}: ${(error && error.message) || String(error)}` };
         }
+      })
+    );
+    for (const outcome of outcomes) {
+      if (outcome.aborted) aborted = true;
+      else if (outcome.ok) {
         refreshed++;
-      } catch (error) {
-        if (signal && signal.aborted) {
-          aborted = true;
-          break;
-        }
-        errors.push(`${account.store}: ${(error && error.message) || String(error)}`);
-      }
+        warnings.push(...outcome.notes);
+      } else if (outcome.error) errors.push(outcome.error);
     }
   } finally {
     if (signal) signal.removeEventListener("abort", cancelAll);
   }
-  // one owned fold for all stores (and the vault-only restore when nothing is connected)
   const owned = aborted ? null : await foldOwned(errors);
   return { refreshed, errors, warnings, owned, aborted };
 }

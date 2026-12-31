@@ -7,12 +7,14 @@ const { LOGIN, ROOTS, allowedNavigation, steamIdentity, request, epicToken, sync
 function createAccountManager({ vault, makeSession, authenticate, openExternal, playtime }) {
   const jobs = new Map();
   const errors = new Map();
+  const warnings = new Map();
   function state() {
     return { secureStorage: vault.available(), accounts: STORES.map(store => {
       let record;
       try { record = vault.read(store); } catch { errors.set(store, "Saved account could not be unlocked. Unlock your system keyring or disconnect and reconnect."); }
       return { store, connected: Boolean(record), displayName: record?.displayName || "",
         lastSync: record?.lastSync || null, busy: jobs.has(store), error: errors.get(store) || null,
+        warning: warnings.get(store) || null,
         games: (record?.games || []).map(({ id, name }) => {
           const played = playtime?.get(`${store}:${id}`);
           return { id, name, store, ...(played && { playTime: played.playTime,
@@ -29,6 +31,7 @@ function createAccountManager({ vault, makeSession, authenticate, openExternal, 
     const controller = new AbortController();
     jobs.set(store, controller);
     errors.delete(store);
+    warnings.delete(store);
     let session;
     try {
       let record = connect ? null : vault.read(store);
@@ -53,7 +56,7 @@ function createAccountManager({ vault, makeSession, authenticate, openExternal, 
         lastSync: new Date().toISOString(), cookies: store === "epic" ? [] : cookies,
         credential: result.credential || credential || null });
       if (Array.isArray(result.warnings) && result.warnings.length) {
-        errors.set(store, `Warning: ${result.warnings.join("; ")}`);
+        warnings.set(store, result.warnings.join("; "));
       }
     } catch (error) {
       if (!controller.signal.aborted) errors.set(store, error.message);
@@ -69,6 +72,7 @@ function createAccountManager({ vault, makeSession, authenticate, openExternal, 
     jobs.get(store)?.abort();
     vault.remove(store);
     errors.delete(store);
+    warnings.delete(store);
     return state();
   }
   async function openGame(store, id) {

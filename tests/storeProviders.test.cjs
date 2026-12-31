@@ -72,3 +72,88 @@ test("epic sync fetches catalog metadata with bounded concurrency, caches titles
   const catalogSecond = calls.filter(u => u.includes("catalog-public-service")).length - catalogFirst;
   assert.equal(catalogSecond, 3, "only the uncached failed id is re-fetched (3 attempts)");
 });
+
+
+test("epic sync rejects on auth failure instead of degrading to a warning", async () => {
+  prov.resetEpicCatalogCache();
+  const records = [
+    { appName: "App1", namespace: "nsauth", catalogItemId: "catauth", sandboxType: "PUBLIC" },
+  ];
+  const session = {
+    cookies: { get: async () => [] },
+    fetch: async url => {
+      if (String(url).includes("library-service")) {
+        return new Response(JSON.stringify({ records, responseMetadata: { nextCursor: null } }), { status: 200 });
+      }
+      return new Response("denied", { status: 401 });
+    },
+  };
+  const token = { accessToken: "t", refreshToken: "r", expiresAt: Date.now() + 3600_000, accountId: "acct", displayName: "Me" };
+  await assert.rejects(
+    () => prov.syncLibrary("epic", session, token, undefined, async () => {}, [], { retryBaseMs: 1 }),
+    /expired or access was denied/
+  );
+});
+
+test("epic sync rejects when aborted mid-flight and stops issuing catalog requests", async () => {
+  prov.resetEpicCatalogCache();
+  const records = Array.from({ length: 12 }, (_, i) => ({
+    appName: `App${i}`,
+    namespace: `nsab${i}`,
+    catalogItemId: `catab${i}`,
+    sandboxType: "PUBLIC",
+  }));
+  let catalogCalls = 0;
+  const session = {
+    cookies: { get: async () => [] },
+    fetch: async (url, options = {}) => {
+      if (String(url).includes("library-service")) {
+        return new Response(JSON.stringify({ records, responseMetadata: { nextCursor: null } }), { status: 200 });
+      }
+      catalogCalls++;
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(resolve, 200);
+        options.signal?.addEventListener("abort", () => {
+          clearTimeout(timer);
+          reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+        });
+      });
+      return new Response("{}", { status: 200 });
+    },
+  };
+  const token = { accessToken: "t", refreshToken: "r", expiresAt: Date.now() + 3600_000, accountId: "acct", displayName: "Me" };
+  const controller = new AbortController();
+  const pending = prov.syncLibrary("epic", session, token, controller.signal, async () => {}, [], { retryBaseMs: 1 });
+  await new Promise(resolve => setTimeout(resolve, 30));
+  controller.abort();
+  await assert.rejects(() => pending, /cancelled/i);
+  const callsAtAbort = catalogCalls;
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(catalogCalls, callsAtAbort, "no new catalog requests after abort");
+});
+
+
+test("epic sync still filters DLC and non-game catalog items without includeDLCDetails", async () => {
+  prov.resetEpicCatalogCache();
+  const records = [
+    { appName: "DlcApp", namespace: "nsdlc", catalogItemId: "dlc1", sandboxType: "PUBLIC" },
+    { appName: "AssetApp", namespace: "nsdlc", catalogItemId: "asset1", sandboxType: "PUBLIC" },
+  ];
+  const session = {
+    cookies: { get: async () => [] },
+    fetch: async url => {
+      if (String(url).includes("library-service")) {
+        return new Response(JSON.stringify({ records, responseMetadata: { nextCursor: null } }), { status: 200 });
+      }
+      const id = new URL(String(url)).searchParams.get("id");
+      const info =
+        id === "dlc1"
+          ? { title: "Some DLC", categories: [{ path: "dlc" }], mainGameItem: { id: "parent" } }
+          : { title: "Unreal Asset", categories: [{ path: "assets" }], mainGameItem: null };
+      return new Response(JSON.stringify({ [id]: info }), { status: 200 });
+    },
+  };
+  const token = { accessToken: "t", refreshToken: "r", expiresAt: Date.now() + 3600_000, accountId: "acct", displayName: "Me" };
+  const result = await prov.syncLibrary("epic", session, token, undefined, async () => {}, [], { retryBaseMs: 1 });
+  assert.deepEqual(result.games, []);
+});
