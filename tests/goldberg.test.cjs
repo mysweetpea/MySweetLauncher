@@ -292,6 +292,12 @@ test("goldberg: detectGogBuild names GOG Galaxy vs GOG offline builds without bl
   fs.renameSync(path.join(ue64, "Galaxy64.dll"), path.join(ue64, "galaxy.dll"));
   assert.equal(goldberg.detectGogBuild(ue64, ue64, "Game.exe"), "galaxy");
 
+  const unity64 = path.join(dir, "unity64");
+  fs.mkdirSync(path.join(unity64, "Game_Data", "Plugins", "x86_64"), { recursive: true });
+  fs.writeFileSync(path.join(unity64, "goggame-123.info"), "{}");
+  fs.writeFileSync(path.join(unity64, "Game_Data", "Plugins", "x86_64", "Galaxy64.dll"), "dll");
+  assert.equal(goldberg.detectGogBuild(unity64, unity64, "Game.exe"), "galaxy");
+
   // GOG legacy offline wrapper build (SPORE layout: goggame info in root, exe in SporebinEP1, no Galaxy.dll)
   const offline = path.join(dir, "spore");
   fs.mkdirSync(path.join(offline, "SporebinEP1"), { recursive: true });
