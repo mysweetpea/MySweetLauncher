@@ -171,6 +171,9 @@ function prepare(_event, gameId) {
         : "This game uses a Ubisoft Connect R1 emulator (Mini_Uplay), not Steam achievements — a Goldberg Steam switch would track nothing."
     );
   }
+  if (detectedNow && detectedNow.emulator === "sovereign") {
+    throw new Error("This game uses the SOVEREIGN emulator, which records achievements already — a Goldberg switch would stack a second emulator over it.");
+  }
   if (gameRunning(t.exeDir)) {
     throw new Error("Close the game first — its files are in use while it is running.");
   }

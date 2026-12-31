@@ -374,6 +374,7 @@ function buildPlan() {
       gameId: row.id,
       name: row.name,
       appDir,
+      exeDir: row.executable ? path.dirname(row.executable) : "",
       appid,
       expectedAppid,
       detectedAppid,
@@ -597,6 +598,7 @@ function tick({ force = false } = {}) {
                 home,
                 appid: entry.appid,
                 gameDir: entry.appDir,
+                exeDir: entry.exeDir,
                 uplayDirs: entry.uplayDirs,
                 emulator: entry.emulator,
               });

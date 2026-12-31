@@ -779,6 +779,10 @@ test("achievements: detectEmulator finds SOVEREIGN and parseStateFile reads its 
     ]);
     const files = ach.stateFiles({ prefix: "", home: "", appid: "1285190", gameDir: dir, uplayDirs: [], emulator: "sovereign" });
     assert.ok(files.some(file => file.kind === "sovereign" && file.path.endsWith("SOVEREIGN.ini")));
+    // working dir = game root while the exe (and ini) sit deeper: the exe dir candidate is included
+    const rootFiles = ach.stateFiles({ prefix: "", home: "", appid: "1285190", gameDir: root, exeDir: dir, uplayDirs: [], emulator: "sovereign" });
+    const rootPaths = rootFiles.filter(file => file.kind === "sovereign").map(file => file.path);
+    assert.ok(rootPaths.includes(path.join(dir, "SOVEREIGN.ini")));
     // the emulator DLL alone still identifies the family when the ini is gone
     fs.rmSync(path.join(dir, "SOVEREIGN.ini"));
     fs.writeFileSync(path.join(dir, "SOVEREIGN64.dll"), "MZ");

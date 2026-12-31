@@ -506,7 +506,7 @@ function uplaySaveDirs({ prefix, names, ids }) {
 }
 
 /** Candidate achievement state files for a game's prefix and native homedir. */
-function stateFiles({ prefix, home, appid, gameDir, uplayDirs, emulator }) {
+function stateFiles({ prefix, home, appid, gameDir, exeDir, uplayDirs, emulator }) {
   const id = String(appid || "");
   const files = [];
   const add = (filePath, kind) => files.push({ path: resolveStatePath(filePath), kind });
@@ -563,8 +563,12 @@ function stateFiles({ prefix, home, appid, gameDir, uplayDirs, emulator }) {
   if (gameDir && id) {
     // TENOKE keeps its achievement state next to the game (SteamData/user_stats.ini)
     add(path.join(gameDir, "SteamData", "user_stats.ini"), "tenoke");
-    // SOVEREIGN updates the [Achievements] flags in the ini that sits beside the exe
-    if (emulator === "sovereign") add(path.join(gameDir, "SOVEREIGN.ini"), "sovereign");
+    // SOVEREIGN updates the [Achievements] flags in the ini that sits beside the exe; the launch
+    // working dir may be the game root while the exe (and ini) live deeper (UE Binaries/Win64)
+    if (emulator === "sovereign") {
+      add(path.join(gameDir, "SOVEREIGN.ini"), "sovereign");
+      if (exeDir) add(path.join(exeDir, "SOVEREIGN.ini"), "sovereign");
+    }
   }
   if (home && id) {
     add(path.join(home, ".config", "Goldberg SteamEmu Saves", id, "achievements.json"), "goldberg");

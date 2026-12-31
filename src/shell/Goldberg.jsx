@@ -146,6 +146,7 @@ export function GoldBergCard({ gameId, onChanged }) {
   // switch tracks nothing there. LumaPlay stays switchable: those games still ship a Steam API.
   const ubisoftEmu = Boolean(uplayR2 || (status.emulator && status.emulator.id === "uplay_r1"));
   const onlineFix = Boolean(emulator && emulator.id === "onlinefix");
+  const sovereign = Boolean(emulator && emulator.id === "sovereign");
   const supportedSwitch = Boolean(
     active && !status.usingLoader && !status.tenokePending && emulator && emulator.id && emulator.id !== "goldberg"
   );
@@ -163,7 +164,7 @@ export function GoldBergCard({ gameId, onChanged }) {
       </p>
     ) : null;
   const cautionNote =
-    supportedSwitch && !ubisoftEmu && !onlineFix ? (
+    supportedSwitch && !ubisoftEmu && !onlineFix && !sovereign ? (
       <p className="muted-text gb-note" data-testid="goldberg-caution">
         This release is already tracked through {emulator.label}; switching to Goldberg is optional.
       </p>
@@ -173,7 +174,7 @@ export function GoldBergCard({ gameId, onChanged }) {
   else if (status.mode === "repair") prepareLabel = "Fix appid";
   else if (status.tenokePending) prepareLabel = "Finish Goldberg switch";
   else if (supportedSwitch) prepareLabel = "Switch to Goldberg anyway";
-  const canSwitch = !ubisoftEmu && !onlineFix;
+  const canSwitch = !ubisoftEmu && !onlineFix && !sovereign;
   const renderActionButtons = allowPrepare => (
     <>
       {allowPrepare && status.canPrepare && (
@@ -282,6 +283,11 @@ export function GoldBergCard({ gameId, onChanged }) {
           <p className="muted-text gb-note" data-testid="goldberg-hint">
             The Goldberg loader is installed but this TENOKE release still runs its own emulator DLL; tracking works
             through TENOKE. Finish the switch if you want Goldberg.
+          </p>
+        )}
+        {sovereign && (
+          <p className="muted-text gb-note" data-testid="goldberg-sovereign-note">
+            SOVEREIGN already records achievements for this release — it is left as is.
           </p>
         )}
         {onlineFix && (

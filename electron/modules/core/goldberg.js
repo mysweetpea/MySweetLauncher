@@ -162,6 +162,13 @@ function preparePolicy({
           : "This game uses a Ubisoft Connect R1 emulator (Mini_Uplay), not Steam achievements — a Goldberg Steam switch would track nothing.",
     });
   }
+  if (emulatorId === "sovereign") {
+    blockers.push({
+      code: "sovereign",
+      message:
+        "This game uses the SOVEREIGN emulator, which records achievements already — switching to Goldberg would stack a second emulator over it.",
+    });
+  }
   if (!payloadReady && mode !== "repair" && mode !== "already") {
     blockers.push({
       code: "payload",

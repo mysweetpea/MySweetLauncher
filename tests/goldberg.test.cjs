@@ -42,6 +42,10 @@ test("goldberg: preparePolicy reports blockers and the repair/finish modes", () 
   assert.equal(noPayload.canPrepare, false);
   assert.deepEqual(noPayload.blockers.map(item => item.code), ["payload"]);
 
+  const sovereign = goldberg.preparePolicy({ payloadReady: true, appid: "1285190", emulatorId: "sovereign" });
+  assert.equal(sovereign.canPrepare, false);
+  assert.deepEqual(sovereign.blockers.map(item => item.code), ["sovereign"]);
+
   const foreign = goldberg.preparePolicy({ payloadReady: true, appid: "1234", foreignBackup: true });
   assert.equal(foreign.canPrepare, false);
   assert.deepEqual(foreign.blockers.map(item => item.code), ["foreign-backup"]);
