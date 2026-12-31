@@ -127,27 +127,27 @@ function restorePolicy({ manifest, gameId = "", usingLoader = false }) {
 }
 
 /** Emulator families whose achievements a Goldberg Steam switch would break (code + message). */
-const EMULATOR_BLOCKERS = {
-  sovereign: {
+const EMULATOR_BLOCKERS = Object.freeze({
+  sovereign: Object.freeze({
     code: "sovereign",
     message:
       "This game uses the SOVEREIGN emulator, which records achievements already — switching to Goldberg would stack a second emulator over it.",
-  },
-  uplay_r2: {
+  }),
+  uplay_r2: Object.freeze({
     code: "uplay",
     message:
       "This game uses Ubisoft's Connect emulator (Goldberg Uplay R2), not Steam achievements — use the Uplay achievements switch on this card.",
-  },
-  uplay_r1: {
+  }),
+  uplay_r1: Object.freeze({
     code: "uplay",
     message:
       "This game uses a Ubisoft Connect R1 emulator (Mini_Uplay), not Steam achievements — a Goldberg Steam switch would track nothing.",
-  },
-};
+  }),
+});
 
 /** Blocker ({ code, message }) refusing a Goldberg switch for this emulator family, or null. */
 function emulatorBlocker(emulatorId) {
-  return EMULATOR_BLOCKERS[emulatorId] || null;
+  return Object.prototype.hasOwnProperty.call(EMULATOR_BLOCKERS, emulatorId) ? EMULATOR_BLOCKERS[emulatorId] : null;
 }
 
 /**
