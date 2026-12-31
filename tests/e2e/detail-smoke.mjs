@@ -933,6 +933,15 @@ async function main() {
   await page.waitForFunction(() => !document.querySelector('[data-testid="ach-menu"]'), null, { timeout: 4000 });
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-testid")), "ach-menu-btn", "Escape from row menu returns focus to its trigger");
 
+  // non-destructive row menu action keeps focus inside the checklist (no drop to <body> during async IPC)
+  await page.locator('[data-testid="ach-row"] [data-testid="ach-menu-btn"]').first().click();
+  await page.waitForSelector('[data-testid="ach-menu"]', { state: "visible", timeout: 4000 });
+  await page.locator('[data-testid="ach-menu"] button', { hasText: "Move down" }).click();
+  await page.waitForFunction(() => {
+    const a = document.activeElement;
+    return Boolean(a && a !== document.body && a.closest('[data-testid="ach-section"]'));
+  }, null, { timeout: 6000 });
+
   // reviews tab
   await page.locator('[data-testid="pnd-tab-reviews"]').click();
   await page.waitForSelector('[data-testid="pnd-review-summary"]', { timeout: 8000 });

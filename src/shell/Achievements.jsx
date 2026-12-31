@@ -1130,6 +1130,8 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
   const rowMenuRef = useRef(null);
   const rowMenuTriggerRef = useRef(null);
   const sectionRootRef = useRef(null);
+  const searchInputRef = useRef(null);
+  const focusReqRef = useRef(0);
   const menuOpenedAtRef = useRef(0);
   const filtersRef = useRef(null);
   const [segInd, setSegInd] = useState({ x: 0, w: 0, ready: false });
@@ -1165,6 +1167,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     setCsvNote("");
     setShowFiltered(false);
     setCollapsed({});
+    focusReqRef.current += 1;
   }, [gameId]);
 
   // close the row menu on outside press / Escape / Tab / scroll / resize, keeping focus sane
@@ -1441,6 +1444,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
   };
 
   const openRowMenu = (event, item) => {
+    focusReqRef.current += 1;
     rowMenuTriggerRef.current = event.currentTarget;
     menuOpenedAtRef.current = performance.now();
     const rect = event.currentTarget.getBoundingClientRect();
@@ -1538,13 +1542,39 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     setManageOpen(false);
   };
   const runRowMenuAction = async actionFn => {
+    const req = ++focusReqRef.current;
     const trigger = rowMenuTriggerRef.current;
+    // capture adjacent row menu buttons before the row can unmount (focus stays right where the row was)
+    const rowNode = trigger ? trigger.closest('[data-testid="ach-row"]') : null;
+    const siblingBtns = [];
+    if (rowNode) {
+      const nextBtn = rowNode.nextElementSibling ? rowNode.nextElementSibling.querySelector('[data-testid="ach-menu-btn"]') : null;
+      const prevBtn = rowNode.previousElementSibling ? rowNode.previousElementSibling.querySelector('[data-testid="ach-menu-btn"]') : null;
+      if (nextBtn) siblingBtns.push(nextBtn);
+      if (prevBtn) siblingBtns.push(prevBtn);
+    }
+    if (trigger) trigger.focus({ preventScroll: true });
     setMenu(null);
     await actionFn();
-    // let React commit the refreshed detail before checking whether the row is still mounted
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    if (trigger && trigger.isConnected) trigger.focus({ preventScroll: true });
-    else if (sectionRootRef.current) sectionRootRef.current.focus({ preventScroll: true });
+    // cancel if a newer menu/game action happened or the user moved focus somewhere else meanwhile
+    if (focusReqRef.current !== req) return;
+    if (document.querySelector('[data-testid="ach-menu"], [data-testid="ach-manage-menu"], [data-testid="ach-modal"]')) return;
+    if (document.activeElement && document.activeElement !== document.body && document.activeElement !== trigger) return;
+    let target = null;
+    if (trigger && trigger.isConnected) {
+      target = trigger;
+    } else {
+      for (const btn of siblingBtns) {
+        if (btn && btn.isConnected) {
+          target = btn;
+          break;
+        }
+      }
+      if (!target && searchInputRef.current) target = searchInputRef.current;
+      if (!target) target = sectionRootRef.current;
+    }
+    if (target) target.focus({ preventScroll: true });
   };
   const manageToggle = () => {
     menuOpenedAtRef.current = performance.now();
@@ -1552,6 +1582,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
       setManageOpen(false);
       return;
     }
+    focusReqRef.current += 1;
     const rect = manageBtnRef.current ? manageBtnRef.current.getBoundingClientRect() : null;
     if (rect) {
       const itemCount = (state.appid ? 2 : 0) + (state.retro ? 0 : 1) + 2;
@@ -1904,6 +1935,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
               type="search"
               placeholder="Search achievements"
               aria-label="Search achievements"
+              ref={searchInputRef}
               data-testid="ach-search"
               value={query}
               onChange={event => setQuery(event.target.value)}

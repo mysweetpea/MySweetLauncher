@@ -14351,7 +14351,12 @@ html[data-reduce-motion="true"] .ach-modal-backdrop .ach-modal .ach-flag-dot::af
   transition: none;
 }
 
-.ach-tab-surface .ach-detail:focus {
+.ach-tab-surface .ach-detail:focus:not(:focus-visible) {
   outline: none;
   box-shadow: none;
+}
+
+.ach-tab-surface .ach-detail:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 65%, transparent);
+  outline-offset: 2px;
 }
