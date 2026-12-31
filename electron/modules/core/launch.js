@@ -140,8 +140,8 @@ function resolveLaunchDirs(config = {}, { homedir = os.homedir(), requireExePath
 
 /**
  * Emulator detection roots shared by the watcher plan and the Goldberg card: the working dir when
- * it exists (else the exe dir), plus the exe dir when it differs (emulator markers can sit beside
- * the exe even when the launch working dir is elsewhere). One helper so card and watcher agree.
+ * it exists (else the exe dir), plus the exe dir when it sits *inside* that root (emulator markers
+ * can live beside a deeper exe, e.g. <game>/Binaries/Win64). One helper so card and watcher agree.
  */
 function emulatorScanRoots({ workDir = "", exeDir = "" } = {}) {
   const appDir = workDir && fs.existsSync(workDir) ? workDir : exeDir;

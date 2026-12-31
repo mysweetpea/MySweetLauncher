@@ -464,6 +464,9 @@ function prepare({ payload, gameDir, exeName, args = "", appid = "", previous = 
     throw new Error(`Goldberg payload is missing ${missing.join(", ")} — it ships with MySweetLauncher in binaries/goldberg`);
   }
   const files = [loaderName, ...PAYLOAD_FILES].filter(file => fs.existsSync(path.join(payload, file)));
+  // the other architecture's loader may be left over from an earlier switch — drop it, but track it
+  // in the backup/rollback set so restore puts it back
+  const staleLoaders = LOADERS.filter(name => name !== loaderName);
   const swaps = tenokeDllSwaps(gameDir);
   const existing = readBackupManifest(gameDir);
   if (existing && existing.gameId && gameId && existing.gameId !== gameId) {
@@ -472,7 +475,7 @@ function prepare({ payload, gameDir, exeName, args = "", appid = "", previous = 
     );
   }
   const hadManifest = Boolean(existing);
-  const touched = [...files, "ColdClientLoader.ini", ...swaps.map(pair => pair[0])];
+  const touched = [...files, "ColdClientLoader.ini", ...staleLoaders, ...swaps.map(pair => pair[0])];
   const snapshot = makeRollbackSnapshot(gameDir, touched);
   try {
     // snapshot whatever we are about to overwrite so the switch is reversible
@@ -482,6 +485,7 @@ function prepare({ payload, gameDir, exeName, args = "", appid = "", previous = 
       fs.copyFileSync(path.join(payload, file), path.join(gameDir, file));
       copied.push(file);
     }
+    for (const name of staleLoaders) fs.rmSync(path.join(gameDir, name), { force: true });
     const ini = path.join(gameDir, "ColdClientLoader.ini");
     fs.writeFileSync(ini, iniText({ exe: name, args, appid }));
     // TENOKE: put Valve's original steam_api(64).dll back in place so the game's Steam calls go through Goldberg
