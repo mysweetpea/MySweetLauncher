@@ -616,9 +616,12 @@ test("goldberg legacy top-level filesDir manifest compatibility (manifestTargetD
       files: [{ path: "steam_api64.dll", existed: true }, { path: "steam_settings/steam_appid.txt", existed: false }],
     }));
     assert.equal(goldberg.manifestTargetDir(goldberg.readBackupManifest(gameDir)), winDir);
+    // also append a gameDir entry before Restore (OCR collision regression): must not clobber legacy root/files copy
+    goldberg.recordBackup(gameDir, ["steam_api64.dll"], { targetDir: gameDir });
+    fs.writeFileSync(path.join(gameDir, "steam_api64.dll"), Buffer.from("NEW-EXE-DIR-OVERWRITE"));
     goldberg.restoreBackup(gameDir);
     assert.equal(fs.readFileSync(path.join(winDir, "steam_api64.dll")).equals(bridge), true, "legacy filesDir restored to winDir, not gameDir");
-    assert.equal(fs.existsSync(path.join(gameDir, "steam_api64.dll")), false);
+    assert.equal(fs.existsSync(path.join(gameDir, "steam_api64.dll")), false, "existed:false gameDir entry removed on restore");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

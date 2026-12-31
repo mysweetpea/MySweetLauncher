@@ -135,17 +135,10 @@ function readBackupManifest(gameDir) {
 }
 
 /** Remember the pre-Goldberg state of relPaths (once per path) before we write them. */
-function savedBackupWritePath(root, rel, filesDir, gameDir) {
-  if (filesDir === gameDir) return path.join(root, "files", rel);
+function savedBackupWritePath(root, rel, filesDir, gameDir, hasLegacyTopDir) {
+  if (filesDir === gameDir && !hasLegacyTopDir) return path.join(root, "files", rel);
   const tag = require("crypto").createHash("sha1").update(String(filesDir)).digest("hex").slice(0, 12);
   return path.join(root, "files-dirs", tag, rel);
-}
-
-function savedBackupReadPath(root, rel, filesDir, gameDir) {
-  const writePath = savedBackupWritePath(root, rel, filesDir, gameDir);
-  if (writePath !== path.join(root, "files", rel) && fs.existsSync(writePath)) return writePath;
-  const legacy = path.join(root, "files", rel);
-  return fs.existsSync(legacy) ? legacy : writePath;
 }
 
 /** Directory a standalone backup's schema/settings live in (reads per-entry dir and legacy top-level filesDir). */
@@ -178,12 +171,15 @@ function recordBackup(gameDir, relPaths, extra = {}) {
     if (!rel || seenIn.has(key)) continue;
     const target = path.join(filesDir, rel);
     const existed = fs.existsSync(target);
+    const item = { path: rel, existed };
     if (existed) {
-      const saved = savedBackupWritePath(root, rel, filesDir, gameDir);
+      const saved = savedBackupWritePath(root, rel, filesDir, gameDir, Boolean(manifest.filesDir));
       fs.mkdirSync(path.dirname(saved), { recursive: true });
       fs.copyFileSync(target, saved);
+      item.saved = path.relative(root, saved);
     }
-    manifest.files.push(filesDir !== gameDir || manifest.filesDir ? { path: rel, existed, dir: filesDir } : { path: rel, existed });
+    if (filesDir !== gameDir || manifest.filesDir) item.dir = filesDir;
+    manifest.files.push(item);
     seenIn.add(key);
     changed = true;
   }
@@ -434,7 +430,7 @@ function restoreBackup(gameDir) {
     if (!rel) continue;
     const target = path.join(entry.dir || manifest.filesDir || gameDir, rel);
     if (entry.existed) {
-      const saved = savedBackupReadPath(root, rel, entry.dir || manifest.filesDir || gameDir, gameDir);
+      const saved = entry.saved ? path.join(root, entry.saved) : path.join(root, "files", rel);
       if (fs.existsSync(saved)) {
         fs.mkdirSync(path.dirname(target), { recursive: true });
         fs.copyFileSync(saved, target);
@@ -1246,6 +1242,7 @@ module.exports = {
   preserveIdentity,
   backupRoot,
   readBackupManifest,
+  recordBackup,
   hasBackup,
   restoreBackup,
   tenokeDllSwaps,
