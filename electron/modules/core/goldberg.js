@@ -635,6 +635,18 @@ function setLoaderAppId(gameDir, appid) {
  * next to the loader so the emulator knows the achievement list (and our watcher
  * can pick the game up by appid). Existing files from the game are left alone.
  */
+/** Accepts either DB rows (api_name) or raw parseSteamSchemaHtml items (apiName). */
+function goldbergSchemaEntries(items) {
+  return (items || []).map(item => ({
+    name: item.apiName || item.api_name,
+    displayName: item.name || item.apiName || item.api_name,
+    description: item.description || "",
+    hidden: item.hidden ? 1 : 0,
+    icon: "",
+    icongray: "",
+  }));
+}
+
 function writeSteamSettings({ gameDir, appid = "", achievements = [], update = false, backup = true }) {
   const dir = path.join(gameDir, "steam_settings");
   const written = [];
@@ -656,15 +668,7 @@ function writeSteamSettings({ gameDir, appid = "", achievements = [], update = f
     writeItem("steam_settings/steam_appid.txt", `${appid}\n`);
   }
   if (achievements.length) {
-    const schema = achievements.map(item => ({
-      name: item.api_name,
-      displayName: item.name || item.api_name,
-      description: item.description || "",
-      hidden: item.hidden ? 1 : 0,
-      icon: "",
-      icongray: "",
-    }));
-    writeItem("steam_settings/achievements.json", JSON.stringify(schema, null, 2));
+    writeItem("steam_settings/achievements.json", JSON.stringify(goldbergSchemaEntries(achievements), null, 2));
   }
   return written;
 }
@@ -1043,6 +1047,7 @@ module.exports = {
   loaderInstalled,
   validExeName,
   writeSteamSettings,
+  goldbergSchemaEntries,
   normalizeSteamId,
   readExistingIdentity,
   readSteamLoginIdentity,

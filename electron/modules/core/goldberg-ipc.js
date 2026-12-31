@@ -364,13 +364,8 @@ async function prepare(_event, gameId) {
     achievements.upsertDefinitions(db, gameId, parsed.achievements, "steam");
     schemaState.recordSuccess(dbKv(db), gameId, { appid: String(appid), empty: false });
     try { require("./achievements-ipc").invalidatePlan(); } catch { /* watcher not running */ }
-    // parseSteamSchemaHtml items are camelCase ({ apiName, name, description, hidden })
-    goldbergDefs = parsed.achievements.map(item => ({
-      api_name: item.apiName,
-      name: item.name || item.apiName,
-      description: item.description || "",
-      hidden: item.hidden ? 1 : 0,
-    }));
+    // raw parseSteamSchemaHtml items ({ apiName, ... }) — writeSteamSettings accepts them directly
+    goldbergDefs = parsed.achievements;
   } else {
     goldbergDefs = db
       .prepare("SELECT api_name, name, description, hidden FROM achievements WHERE game_id = ? AND origin = 'steam' ORDER BY sort_order, id")

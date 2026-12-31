@@ -292,11 +292,16 @@ test("goldberg: writeSteamSettings overwrites stale schema/appid with backup and
   fs.writeFileSync(path.join(gameDir, "steam_settings", "achievements.json"), '[{"name":"STALE"}]');
 
   const defs = [{ api_name: "ACH_ONE", name: "One", description: "First", hidden: 0 }];
-  // fetched schema items (camelCase apiName) map to Goldberg rows with non-empty names
-  const fromFetched = [{ apiName: "ACH_FROM_STEAM", name: "Steam Name", description: "d", hidden: false }]
-    .map(item => ({ api_name: item.apiName, name: item.name || item.apiName, description: item.description || "", hidden: item.hidden ? 1 : 0 }));
-  assert.equal(fromFetched[0].api_name, "ACH_FROM_STEAM");
-  assert.ok(fromFetched.every(row => typeof row.api_name === "string" && row.api_name.length > 0));
+  // real writeSteamSettings path accepts raw camelCase schema items and writes valid names to disk
+  const camelDir = path.join(dir, "camel");
+  goldberg.writeSteamSettings({
+    gameDir: camelDir,
+    appid: "238460",
+    achievements: [{ apiName: "ACH_FROM_STEAM", name: "Steam Name", description: "d", hidden: false }],
+  });
+  const camelWritten = JSON.parse(fs.readFileSync(path.join(camelDir, "steam_settings", "achievements.json"), "utf8"));
+  assert.equal(camelWritten[0].name, "ACH_FROM_STEAM");
+  assert.equal(camelWritten[0].displayName, "Steam Name");
 
   // default (no update flag) leaves existing files alone
   assert.deepEqual(goldberg.writeSteamSettings({ gameDir, appid: "238460", achievements: defs }), []);
