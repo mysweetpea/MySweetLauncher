@@ -194,7 +194,7 @@ export function LibraryPage() {
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importingLibs, setImportingLibs] = useState(false);
-  const [view, setView] = useSetting("mspLibraryView", "grid");
+  const [view, setView, viewLoaded] = useSetting("mspLibraryView", "grid");
   const running = useLaunchState();
 
   const [search, setSearch] = useState("");
@@ -215,32 +215,42 @@ export function LibraryPage() {
   const [presetId, setPresetId] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [presetsReady, setPresetsReady] = useState(false);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selected, setSelected] = useState(() => new Set());
+  const [bulkMsg, setBulkMsg] = useState("");
+  const [dups, setDups] = useState(null);
+  const [recompOpen, setRecompOpen] = useState(false);
+  const [coverSize, setCoverSize, coverLoaded] = useSetting("mspCoverSize", "medium");
+  const [hideNames, setHideNames, namesLoaded] = useSetting("mspHideNames", false);
+  const settingsReady = viewLoaded && coverLoaded && namesLoaded;
   // list state that defines which rows the grid shows; an offset only makes sense when the list
   // looks the same as when the game was opened (filters/sort/search reset when the page remounts)
-  const listSig = JSON.stringify([search, statusId, platformId, genreId, tagId, showHidden, sort, dir, categoryId, presetId]);
+  const listSig = JSON.stringify([search, statusId, platformId, genreId, tagId, showHidden, sort, dir, categoryId, presetId, view, coverSize, hideNames]);
   const openGame = id => {
     const content = contentScroller();
     gridReturn = { key: location.key, top: content ? content.scrollTop : 0, sig: listSig };
     navigate(`/library/${id}`);
   };
   // Back from a detail route returns to the scroll offset this grid entry had, once the list
-  // state (incl. the async preset sort init) matches what it was when the game was opened; a
-  // mismatch drops the pending offset so it cannot resurface on a later matching list.
+  // state and layout settings match what they were when the game was opened; a mismatch drops
+  // the pending offset so it cannot resurface on a later matching list.
   useEffect(() => {
-    if (!loaded || !presetsReady || !gridReturn || gridReturn.key !== location.key) return;
+    if (!loaded || !presetsReady || !settingsReady || !gridReturn || gridReturn.key !== location.key) return;
     const saved = gridReturn;
     gridReturn = null;
     if (saved.sig !== listSig) return; // different list → the return starts at the top
     const content = contentScroller();
-    if (content) content.scrollTop = saved.top;
-  }, [loaded, presetsReady, location.key, listSig]);
-  const [selectMode, setSelectMode] = useState(false);
-  const [selected, setSelected] = useState(() => new Set());
-  const [bulkMsg, setBulkMsg] = useState("");
-  const [dups, setDups] = useState(null);
-  const [recompOpen, setRecompOpen] = useState(false);
-  const [coverSize, setCoverSize] = useSetting("mspCoverSize", "medium");
-  const [hideNames, setHideNames] = useSetting("mspHideNames", false);
+    if (!content) return;
+    let tries = 0;
+    const apply = () => {
+      content.scrollTop = saved.top;
+      if (Math.abs(content.scrollTop - saved.top) > 8 && tries < 10) {
+        tries += 1;
+        requestAnimationFrame(apply);
+      }
+    };
+    apply();
+  }, [loaded, presetsReady, settingsReady, location.key, listSig]);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [displayOpen, setDisplayOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);

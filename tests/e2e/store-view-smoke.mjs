@@ -195,7 +195,7 @@ async function main() {
       { key: NEW_MARKS_KEY, eventName: NEW_MARKS_EVENT, ids: [installedId, ownedId] }
     );
     await page.waitForSelector('[data-testid="hub-col-store:Steam-new"]', { timeout: 5000 });
-    assert.match(await page.textContent('[data-testid="hub-col-store:Steam-new"]'), /2 new/);
+    assert.equal((await page.textContent('[data-testid="hub-col-store:Steam-new"]')).trim(), "2 new");
 
     // LMB expands the collection's game tiles inline under the store row, without navigating.
     await storeCard.click();

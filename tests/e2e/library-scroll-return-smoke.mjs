@@ -105,7 +105,7 @@ async function main() {
     ({ app, page } = await launch());
     // a normal laptop-sized window so the grid is taller than the viewport
     await app.evaluate(({ BrowserWindow }) => {
-      const win = BrowserWindow.getAllWindows().find(item => item.isVisible()) || BrowserWindow.getAllWindows()[0];
+      const win = BrowserWindow.getAllWindows().find(item => item.mspMainWindow) || BrowserWindow.getAllWindows()[0];
       if (win) win.setSize(1400, 860);
     });
     await page.waitForSelector('[data-testid="pnl-page"]', { timeout: 60000 });
