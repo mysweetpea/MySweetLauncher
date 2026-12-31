@@ -19,6 +19,7 @@ const ach = require("./achievements");
 const schemaState = require("./achievement-schema");
 const consoleAch = require("./consoleAchievements");
 const { activeOwnPrefixRoot, parsePrefixSets } = require("./prefixPaths");
+const { expandHome } = require("./launch");
 const overlay = require("./overlay-host");
 const toastIcons = require("./toast-icons");
 const { getMainWindow, isOverlayWindow } = require("./window-identity");
@@ -331,8 +332,10 @@ function buildPlan() {
   for (const row of rows) {
     const appDir = row.working_dir || (row.executable ? path.dirname(row.executable) : "");
     if (!appDir || !fs.existsSync(appDir)) continue;
+    const homedir = os.homedir();
     const exeRaw = row.executable || "";
-    const exePath = exeRaw ? path.resolve(appDir, exeRaw.replace(/^~(?=$|[\\/])/, os.homedir())) : "";
+    const exeBase = row.working_dir ? path.resolve(homedir, expandHome(String(row.working_dir), homedir)) : homedir;
+    const exePath = exeRaw ? path.resolve(exeBase, expandHome(exeRaw, homedir)) : "";
     const exeDir = exePath ? path.dirname(exePath) : "";
     let detected = null;
     try {
@@ -342,9 +345,10 @@ function buildPlan() {
     }
     // the launch working dir can be the game root while the emulator files live beside the exe;
     // a weak steam_appid.txt alone yields emulator "unknown", which the exe dir may still improve
+    const exeUnderAppDir = Boolean(exeDir) && !path.relative(path.resolve(appDir), path.resolve(exeDir)).startsWith("..");
     if (
       (!detected || detected.emulator === "unknown") &&
-      exeDir &&
+      exeUnderAppDir &&
       path.resolve(exeDir) !== path.resolve(appDir) &&
       fs.existsSync(exeDir)
     ) {
