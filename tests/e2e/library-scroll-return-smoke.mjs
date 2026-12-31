@@ -75,9 +75,11 @@ async function main() {
     ({ app, page } = await launch());
     await page.waitForSelector('[data-testid="pnl-page"]', { timeout: 60000 });
     await page.evaluate(async () => {
-      for (let i = 1; i <= 96; i += 1) {
-        await window.electron.msp.library.create({ name: `Scroll Game ${String(i).padStart(2, "0")}`, platform: "PC" });
-      }
+      await Promise.all(
+        Array.from({ length: 96 }, (_, index) =>
+          window.electron.msp.library.create({ name: `Scroll Game ${String(index + 1).padStart(2, "0")}`, platform: "PC" })
+        )
+      );
     });
     await app.close();
     app = null;

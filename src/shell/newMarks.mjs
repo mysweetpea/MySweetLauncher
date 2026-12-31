@@ -6,7 +6,6 @@
  * opening the collection marks them seen there only (other collections keep their own badge).
  */
 export const NEW_MARKS_KEY = "msp:newMarks:v1";
-const KEY = NEW_MARKS_KEY;
 export const NEW_MARKS_EVENT = "msp:new-marks";
 const MAX_GAMES = 200;
 
@@ -16,7 +15,7 @@ function fresh() {
 
 export function readNewMarks() {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) || "null");
+    const raw = JSON.parse(localStorage.getItem(NEW_MARKS_KEY) || "null");
     if (raw && typeof raw === "object" && raw.games && typeof raw.games === "object") {
       return { games: raw.games, seen: raw.seen && typeof raw.seen === "object" ? raw.seen : {} };
     }
@@ -28,7 +27,7 @@ export function readNewMarks() {
 
 function write(state) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(state));
+    localStorage.setItem(NEW_MARKS_KEY, JSON.stringify(state));
   } catch {
     // storage full or blocked: the badge just won't persist
   }
@@ -39,6 +38,15 @@ function write(state) {
       // no window (tests)
     }
   }
+}
+
+/** Fresh marks state with the given game ids stamped now (payload builder shared with tests). */
+export function newMarksPayload(ids, now = Date.now()) {
+  const games = {};
+  for (const id of new Set((Array.isArray(ids) ? ids : [ids]).filter(id => typeof id === "string" && id))) {
+    games[id] = now;
+  }
+  return { games, seen: {} };
 }
 
 /** Mark freshly added/imported game ids as new. */

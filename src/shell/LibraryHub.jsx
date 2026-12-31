@@ -838,7 +838,9 @@ export default function LibraryHub({
   };
   // Left-click a collection card: expand its games inline under the row; right-click opens it.
   const [peekKey, setPeekKey] = useState(() => initialPeekKey || null);
-  const skipRevealRef = useRef(initialPeekKey != null);
+  // a tray restored after closing a detail keeps its place — skip the auto-reveal for that key
+  // (keyed, not a one-shot flag: StrictMode runs mount effects twice in development)
+  const restoredPeekRef = useRef(initialPeekKey || null);
   const togglePeek = key => {
     const closing = peekKey === key;
     setPeekKey(closing ? null : key);
@@ -1413,12 +1415,11 @@ export default function LibraryHub({
     return () => document.body.classList.remove("has-inline-view");
   }, [inlineOpen]);
   useEffect(() => {
-    if (!peekKey) return undefined;
-    // a tray restored after closing a detail is already where the user left it — don't yank the scroll
-    if (skipRevealRef.current) {
-      skipRevealRef.current = false;
+    if (!peekKey) {
+      restoredPeekRef.current = null;
       return undefined;
     }
+    if (restoredPeekRef.current === peekKey) return undefined;
     const raf = requestAnimationFrame(() => {
       const scroller = scrollRef.current;
       const panel = scroller?.querySelector(".hub-inline-view");
