@@ -391,8 +391,6 @@ function buildPlan() {
       appDir,
       exeDir,
       appid,
-      expectedAppid,
-      detectedAppid,
       // A launch pointing at another game's exe (or a leftover crack) can advertise a different appid;
       // never read that emulator's achievements into this game. The product-id-matched Uplay emulators
       // (uplay_r2/uplay_r1) are exempt — their folders are picked by achievement match, not appid.
@@ -1006,7 +1004,8 @@ async function refresh(gameId, appid) {
       try {
         ach.writeEmulatorOverride(db, gameId, { emulator: emulatorOverride.emulator, statePath: emulatorOverride.statePath });
       } catch {
-        // the pinned state file may have moved — dropping the stale appid pin must not break refresh
+        // the pinned state file moved — drop the whole override so the stale appid pin cannot win
+        ach.writeEmulatorOverride(db, gameId, null);
       }
     }
     ach.setAchievementMeta(db, gameId, { provider: "steam", sourceId: clean, excluded: false });

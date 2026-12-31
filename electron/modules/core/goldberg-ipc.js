@@ -122,7 +122,8 @@ function status(_event, gameId) {
   const active = Boolean(emulator && emulator.supported);
   const expectedAppid = steamAppidFor(db, game, t.exeDir);
   const detectedAppid = emulator && emulator.appid ? String(emulator.appid) : detected && detected.appid ? String(detected.appid) : "";
-  const appidMismatch = Boolean(expectedAppid && detectedAppid && expectedAppid !== detectedAppid);
+  // buildPlan exempts any pinned override from the detection mismatch, so the card says the same
+  const appidMismatch = !override && Boolean(expectedAppid && detectedAppid && expectedAppid !== detectedAppid);
   const emulatorFamilies = achievements.emulatorFamilyOptions();
   // the switch gate follows the effective family (same inputs prepare() passes to switchGateFamily)
   const gateFamily = goldberg.switchGateFamily({
@@ -224,7 +225,7 @@ function prepare(_event, gameId) {
         );
       }
       goldberg.setLoaderAppId(t.exeDir, expectedAppid);
-        kickWatcher();
+      kickWatcher();
       return {
         ok: true,
         repaired: true,
@@ -305,8 +306,6 @@ function prepare(_event, gameId) {
       },
     }, { automatic: true, overrideFields: ["launchConfig"] });
     goldberg.discardRollback(result.rollback);
-    // any pinned family/state file would shadow the Goldberg config installed above
-    if (overrideNow) achievements.writeEmulatorOverride(db, gameId, null);
   } catch (error) {
     // Undo the exact files prepare touched (even when an older backup existed), then drop a backup
     // manifest created by this run so the folder matches the untouched launch config again.
@@ -326,12 +325,16 @@ function prepare(_event, gameId) {
     }
     throw error;
   }
-  try {
-    // let the achievement watcher pick the game up right away (goldberg appid + prefix state files)
-    require("./achievements-ipc").tick({ force: true });
-  } catch {
-    // watcher not running — the 60 s plan rebuild will notice the ColdClientLoader.ini anyway
+  // any pinned family/state file would shadow the Goldberg config just installed; safe to fail
+  if (overrideNow) {
+    try {
+      achievements.writeEmulatorOverride(db, gameId, null);
+    } catch {
+      // leave it — the user can clear it from the card
+    }
   }
+  // let the achievement watcher pick the game up right away (goldberg appid + prefix state files)
+  kickWatcher();
   return {
     ok: true,
     loader: result.loader,
@@ -378,7 +381,7 @@ function restore(_event, gameId) {
     if (prev.workingDir !== undefined && prev.workingDir !== null) next.workingDir = prev.workingDir;
   }
   library.updateGame(db, gameId, { launchConfig: next }, { automatic: true, overrideFields: ["launchConfig"] });
-    kickWatcher();
+  kickWatcher();
   return { ok: true, restored: result.restored, removed: result.removed, message: "Original emulator files restored." };
 }
 
@@ -405,20 +408,28 @@ function uplayStatus(_event, gameId) {
 function uplayEnable(_event, gameId) {
   const { gameDir, definitions } = uplayTarget(gameId);
   const result = uplay.enable({ gameDir, definitions });
-    kickWatcher();
+  kickWatcher();
   return { ...result, status: uplay.status({ gameDir, definitions }) };
 }
 
 /** Save (or clear) the game's manual emulator override, then re-read the card status. */
-function setOverride(_event, gameId, override) {
+async function setOverride(_event, gameId, override) {
   const db = msp.getDb();
   const game = library.getGame(db, gameId);
   if (!game) throw new Error("Game not found");
   if (override !== null && override !== undefined && typeof override !== "object") {
     throw new Error("Invalid emulator override payload.");
   }
-  achievements.writeEmulatorOverride(db, gameId, override || null);
-    kickWatcher();
+  const saved = achievements.writeEmulatorOverride(db, gameId, override || null);
+  if (saved && saved.appid) {
+    // fetch the schema for the pinned appid now, else the watcher defers state parsing 5 minutes
+    try {
+      await require("./achievements-ipc").refresh(gameId);
+    } catch {
+      // offline or no schema — the watcher falls back on its own
+    }
+  }
+  kickWatcher();
   return status(null, gameId);
 }
 

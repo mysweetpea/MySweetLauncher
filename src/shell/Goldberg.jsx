@@ -84,9 +84,11 @@ export function GoldBergCard({ gameId, onChanged }) {
       setOvMessage(payload ? "Override saved — the watcher re-reads this game." : "Override cleared — back to automatic detection.");
       if (onChanged) onChanged();
     } catch (e) {
-      if (gameIdRef.current === gameId) setOvError(e.message || String(e));
+      if (gameIdRef.current === gameId) {
+        setOvError(String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ""));
+      }
     } finally {
-      setOvBusy(false);
+      if (gameIdRef.current === gameId) setOvBusy(false);
     }
   };
 
@@ -263,9 +265,10 @@ export function GoldBergCard({ gameId, onChanged }) {
   );
   // a game launched through our Goldberg loader always writes Goldberg saves — no family picker
   const emulatorFamilies = status.usingLoader ? [] : (status.emulatorFamilies || []).filter(item => item && item.id);
-  let ovButtonLabel = status.override ? "Clear override" : "Save override";
-  if (ovBusy) ovButtonLabel = "Saving…";
-  else if (ovEmulator) ovButtonLabel = "Save override";
+  const isClearing = Boolean(status.override) && !ovEmulator;
+  let ovButtonLabel = "Save override";
+  if (ovBusy) ovButtonLabel = isClearing ? "Clearing…" : "Saving…";
+  else if (isClearing) ovButtonLabel = "Clear override";
   const overrideBox =
     emulatorFamilies.length ? (
       <div className="gb-override" data-testid="gb-override">
@@ -369,12 +372,11 @@ export function GoldBergCard({ gameId, onChanged }) {
       <div className="card gb-card" data-testid="goldberg-card">
         <div className="gb-head">
           <h2 className="card-title">Steam emulator</h2>
-          <span className="gb-pill is-on" data-testid="goldberg-state">Active · {status.override ? emulator.label : "Goldberg"}</span>
+          <span className="gb-pill is-on" data-testid="goldberg-state">Active · Goldberg</span>
         </div>
         <p className="muted-text" data-testid="goldberg-state-text">
-          {status.override
-            ? `This game runs through the ColdClientLoader (${status.exeName}); the watcher follows the pinned ${emulator.label} emulator.`
-            : `This game launches through the Goldberg Steam emulator (${status.exeName}). Achievements unlock into Goldberg's own saves and the watcher tracks them automatically.`}
+          This game launches through the Goldberg Steam emulator ({status.exeName}). Achievements unlock into Goldberg's
+          own saves and the watcher tracks them automatically.
         </p>
         {status.appidMismatch && (
           <p className="muted-text gb-note" data-testid="goldberg-mismatch">
@@ -392,7 +394,6 @@ export function GoldBergCard({ gameId, onChanged }) {
         {blockerNote}
         {alerts}
         {(status.canPrepare || status.backup) && <div className="gb-actions">{renderActionButtons(true)}</div>}
-        {overrideBox}
       </div>
     );
   }
