@@ -1023,10 +1023,8 @@ test("inferEmulatorSource fills family/appid/state file from emulator files, fol
     fs.mkdirSync(win64, { recursive: true });
     fs.writeFileSync(path.join(win64, "steam_api64.rne"), "MZ");
     fs.writeFileSync(path.join(win64, "steam_emu.ini"), "-RUNE- banner\n[Settings]\nAppId=668580\n");
-    assert.deepEqual(
-      { emulator: ach.inferEmulatorSource(path.join(win64, "steam_emu.ini")).emulator, appid: ach.inferEmulatorSource(path.join(win64, "steam_emu.ini")).appid },
-      { emulator: "rune", appid: "668580" }
-    );
+    const emuIni = ach.inferEmulatorSource(path.join(win64, "steam_emu.ini"));
+    assert.deepEqual({ emulator: emuIni.emulator, appid: emuIni.appid }, { emulator: "rune", appid: "668580" });
     const rne = ach.inferEmulatorSource(path.join(win64, "steam_api64.rne"));
     assert.equal(rne.emulator, "rune");
     assert.equal(rne.appid, "668580");
@@ -1041,7 +1039,7 @@ test("inferEmulatorSource fills family/appid/state file from emulator files, fol
     const rune = ach.inferEmulatorSource(runeState);
     assert.equal(rune.emulator, "rune");
     assert.equal(rune.appid, "668580");
-    assert.equal(rune.statePath, runeState);
+    assert.equal(rune.statePath, fs.realpathSync(runeState));
 
     // Goldberg save file under its AppData folder
     const gseState = path.join(root, "pfx", "drive_c", "users", "steamuser", "AppData", "Roaming", "GSE Saves", "440", "achievements.json");
@@ -1050,15 +1048,16 @@ test("inferEmulatorSource fills family/appid/state file from emulator files, fol
     const gse = ach.inferEmulatorSource(gseState);
     assert.equal(gse.emulator, "gse");
     assert.equal(gse.appid, "440");
-    assert.equal(gse.statePath, gseState);
+    assert.equal(gse.statePath, fs.realpathSync(gseState));
 
     // ColdClientLoader.ini and a steam_settings folder
     const cclDir = path.join(root, "Game");
     fs.mkdirSync(cclDir, { recursive: true });
     const ccl = path.join(cclDir, "ColdClientLoader.ini");
     fs.writeFileSync(ccl, "[SteamClient]\nAppId=1593500\n");
-    assert.equal(ach.inferEmulatorSource(ccl).emulator, "goldberg");
-    assert.equal(ach.inferEmulatorSource(ccl).appid, "1593500");
+    const cclInfo = ach.inferEmulatorSource(ccl);
+    assert.equal(cclInfo.emulator, "goldberg");
+    assert.equal(cclInfo.appid, "1593500");
     const settings = path.join(cclDir, "steam_settings");
     fs.mkdirSync(settings, { recursive: true });
     fs.writeFileSync(path.join(settings, "steam_appid.txt"), "1234560\n");
@@ -1084,7 +1083,11 @@ test("inferEmulatorSource fills family/appid/state file from emulator files, fol
     const ofDir = ach.inferEmulatorSource(path.dirname(onlineFix));
     assert.equal(ofDir.emulator, "onlinefix");
     assert.equal(ofDir.appid, "4001890");
-    assert.equal(ofDir.statePath, ofState);
+    assert.equal(ofDir.statePath, fs.realpathSync(ofState));
+    // picking the nested Stats folder still finds the numeric appid one level up
+    const ofStats = ach.inferEmulatorSource(onlineFix);
+    assert.equal(ofStats.appid, "4001890");
+    assert.equal(ofStats.emulator, "onlinefix");
 
     // LumaPlay registry picks infer from user.reg content
     const regDir = path.join(root, "luma-prefix");
@@ -1093,7 +1096,7 @@ test("inferEmulatorSource fills family/appid/state file from emulator files, fol
     fs.writeFileSync(reg, "WINE REGISTRY Version 2\n[Software\\\\LumaPlay\\\\x]\n");
     const regInfo = ach.inferEmulatorSource(reg);
     assert.equal(regInfo.emulator, "lumaplay");
-    assert.equal(regInfo.statePath, reg);
+    assert.equal(regInfo.statePath, fs.realpathSync(reg));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

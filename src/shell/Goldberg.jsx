@@ -117,11 +117,13 @@ export function GoldBergCard({ gameId, onChanged }) {
     }
     setOvPickMode(mode);
     try {
-      const res = await api().pickEmulator({ mode, startDir: ovPath.trim() || (status && status.exeDir) || "" });
+      const res = await api().pickEmulator({ mode, startDir: ovPath.trim() || status?.exeDir || "" });
       if (gameIdRef.current !== gameId) return;
-      if (!res || !res.ok) return; // cancelled: keep the previous confirmation/error
-      setOvError("");
-      setOvMessage("");
+      if (!res || !res.ok) {
+        // cancelled: keep the previous confirmation/error; picker failures report a message
+        if (res && res.message) setOvError(errText(res.message));
+        return;
+      }
       const inferred = res.inferred || {};
       const family = emulatorFamilies.find(item => item.id === inferred.emulator);
       editOverride(() => {
@@ -140,9 +142,9 @@ export function GoldBergCard({ gameId, onChanged }) {
       if (inferred.appid) found.push(`app id ${inferred.appid}`);
       if (inferred.statePath) found.push("state file");
       setOvMessage(
-        found.length
+        family
           ? `Recognized ${found.join(", ")} from the selection — review and Save override.`
-          : "Selected. Pick the emulator family (and a state file if needed), then Save override."
+          : `Selected${found.length ? ` (${found.join(", ")})` : ""}${res.path ? ` ${res.path}` : ""}. Pick the emulator family, then Save override.`
       );
     } catch (e) {
       if (gameIdRef.current === gameId) setOvError(errText(e));

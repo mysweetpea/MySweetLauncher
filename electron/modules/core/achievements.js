@@ -141,7 +141,6 @@ function stateFamilyFromPath(normPath) {
   if (/\/(?:steam\/)?empress\//.test(normPath)) return "empress";
   if (/\/onlinefix\//.test(normPath)) return "onlinefix";
   if (/\/steamdata\/user_stats\.ini$/.test(normPath)) return "tenoke";
-  if (/\/sovereign\.ini$/.test(normPath)) return "sovereign";
   return "";
 }
 
@@ -208,21 +207,27 @@ function inferEmulatorSource(targetPath) {
         setFamily(detected.emulator);
         if (detected.appid) result.appid = detected.appid;
       }
-      if (!result.appid && /^[0-9]{1,9}$/.test(base) && base !== String(SPACEWAR_APPID)) result.appid = base;
+      if (!result.appid) result.appid = nearestNumericFolder(resolved);
       if (!result.emulator) setFamily(stateFamilyFromPath(`${norm}/`));
     }
     const stateFile = findStateCandidate(resolved);
     if (stateFile) result.statePath = stateFile;
     return result;
   }
-  const readText = /\.(ini|txt|json|cfg|conf)$/i.test(base) ? fileHead(resolved, 512 * 1024) : "";
+  let readTextValue = null;
+  const readText = () => {
+    if (readTextValue === null) {
+      readTextValue = /\.(ini|txt|json|cfg|conf)$/i.test(base) ? fileHead(resolved, 512 * 1024) : "";
+    }
+    return readTextValue;
+  };
   const iniAppId = text => {
     const parsed = appidFromIni(parseIni(text));
     return parsed && parsed.appid ? parsed.appid : "";
   };
   if (base === "steam_emu.ini") {
-    setFamily(steamEmuFamily(readText));
-    result.appid = iniAppId(readText);
+    setFamily(steamEmuFamily(readText()));
+    result.appid = iniAppId(readText());
     return result;
   }
   if (base.endsWith(".rne")) {
@@ -233,28 +238,24 @@ function inferEmulatorSource(targetPath) {
   }
   if (base === "coldclientloader.ini") {
     setFamily("goldberg");
-    result.appid = iniAppId(readText);
+    result.appid = iniAppId(readText());
     return result;
   }
   if (base === "tenoke.ini") {
     setFamily("tenoke");
-    const parsed = parseTenokeIni(readText);
-    if (parsed && parsed.appid) result.appid = parsed.appid;
+    const parsed = parseTenokeIni(readText());
+    if (parsed && parsed.appid && parsed.appid !== SPACEWAR_APPID) result.appid = parsed.appid;
     return result;
   }
   if (base === "sovereign.ini") {
     setFamily("sovereign");
-    result.appid = iniAppId(readText);
+    result.appid = iniAppId(readText());
     result.statePath = resolved;
     return result;
   }
   if (EMU_CONFIG_LOWER.has(base)) {
-    const parsed = appidFromIni(parseIni(readText));
-    let family = "steam_emu";
-    if (base === "hlm.ini") family = "hoodlum";
-    else if (base === "onlinefix.ini") family = "onlinefix";
-    if (parsed && parsed.onlinefix) family = "onlinefix";
-    setFamily(family);
+    const parsed = appidFromIni(parseIni(readText()));
+    setFamily(emulatorConfigFamily(base, parsed, readText()));
     result.appid = parsed && parsed.appid ? parsed.appid : "";
     return result;
   }
@@ -262,7 +263,7 @@ function inferEmulatorSource(targetPath) {
   if (pathFamily) {
     setFamily(pathFamily);
     result.appid = nearestNumericFolder(resolved);
-    result.statePath = resolved;
+    if (/\.(json|ini)$/i.test(base)) result.statePath = resolved;
     return result;
   }
   if (base === "user.reg") {
@@ -521,6 +522,15 @@ function markIniFamily(file, key, family, mark) {
  * Inspect one file entry inside a scanned directory and record any emulator marker it carries.
  * Shared by the breadth-first scan and the UE Steamworks probe (files in the same module folder).
  */
+/** Family for a shared emulator config file (hlm.ini → Hoodlum, OnlineFix RealAppId, steam_emu banner). */
+function emulatorConfigFamily(lower, parsed, text) {
+  let family = "steam_emu";
+  if (lower === "hlm.ini") family = "hoodlum";
+  else if (lower === "steam_emu.ini") family = steamEmuFamily(text);
+  if (parsed && parsed.onlinefix) family = "onlinefix";
+  return family;
+}
+
 function inspectEmulatorFile(full, lower, mark, ctx) {
   if (lower === "steam_appid.txt" && !ctx.weakAppid) {
     try {
@@ -594,10 +604,7 @@ function inspectEmulatorFile(full, lower, mark, ctx) {
       const text = fs.readFileSync(full, "utf8");
       const parsed = appidFromIni(parseIni(text));
       const appid = parsed ? parsed.appid : "";
-      let family = "steam_emu";
-      if (lower === "hlm.ini") family = "hoodlum";
-      else if (lower === "steam_emu.ini") family = steamEmuFamily(text);
-      if (parsed && parsed.onlinefix) family = "onlinefix";
+      const family = emulatorConfigFamily(lower, parsed, text);
       mark(family, appid, family);
     } catch {
       // unreadable config — ignore

@@ -4,7 +4,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const { ipcMain } = require("electron");
+const { ipcMain, dialog, BrowserWindow } = require("electron");
 const msp = require("./msp");
 const library = require("./library");
 const goldberg = require("./goldberg");
@@ -469,7 +469,6 @@ async function setOverride(_event, gameId, override) {
 
 /** Native picker for the emulator override: choose the emulator file, folder, or its state file. */
 async function pickEmulator(_event, options = {}) {
-  const { dialog, BrowserWindow } = require("electron");
   const mode = options && options.mode === "dir" ? "dir" : "file";
   const startDir = options && typeof options.startDir === "string" ? options.startDir : "";
   const dialogOptions = {
@@ -486,7 +485,12 @@ async function pickEmulator(_event, options = {}) {
     dialogOptions.defaultPath = usable;
   }
   const win = BrowserWindow.getFocusedWindow();
-  const picked = win ? await dialog.showOpenDialog(win, dialogOptions) : await dialog.showOpenDialog(dialogOptions);
+  let picked;
+  try {
+    picked = win ? await dialog.showOpenDialog(win, dialogOptions) : await dialog.showOpenDialog(dialogOptions);
+  } catch (error) {
+    return { ok: false, message: (error && error.message) || "Could not open the file picker." };
+  }
   if (!picked || picked.canceled || !Array.isArray(picked.filePaths) || !picked.filePaths[0]) {
     return { ok: false, cancelled: true };
   }
