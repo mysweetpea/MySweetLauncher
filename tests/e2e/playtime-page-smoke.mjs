@@ -653,6 +653,7 @@ async function main() {
       { timeout: 8000 }
     );
     await waitPlayed("12");
+    await pickSelect(page, "pt-filter-store", "Other");
     await page.locator('[data-testid="pt-filter-q"]').fill("zzz-no-match-zzz");
     await page.waitForSelector('[data-testid="pt-filter-empty"]', { timeout: 8000 });
     assert.equal(
