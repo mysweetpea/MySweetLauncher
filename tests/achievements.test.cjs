@@ -801,13 +801,10 @@ test("achievements: emulator override round-trips through kv and validates its f
     assert.deepEqual(saved, { emulator: "rune", appid: "668580", statePath: stateFile });
     assert.deepEqual(ach.readEmulatorOverride(db, gid), saved);
     // ~/ is expanded before saving; non-file paths and unknown/synthetic families are rejected
-    const homeDir = os.homedir;
-    os.homedir = () => root;
-    try {
-      assert.equal(ach.writeEmulatorOverride(db, gid, { emulator: "rune", statePath: "~/state.ini" }).statePath, stateFile);
-    } finally {
-      os.homedir = homeDir;
-    }
+    assert.equal(
+      ach.writeEmulatorOverride(db, gid, { emulator: "rune", statePath: "~/state.ini" }, { homedir: root }).statePath,
+      stateFile
+    );
     assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "rune", statePath: path.join(root, "missing.ini") }), /State file not found/);
     assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "rune", statePath: root }), /State file not found/);
     assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "not-a-family" }), /Unknown or unsupported/);

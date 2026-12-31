@@ -106,7 +106,7 @@ function readEmulatorOverride(db, gameId) {
 }
 
 /** Save (or clear, when override is null/empty) a game's manual emulator override; returns the stored shape. */
-function writeEmulatorOverride(db, gameId, override) {
+function writeEmulatorOverride(db, gameId, override, { homedir = os.homedir() } = {}) {
   const key = `${EMULATOR_OVERRIDE_PREFIX}${gameId}`;
   if (!override || !override.emulator) {
     db.prepare("DELETE FROM kv WHERE key = ?").run(key);
@@ -119,7 +119,8 @@ function writeEmulatorOverride(db, gameId, override) {
   if (/^[0-9]+$/.test(appid)) data.appid = appid;
   const rawPath = typeof override.statePath === "string" ? override.statePath.trim() : "";
   if (rawPath) {
-    const statePath = rawPath.startsWith("~/") ? path.join(os.homedir(), rawPath.slice(2)) : rawPath;
+    const expanded = rawPath.startsWith("~/") ? path.join(homedir, rawPath.slice(2)) : rawPath;
+    const statePath = path.resolve(expanded);
     let stat = null;
     try {
       stat = fs.statSync(statePath);

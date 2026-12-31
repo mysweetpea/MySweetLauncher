@@ -159,6 +159,12 @@ function switchRefusal({ loaderTarget = false, emulatorId = "" } = {}) {
   return loaderTarget ? null : emulatorBlocker(emulatorId);
 }
 
+/** Effective emulator family for the switch gate: a pinned override wins, else detection; an
+ *  active Goldberg loader target only repairs its appid, so it carries no family gate. */
+function switchGateFamily({ loaderActive = false, overrideEmulator = "", detectedEmulator = "" } = {}) {
+  return loaderActive ? "" : overrideEmulator || detectedEmulator || "";
+}
+
 /**
  * What the emulator card may offer for a game: "install" (nothing trackable), "finish-tenoke",
  * "repair" (Goldberg loader with the wrong AppId in its ini) or "already". Blockers carry the
@@ -794,6 +800,7 @@ function loaderInstalled(gameDir) {
 module.exports = {
   emulatorBlocker,
   switchRefusal,
+  switchGateFamily,
   LOADER,
   PAYLOAD_FILES,
   BACKUP_DIR,

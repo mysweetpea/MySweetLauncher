@@ -132,7 +132,7 @@ function awaitingOfficialSchema(db, entry) {
     if (meta && meta.excluded) return false;
     const decision = schemaState.gate(schemaKv, {
       gameId: entry.gameId,
-      appid: entry.expectedAppid || entry.appid,
+      appid: entry.appid || entry.expectedAppid,
       hasOfficialSchema: hasSteamSchema(db, entry.gameId),
       envDisabled: autoRefreshEnvDisabled(),
       metaAt: kvGet(`achievement_meta:${entry.gameId}`) || "",
@@ -619,7 +619,7 @@ function tick({ force = false } = {}) {
                 emulator: entry.emulator,
               });
         if (entry.statePath && !entry.retro && !entry.emulatorMismatch && !deferUntilSchema) {
-          stateFiles.push({ path: path.resolve(entry.statePath), kind: entry.emulator || "manual" });
+          stateFiles.push({ path: path.resolve(entry.statePath), kind: entry.emulator });
         }
         for (const file of stateFiles) {
           let stat;

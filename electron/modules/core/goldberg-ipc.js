@@ -116,9 +116,12 @@ function status(_event, gameId) {
   const detectedAppid = emulator && emulator.appid ? String(emulator.appid) : detected && detected.appid ? String(detected.appid) : "";
   const appidMismatch = !(override && override.appid) && Boolean(expectedAppid && detectedAppid && expectedAppid !== detectedAppid);
   const emulatorFamilies = achievements.emulatorFamilyOptions();
-  // the switch gate follows the effective family: a pinned override wins, else detection; an
-  // existing Goldberg loader target only repairs its appid (matches switchRefusal in prepare)
-  const gateFamily = usingLoader ? "" : (override && override.emulator) || (detected && detected.emulator) || "";
+  // the switch gate follows the effective family (same inputs prepare() passes to switchGateFamily)
+  const gateFamily = goldberg.switchGateFamily({
+    loaderActive: usingLoader,
+    overrideEmulator: override && override.emulator,
+    detectedEmulator: detected && detected.emulator,
+  });
   const crack =
     detected && (detected.emulator === "flt" || detected.emulator === "tenoke") ? detected.emulator.toUpperCase() : "";
   const manifest = goldberg.readBackupManifest(t.exeDir);
@@ -186,7 +189,11 @@ function prepare(_event, gameId) {
   // emulator's config files, so the family guard only applies to a fresh switch.
   const loaderTarget = path.basename(t.cfg.executable) === goldberg.LOADER;
   const overrideNow = achievements.readEmulatorOverride(db, gameId);
-  const gateFamily = loaderTarget ? "" : (overrideNow && overrideNow.emulator) || (detectedNow && detectedNow.emulator) || "";
+  const gateFamily = goldberg.switchGateFamily({
+    loaderActive: loaderTarget,
+    overrideEmulator: overrideNow && overrideNow.emulator,
+    detectedEmulator: detectedNow && detectedNow.emulator,
+  });
   const familyBlocker = goldberg.switchRefusal({ loaderTarget, emulatorId: gateFamily });
   if (familyBlocker) throw new Error(familyBlocker.message);
   if (gameRunning(t.exeDir)) {

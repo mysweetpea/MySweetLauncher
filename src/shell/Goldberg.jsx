@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Select from "./Select.jsx";
 
 const api = () => window.electron?.msp?.goldberg;
@@ -47,8 +47,21 @@ export function GoldBergCard({ gameId, onChanged }) {
     setOvError("");
   }, [gameId]);
 
+  const gameIdRef = useRef(gameId);
+  useEffect(() => {
+    gameIdRef.current = gameId;
+  }, [gameId]);
+  const editOverride = (setter, value) => {
+    setter(value);
+    setOvMessage("");
+    setOvError("");
+  };
+
   const saveOverride = async () => {
-    if (!api()?.setOverride) return;
+    if (!api()?.setOverride) {
+      setOvError("Saving an emulator override is not supported by this build.");
+      return;
+    }
     const appid = ovAppid.trim();
     if (ovEmulator && appid && !/^[0-9]+$/.test(appid)) {
       setOvError("App id must be a number (or leave it empty).");
@@ -60,6 +73,7 @@ export function GoldBergCard({ gameId, onChanged }) {
     try {
       const payload = ovEmulator ? { emulator: ovEmulator, appid, statePath: ovPath } : null;
       const next = await api().setOverride(gameId, payload);
+      if (gameIdRef.current !== gameId) return; // a different game was opened while the IPC ran
       if (next && next.ready !== undefined) setStatus(next);
       setOvMessage(payload ? "Override saved — the watcher re-reads this game." : "Override cleared — back to automatic detection.");
       if (onChanged) onChanged();
@@ -243,7 +257,7 @@ export function GoldBergCard({ gameId, onChanged }) {
   );
   const emulatorFamilies = (status.emulatorFamilies || []).filter(item => item && item.id);
   const overrideBox =
-    status.ready && emulatorFamilies.length ? (
+    emulatorFamilies.length ? (
       <div className="gb-override" data-testid="gb-override">
         <p className="gb-override-title">Emulator override</p>
         <p className="muted-text gb-note">
@@ -252,6 +266,7 @@ export function GoldBergCard({ gameId, onChanged }) {
         <div className="gb-override-row">
           <Select
             value={ovEmulator}
+            disabled={ovBusy}
             data-testid="gb-override-select"
             aria-label="Emulator family"
             onChange={event => {
@@ -261,6 +276,8 @@ export function GoldBergCard({ gameId, onChanged }) {
                 setOvAppid("");
                 setOvPath("");
               }
+              setOvMessage("");
+              setOvError("");
             }}
           >
             <option value="">Auto (detected)</option>
@@ -277,8 +294,8 @@ export function GoldBergCard({ gameId, onChanged }) {
             aria-label="App id override"
             data-testid="gb-override-appid"
             value={ovAppid}
-            disabled={!ovEmulator}
-            onChange={event => setOvAppid(event.target.value)}
+            disabled={ovBusy || !ovEmulator}
+            onChange={event => editOverride(setOvAppid, event.target.value)}
           />
         </div>
         <input
@@ -287,14 +304,20 @@ export function GoldBergCard({ gameId, onChanged }) {
           aria-label="Emulator state file path"
           data-testid="gb-override-path"
           value={ovPath}
-          disabled={!ovEmulator}
-          onChange={event => setOvPath(event.target.value)}
+          disabled={ovBusy || !ovEmulator}
+          onChange={event => editOverride(setOvPath, event.target.value)}
         />
         {ovError && <div className="form-error" data-testid="gb-override-error">{ovError}</div>}
         {ovMessage && <p className="muted-text gb-note" data-testid="gb-override-message">{ovMessage}</p>}
         <div className="gb-actions">
-          <button type="button" className="btn btn-sm" data-testid="gb-override-save" disabled={ovBusy} onClick={saveOverride}>
-            {ovBusy ? "Saving…" : "Save override"}
+          <button
+            type="button"
+            className="btn btn-sm"
+            data-testid="gb-override-save"
+            disabled={ovBusy || (!ovEmulator && !status.override)}
+            onClick={saveOverride}
+          >
+            {ovBusy ? "Saving…" : ovEmulator ? "Save override" : "Clear override"}
           </button>
         </div>
       </div>
