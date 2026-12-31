@@ -123,6 +123,25 @@ function normalizeSteamUri(raw) {
  * Relative paths resolve the same way buildLaunchPlan resolves them: against `cwd` (the install dir),
  * else the home folder — never the Electron process cwd.
  */
+/**
+ * Resolve a launch config's working dir and executable the way buildLaunchPlan does
+ * (expandHome → resolve against homedir). With requireExePath the result is only a real file path:
+ * shell command lines (command runner) are skipped and a bare file name needs a working dir —
+ * never the home folder.
+ */
+function resolveLaunchDirs(config = {}, { homedir = os.homedir(), requireExePath = false } = {}) {
+  const workInput = expandHome(String(config.workingDir || config.installDir || ""), homedir);
+  const workDir = workInput ? path.resolve(homedir, workInput) : "";
+  const exeRaw = expandHome(String(config.executable || ""), homedir);
+  let exePath = "";
+  if (exeRaw) {
+    const hasDir = /[\\/]/.test(exeRaw);
+    const resolvable = exeRaw && (hasDir || /\.exe$/i.test(exeRaw)) && (workDir || hasDir) && config.runner !== "command";
+    if (!requireExePath || resolvable) exePath = path.resolve(workDir || homedir, exeRaw);
+  }
+  return { workDir, exePath, exeDir: exePath ? path.dirname(exePath) : "" };
+}
+
 function probeTarget(file, { homedir = os.homedir(), cwd = "" } = {}) {
   const raw = typeof file === "string" ? file.trim() : "";
   if (!raw) return { path: "", exists: false, isFile: false, executable: false };
@@ -524,6 +543,7 @@ function buildLaunchPlan(game, options = {}) {
   const workDirInput = expandHome(config.workingDir || game.installDir || "", homedir);
   // relative working dirs resolve against the home folder (never the Electron process cwd) — probeTarget follows
   const workDirRaw = workDirInput ? path.resolve(homedir, workDirInput) : "";
+  const launchDirs = resolveLaunchDirs({ executable: config.executable || "", workingDir: workDirRaw, runner }, { homedir });
   const prefixRaw = expandHome(config.prefix || "", homedir);
   const defaultPrefix = activeOwnPrefixRoot({
     prefixesDir: path.join(dataDir, "prefixes"),
@@ -537,7 +557,7 @@ function buildLaunchPlan(game, options = {}) {
   };
 
   if (runner === "native") {
-    const exe = path.resolve(workDirRaw || homedir, requireFile(exeRaw, "executable"));
+    const exe = requireFile(launchDirs.exePath, "executable");
     if (!isFile(exe)) throw launchError(`Executable not found: ${exe}`);
     if (!isExecutableFile(exe)) throw launchError(`Executable is not runnable (chmod +x): ${exe}`);
     return {
@@ -567,7 +587,7 @@ function buildLaunchPlan(game, options = {}) {
   }
 
   if (runner === "proton") {
-    const exe = path.resolve(workDirRaw || homedir, requireFile(exeRaw, "executable"));
+    const exe = requireFile(launchDirs.exePath, "executable");
     if (!isFile(exe)) throw launchError(`Executable not found: ${exe}`);
     const umu = options.umuRun || findOnPath("umu-run", processEnv.PATH);
     if (!umu) throw launchError("umu-run was not found — install umu-launcher to use Proton");
@@ -623,7 +643,7 @@ function buildLaunchPlan(game, options = {}) {
   }
 
   if (runner === "wine") {
-    const exe = path.resolve(workDirRaw || homedir, requireFile(exeRaw, "executable"));
+    const exe = requireFile(launchDirs.exePath, "executable");
     if (!isFile(exe)) throw launchError(`Executable not found: ${exe}`);
     const wine =
       options.winePath || configEnv.WINE || findOnPath("wine", processEnv.PATH) || findOnPath("wine64", processEnv.PATH);
@@ -865,6 +885,7 @@ module.exports = {
   splitArgs,
   probeTarget,
   expandHome,
+  resolveLaunchDirs,
   toWindowsPath,
   detectProtonDir,
   resolveWinePrefix,

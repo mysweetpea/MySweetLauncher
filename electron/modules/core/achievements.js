@@ -570,15 +570,14 @@ function stateFiles({ prefix, home, appid, gameDir, exeDir, uplayDirs, emulator 
     }
   }
   if (gameDir && id) {
-    // TENOKE keeps its achievement state next to the game (SteamData/user_stats.ini)
-    add(path.join(gameDir, "SteamData", "user_stats.ini"), "tenoke");
-    // SOVEREIGN updates the [Achievements] flags in the ini that sits beside the exe; the launch
-    // working dir may be the game root while the exe (and ini) live deeper (UE Binaries/Win64)
-    if (emulator === "sovereign") add(path.join(gameDir, "SOVEREIGN.ini"), "sovereign");
-    // both state files can sit beside the exe instead of the working dir (deep exe layouts)
-    if (isInsideDir(gameDir, exeDir, { allowSame: false })) {
-      add(path.join(exeDir, "SteamData", "user_stats.ini"), "tenoke");
-      if (emulator === "sovereign") add(path.join(exeDir, "SOVEREIGN.ini"), "sovereign");
+    // the launch working dir can be the game root while the emulator files sit beside a deeper
+    // exe (UE Binaries/Win64): check both, gameDir first
+    const stateDirs = [gameDir, ...(isInsideDir(gameDir, exeDir, { allowSame: false }) ? [exeDir] : [])];
+    for (const dir of stateDirs) {
+      // TENOKE keeps its achievement state next to the game (SteamData/user_stats.ini)
+      add(path.join(dir, "SteamData", "user_stats.ini"), "tenoke");
+      // SOVEREIGN updates the [Achievements] flags in the ini beside the exe
+      if (emulator === "sovereign") add(path.join(dir, "SOVEREIGN.ini"), "sovereign");
     }
   }
   if (home && id) {

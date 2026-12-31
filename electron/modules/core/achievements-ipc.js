@@ -19,7 +19,7 @@ const ach = require("./achievements");
 const schemaState = require("./achievement-schema");
 const consoleAch = require("./consoleAchievements");
 const { activeOwnPrefixRoot, parsePrefixSets, isInsideDir } = require("./prefixPaths");
-const { expandHome } = require("./launch");
+const { resolveLaunchDirs } = require("./launch");
 const overlay = require("./overlay-host");
 const toastIcons = require("./toast-icons");
 const { getMainWindow, isOverlayWindow } = require("./window-identity");
@@ -331,18 +331,10 @@ function buildPlan() {
   const next = [];
   const homedir = os.homedir();
   for (const row of rows) {
-    const workRaw = expandHome(String(row.working_dir || row.install_dir || ""), homedir);
-    const workDir = workRaw ? path.resolve(homedir, workRaw) : "";
-    const exeRaw = row.executable || "";
-    // the "command" runner stores a shell line (e.g. "xdg-open"), not a path — never resolve it;
-    // a bare exe name is only resolvable against a working dir, never against the home folder
-    const exeHasDir = /[\\/]/.test(exeRaw);
-    const exeLooksLikePath = row.runner !== "command" && (exeHasDir || /\.exe$/i.test(exeRaw));
-    const exePath =
-      exeRaw && exeLooksLikePath && (workDir || exeHasDir)
-        ? path.resolve(workDir || homedir, expandHome(exeRaw, homedir))
-        : "";
-    const exeDir = exePath ? path.dirname(exePath) : "";
+    const { workDir, exeDir } = resolveLaunchDirs(
+      { executable: row.executable || "", workingDir: row.working_dir || "", installDir: row.install_dir || "", runner: row.runner || "" },
+      { homedir, requireExePath: true }
+    );
     const appDir = workDir && fs.existsSync(workDir) ? workDir : exeDir;
     if (!appDir || !fs.existsSync(appDir)) continue;
     // the launch working dir can be the game root while the emulator files live beside the exe;

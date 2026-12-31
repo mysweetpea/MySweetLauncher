@@ -146,7 +146,6 @@ export function GoldBergCard({ gameId, onChanged }) {
   // switch tracks nothing there. LumaPlay stays switchable: those games still ship a Steam API.
   const ubisoftEmu = Boolean(uplayR2 || (status.emulator && status.emulator.id === "uplay_r1"));
   const onlineFix = Boolean(emulator && emulator.id === "onlinefix");
-  const sovereign = Boolean(emulator && emulator.id === "sovereign");
   const supportedSwitch = Boolean(
     active && !status.usingLoader && !status.tenokePending && emulator && emulator.id && emulator.id !== "goldberg"
   );
