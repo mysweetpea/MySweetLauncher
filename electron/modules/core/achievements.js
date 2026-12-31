@@ -351,7 +351,6 @@ function markIniFamily(file, key, family, mark) {
  * Inspect one file entry inside a scanned directory and record any emulator marker it carries.
  * Shared by the breadth-first scan and the UE Steamworks probe (files in the same module folder).
  */
-
 function inspectEmulatorFile(full, lower, mark, ctx) {
   if (lower === "steam_appid.txt" && !ctx.weakAppid) {
     try {

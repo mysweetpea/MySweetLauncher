@@ -70,9 +70,7 @@ function target(game) {
     return {
       ok: false,
       reasonCode: "need-exe",
-      reason: String(cfg.executable || "").trim()
-        ? "Set the game's working folder (Launch options) so its launch executable can be resolved."
-        : "Set the game's launch executable to a Windows .exe first (Launch options).",
+      reason: "Set the game's working folder (Launch options) so its launch executable can be resolved.",
     };
   }
   const { appDir, extraDirs } = launch.emulatorScanRoots({ workDir, exeDir });
@@ -176,6 +174,7 @@ function status(_event, gameId) {
   return {
     ready: true,
     payload: payload.ready,
+    payloadMissing: payload.missing || [],
     override,
     // a pinned state file is only read when an appid is known (schema gate / row matching)
     overrideNeedsAppid: Boolean(override && override.statePath && !expectedAppid && !(detected && detected.appid)),

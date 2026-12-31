@@ -43,7 +43,7 @@ function clientDllFor(loader) {
 /** Loader + matching client DLL missing from a payload folder (empty = architecture complete). */
 function missingLoaderFiles(dir, loader) {
   const canonical = canonicalLoader(loader);
-  if (!canonical) return [String(loader || "")];
+  if (!canonical) return [String(loader || "").trim()].filter(Boolean);
   return [canonical, clientDllFor(canonical)].filter(file => !fs.existsSync(path.join(dir, file)));
 }
 
@@ -98,8 +98,8 @@ function exeMachine(exePath) {
   }
 }
 
-function loaderForExe(exePath) {
-  const machine = exeMachine(exePath);
+function loaderForExe(exePath, knownMachine) {
+  const machine = knownMachine === undefined ? exeMachine(exePath) : knownMachine;
   if (machine === 0x14c) return LOADER_X86;
   // unparseable headers (wrappers, packed stubs) keep the historical x64 default
   if (machine === null || machine === 0x8664) return LOADER;
@@ -453,7 +453,8 @@ function prepare({ payload, gameDir, exeName, args = "", appid = "", previous = 
   const canonical = canonicalLoader(presetLoader);
   if (presetLoader && !canonical) throw new Error(`Unknown Goldberg loader: ${presetLoader}`);
   // only a parseable PE machine can contradict the preset — packed wrappers keep the caller's pick
-  const detectedLoader = exeMachine(exePath) !== null ? loaderForExe(exePath) : canonical || LOADER;
+  const machine = exeMachine(exePath);
+  const detectedLoader = machine !== null ? loaderForExe(exePath, machine) : canonical || LOADER;
   if (canonical && canonical !== detectedLoader) {
     throw new Error(`${canonical} does not match the executable architecture (${detectedLoader} expected)`);
   }

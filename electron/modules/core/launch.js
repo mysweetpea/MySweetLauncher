@@ -19,7 +19,7 @@
  */
 
 const fs = require("fs");
-const { resolveWinePrefix, activeOwnPrefixRoot, driveCsOf } = require("./prefixPaths");
+const { resolveWinePrefix, activeOwnPrefixRoot, driveCsOf, isInsideDir } = require("./prefixPaths");
 const { detectEmulator, SPACEWAR_APPID } = require("./achievements");
 const { scanModLoaderOverrides, mergeDllOverrides } = require("../compat/onlinefix-parser");
 const os = require("os");
@@ -145,7 +145,6 @@ function resolveLaunchDirs(config = {}, { homedir = os.homedir(), requireExePath
  */
 function emulatorScanRoots({ workDir = "", exeDir = "" } = {}) {
   const appDir = workDir && fs.existsSync(workDir) ? workDir : exeDir;
-  const { isInsideDir } = require("./prefixPaths");
   const extraDirs =
     exeDir && appDir && fs.existsSync(exeDir) && isInsideDir(appDir, exeDir, { allowSame: false }) ? [exeDir] : [];
   return { appDir, extraDirs };

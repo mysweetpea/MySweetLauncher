@@ -63,7 +63,8 @@ test("goldberg: PE32 target exes get the x86 loader, PE32+ keeps x64", t => {
     fs.writeFileSync(path.join(x64Only, file), `only-${file}`);
   }
   assert.deepEqual(goldberg.missingLoaderFiles(x64Only, goldberg.LOADER_X86), [goldberg.LOADER_X86]);
-  assert.notEqual(goldberg.payloadDir(path.dirname(x64Only), goldberg.LOADER_X86), x64Only, "x64-only payload is skipped");
+  const picked = goldberg.payloadDir(path.dirname(x64Only), goldberg.LOADER_X86);
+  assert.deepEqual(goldberg.missingLoaderFiles(picked, goldberg.LOADER_X86), [], "picked payload is arch-complete");
   assert.equal(goldberg.clientDllFor(goldberg.LOADER_X86), "steamclient.dll");
   assert.equal(goldberg.clientDllFor(goldberg.LOADER), "steamclient64.dll");
 

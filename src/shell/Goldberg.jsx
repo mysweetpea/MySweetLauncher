@@ -510,19 +510,22 @@ export function GoldBergCard({ gameId, onChanged }) {
     hint =
       "This release uses the FLT emulator, which doesn't record achievements. Switching to Goldberg runs the game through the Goldberg Steam emulator (no Steam client needed) so the achievement watcher can track unlocks.";
   } else if (emulator && emulator.id !== "unknown" && !emulator.supported) {
-    // a blocker note already explains why this family cannot be switched — don't say it twice
-    hint = status.blockedFromSwitch
-      ? ""
-      : `${status.override ? "Pinned" : "Detected"} the ${emulator.label} emulator${appidNote}, which the achievement watcher can't read — switch to Goldberg to track achievements.`;
+    hint = `${status.override ? "Pinned" : "Detected"} the ${emulator.label} emulator${appidNote}, which the achievement watcher can't read — switch to Goldberg to track achievements.`;
   } else if (emulator && emulator.id === "unknown") {
     hint =
       "Found a Steam app id but no emulator the watcher understands — switch to Goldberg (no Steam client needed) so achievements get tracked.";
   } else if (!status.payload) {
-    hint = "The Goldberg payload is missing from this build (expected in binaries/goldberg).";
+    const missing = (status.payloadMissing || []).filter(Boolean);
+    hint = missing.length
+      ? `The Goldberg payload is missing ${missing.join(", ")} for this build (expected in binaries/goldberg).`
+      : "The Goldberg payload is missing from this build (expected in binaries/goldberg).";
   } else {
     hint =
       "No Steam emulator detected in this game folder. If this is a Windows Steam build, switch to Goldberg (no Steam client needed) so achievements get tracked. Existing saves keep working — the previous emulator's Steam ID is carried over.";
   }
+
+  // a blocker note already explains why this family cannot be switched — don't say it twice
+  if (status.blockedFromSwitch) hint = "";
 
   return (
     <div className="card gb-card" data-testid="goldberg-card">
