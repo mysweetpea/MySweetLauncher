@@ -243,9 +243,10 @@ function probeUeSteamworks(appDir, mark) {
  * wins (OnlineFix > Goldberg loader > Goldberg steam_settings > goldbergV38 > sovereign (SOVEREIGN.ini)
  * > sovereignDll > TENOKE > RUNE > CODEX > EMPRESS > Hoodlum > generic steam_emu > FLT > LumaPlay >
  * Uplay R2 > Uplay R1 > weak steam_appid.txt). UE Steamworks trees are probed for Goldberg markers
- * (steam_settings / *.v38) only when the game itself has no other emulator marker.
+ * (steam_settings / *.v38) only when the game itself has no other emulator marker. extraDirs seed
+ * the same breadth-first scan (e.g. the exe folder when the launch working dir is the game root).
  */
-function detectEmulator(appDir) {
+function detectEmulator(appDir, extraDirs = []) {
   if (!appDir) return null;
   let weakAppid = null;
   const found = {};
@@ -254,6 +255,7 @@ function detectEmulator(appDir) {
     else if (!found[key].appid && appid) found[key].appid = appid;
   };
   const queue = [{ dir: appDir, depth: 0 }];
+  for (const extra of extraDirs || []) if (extra && extra !== appDir) queue.push({ dir: extra, depth: 0 });
   let visited = 0;
   while (queue.length && visited < MAX_SCAN_DIRS) {
     const { dir, depth } = queue.shift();

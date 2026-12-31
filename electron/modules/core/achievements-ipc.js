@@ -336,34 +336,19 @@ function buildPlan() {
     // the "command" runner stores a shell line (e.g. "xdg-open"), not a path — never resolve it
     const exeLooksLikePath = row.runner !== "command" && (/[\\/]/.test(exeRaw) || /\.exe$/i.test(exeRaw));
     const exePath = exeRaw && exeLooksLikePath ? path.resolve(workDir || homedir, expandHome(exeRaw, homedir)) : "";
-    const appDir = workDir || (exePath ? path.dirname(exePath) : "");
+    const appDir = workDir && fs.existsSync(workDir) ? workDir : exePath ? path.dirname(exePath) : "";
     if (!appDir || !fs.existsSync(appDir)) continue;
     const exeDir = exePath ? path.dirname(exePath) : "";
+    // the launch working dir can be the game root while the emulator files live beside the exe;
+    // seed the same scan with the exe folder (only when it sits inside the working dir)
+    const exeRel = exeDir ? path.relative(path.resolve(appDir), path.resolve(exeDir)) : "";
+    const exeUnderAppDir = Boolean(exeDir) && exeRel !== "" && !exeRel.startsWith("..") && !path.isAbsolute(exeRel);
+    const extraDirs = exeUnderAppDir && fs.existsSync(exeDir) ? [exeDir] : [];
     let detected = null;
     try {
-      detected = ach.detectEmulator(appDir);
+      detected = ach.detectEmulator(appDir, extraDirs);
     } catch {
       detected = null;
-    }
-    // the launch working dir can be the game root while the emulator files live beside the exe;
-    // a weak steam_appid.txt alone yields emulator "unknown", which the exe dir may still improve
-    const exeRel = exeDir ? path.relative(path.resolve(appDir), path.resolve(exeDir)) : "";
-    const exeUnderAppDir = Boolean(exeDir) && (exeRel === "" || (!exeRel.startsWith("..") && !path.isAbsolute(exeRel)));
-    if (
-      (!detected || detected.emulator === "unknown") &&
-      exeUnderAppDir &&
-      path.resolve(exeDir) !== path.resolve(appDir) &&
-      fs.existsSync(exeDir)
-    ) {
-      try {
-        const exeDetected = ach.detectEmulator(exeDir);
-        if (exeDetected && (exeDetected.emulator !== "unknown" || !detected)) {
-          const fallbackAppid = detected && detected.appid ? detected.appid : "";
-          detected = { appid: exeDetected.appid || fallbackAppid, emulator: exeDetected.emulator };
-        }
-      } catch {
-        // keep the working-dir result
-      }
     }
     const expectedAppid = expectedSteamAppid(db, row.id);
     const detectedAppid = detected && detected.appid ? String(detected.appid) : "";
