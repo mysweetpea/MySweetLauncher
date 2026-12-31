@@ -192,7 +192,6 @@ function status(_event, gameId) {
     emulatorId: gateFamily,
     usingLoader,
     standaloneApi,
-    needsStandaloneApi,
     tenokePending,
     appidMismatch,
     foreignBackup,
@@ -222,6 +221,7 @@ function status(_event, gameId) {
     installed: goldberg.loaderInstalled(t.exeDir),
     usingLoader,
     standaloneApi,
+    needsStandaloneApi,
     tenokePending,
     exeName: t.exeName,
     exeDir: t.exeDir,
@@ -477,16 +477,18 @@ async function prepare(_event, gameId) {
       ? " Goldberg uses your Steam account's ID so Steam-keyed saves line up."
       : " Existing Steam ID carried over so saves keep loading."
     : "";
-  let standaloneMessage = "";
-  if (standaloneNow) {
-    standaloneMessage = `Goldberg's steam_api is already installed next to ${exeName}; synced steam_appid.txt to ${appid}, refreshed achievement definitions and steam_interfaces.txt. The game still launches through ${exeName} and achievements are tracked.`;
+  let message = "";
+  if (useStandaloneApi) {
+    if (standaloneNow) {
+      message = `Goldberg's steam_api is already installed next to ${exeName}; synced steam_appid.txt to ${appid}, refreshed achievement definitions and steam_interfaces.txt. The game still launches through ${exeName} and achievements are tracked.`;
+    } else {
+      message = `Installed Goldberg's ${goldberg.steamApiFileForExe(path.join(t.exeDir, exeName))} next to ${exeName} (this build had no Steam API DLL for the loader to hook). The game still launches through ${exeName} and achievements are tracked.${preservedNote} Original files were backed up, so you can switch back from this card.`;
+    }
   } else {
-    standaloneMessage = `Installed Goldberg's ${goldberg.steamApiFileForExe(path.join(t.exeDir, exeName))} next to ${exeName} (this build had no Steam API DLL for the loader to hook). The game still launches through ${exeName} and achievements are tracked.${preservedNote} Original files were backed up, so you can switch back from this card.`;
+    message = `Goldberg loader installed in ${t.exeDir} — the game now launches through ${path.basename(result.loader)} and achievements are tracked.${preservedNote}${result.swapped && result.swapped.length ? " Replaced the release's emulator DLL with the original Steam API DLL (backed up)." : ""}${
+      seeded && seeded.seeded ? ` Carried ${seeded.seeded} existing TENOKE achievement${seeded.seeded === 1 ? "" : "s"} over.` : ""
+    } Original files were backed up, so you can switch back from this card.`;
   }
-  const loaderMessage = `Goldberg loader installed in ${t.exeDir} — the game now launches through ${path.basename(result.loader)} and achievements are tracked.${preservedNote}${result.swapped && result.swapped.length ? " Replaced the release's emulator DLL with the original Steam API DLL (backed up)." : ""}${
-    seeded && seeded.seeded ? ` Carried ${seeded.seeded} existing TENOKE achievement${seeded.seeded === 1 ? "" : "s"} over.` : ""
-  } Original files were backed up, so you can switch back from this card.`;
-  const message = useStandaloneApi ? standaloneMessage : loaderMessage;
   return {
     ok: true,
     loader: result.loader || t.cfg.executable,

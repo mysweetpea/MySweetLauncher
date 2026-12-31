@@ -493,6 +493,94 @@ async function main() {
       { timeout: 8000 }
     );
     assert.equal(await overrideOf(hk.id), null, "clearing the override persists");
+    // Steamless standalone steam_api IPC path (Untitled Goose Game class): install, active status, repair, restore
+    const gooseDir = path.join(workDir, "steamless-goose");
+    fs.mkdirSync(gooseDir, { recursive: true });
+    const gooseExe = path.join(gooseDir, "Untitled.exe");
+    const peBuf = Buffer.alloc(512);
+    peBuf.write("MZ", 0, "ascii");
+    peBuf.writeUInt32LE(0x80, 0x3c);
+    peBuf.write("PE\0\0", 0x80, "binary");
+    peBuf.writeUInt16LE(0x8664, 0x84);
+    fs.writeFileSync(gooseExe, peBuf);
+    const goose = await page.evaluate(({ dir, exe }) =>
+      window.electron.msp.library.create({
+        name: "Steamless Goose Fixture",
+        installDir: dir,
+        links: [{ kind: "store", url: "https://store.steampowered.com/app/837470", label: "Steam" }],
+        launchConfig: { runner: "proton", executable: exe, args: "", workingDir: dir, env: {} },
+      }), { dir: gooseDir, exe: gooseExe });
+    const gooseId = goose.id || goose.gameId || goose;
+    try {
+      await app.evaluate(({ app }, { id }) => {
+        const path = process.getBuiltinModule("path");
+        const req = process.getBuiltinModule("module").createRequire(app.getAppPath() + "/package.json");
+        const base = path.join(path.basename(app.getAppPath()) === "electron" ? app.getAppPath() : path.join(app.getAppPath(), "electron"), "modules", "core");
+        const ach = req(path.join(base, "achievements.js"));
+        const msp = req(path.join(base, "msp.js"));
+        const db = msp.getDb();
+        ach.upsertDefinitions(db, id, [{ apiName: "ACH_SECRET_PRIZE", name: "Prize", description: "d", hidden: 0 }], "steam");
+        db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+          .run(`achievement_schema:${id}`, JSON.stringify({ state: "ready", appid: "837470", since: 0, at: new Date().toISOString(), attempts: 0, nextAt: 0, reason: "" }));
+      }, { id: gooseId });
+
+      const stBefore = await page.evaluate(id => window.electron.msp.goldberg.status(id), gooseId);
+      assert.equal(stBefore.needsStandaloneApi, true, "Steamless status exposes needsStandaloneApi for install prompt");
+      assert.equal(stBefore.canPrepare, true);
+
+      const prep = await page.evaluate(id => window.electron.msp.goldberg.prepare(id), gooseId);
+      assert.equal(prep.ok, true);
+      assert.equal(prep.standaloneApi, true, "standalone prepare returns ok instead of throwing");
+      assert.equal(fs.existsSync(path.join(gooseDir, "steam_api64.dll")), true, "steam_api64.dll installed next to game exe");
+      assert.equal(fs.existsSync(path.join(gooseDir, "steam_settings", "steam_interfaces.txt")), true);
+
+      const stAfter = await page.evaluate(id => window.electron.msp.goldberg.status(id), gooseId);
+      assert.equal(stAfter.standaloneApi, true);
+      assert.equal(stAfter.active, true, "card flips to Active after standalone install");
+      assert.equal(stAfter.canPrepare, false);
+      assert.equal(stAfter.mode, "already");
+      const lcAfter = await app.evaluate(({ app }, { id }) => {
+        const path = process.getBuiltinModule("path");
+        const req = process.getBuiltinModule("module").createRequire(app.getAppPath() + "/package.json");
+        const base = path.join(path.basename(app.getAppPath()) === "electron" ? app.getAppPath() : path.join(app.getAppPath(), "electron"), "modules", "core");
+        const msp = req(path.join(base, "msp.js"));
+        return req(path.join(base, "library.js")).getGame(msp.getDb(), id).launchConfig;
+      }, { id: gooseId });
+      assert.equal(lcAfter.executable, gooseExe, "launch executable stays the game exe, not a loader");
+
+      await app.evaluate(({ app }, { id }) => {
+        const path = process.getBuiltinModule("path");
+        const req = process.getBuiltinModule("module").createRequire(app.getAppPath() + "/package.json");
+        const msp = req(path.join(path.basename(app.getAppPath()) === "electron" ? path.join(app.getAppPath(), "modules", "core") : path.join(app.getAppPath(), "electron", "modules", "core"), "msp.js"));
+        const achMod = req(path.join(path.basename(app.getAppPath()) === "electron" ? path.join(app.getAppPath(), "modules", "core") : path.join(app.getAppPath(), "electron", "modules", "core"), "achievements.js"));
+        achMod.upsertDefinitions(msp.getDb(), id, [{ apiName: "FIXED_ACH", name: "Fixed", description: "", hidden: 0 }], "steam");
+        msp.getDb().prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+          .run(`achievement_schema:${id}`, JSON.stringify({ state: "ready", appid: "999999", since: 0, at: new Date().toISOString(), attempts: 0, nextAt: 0, reason: "" }));
+        req(path.join(path.basename(app.getAppPath()) === "electron" ? path.join(app.getAppPath(), "modules", "core") : path.join(app.getAppPath(), "electron", "modules", "core"), "achievements-ipc.js")).setAppidOverride(id, "999999");
+      }, { id: gooseId });
+      const stMismatch = await page.evaluate(id => window.electron.msp.goldberg.status(id), gooseId);
+      assert.equal(stMismatch.mode, "repair");
+      assert.equal(stMismatch.canPrepare, true);
+      await page.evaluate(id => window.electron.msp.goldberg.prepare(id), gooseId);
+      assert.equal(fs.readFileSync(path.join(gooseDir, "steam_settings", "steam_appid.txt"), "utf8").trim(), "999999");
+      assert.equal(fs.existsSync(path.join(gooseDir, "ColdClientLoader.ini")), false, "repair never stacks ColdClientLoader");
+
+      const rest = await page.evaluate(id => window.electron.msp.goldberg.restore(id), gooseId);
+      assert.equal(rest.ok, true);
+      assert.equal(fs.existsSync(path.join(gooseDir, "steam_api64.dll")), false, "restore removes installed steam_api64.dll");
+    } finally {
+      await app.evaluate(({ app }, { id }) => {
+        const path = process.getBuiltinModule("path");
+        const req = process.getBuiltinModule("module").createRequire(app.getAppPath() + "/package.json");
+        const msp = req(path.join(path.basename(app.getAppPath()) === "electron" ? path.join(app.getAppPath(), "modules", "core") : path.join(app.getAppPath(), "electron", "modules", "core"), "msp.js"));
+        const db = msp.getDb();
+        db.prepare("DELETE FROM launch_configs WHERE game_id = ?").run(id);
+        db.prepare("DELETE FROM achievements WHERE game_id = ?").run(id);
+        db.prepare("DELETE FROM games WHERE id = ?").run(id);
+      }, { id: gooseId }).catch(() => null);
+      fs.rmSync(gooseDir, { recursive: true, force: true });
+    }
+
     // uplay_orbit (Far Cry 4 class): named Ubisoft card, no switch, manual checklist jump
     const orbitIni = path.join(hkInstallDir, "orbit_api.ini");
     fs.writeFileSync(orbitIni, "[Orbit]\nGameId = 420\n[Settings]\nUserName = Tester\n");
