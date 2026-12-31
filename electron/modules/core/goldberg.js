@@ -131,6 +131,9 @@ function restorePolicy({ manifest, gameId = "", usingLoader = false }) {
  * "repair" (Goldberg loader with the wrong AppId in its ini) or "already". Blockers carry the
  * reason the switch cannot run yet (payload missing, no Steam appid, Ubisoft emulator).
  */
+const SOVEREIGN_BLOCKER_MESSAGE =
+  "This game uses the SOVEREIGN emulator, which records achievements already — switching to Goldberg would stack a second emulator over it.";
+
 function preparePolicy({
   payloadReady = false,
   appid = "",
@@ -163,11 +166,7 @@ function preparePolicy({
     });
   }
   if (emulatorId === "sovereign") {
-    blockers.push({
-      code: "sovereign",
-      message:
-        "This game uses the SOVEREIGN emulator, which records achievements already — switching to Goldberg would stack a second emulator over it.",
-    });
+    blockers.push({ code: "sovereign", message: SOVEREIGN_BLOCKER_MESSAGE });
   }
   if (!payloadReady && mode !== "repair" && mode !== "already") {
     blockers.push({
@@ -774,6 +773,7 @@ function loaderInstalled(gameDir) {
 }
 
 module.exports = {
+  SOVEREIGN_BLOCKER_MESSAGE,
   LOADER,
   PAYLOAD_FILES,
   BACKUP_DIR,

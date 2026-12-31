@@ -172,7 +172,7 @@ function prepare(_event, gameId) {
     );
   }
   if (detectedNow && detectedNow.emulator === "sovereign") {
-    throw new Error("This game uses the SOVEREIGN emulator, which records achievements already — a Goldberg switch would stack a second emulator over it.");
+    throw new Error(goldberg.SOVEREIGN_BLOCKER_MESSAGE);
   }
   if (gameRunning(t.exeDir)) {
     throw new Error("Close the game first — its files are in use while it is running.");

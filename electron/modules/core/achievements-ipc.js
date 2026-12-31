@@ -330,12 +330,12 @@ function buildPlan() {
     .all();
   const next = [];
   for (const row of rows) {
-    const appDir = row.working_dir || (row.executable ? path.dirname(row.executable) : "");
-    if (!appDir || !fs.existsSync(appDir)) continue;
     const homedir = os.homedir();
+    const workDir = row.working_dir ? path.resolve(homedir, expandHome(String(row.working_dir), homedir)) : "";
     const exeRaw = row.executable || "";
-    const exeBase = row.working_dir ? path.resolve(homedir, expandHome(String(row.working_dir), homedir)) : homedir;
-    const exePath = exeRaw ? path.resolve(exeBase, expandHome(exeRaw, homedir)) : "";
+    const exePath = exeRaw ? path.resolve(workDir || homedir, expandHome(exeRaw, homedir)) : "";
+    const appDir = workDir || (exePath ? path.dirname(exePath) : "");
+    if (!appDir || !fs.existsSync(appDir)) continue;
     const exeDir = exePath ? path.dirname(exePath) : "";
     let detected = null;
     try {
@@ -345,7 +345,8 @@ function buildPlan() {
     }
     // the launch working dir can be the game root while the emulator files live beside the exe;
     // a weak steam_appid.txt alone yields emulator "unknown", which the exe dir may still improve
-    const exeUnderAppDir = Boolean(exeDir) && !path.relative(path.resolve(appDir), path.resolve(exeDir)).startsWith("..");
+    const exeRel = exeDir ? path.relative(path.resolve(appDir), path.resolve(exeDir)) : "";
+    const exeUnderAppDir = Boolean(exeDir) && (exeRel === "" || (!exeRel.startsWith("..") && !path.isAbsolute(exeRel)));
     if (
       (!detected || detected.emulator === "unknown") &&
       exeUnderAppDir &&
