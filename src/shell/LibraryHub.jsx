@@ -694,6 +694,7 @@ export default function LibraryHub({
   onStoreQueryChange,
   onScrollTop,
   restoreScrollTop = 0,
+  restoring = false,
   onRestoreApplied,
   initialPeekKey = null,
   onPeekChange,
@@ -742,13 +743,14 @@ export default function LibraryHub({
     const stop = () => {
       cancelled = true;
       cancelAnimationFrame(rafId);
+      onRestoreApplied?.();
     };
     if (scroller) {
       scroller.scrollTop = restoreScrollTop || 0;
       if (restoreScrollTop > 0) {
         scroller.addEventListener("wheel", stop, { passive: true, once: true });
         scroller.addEventListener("touchstart", stop, { passive: true, once: true });
-        scroller.addEventListener("keydown", stop, { once: true });
+        window.addEventListener("keydown", stop, { once: true });
         let tries = 0;
         const apply = () => {
           if (cancelled || scrollRef.current !== scroller) return;
@@ -762,11 +764,13 @@ export default function LibraryHub({
           if (!cancelled) onRestoreApplied?.();
         };
         apply();
+      } else {
+        onRestoreApplied?.();
       }
     }
     setShowTop(false);
     // restoring after a detail keeps the store filter/query the user had (the offset belongs to it)
-    if (!restoreScrollTop) {
+    if (!restoring) {
       setLocalFilter("all");
       onStoreFilterChange?.("all");
       setLocalStoreQuery("");
@@ -778,8 +782,8 @@ export default function LibraryHub({
       if (scroller) {
         scroller.removeEventListener("wheel", stop);
         scroller.removeEventListener("touchstart", stop);
-        scroller.removeEventListener("keydown", stop);
       }
+      window.removeEventListener("keydown", stop);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewKey]);

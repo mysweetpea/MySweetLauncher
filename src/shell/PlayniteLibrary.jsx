@@ -94,7 +94,7 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
   const [selectedId, setSelectedId] = useState("");
   const hubScrollRef = useRef({ top: 0, section: "" });
   const prevSelectedRef = useRef(null);
-  const pendingRestoreRef = useRef(0);
+  const pendingRestoreRef = useRef(null); // null = none, number (incl. 0) = offset to restore
   const peekRef = useRef(null);
   // Remember how far down the hub was scrolled (LibraryHub reports its .hub-scroll offset) and
   // which inline tray was open, so closing a detail returns the user exactly where they were.
@@ -106,7 +106,7 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
   // previous (still correct) pending value behind. Do not move this into an effect — that runs
   // after LibraryHub has already mounted with restoreScrollTop 0.
   if (selectedId) {
-    pendingRestoreRef.current = 0;
+    pendingRestoreRef.current = null;
   } else if (
     prevSelectedRef.current &&
     prevSelectedRef.current.section === section &&
@@ -114,10 +114,14 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
   ) {
     pendingRestoreRef.current = hubScrollRef.current.top;
   }
-  const restoreScrollTop = pendingRestoreRef.current;
+  const restoring = pendingRestoreRef.current !== null;
+  const restoreScrollTop = pendingRestoreRef.current || 0;
   useEffect(() => {
     prevSelectedRef.current = selectedId ? { id: selectedId, section } : null;
   }, [selectedId, section]);
+  useEffect(() => {
+    pendingRestoreRef.current = null;
+  }, [section]);
   const [selection, setSelection] = useState(() => new Set());
   const [anchorId, setAnchorId] = useState("");
   const [focusMode, setFocusMode] = useState(false);
@@ -1080,8 +1084,9 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
                 hubScrollRef.current = { top, section };
               }}
               restoreScrollTop={restoreScrollTop}
+              restoring={restoring}
               onRestoreApplied={() => {
-                pendingRestoreRef.current = 0;
+                pendingRestoreRef.current = null;
               }}
               initialPeekKey={peekRef.current}
               onPeekChange={key => {

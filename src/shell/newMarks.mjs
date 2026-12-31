@@ -46,9 +46,9 @@ function normalizeIds(ids) {
 
 /** Fresh marks state with the given game ids stamped now (payload builder shared with tests). */
 export function newMarksPayload(ids, now = Date.now()) {
-  const games = {};
-  for (const id of normalizeIds(ids)) games[id] = now;
-  return { games, seen: {} };
+  const state = fresh();
+  for (const id of normalizeIds(ids)) state.games[id] = now;
+  return state;
 }
 
 /** Mark freshly added/imported game ids as new. */
