@@ -134,14 +134,6 @@ function fmtDate(value) {
   });
 }
 
-function fmtHours(seconds) {
-  const s = Number(seconds) || 0;
-  if (s <= 0) return "—";
-  if (s < 60) return "<1 min";
-  if (s >= 3600) return `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m`;
-  return `${Math.round(s / 60)} min`;
-}
-
 function fmtSize(bytes) {
   const n = Number(bytes) || 0;
   if (!n) return "—";

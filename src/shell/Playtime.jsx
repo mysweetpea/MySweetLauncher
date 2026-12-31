@@ -623,6 +623,146 @@ export default function PlaytimePage() {
     data && data.totalSeconds > 0 ? ` · ${formatPlaytime(data.totalSeconds)}` : ""
   }`;
   const chips = activeChips(filters);
+
+  const filtersBlock = hasPlayed ? (
+      <div className="pt-games-filters">
+        {hasPlayed && (
+          <>
+            <div className="pt-filters" data-testid="pt-filters">
+              <label className="pt-fsearch">
+                <Search size={14} aria-hidden="true" />
+                <input
+                  type="search"
+                  data-testid="pt-filter-q"
+                  value={qInput}
+                  placeholder="Filter by name"
+                  aria-label="Filter games by name"
+                  onChange={event => setQInput(event.target.value)}
+                />
+              </label>
+              <div
+                className="pt-fseg"
+                role="group"
+                aria-label="Installation"
+              >
+                {INSTALLED_FILTERS.map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={
+                      "pt-fseg-btn" +
+                      (filters.installed === value ? " on" : "")
+                    }
+                    data-testid={`pt-filter-installed-${value}`}
+                    aria-pressed={filters.installed === value}
+                    onClick={() =>
+                      setFilters(prev => ({ ...prev, installed: value }))
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <Select
+                data-testid="pt-filter-store"
+                className="pt-fselect"
+                value={filters.store}
+                aria-label="Store"
+                onChange={event =>
+                  setFilters(prev => ({
+                    ...prev,
+                    store: event.target.value,
+                  }))
+                }
+              >
+                <option value="">All stores</option>
+                {(data.facets?.stores || []).map(item => (
+                  <option
+                    key={item.label}
+                    value={item.label}
+                  >{`${item.label} (${item.count})`}</option>
+                ))}
+              </Select>
+              <Select
+                data-testid="pt-filter-genre"
+                className="pt-fselect"
+                value={filters.genre}
+                aria-label="Genre"
+                onChange={event =>
+                  setFilters(prev => ({
+                    ...prev,
+                    genre: event.target.value,
+                  }))
+                }
+              >
+                <option value="">All genres</option>
+                {(data.facets?.genres || []).map(item => (
+                  <option
+                    key={item.label}
+                    value={item.label}
+                  >{`${item.label} (${item.count})`}</option>
+                ))}
+              </Select>
+              <Select
+                data-testid="pt-filter-style"
+                className="pt-fselect"
+                value={filters.style}
+                aria-label="Play style"
+                onChange={event =>
+                  setFilters(prev => ({
+                    ...prev,
+                    style: event.target.value,
+                  }))
+                }
+              >
+                <option value="">All play styles</option>
+                {(data.facets?.styles || []).map(item => (
+                  <option
+                    key={item.label}
+                    value={item.label}
+                  >{`${item.label} (${item.count})`}</option>
+                ))}
+              </Select>
+            </div>
+            {filtersActive && (
+              <div className="pt-filterline">
+                <div className="pt-chips" data-testid="pt-filter-chips">
+                  {chips.map(chip => (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      className="pt-chip"
+                      data-testid={`pt-chip-${chip.id}`}
+                      aria-label={`Remove filter: ${chip.text}`}
+                      onClick={() => removeChip(chip.id)}
+                    >
+                      <span>{chip.text}</span>
+                      <X size={11} aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
+                <div className="pt-filter-right">
+                  <p
+                    className="pt-filter-summary"
+                    data-testid="pt-filter-summary"
+                  >
+                    {summaryText}
+                  </p>
+                  <button
+                    type="button"
+                    className="pt-fclear"
+                    data-testid="pt-filter-clear"
+                    onClick={clearFilters}
+                  >
+                    Clear filters
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+  ) : null;
   const shownGames = showAllGames ? games : games.slice(0, GAMES_PREVIEW);
   // The preview trims to a fixed row count so the card stays roughly level with Most played;
   // "Show all" loads the full session list from the main process.
@@ -699,7 +839,10 @@ export default function PlaytimePage() {
           {data && (
             <>
               {listedGames.length === 0 ? (
-                <PlaytimeEmpty filtered={filtersActive} onClear={clearFilters} />
+                <>
+                  {filtersBlock}
+                  <PlaytimeEmpty filtered={filtersActive} onClear={clearFilters} />
+                </>
               ) : (
                 <>
                   <SectionNav
@@ -874,143 +1017,8 @@ export default function PlaytimePage() {
                       desc="The games you play most, and your latest recorded sessions."
                       meta={`${games.length} ${games.length === 1 ? "game" : "games"} with playtime`}
                     />
-                    <div className="pt-games-filters">
-                      {hasPlayed && (
-                        <>
-                          <div className="pt-filters" data-testid="pt-filters">
-                            <label className="pt-fsearch">
-                              <Search size={14} aria-hidden="true" />
-                              <input
-                                type="search"
-                                data-testid="pt-filter-q"
-                                value={qInput}
-                                placeholder="Filter by name"
-                                aria-label="Filter games by name"
-                                onChange={event => setQInput(event.target.value)}
-                              />
-                            </label>
-                            <div
-                              className="pt-fseg"
-                              role="group"
-                              aria-label="Installation"
-                            >
-                              {INSTALLED_FILTERS.map(([value, label]) => (
-                                <button
-                                  key={value}
-                                  type="button"
-                                  className={
-                                    "pt-fseg-btn" +
-                                    (filters.installed === value ? " on" : "")
-                                  }
-                                  data-testid={`pt-filter-installed-${value}`}
-                                  aria-pressed={filters.installed === value}
-                                  onClick={() =>
-                                    setFilters(prev => ({ ...prev, installed: value }))
-                                  }
-                                >
-                                  {label}
-                                </button>
-                              ))}
-                            </div>
-                            <Select
-                              data-testid="pt-filter-store"
-                              className="pt-fselect"
-                              value={filters.store}
-                              aria-label="Store"
-                              onChange={event =>
-                                setFilters(prev => ({
-                                  ...prev,
-                                  store: event.target.value,
-                                }))
-                              }
-                            >
-                              <option value="">All stores</option>
-                              {(data.facets?.stores || []).map(item => (
-                                <option
-                                  key={item.label}
-                                  value={item.label}
-                                >{`${item.label} (${item.count})`}</option>
-                              ))}
-                            </Select>
-                            <Select
-                              data-testid="pt-filter-genre"
-                              className="pt-fselect"
-                              value={filters.genre}
-                              aria-label="Genre"
-                              onChange={event =>
-                                setFilters(prev => ({
-                                  ...prev,
-                                  genre: event.target.value,
-                                }))
-                              }
-                            >
-                              <option value="">All genres</option>
-                              {(data.facets?.genres || []).map(item => (
-                                <option
-                                  key={item.label}
-                                  value={item.label}
-                                >{`${item.label} (${item.count})`}</option>
-                              ))}
-                            </Select>
-                            <Select
-                              data-testid="pt-filter-style"
-                              className="pt-fselect"
-                              value={filters.style}
-                              aria-label="Play style"
-                              onChange={event =>
-                                setFilters(prev => ({
-                                  ...prev,
-                                  style: event.target.value,
-                                }))
-                              }
-                            >
-                              <option value="">All play styles</option>
-                              {(data.facets?.styles || []).map(item => (
-                                <option
-                                  key={item.label}
-                                  value={item.label}
-                                >{`${item.label} (${item.count})`}</option>
-                              ))}
-                            </Select>
-                          </div>
-                          {filtersActive && (
-                            <div className="pt-filterline">
-                              <div className="pt-chips" data-testid="pt-filter-chips">
-                                {chips.map(chip => (
-                                  <button
-                                    key={chip.id}
-                                    type="button"
-                                    className="pt-chip"
-                                    data-testid={`pt-chip-${chip.id}`}
-                                    aria-label={`Remove filter: ${chip.text}`}
-                                    onClick={() => removeChip(chip.id)}
-                                  >
-                                    <span>{chip.text}</span>
-                                    <X size={11} aria-hidden="true" />
-                                  </button>
-                                ))}
-                              </div>
-                              <div className="pt-filter-right">
-                                <p
-                                  className="pt-filter-summary"
-                                  data-testid="pt-filter-summary"
-                                >
-                                  {summaryText}
-                                </p>
-                                <button
-                                  type="button"
-                                  className="pt-fclear"
-                                  data-testid="pt-filter-clear"
-                                  onClick={clearFilters}
-                                >
-                                  Clear filters
-                                </button>
-                              </div>
-                            </div>
-                          )}
-                        </>
-                      )}
-                    </div>
+                    {filtersBlock}
+
                     <div
                       className={
                         "pt-two-col" +

@@ -179,7 +179,7 @@ export default function GameActivity({ gameId, onBack, onChanged }) {
           </header>
 
           {imported > 0 && (
-            <p className="pt-coverage" data-testid="ga-imported">
+            <p className="pt-coverage ga-imported" data-testid="ga-imported">
               <span title="Imported playtime carries no session dates, so the charts cannot plot it">
                 <Database size={12} aria-hidden="true" /> {formatPlaytime(imported)}{" "}
                 imported · no session dates, so the charts skip it
