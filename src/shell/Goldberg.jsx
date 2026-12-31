@@ -49,15 +49,16 @@ export function GoldBergCard({ gameId, onChanged }) {
 
   const saveOverride = async () => {
     if (!api()?.setOverride) return;
-    if (!ovEmulator && (ovAppid.trim() || ovPath.trim())) {
-      setOvError("Pick an emulator family first — the app id and state file only apply to a pinned family.");
+    const appid = ovAppid.trim();
+    if (ovEmulator && appid && !/^[0-9]+$/.test(appid)) {
+      setOvError("App id must be a number (or leave it empty).");
       return;
     }
     setOvBusy(true);
     setOvError("");
     setOvMessage("");
     try {
-      const payload = ovEmulator ? { emulator: ovEmulator, appid: ovAppid, statePath: ovPath } : null;
+      const payload = ovEmulator ? { emulator: ovEmulator, appid, statePath: ovPath } : null;
       const next = await api().setOverride(gameId, payload);
       if (next && next.ready !== undefined) setStatus(next);
       setOvMessage(payload ? "Override saved — the watcher re-reads this game." : "Override cleared — back to automatic detection.");
@@ -249,7 +250,19 @@ export function GoldBergCard({ gameId, onChanged }) {
           When detection misses your emulator, pick the family it matches and optionally point at its state file.
         </p>
         <div className="gb-override-row">
-          <Select value={ovEmulator} onChange={event => setOvEmulator(event.target.value)} aria-label="Emulator family">
+          <Select
+            value={ovEmulator}
+            data-testid="gb-override-select"
+            aria-label="Emulator family"
+            onChange={event => {
+              const value = event.target.value;
+              setOvEmulator(value);
+              if (!value) {
+                setOvAppid("");
+                setOvPath("");
+              }
+            }}
+          >
             <option value="">Auto (detected)</option>
             {emulatorFamilies.map(item => (
               <option key={item.id} value={item.id}>
@@ -358,8 +371,9 @@ export function GoldBergCard({ gameId, onChanged }) {
           <span className="gb-pill is-on" data-testid="goldberg-state">Active · {emulator.label}</span>
         </div>
         <p className="muted-text" data-testid="goldberg-state-text">
-          Detected the {emulator.label} emulator{appidNote} — the achievement watcher reads its state files, so
-          achievements track automatically.
+          {status.override
+            ? `Pinned the ${emulator.label} emulator${appidNote} — the achievement watcher reads its state files, so achievements track automatically.`
+            : `Detected the ${emulator.label} emulator${appidNote} — the achievement watcher reads its state files, so achievements track automatically.`}
         </p>
         {status.appidMismatch && (
           <p className="muted-text gb-note" data-testid="goldberg-mismatch">

@@ -345,8 +345,7 @@ function inspectEmulatorFile(full, lower, mark, ctx) {
       const parsed = appidFromIni(parseIni(text));
       const appid = parsed ? parsed.appid : "";
       let family = "steam_emu";
-      if (lower === "onlinefix.ini") family = "onlinefix";
-      else if (lower === "hlm.ini") family = "hoodlum";
+      if (lower === "hlm.ini") family = "hoodlum";
       else if (lower === "steam_emu.ini") family = steamEmuFamily(text);
       if (parsed && parsed.onlinefix) family = "onlinefix";
       mark(family, appid, family);

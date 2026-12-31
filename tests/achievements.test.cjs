@@ -782,7 +782,6 @@ test("achievements: detectEmulator finds RUNE markers inside a UE Steamworks tre
     fs.writeFileSync(path.join(sw, "steam_api64.rne"), "MZ");
     fs.writeFileSync(path.join(sw, "steam_emu.ini"), "### = -RUNE- =\n[Settings]\nAppId=668580\n");
     fs.writeFileSync(path.join(exeDir, "AtomicHeart-Win64-Shipping.exe"), "MZ");
-    fs.writeFileSync(path.join(exeDir, "AtomicHeart-Win64-Shipping.rne"), "MZ");
     assert.deepEqual(ach.detectEmulator(game), { appid: "668580", emulator: "rune" });
     assert.deepEqual(ach.detectEmulator(exeDir), { appid: "668580", emulator: "rune" });
   } finally {
@@ -790,28 +789,41 @@ test("achievements: detectEmulator finds RUNE markers inside a UE Steamworks tre
   }
 });
 
-test("achievements: emulator override round-trips through kv and validates the family", () => {
-  const { DatabaseSync } = require("node:sqlite");
-  const db = new DatabaseSync(":memory:");
-  db.exec("CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
-  const gid = "game-1";
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ov-"));
+test("achievements: emulator override round-trips through kv and validates its fields", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ov-"));
+  const db = openDatabase(path.join(root, "test.db"));
   try {
-    const stateFile = path.join(dir, "state.ini");
+    const gid = "game-1";
+    const stateFile = path.join(root, "state.ini");
     fs.writeFileSync(stateFile, "[Achievements]\n");
     assert.equal(ach.readEmulatorOverride(db, gid), null);
     const saved = ach.writeEmulatorOverride(db, gid, { emulator: "RUNE", appid: " 668580 ", statePath: ` ${stateFile} ` });
     assert.deepEqual(saved, { emulator: "rune", appid: "668580", statePath: stateFile });
     assert.deepEqual(ach.readEmulatorOverride(db, gid), saved);
+    // ~/ is expanded before saving; non-file paths and unknown/synthetic families are rejected
+    const homeDir = os.homedir;
+    os.homedir = () => root;
+    try {
+      assert.equal(ach.writeEmulatorOverride(db, gid, { emulator: "rune", statePath: "~/state.ini" }).statePath, stateFile);
+    } finally {
+      os.homedir = homeDir;
+    }
+    assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "rune", statePath: path.join(root, "missing.ini") }), /State file not found/);
+    assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "rune", statePath: root }), /State file not found/);
     assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "not-a-family" }), /Unknown or unsupported/);
     assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "flt" }), /Unknown or unsupported/);
     assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "steam" }), /Unknown or unsupported/);
-    assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "rune", statePath: path.join(dir, "missing.ini") }), /State file not found/);
     assert.equal(ach.writeEmulatorOverride(db, gid, { emulator: "rune", appid: "abc" }).appid, undefined);
     assert.equal(ach.writeEmulatorOverride(db, gid, null), null);
     assert.equal(ach.readEmulatorOverride(db, gid), null);
+    // corrupt or unsupported stored values read as no override
+    db.prepare("INSERT INTO kv (key, value) VALUES (?, ?)").run(`emulator_override:${gid}`, "{not json");
+    assert.equal(ach.readEmulatorOverride(db, gid), null);
+    db.prepare("UPDATE kv SET value = ? WHERE key = ?").run(JSON.stringify({ emulator: "steam" }), `emulator_override:${gid}`);
+    assert.equal(ach.readEmulatorOverride(db, gid), null);
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    db.close();
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
 

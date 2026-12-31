@@ -351,7 +351,9 @@ function buildPlan() {
     const detectedAppid = detected && detected.appid ? String(detected.appid) : "";
     const appid = (override && override.appid) || expectedAppid || detectedAppid;
     // effective family: a manual override replaces detection outright and drives every check below
-    let emulator = detected && detected.emulator ? detected.emulator : expectedAppid ? "manual" : "unknown";
+    let emulator = "unknown";
+    if (detected && detected.emulator) emulator = detected.emulator;
+    else if (expectedAppid) emulator = "manual";
     if (override) emulator = override.emulator;
     // Ubisoft-only folders (Uplay emulators) carry no Steam appid at all; keep them watched so
     // their Uplay saves / LumaPlay registry get read (definitions still come from a Steam link
@@ -396,7 +398,7 @@ function buildPlan() {
       // (uplay_r2/uplay_r1) are exempt — their folders are picked by achievement match, not appid.
       // LumaPlay is NOT exempt: its registry state is appid-less and generic, so a mismatched appid
       // must still block it.
-      emulatorMismatch: !(override && override.appid) && !uplayEmu && Boolean(expectedAppid && detectedAppid && expectedAppid !== detectedAppid),
+      emulatorMismatch: !override && !uplayEmu && Boolean(expectedAppid && detectedAppid && expectedAppid !== detectedAppid),
       emulator,
       statePath: override ? override.statePath : "",
       prefix,
@@ -917,6 +919,7 @@ function resolveAppid(db, gameId) {
   if (Date.now() - planAt > PLAN_TTL_MS) buildPlan();
   const entry = plan.find(item => item.gameId === gameId) || null;
   const meta = ach.getAchievementMeta(db, gameId);
+  const emulatorOverride = ach.readEmulatorOverride(db, gameId);
   const overrideRaw = String(kvGet(appidOverrideKey(gameId)) || "").trim();
   const override = /^\d+$/.test(overrideRaw) ? overrideRaw : "";
   const metaAppid = meta.provider === "steam" && /^\d+$/.test(String(meta.sourceId || "")) ? String(meta.sourceId) : "";
@@ -950,7 +953,8 @@ function resolveAppid(db, gameId) {
   // "detected" means the watcher read steam_appid.txt/ini out of the executable's folder.
   let appidSource = "";
   if (appid) {
-    if (override && appid === override) appidSource = "override";
+    if (emulatorOverride && emulatorOverride.appid && appid === emulatorOverride.appid) appidSource = "override";
+    else if (override && appid === override) appidSource = "override";
     else if (metaAppid && appid === metaAppid) appidSource = "meta";
     else if (external && appid === external) appidSource = "import";
     else if (linkAppid && appid === linkAppid) appidSource = "link";

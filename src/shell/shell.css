@@ -12514,7 +12514,8 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   transition: border-color var(--dur-quick) var(--ease-soft), background var(--dur-quick) var(--ease-soft);
 }
 .gb-override input[type="text"]::placeholder { color: color-mix(in srgb, var(--text) 42%, transparent); }
-.gb-override input[type="text"]:hover { border-color: color-mix(in srgb, var(--text) 22%, transparent); }
+.gb-override input[type="text"]:hover:not(:disabled) { border-color: color-mix(in srgb, var(--text) 22%, transparent); }
+.gb-override input[type="text"]:disabled { opacity: 0.5; cursor: not-allowed; }
 .gb-override input[type="text"]:focus-visible {
   outline: none; border-color: color-mix(in srgb, var(--accent) 62%, transparent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
