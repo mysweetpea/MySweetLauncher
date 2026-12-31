@@ -230,18 +230,16 @@ export default function Layout() {
         // Connected store accounts: re-fold the vault's owned library on every start (local, no
         // network) so a deleted entry that the account still owns comes back — Playnite re-imports
         // on library update the same way. Once a day this also re-fetches the account itself.
-        trackBackgroundWork(importStoreOwned(""))
-          .then(result => surfaceProblems("Store library restore failed", result && result.errors))
-          .catch(error => {
-            if (!disposed) setLibraryNotice(`Store library restore failed — ${(error && error.message) || String(error)}`);
+        const startupStoreWork = importStoreOwned("")
+          .then(result => {
+            surfaceProblems("Store library restore failed", result && result.errors);
+            return autoRefreshStoreAccounts(settings);
           })
-          .finally(() => {
-            autoRefreshStoreAccounts(settings)
-              .then(result => surfaceProblems("Daily store refresh failed", result && result.errors))
-              .catch(error => {
-                if (!disposed) setLibraryNotice(`Daily store refresh failed — ${(error && error.message) || String(error)}`);
-              });
+          .then(result => surfaceProblems("Daily store refresh failed", result && result.errors))
+          .catch(error => {
+            if (!disposed) setLibraryNotice(`Store accounts sync failed — ${(error && error.message) || String(error)}`);
           });
+        trackBackgroundWork(startupStoreWork);
       })
       .catch(error => {
         if (!disposed) setLibraryNotice(`Settings could not be loaded — ${(error && error.message) || String(error)}`);

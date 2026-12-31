@@ -287,12 +287,39 @@ async function steamWishlist(json, identity) {
   }
 }
 
+// Catalog lookups are the expensive part of an Epic sync (one request per library item). Keep the
+// trimmed metadata in memory for this app run so refreshes only fetch newly added items.
+const epicCatalogCache = new Map();
+const EPIC_CATALOG_CACHE_MAX = 5000;
+
+function cacheEpicInfo(key, info) {
+  if (epicCatalogCache.size >= EPIC_CATALOG_CACHE_MAX) {
+    const oldest = epicCatalogCache.keys().next().value;
+    if (oldest !== undefined) epicCatalogCache.delete(oldest);
+  }
+  epicCatalogCache.set(key, info);
+}
+
+/** Bounded-concurrency runner: runs at most `limit` workers over items, abort-aware. */
+async function pool(items, limit, worker, signal) {
+  let index = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (index < items.length) {
+      if (signal?.aborted) return;
+      const item = items[index++];
+      await worker(item);
+    }
+  });
+  await Promise.all(runners);
+}
+
 async function syncLibrary(
   store,
   session,
   credential,
   signal,
-  saveCredential = () => {}
+  saveCredential = () => {},
+  previousGames = []
 ) {
   const fetcher = session.fetch.bind(session);
   const json = (url, options) => request(fetcher, url, options, signal);
@@ -372,6 +399,8 @@ async function syncLibrary(
   const games = [];
   const cursors = new Set();
   let cursor = "";
+  const candidates = [];
+  const seenIds = new Set();
   for (let page = 0; page < 200; page++) {
     const params = new URLSearchParams({ includeMetadata: "true" });
     if (cursor) params.set("cursor", cursor);
@@ -386,15 +415,10 @@ async function syncLibrary(
         continue;
       const namespace = safeId(item.namespace);
       const catalogId = safeId(item.catalogItemId);
-      const metadata = await json(
-        `https://catalog-public-service-prod06.ol.epicgames.com/catalog/api/shared/namespace/${encodeURIComponent(namespace)}/bulk/items?id=${encodeURIComponent(catalogId)}&includeDLCDetails=true&includeMainGameDetails=true`,
-        { headers }
-      );
-      const info = metadata[catalogId];
-      if (!isEpicGame(info)) continue;
-      games.push(
-        game(store, `${namespace}:${catalogId}:${safeId(item.appName)}`, info.title)
-      );
+      const id = `${namespace}:${catalogId}:${safeId(item.appName)}`;
+      if (seenIds.has(id)) continue;
+      seenIds.add(id);
+      candidates.push({ id, namespace, catalogId });
     }
     cursor = data.responseMetadata?.nextCursor;
     if (!cursor) break;
@@ -402,11 +426,61 @@ async function syncLibrary(
       throw new Error("Epic returned an invalid library cursor.");
     cursors.add(cursor);
   }
+  const prevById = new Map(previousGames.map(item => [item.id, item]));
+  const fetchInfo = async (namespace, catalogId) => {
+    const key = `${namespace}:${catalogId}`;
+    if (epicCatalogCache.has(key)) return epicCatalogCache.get(key);
+    // includeDLCDetails=false keeps the payload small; mainGameItem still flags DLC records and
+    // their categories still exclude them. Retry transient rate limits/network blips once or twice.
+    const url = `https://catalog-public-service-prod06.ol.epicgames.com/catalog/api/shared/namespace/${encodeURIComponent(namespace)}/bulk/items?id=${encodeURIComponent(catalogId)}&includeMainGameDetails=true`;
+    let lastError;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (signal?.aborted) throw new Error("Account operation cancelled.");
+      try {
+        const metadata = await json(url, { headers });
+        const raw = metadata[catalogId] || null;
+        const info = raw
+          ? { title: raw.title, categories: raw.categories, mainGameItem: raw.mainGameItem || null }
+          : null;
+        cacheEpicInfo(key, info);
+        return info;
+      } catch (error) {
+        lastError = error;
+        const retryable = /limiting requests|Could not reach the store/.test(error.message || "");
+        if (!retryable || attempt === 2) break;
+        await new Promise(resolve => setTimeout(resolve, 800 * (attempt + 1)));
+      }
+    }
+    throw lastError;
+  };
+  await pool(candidates, 6, async candidate => {
+    try {
+      candidate.info = await fetchInfo(candidate.namespace, candidate.catalogId);
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      candidate.error = error;
+    }
+  }, signal);
+  let warnings = [];
+  let failedLookups = 0;
+  for (const candidate of candidates) {
+    if (candidate.error) {
+      // keep the previously synced title when a catalog lookup flakes; only brand-new failures drop
+      const previous = prevById.get(candidate.id);
+      if (previous) games.push(previous);
+      failedLookups++;
+      continue;
+    }
+    if (!isEpicGame(candidate.info)) continue;
+    games.push(game(store, candidate.id, candidate.info.title));
+  }
+  if (failedLookups > 0) warnings = [`${failedLookups} Epic catalog lookup${failedLookups === 1 ? "" : "s"} failed. Try refreshing again.`];
   return {
     accountId: token.accountId,
     displayName: token.displayName,
     games,
     credential: token,
+    ...(warnings.length ? { warnings } : {}),
   };
 }
 

@@ -280,21 +280,17 @@ async function runRefresh({
     // again so entries deleted from the library come back like Playnite's refresh.
     try {
       integrationUpdate("library-refresh", { detail: "Refreshing store accounts…", done: 0 });
-      const synced = await withAbort(refreshConnectedStoreAccounts(), signal);
-      if (synced === ABORTED) {
+      const synced = await withAbort(refreshConnectedStoreAccounts(signal), signal);
+      if (synced === ABORTED || (synced && synced.aborted)) {
         result.aborted = true;
         return result;
       }
-      result.storeAccounts = synced || null;
+      result.storeAccounts = synced ? { refreshed: synced.refreshed } : null;
       for (const line of synced && Array.isArray(synced.errors) ? synced.errors : []) {
         fail("store accounts", new Error(line));
       }
-      const owned = await withAbort(importStoreOwned(""), signal);
-      if (owned === ABORTED) {
-        result.aborted = true;
-        return result;
-      }
-      result.stores = owned || null;
+      const owned = (synced && synced.owned) || null;
+      result.stores = owned;
       for (const line of owned && Array.isArray(owned.errors) ? owned.errors : []) {
         fail("store accounts", new Error(line));
       }

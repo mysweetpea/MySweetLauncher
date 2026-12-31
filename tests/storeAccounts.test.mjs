@@ -41,7 +41,7 @@ test("auto refresh follows the local date and ignores the legacy UTC stamp", asy
   store.set("mspStoreAutoRefreshAt", "2026-12-31");
   const first = await mod.autoRefreshStoreAccounts({});
   assert.equal(first.refreshed, 2);
-  assert.deepEqual(calls, ["refresh:epic", "import:epic", "refresh:gog", "import:gog"]);
+  assert.deepEqual(calls, ["refresh:epic", "refresh:gog", "import:"]);
   const stampKey = "mspStoreAutoRefreshLocalDate";
   assert.match(store.get(stampKey) || "", /^\d{4}-\d{2}-\d{2}$/);
   const second = await mod.autoRefreshStoreAccounts({});
@@ -58,6 +58,6 @@ test("manual refresh forces a network sync even when the daily stamp is set and 
   const result = await mod.refreshConnectedStoreAccounts();
   assert.equal(result.refreshed, 1);
   assert.deepEqual(result.errors, ["gog: GOG session expired"]);
-  assert.deepEqual(calls, ["refresh:epic", "import:epic", "refresh:gog"]);
+  assert.deepEqual(calls, ["refresh:epic", "refresh:gog", "import:"]);
   globalThis.__failGog = false;
 });

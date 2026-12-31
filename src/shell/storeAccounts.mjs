@@ -121,21 +121,57 @@ function localDate() {
  * One failing store never blocks the next. Never gated by the daily stamp — used by the
  * library Refresh button and by the once-a-day startup pass.
  */
-export async function refreshConnectedStoreAccounts() {
+export async function refreshConnectedStoreAccounts(signal) {
   const state = await storeAccountsState();
   const connected = (state.accounts || []).filter(account => account.connected);
-  if (!connected.length) return { refreshed: 0, errors: [] };
+  const api = storeApi();
+  const cancelAll = () => {
+    for (const account of connected) {
+      try {
+        const result = api && typeof api.cancel === "function" ? api.cancel(account.store) : null;
+        if (result && typeof result.catch === "function") result.catch(() => {});
+      } catch {
+        // best-effort cancellation
+      }
+    }
+  };
+  if (signal) {
+    if (signal.aborted) cancelAll();
+    else signal.addEventListener("abort", cancelAll, { once: true });
+  }
   let refreshed = 0;
   const errors = [];
-  for (const account of connected) {
+  let aborted = false;
+  try {
+    for (const account of connected) {
+      if (signal && signal.aborted) {
+        aborted = true;
+        break;
+      }
+      try {
+        unwrap(await api.refresh(account.store), "Could not refresh the store account");
+        refreshed++;
+      } catch (error) {
+        if (signal && signal.aborted) {
+          aborted = true;
+          break;
+        }
+        errors.push(`${account.store}: ${(error && error.message) || String(error)}`);
+      }
+    }
+  } finally {
+    if (signal) signal.removeEventListener("abort", cancelAll);
+  }
+  // one owned fold for all stores (and the vault-only restore when nothing is connected)
+  let owned = null;
+  if (!aborted) {
     try {
-      await refreshStoreAccount(account.store);
-      refreshed++;
+      owned = await importStoreOwned("");
     } catch (error) {
-      errors.push(`${account.store}: ${(error && error.message) || String(error)}`);
+      errors.push((error && error.message) || String(error));
     }
   }
-  return { refreshed, errors };
+  return { refreshed, errors, owned, aborted };
 }
 
 /**

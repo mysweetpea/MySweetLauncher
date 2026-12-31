@@ -39,7 +39,7 @@ function createAccountManager({ vault, makeSession, authenticate, openExternal, 
       const result = await syncLibrary(store, session, credential, controller.signal, async next => {
         if (controller.signal.aborted) throw new Error("Account operation cancelled.");
         if (record) { record = { ...record, credential: next }; vault.write(store, record); }
-      });
+      }, record?.games || []);
       if (controller.signal.aborted) throw new Error("Account operation cancelled.");
       if (record && record.accountId !== result.accountId) throw new Error("The store account changed. Disconnect and reconnect to switch accounts.");
       const cookies = (await session.cookies.get({})).filter(cookie => {
@@ -52,6 +52,9 @@ function createAccountManager({ vault, makeSession, authenticate, openExternal, 
         ...(store === "steam" && { wishlist: result.wishlist || record?.wishlist || [] }),
         lastSync: new Date().toISOString(), cookies: store === "epic" ? [] : cookies,
         credential: result.credential || credential || null });
+      if (Array.isArray(result.warnings) && result.warnings.length) {
+        errors.set(store, result.warnings.join("; "));
+      }
     } catch (error) {
       if (!controller.signal.aborted) errors.set(store, error.message);
       throw error;
