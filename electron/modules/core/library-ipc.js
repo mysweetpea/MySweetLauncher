@@ -563,7 +563,7 @@ function syncGoldbergIdentity(gameId) {
     const game = library.getGame(msp.getDb(), gameId);
     const lc = (game && game.launchConfig) || {};
     const exe = String(lc.executable || "");
-    if (!exe || path.basename(exe) !== goldberg.LOADER) return;
+    if (!exe || !goldberg.isLoaderName(path.basename(exe))) return;
     const prefix = lc.prefix || activeOwnPrefixRoot({ prefixesDir: prefixesDir(), gameId, launchConfig: lc });
     goldberg.preserveIdentity({ gameDir: path.dirname(exe), prefix });
   } catch {

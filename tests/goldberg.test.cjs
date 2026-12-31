@@ -28,6 +28,35 @@ function makeGame(dir, name = "game") {
   return gameDir;
 }
 
+test("goldberg: PE32 target exes get the x86 loader, PE32+ keeps x64", t => {
+  const dir = tmp(t);
+  const payload = makePayload(dir);
+  fs.writeFileSync(path.join(payload, goldberg.LOADER_X86), "new-x86-loader");
+  const mkPe = (file, machine) => {
+    const buf = Buffer.alloc(0x100);
+    buf.write("MZ", 0, "ascii");
+    buf.writeUInt32LE(0x80, 0x3c);
+    buf.write("PE\0\0", 0x80, "ascii");
+    buf.writeUInt16LE(machine, 0x84);
+    fs.writeFileSync(file, buf);
+  };
+  const x86Dir = path.join(dir, "x86game");
+  fs.mkdirSync(x86Dir, { recursive: true });
+  mkPe(path.join(x86Dir, "Game.exe"), 0x14c);
+  const x64Dir = path.join(dir, "x64game");
+  fs.mkdirSync(x64Dir, { recursive: true });
+  mkPe(path.join(x64Dir, "Game.exe"), 0x8664);
+  assert.equal(goldberg.loaderForExe(path.join(x86Dir, "Game.exe")), goldberg.LOADER_X86);
+  assert.equal(goldberg.loaderForExe(path.join(x64Dir, "Game.exe")), goldberg.LOADER);
+  assert.equal(goldberg.isLoaderName(goldberg.LOADER), true);
+  assert.equal(goldberg.isLoaderName(goldberg.LOADER_X86), true);
+  assert.equal(goldberg.isLoaderName("Game.exe"), false);
+  const out = goldberg.prepare({ payload, gameDir: x86Dir, exeName: "Game.exe", appid: "238460", gameId: "g" });
+  assert.equal(out.loader, path.join(x86Dir, goldberg.LOADER_X86));
+  assert.equal(fs.existsSync(path.join(x86Dir, goldberg.LOADER_X86)), true);
+  assert.equal(fs.existsSync(path.join(x86Dir, goldberg.LOADER)), false, "x64 loader not copied for an x86 game");
+});
+
 test("goldberg: preparePolicy reports blockers and the repair/finish modes", () => {
   const ready = goldberg.preparePolicy({ payloadReady: true, appid: "1234" });
   assert.equal(ready.mode, "install");

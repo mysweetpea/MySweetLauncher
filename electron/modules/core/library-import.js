@@ -1711,7 +1711,7 @@ async function mergeIntoGame(db, library, gameId, entry, prefixesDir = "", copyF
     // copying data into a Goldberg-launched game: carry the copied emulator's SteamID into Goldberg
     if (copySource && updated) {
       const lc = (updated.launchConfig) || {};
-      if (lc.executable && path.basename(lc.executable) === goldberg.LOADER) {
+      if (lc.executable && goldberg.isLoaderName(path.basename(lc.executable))) {
         try {
           goldberg.preserveIdentity({
             gameDir: path.dirname(lc.executable),

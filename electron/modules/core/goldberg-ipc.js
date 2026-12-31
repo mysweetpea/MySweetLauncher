@@ -10,7 +10,7 @@ const library = require("./library");
 const goldberg = require("./goldberg");
 const achievements = require("./achievements");
 const uplay = require("./uplay");
-const { activeOwnPrefixRoot } = require("./prefixPaths");
+const { activeOwnPrefixRoot, isInsideDir } = require("./prefixPaths");
 
 function kickWatcher() {
   try {
@@ -28,16 +28,25 @@ function readFileSafe(file) {
   }
 }
 
+/**
+ * Detection roots for a launch target: the working dir (same scan buildPlan uses, so the card and
+ * the watcher agree on emulator families living in a sibling bin folder like KCD2's Bin/Win64Shared)
+ * plus the exe folder when it sits inside it.
+ */
+function detectGame(t) {
+  try {
+    return achievements.detectEmulator(t.appDir || t.exeDir, t.extraDirs || []);
+  } catch {
+    return null;
+  }
+}
+
 /** Steam appid from any place the library already knows it (links, achieved meta, external entry, emulator files). */
-function steamAppidFor(db, game, exeDir) {
+function steamAppidFor(db, game, t) {
   const bound = achievements.resolveBoundAppid(db, game.id);
   if (bound) return bound;
-  try {
-    const detected = achievements.detectEmulator(exeDir);
-    if (detected && detected.appid) return detected.appid;
-  } catch {
-    // ignore
-  }
+  const detected = detectGame(t);
+  if (detected && detected.appid) return detected.appid;
   return "";
 }
 
@@ -50,7 +59,12 @@ function target(game) {
       reason: "Set the game's launch executable to a Windows .exe first (Launch options).",
     };
   }
-  return { ok: true, cfg, exeDir: path.dirname(cfg.executable), exeName: path.basename(cfg.executable) };
+  const exeDir = path.dirname(cfg.executable);
+  const workRaw = cfg.workingDir || cfg.installDir || "";
+  const workDir = workRaw ? path.resolve(String(workRaw)) : "";
+  const appDir = workDir && fs.existsSync(workDir) ? workDir : exeDir;
+  const extraDirs = exeDir && exeDir !== appDir && isInsideDir(appDir, exeDir, { allowSame: false }) ? [exeDir] : [];
+  return { ok: true, cfg, exeDir, exeName: path.basename(cfg.executable), appDir, extraDirs };
 }
 
 function gameRunning(dir) {
@@ -81,20 +95,15 @@ function status(_event, gameId) {
     };
   }
   if (!t.ok) return { ready: false, reasonCode: t.reasonCode || "need-exe", reason: t.reason, payload: payload.ready };
-  const loaderTarget = path.basename(t.cfg.executable) === goldberg.LOADER;
+  const loaderTarget = goldberg.isLoaderName(path.basename(t.cfg.executable));
   // A TENOKE release keeps its own steam_api emulator DLL: the loader alone isn't Goldberg until the swap ran
   const tenokePending = loaderTarget && !goldberg.tenokeSwapped(t.exeDir);
   const usingLoader = loaderTarget && !tenokePending;
-  let detected = null;
-  try {
-    detected = achievements.detectEmulator(t.exeDir);
-  } catch {
-    detected = null;
-  }
+  const detected = detectGame(t);
   // Manual override (user-picked family/appid/state file) wins; else Goldberg when our loader took
   // over, TENOKE while a TENOKE release still runs its own DLL, else whatever detectEmulator found.
   const override = achievements.readEmulatorOverride(db, gameId);
-  const expectedAppid = steamAppidFor(db, game, t.exeDir);
+  const expectedAppid = steamAppidFor(db, game, t);
   let emulator = null;
   if (override) {
     emulator = {
@@ -179,15 +188,10 @@ function prepare(_event, gameId) {
   if (!t.ok) throw new Error(t.reason);
   // Emulators that already track achievements (Ubisoft Connect, SOVEREIGN, OnlineFix) refuse a
   // Goldberg Steam switch — the family list lives in goldberg.emulatorBlocker.
-  let detectedNow = null;
-  try {
-    detectedNow = achievements.detectEmulator(t.exeDir);
-  } catch {
-    detectedNow = null;
-  }
+  const detectedNow = detectGame(t);
   // A game already launching through the Goldberg loader (appid repair) keeps the previous
   // emulator's config files, so the family guard only applies to a fresh switch.
-  const loaderTarget = path.basename(t.cfg.executable) === goldberg.LOADER;
+  const loaderTarget = goldberg.isLoaderName(path.basename(t.cfg.executable));
   const overrideNow = achievements.readEmulatorOverride(db, gameId);
   const clearPinnedOverride = () => {
     if (!overrideNow) return;
@@ -215,15 +219,10 @@ function prepare(_event, gameId) {
   if (gameRunning(t.exeDir)) {
     throw new Error("Close the game first — its files are in use while it is running.");
   }
-  const expectedAppid = steamAppidFor(db, game, t.exeDir);
+  const expectedAppid = steamAppidFor(db, game, t);
   if (loaderTarget && goldberg.tenokeSwapped(t.exeDir)) {
-    let detectedLoaderAppid = "";
-    try {
-      const activeDetected = achievements.detectEmulator(t.exeDir);
-      detectedLoaderAppid = activeDetected && activeDetected.appid ? String(activeDetected.appid) : "";
-    } catch {
-      detectedLoaderAppid = "";
-    }
+    const activeDetected = detectGame(t);
+    const detectedLoaderAppid = activeDetected && activeDetected.appid ? String(activeDetected.appid) : "";
     if (expectedAppid && detectedLoaderAppid && detectedLoaderAppid !== expectedAppid) {
       const existingManifest = goldberg.readBackupManifest(t.exeDir);
       if (!goldberg.backupOwnedBy(existingManifest, gameId)) {
@@ -347,7 +346,7 @@ function prepare(_event, gameId) {
     seededAchievements: seeded ? seeded.seeded : 0,
     preservedSteamId: preserved ? preserved.steamId : "",
     preservedFrom: preserved ? preserved.from : "",
-    message: `Goldberg loader installed in ${t.exeDir} — the game now launches through ${goldberg.LOADER} and achievements are tracked.${
+    message: `Goldberg loader installed in ${t.exeDir} — the game now launches through ${path.basename(result.loader)} and achievements are tracked.${
       preserved
         ? preserved.from === "steam"
           ? " Goldberg uses your Steam account's ID so Steam-keyed saves line up."
@@ -369,7 +368,7 @@ function restore(_event, gameId) {
   if (gameRunning(exeDir)) {
     throw new Error("Close the game first — its files are in use while it is running.");
   }
-  const usingLoader = path.basename(cfg.executable || "") === goldberg.LOADER;
+  const usingLoader = goldberg.isLoaderName(path.basename(cfg.executable || ""));
   const manifest = goldberg.readBackupManifest(exeDir);
   // Validate BEFORE touching files: a rejected restore must not remove the loader or restore DLLs.
   const allowed = goldberg.restorePolicy({ manifest, gameId, usingLoader });

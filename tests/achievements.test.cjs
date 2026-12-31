@@ -866,6 +866,26 @@ test("achievements: emulator override round-trips through kv and validates its f
   }
 });
 
+test("achievements: detectEmulator names SmartSteamEmu (unsupported) from its ini or plugin dll", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-sse-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const game = path.join(dir, "Game");
+  fs.mkdirSync(game, { recursive: true });
+  fs.writeFileSync(
+    path.join(game, "SmartSteamEmu.ini"),
+    "[SmartSteamEmu]\nAppId = 238460\nSteamIdGeneration = Manual\n"
+  );
+  assert.deepEqual(ach.detectEmulator(dir), { appid: "238460", emulator: "sse" });
+  const info = ach.emulatorInfo("sse");
+  assert.equal(info.label, "SmartSteamEmu");
+  assert.equal(info.supported, false);
+  // ini missing → the plugin DLL alone still names the family (no appid)
+  const bare = path.join(dir, "bare");
+  fs.mkdirSync(bare, { recursive: true });
+  fs.writeFileSync(path.join(bare, "SmartSteamEmu.dll"), "x");
+  assert.deepEqual(ach.detectEmulator(bare), { appid: "", emulator: "sse" });
+});
+
 test("achievements: detectEmulator finds SOVEREIGN and parseStateFile reads its [Achievements] flags", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-sov-"));
   try {

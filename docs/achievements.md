@@ -101,6 +101,7 @@ per-game totals/unlocked/last-unlocked + playtime.
 
 ## Limits
 
+- SmartSteamEmu (SSE) is detected (SmartSteamEmu.ini / SmartSteamEmu.dll) and named on the card as unsupported — its achievements.db/achprogress.db/stats.bin state is not parsed; the card offers a Goldberg switch instead.
 - SKIDROW `.dat` and SSE `stats.bin` state files are not parsed (listed as candidates only).
 - Achievements only match games whose folder is a launch-config target in the library (use **Link appid**
   in the detail section for games without emulator files — planned UI control: refresh with `appid`).

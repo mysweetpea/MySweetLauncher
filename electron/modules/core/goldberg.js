@@ -15,6 +15,8 @@ const path = require("path");
 const { driveCsOf } = require("./prefixPaths");
 
 const LOADER = "steamclient_loader_x64.exe";
+const LOADER_X86 = "steamclient_loader_x86.exe";
+const LOADERS = [LOADER, LOADER_X86];
 const PAYLOAD_FILES = [
   "steamclient64.dll",
   "steamclient.dll",
@@ -35,9 +37,38 @@ function payloadDir(dataDir) {
 }
 
 function payloadStatus(dir) {
-  const present = fs.existsSync(dir) && fs.existsSync(path.join(dir, LOADER));
-  const missing = present ? [] : [LOADER, ...PAYLOAD_FILES].filter(f => !fs.existsSync(path.join(dir, f)));
+  const present = fs.existsSync(dir) && LOADERS.some(f => fs.existsSync(path.join(dir, f)));
+  const missing = present ? [] : [...LOADERS, ...PAYLOAD_FILES].filter(f => !fs.existsSync(path.join(dir, f)));
   return { dir, ready: present, missing };
+}
+
+/** ColdClientLoader ships an x64 and an x86 loader — pick the one matching the target exe's PE machine. */
+function exeMachine(exePath) {
+  try {
+    const fd = fs.openSync(exePath, "r");
+    try {
+      const head = Buffer.alloc(0x40);
+      fs.readSync(fd, head, 0, head.length, 0);
+      if (head.toString("ascii", 0, 2) !== "MZ") return 0;
+      const peOff = head.readUInt32LE(0x3c);
+      const pe = Buffer.alloc(6);
+      fs.readSync(fd, pe, 0, pe.length, peOff);
+      if (pe.toString("ascii", 0, 4) !== "PE\0\0") return 0;
+      return pe.readUInt16LE(4);
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return 0;
+  }
+}
+
+function loaderForExe(exePath) {
+  return exeMachine(exePath) === 0x14c ? LOADER_X86 : LOADER;
+}
+
+function isLoaderName(name) {
+  return LOADERS.includes(String(name || ""));
 }
 
 // ------------------------------------------------------------ backup / restore
@@ -373,8 +404,13 @@ function prepare({ payload, gameDir, exeName, args = "", appid = "", previous = 
   }
   if (!fs.existsSync(gameDir)) throw new Error("Game folder not found");
   const name = validExeName(exeName);
-  if (!fs.existsSync(path.join(gameDir, name))) throw new Error(`Executable not found: ${name}`);
-  const files = [LOADER, ...PAYLOAD_FILES].filter(file => fs.existsSync(path.join(payload, file)));
+  const exePath = path.join(gameDir, name);
+  if (!fs.existsSync(exePath)) throw new Error(`Executable not found: ${name}`);
+  const loaderName = loaderForExe(exePath);
+  if (!fs.existsSync(path.join(payload, loaderName))) {
+    throw new Error(`Goldberg payload is missing ${loaderName} — it ships with MySweetLauncher in binaries/goldberg`);
+  }
+  const files = [loaderName, ...PAYLOAD_FILES].filter(file => fs.existsSync(path.join(payload, file)));
   const swaps = tenokeDllSwaps(gameDir);
   const existing = readBackupManifest(gameDir);
   if (existing && existing.gameId && gameId && existing.gameId !== gameId) {
@@ -399,7 +435,7 @@ function prepare({ payload, gameDir, exeName, args = "", appid = "", previous = 
     for (const [emu, orig] of swaps) {
       fs.copyFileSync(path.join(gameDir, orig), path.join(gameDir, emu));
     }
-    const out = { loader: path.join(gameDir, LOADER), ini, copied, backupDir: backupRoot(gameDir), swapped: swaps.map(pair => pair[0]) };
+    const out = { loader: path.join(gameDir, loaderName), ini, copied, backupDir: backupRoot(gameDir), swapped: swaps.map(pair => pair[0]) };
     if (rollback) out.rollback = snapshot;
     else discardRollback(snapshot);
     return out;
@@ -814,7 +850,7 @@ function seedFromTenoke({ gameDir, prefix, appid }) {
 }
 
 function loaderInstalled(gameDir) {
-  return fs.existsSync(path.join(gameDir, LOADER)) && fs.existsSync(path.join(gameDir, "ColdClientLoader.ini"));
+  return LOADERS.some(name => fs.existsSync(path.join(gameDir, name))) && fs.existsSync(path.join(gameDir, "ColdClientLoader.ini"));
 }
 
 module.exports = {
@@ -822,6 +858,11 @@ module.exports = {
   switchRefusal,
   switchGateFamily,
   LOADER,
+  LOADER_X86,
+  LOADERS,
+  isLoaderName,
+  loaderForExe,
+  exeMachine,
   PAYLOAD_FILES,
   BACKUP_DIR,
   payloadDir,

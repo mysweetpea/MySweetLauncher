@@ -44,6 +44,7 @@ const EMULATORS = {
   linked: { label: "Steam link", supported: true },
   steam: { label: "Steam", supported: true },
   sovereign: { label: "SOVEREIGN", supported: true },
+  sse: { label: "SmartSteamEmu", supported: false },
   flt: { label: "FLT", supported: false },
   skidrow: { label: "SKIDROW", supported: false },
   unknown: { label: "Unknown emulator", supported: false },
@@ -371,6 +372,17 @@ function inspectEmulatorFile(full, lower, mark, ctx) {
   } else if (lower === "steam_api.rne" || lower === "steam_api64.rne") {
     // RUNE keeps Valve's original Steam API DLL under *.rne
     mark("rune", "", "rune");
+  } else if (lower === "smartsteamemu.ini") {
+    // SmartSteamEmu (Game/BBT.exe SmartSteamLoader layout): AppId lives in [SmartSteamEmu]
+    try {
+      const parsed = appidFromIni(parseIni(fs.readFileSync(full, "utf8")));
+      mark("sse", parsed ? parsed.appid : "", "sse");
+    } catch {
+      mark("sse", "", "sse");
+    }
+  } else if (lower === "smartsteamemu.dll") {
+    // marker only — the ini carries the appid (some setups ship the plugin alone)
+    mark("sseDll", "", "sse");
   } else if (lower === "flt.ini") {
     try {
       const parsed = appidFromIni(parseIni(fs.readFileSync(full, "utf8")));
@@ -551,6 +563,8 @@ function detectEmulator(appDir, extraDirs = []) {
     ["goldbergV38", "goldberg"],
     ["sovereign", "sovereign"],
     ["sovereignDll", "sovereign"],
+    ["sse", "sse"],
+    ["sseDll", "sse"],
     ["tenoke", "tenoke"],
     ["rune", "rune"],
     ["codex", "codex"],
