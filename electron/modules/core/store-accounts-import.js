@@ -193,7 +193,9 @@ async function importFromAccounts({ db, library, importer, accounts, options, se
       summary.linked += Number(result.linked) || 0;
       summary.existing += Number(result.existing) || 0;
       summary.achievementsUnlocked += Number(result.achievementsUnlocked) || 0;
-      if (Array.isArray(result.importedIds)) summary.importedIds.push(...result.importedIds);
+      if (Array.isArray(result.importedIds)) {
+        for (const id of result.importedIds) summary.importedIds.push(id);
+      }
     }
     if (options.wishlist && account.store === "steam" && (account.wishlist || []).length) {
       const merged = mergeWishlist(account.wishlist, settings);

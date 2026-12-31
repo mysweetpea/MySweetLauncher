@@ -144,7 +144,7 @@ export async function refreshConnectedStoreAccounts(signal) {
   const connected = rows.filter(account => account.connected && !account.busy);
   const errors = [];
   const warnings = [];
-  if (state && state.error) errors.push(`store accounts: ${state.error}`);
+  if (state && state.error) errors.push(String(state.error));
   for (const account of rows) {
     if (account.connected && account.busy) warnings.push(`${account.store}: refresh already running — skipped`);
   }
@@ -170,11 +170,16 @@ export async function refreshConnectedStoreAccounts(signal) {
     const outcomes = await Promise.all(
       connected.map(async account => {
         if (signal && signal.aborted) return { aborted: true };
+        if (!api || typeof api.refresh !== "function") {
+          return { error: `${account.store}: Store account refresh is unavailable in this build.` };
+        }
         try {
           const data = unwrap(await api.refresh(account.store), "Could not refresh the store account");
           const notes = [];
           for (const row of Array.isArray(data && data.accounts) ? data.accounts : []) {
-            if (row && row.store === account.store && row.error) notes.push(`${row.store}: ${row.error}`);
+            if (!row || row.store !== account.store) continue;
+            const line = row.error || row.warning;
+            if (line) notes.push(`${row.store}: ${line}`);
           }
           // partial Epic catalog failures come back as per-account warnings (not thrown)
           return { ok: true, notes };

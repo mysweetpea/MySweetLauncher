@@ -40,7 +40,7 @@ the account (owned list) and, in the same row, the *Import installed games from 
 - **Steam wishlist** merges into the local `mspWishlist` setting (Discover → Wishlist), keeping
   existing entries untouched.
 - **Auto refresh**: once a day at startup (setting `mspStoreAutoRefresh`, date stamped in
-  `localStorage mspStoreAutoRefreshAt`): refresh connected accounts, then import.
+  `localStorage mspStoreAutoRefreshLocalDate` (local calendar date)): refresh connected accounts, then import.
 - **Library Refresh / app start re-fold the owned list** from the vault (no network): an entry
   deleted from the library comes back if the account still owns it (Playnite's library-update
   behaviour). The fold is cheap (0.3 s for ~1000 entries): `PRAGMA synchronous = NORMAL` under
@@ -63,7 +63,7 @@ the account (owned list) and, in the same row, the *Import installed games from 
 | Channel | Purpose |
 | --- | --- |
 | `store-accounts-{state,connect,refresh,disconnect,cancel,open-game}` | upstream store-accounts module (responses `{success, data|error}`) |
-| `msp:storeAccounts:import` | `{store}` or `{""}` → import owned games, playtime, wishlist; returns `{imported, linked, existing, playtimeChanged, wishlistAdded, errors, stores}` |
+| `msp:storeAccounts:import` | `{store}` or `{""}` → import owned games, playtime, wishlist; returns `{imported, linked, existing, importedIds, playtimeChanged, wishlistAdded, errors, stores}` |
 | `msp:library:installTarget` | `(gameId, open?, store?)` → `[{store, url, fallbackUrl?, label}]`, one per store that owns the game (first = default). `open=true` opens the chosen `store` target (or the first) in main |
 
 Preload: `window.electron.storeAccounts.*` (upstream) and

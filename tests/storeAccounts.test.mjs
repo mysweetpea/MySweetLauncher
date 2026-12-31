@@ -23,7 +23,7 @@ globalThis.window = {
         }
         if (store === "gog" && globalThis.__failGog) return { success: false, error: "GOG session expired" };
         if (store === "epic" && globalThis.__warnEpic) {
-          return { success: true, data: { accounts: [{ store: "epic", error: "Warning: 1 Epic catalog lookup failed." }] } };
+          return { success: true, data: { accounts: [{ store: "epic", warning: "1 Epic catalog lookup failed. Try refreshing again." }] } };
         }
         return { success: true, data: { accounts: [] } };
       },
@@ -103,7 +103,7 @@ test("store warnings and newly imported ids reach the caller and the new-marks s
   globalThis.__warnEpic = true;
   const result = await mod.refreshConnectedStoreAccounts();
   globalThis.__warnEpic = false;
-  assert.ok(result.warnings.some(line => line === "epic: Warning: 1 Epic catalog lookup failed."));
+  assert.ok(result.warnings.some(line => line === "epic: 1 Epic catalog lookup failed. Try refreshing again."));
   assert.equal(result.errors.length, 0);
   assert.equal(result.refreshed, 2);
 

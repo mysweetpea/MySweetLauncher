@@ -234,11 +234,13 @@ export default function Layout() {
         // otherwise just fold the cached vault (restores deleted owned entries); both fold once
         const startupStoreWork = autoRefreshStoreAccounts(settings)
           .then(result => {
-            const problems = [
-              ...(Array.isArray(result && result.errors) ? result.errors : []),
-              ...(Array.isArray(result && result.warnings) ? result.warnings : []),
-            ];
-            surfaceProblems("Store accounts sync failed", problems);
+            if (disposed) return;
+            const errors = Array.isArray(result && result.errors) ? result.errors : [];
+            const warnings = Array.isArray(result && result.warnings) ? result.warnings : [];
+            const parts = [];
+            if (errors.length) parts.push(`failed — ${errors.join("; ")}`);
+            if (warnings.length) parts.push(`warnings — ${warnings.join("; ")}`);
+            if (parts.length) setLibraryNotice(`Store accounts sync: ${parts.join(" · ")}`);
           })
           .catch(error => {
             if (!disposed) setLibraryNotice(`Store accounts sync failed — ${(error && error.message) || String(error)}`);

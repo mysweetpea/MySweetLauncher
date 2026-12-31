@@ -962,7 +962,12 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
                       setRefreshError(result.errors.map(cleanError).join(" · "));
                     }
                     if (result && Array.isArray(result.warnings) && result.warnings.length) {
-                      setRefreshNotice(result.warnings.join(" · "));
+                      const warnings = result.warnings.map(cleanError).join(" · ");
+                      if (result.errors && result.errors.length) {
+                        setRefreshError(prev => (prev ? `${prev} · ${warnings}` : warnings));
+                      } else {
+                        setRefreshNotice(warnings);
+                      }
                     }
                   } catch (e) {
                     if (!controller.signal.aborted) setRefreshError(cleanError(e));

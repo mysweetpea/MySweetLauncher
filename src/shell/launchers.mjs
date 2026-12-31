@@ -7,7 +7,7 @@
 import { integrationEnd, integrationStart, integrationUpdate } from "./integration.mjs";
 import { runMetadataEnrichment, waitForMetadataIdle } from "./enrich.mjs";
 import { markNewGames } from "./newMarks.mjs";
-import { importStoreOwned, refreshConnectedStoreAccounts, storeOwnedChanged } from "./storeAccounts.mjs";
+import { refreshConnectedStoreAccounts, storeOwnedChanged } from "./storeAccounts.mjs";
 
 export const GAME_LAUNCHERS = [
   { id: "steam", name: "Steam", hint: "Installed Steam games" },
@@ -404,6 +404,8 @@ async function runRefresh({
     let detail = "Library is up to date";
     if (result.errors.length) {
       detail = `Finished with ${result.errors.length} ${result.errors.length === 1 ? "issue" : "issues"}`;
+    } else if (result.warnings.length) {
+      detail = `Library refreshed with ${result.warnings.length} ${result.warnings.length === 1 ? "warning" : "warnings"}`;
     } else if (result.metadataPending) {
       detail = "Library refreshed; metadata is still running";
     }
