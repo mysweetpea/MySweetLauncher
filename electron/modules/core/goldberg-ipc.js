@@ -110,8 +110,9 @@ function status(_event, gameId) {
   }
   const active = Boolean(emulator && emulator.supported);
   const detectedAppid = emulator && emulator.appid ? String(emulator.appid) : detected && detected.appid ? String(detected.appid) : "";
-  // buildPlan exempts any pinned override from the detection mismatch, so the card says the same
-  const appidMismatch = !override && Boolean(expectedAppid && detectedAppid && expectedAppid !== detectedAppid);
+  // buildPlan exempts pins that resolve the mismatch (appid or state file), so the card says the same
+  const overrideResolvesMismatch = Boolean(override && (override.appid || override.statePath));
+  const appidMismatch = !overrideResolvesMismatch && Boolean(expectedAppid && detectedAppid && expectedAppid !== detectedAppid);
   const emulatorFamilies = achievements.emulatorFamilyOptions();
   // the switch gate follows the effective family (same inputs prepare() passes to switchGateFamily)
   const gateFamily = goldberg.switchGateFamily({
@@ -413,25 +414,28 @@ async function setOverride(_event, gameId, override) {
   const db = msp.getDb();
   const game = library.getGame(db, gameId);
   if (!game) throw new Error("Game not found");
-  if (override !== null && override !== undefined && typeof override !== "object") {
-    throw new Error("Invalid emulator override payload.");
+  if (override !== null && override !== undefined) {
+    if (typeof override !== "object" || Array.isArray(override)) throw new Error("Invalid emulator override payload.");
+    if (override.emulator !== undefined && typeof override.emulator !== "string") {
+      throw new Error("Invalid emulator override payload.");
+    }
   }
   const saved = achievements.writeEmulatorOverride(db, gameId, override || null);
+  // the cached plan holds appid/emulator/statePath and a forced tick is skipped while a scan runs,
+  // so invalidate it for every path (save, clear, family change). refresh() rebuilds it synchronously.
+  const watcher = require("./achievements-ipc");
+  watcher.invalidatePlan();
+  let refreshed = false;
   if (saved && saved.appid) {
-    // drop the cached plan first so resolveAppid() resolves the pinned appid (a forced tick can be
-    // skipped while a scan is running), then fetch its schema now — otherwise the watcher defers
-    // state parsing for the 5 minute fallback window. refresh() ends with its own forced tick.
-    const watcher = require("./achievements-ipc");
-    watcher.invalidatePlan();
-    kickWatcher();
     try {
+      // fetch the pinned appid's schema now; otherwise the watcher defers state parsing 5 minutes
       await watcher.refresh(gameId);
-      return status(null, gameId);
+      refreshed = true;
     } catch {
       // offline or no schema — the watcher falls back on its own
     }
   }
-  kickWatcher();
+  if (!refreshed) kickWatcher();
   return status(null, gameId);
 }
 

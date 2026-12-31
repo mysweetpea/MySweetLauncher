@@ -54,11 +54,18 @@ export function GoldBergCard({ gameId, onChanged }) {
     refresh();
   }, [refresh]);
 
+  const ownSaveKeyRef = useRef("");
   const savedOverrideKey = status ? JSON.stringify(status.override || null) : "";
   useEffect(() => {
     setOvEmulator(status?.override?.emulator || "");
     setOvAppid(status?.override?.appid || "");
     setOvPath(status?.override?.statePath || "");
+    // an override change from the main process (prepare/restore/refresh) makes old feedback stale;
+    // a change this component just saved keeps its confirmation message
+    if (savedOverrideKey !== ownSaveKeyRef.current) {
+      setOvMessage("");
+      setOvError("");
+    }
   }, [gameId, savedOverrideKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const editOverride = apply => {
@@ -86,6 +93,7 @@ export function GoldBergCard({ gameId, onChanged }) {
       if (fromForm) payload = ovEmulator ? { emulator: ovEmulator, appid, statePath: ovPath.trim() } : null;
       const next = await api().setOverride(gameId, payload);
       if (gameIdRef.current !== gameId) return; // a different game was opened while the IPC ran
+      ownSaveKeyRef.current = JSON.stringify((next && next.override) || null);
       if (next && next.ready !== undefined) setStatus(next);
       setOvMessage(payload ? "Override saved — the watcher re-reads this game." : "Override cleared — back to automatic detection.");
       if (onChanged) onChanged();
@@ -410,11 +418,13 @@ export function GoldBergCard({ gameId, onChanged }) {
         )}
         {defsNote}
         {blockerNote}
-        {status.override &&
+        {(status.override || ovMessage || ovError) &&
           renderOverridePanel({
-            description: `A pinned ${emulator.label} override is active, but this game runs through the Goldberg loader — clear it so the watcher reads Goldberg's saves.`,
+            description: status.override
+              ? `A pinned ${(emulator && emulator.label) || status.override.emulator} override is active, but this game runs through the Goldberg loader — clear it so the watcher reads Goldberg's saves.`
+              : "Override cleared.",
             body: null,
-            actions: (
+            actions: status.override ? (
               <button
                 type="button"
                 className="btn btn-sm"
@@ -424,7 +434,7 @@ export function GoldBergCard({ gameId, onChanged }) {
               >
                 {ovBusy ? "Clearing…" : "Clear override"}
               </button>
-            ),
+            ) : null,
           })}
         {alerts}
         {(status.canPrepare || status.backup) && <div className="gb-actions">{renderActionButtons(true)}</div>}

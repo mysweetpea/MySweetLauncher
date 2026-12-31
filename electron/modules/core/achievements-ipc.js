@@ -68,7 +68,7 @@ function setAppidOverride(gameId, appid) {
   // same reset refresh(gameId, appid) does when the binding changes, so the schema gate and the
   // auto-refresh clock follow the new appid instead of the old one
   const prev = schemaState.readSchemaState(schemaKv, gameId);
-  if (prev && String(prev.appid || "") !== clean) {
+  if (!prev || String(prev.appid || "") !== clean) {
     kvDelete(`achievement_meta:${gameId}`);
     kvDelete(`achievement_attempt:${gameId}`);
     schemaState.markPending(schemaKv, gameId, { appid: clean });
@@ -361,7 +361,7 @@ function buildPlan() {
     // their Uplay saves / LumaPlay registry get read (definitions still come from a Steam link
     // when one exists)
     const ubisoftOnly = ["uplay_r2", "uplay_r1", "lumaplay"].includes(emulator);
-    if (!appid && !ubisoftOnly && !(override && override.statePath)) continue;
+    if (!appid && !ubisoftOnly) continue;
     const prefix =
       row.prefix ||
       activeOwnPrefixRoot({
@@ -398,7 +398,10 @@ function buildPlan() {
       // (uplay_r2/uplay_r1) are exempt — their folders are picked by achievement match, not appid.
       // LumaPlay is NOT exempt: its registry state is appid-less and generic, so a mismatched appid
       // must still block it.
-      emulatorMismatch: !override && !uplayEmu && Boolean(expectedAppid && detectedAppid && expectedAppid !== detectedAppid),
+      emulatorMismatch:
+        !(override && (override.appid || override.statePath)) &&
+        !uplayEmu &&
+        Boolean(expectedAppid && detectedAppid && expectedAppid !== detectedAppid),
       emulator,
       statePath: override ? override.statePath : "",
       prefix,

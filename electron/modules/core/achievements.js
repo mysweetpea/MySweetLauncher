@@ -167,12 +167,18 @@ function writeEmulatorOverride(db, gameId, override, { homedir = os.homedir(), c
   db.prepare(
     "INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
   ).run(key, JSON.stringify(data));
-  // keep the shared appid binding in sync: the pin IS an explicit appid binding for every consumer
+  // keep the shared appid binding in sync: the pin IS an explicit appid binding for every consumer.
+  // A new binding invalidates the old appid's fetch clock, so clear meta/attempt like refresh() does.
   if (data.appid) {
     db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(
       bindingKey,
       data.appid
     );
+    const changed = !previous || previous.appid !== data.appid;
+    if (changed) {
+      db.prepare("DELETE FROM kv WHERE key = ?").run(`achievement_meta:${gameId}`);
+      db.prepare("DELETE FROM kv WHERE key = ?").run(`achievement_attempt:${gameId}`);
+    }
   } else {
     dropStaleBinding();
   }
