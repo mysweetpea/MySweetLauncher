@@ -771,6 +771,7 @@ test("achievements: detectEmulator finds the UE Steamworks emulator from the gam
         fs.mkdirSync(dir, { recursive: true });
         if (settingsVersions.includes(version)) {
           fs.mkdirSync(path.join(dir, "steam_settings"), { recursive: true });
+          fs.writeFileSync(path.join(dir, "steam_api64.dll"), "MZ");
           if (appid !== null) fs.writeFileSync(path.join(dir, "steam_settings", "steam_appid.txt"), `${appid}\n`);
         } else if (settingsVersions.length === 0 && version === versions[versions.length - 1]) {
           fs.writeFileSync(path.join(dir, "steam_api64.v38"), "MZ");
@@ -797,10 +798,19 @@ test("achievements: detectEmulator finds the UE Steamworks emulator from the gam
     fs.mkdirSync(path.join(half.game, "steam_settings"), { recursive: true });
     assert.deepEqual(ach.detectEmulator(half.game), { appid: "1941540", emulator: "goldberg" });
 
-    // an Engine folder without a Steamworks tree is not a detection
+    // an Engine folder without a Steamworks tree is not a detection; the empty Steamworks tree at
+    // the fixture root (an ancestor) also shadows whatever Engine trees exist above tmpdir
+    fs.mkdirSync(path.join(root, "Engine", "Binaries", "ThirdParty", "Steamworks", "Steamv157"), { recursive: true });
     const noSw = path.join(root, "No Steamworks");
     fs.mkdirSync(path.join(noSw, "Engine", "Binaries"), { recursive: true });
     assert.equal(ach.detectEmulator(noSw), null);
+
+    // settings without steam_api(64).dll beside them are not claimed (stray engine tree)
+    const stray = path.join(root, "Stray Engine");
+    const strayArch = path.join(stray, "Engine", "Binaries", "ThirdParty", "Steamworks", "Steamv157", "Win64");
+    fs.mkdirSync(path.join(strayArch, "steam_settings"), { recursive: true });
+    fs.writeFileSync(path.join(strayArch, "steam_settings", "steam_appid.txt"), "1941540\n");
+    assert.equal(ach.detectEmulator(stray), null);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

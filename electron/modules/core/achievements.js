@@ -17,6 +17,7 @@ const { driveCsOf } = require("./prefixPaths");
 
 const MAX_SCAN_DIRS = 400;
 const MAX_SCAN_DEPTH = 4;
+const UE_PROBE_MAX_LIFT = 4;
 const SPACEWAR_APPID = "480";
 const EMU_CONFIG_FILES = ["OnlineFix.ini", "steam_emu.ini", "valve.ini", "ALI213.ini", "hlm.ini", "ds.ini", "SteamConfig.ini"];
 const EMU_CONFIG_LOWER = new Set(EMU_CONFIG_FILES.map(name => name.toLowerCase()));
@@ -95,6 +96,17 @@ function safeReaddir(dir) {
   } catch {
     return [];
   }
+}
+
+/** Steam appid from a Goldberg steam_settings folder ("" when missing or the Spacewar stub 480). */
+function goldbergSettingsAppid(settingsDir) {
+  let id = "";
+  try {
+    id = fs.readFileSync(path.join(settingsDir, "steam_appid.txt"), "utf8").trim();
+  } catch {
+    // steam_settings without steam_appid.txt — still a Goldberg layout
+  }
+  return /^[0-9]+$/.test(id) && id !== SPACEWAR_APPID ? id : "";
 }
 
 function normalizeName(value) {
@@ -184,35 +196,37 @@ function parseTenokeStats(text) {
  */
 function probeUeSteamworks(appDir, mark) {
   let base = appDir;
-  for (let lift = 0; lift <= 4; lift += 1) {
+  for (let lift = 0; lift <= UE_PROBE_MAX_LIFT; lift += 1) {
     let hit = false;
     const markHit = (key, appid, emulator) => {
       hit = true;
       mark(key, appid, emulator);
     };
     const sw = path.join(base, "Engine", "Binaries", "ThirdParty", "Steamworks");
-    for (const ver of safeReaddir(sw)) {
+    const versions = safeReaddir(sw);
+    for (const ver of versions) {
       if (!ver.isDirectory()) continue;
       const verDir = path.join(sw, ver.name);
       for (const arch of safeReaddir(verDir)) {
         if (!arch.isDirectory() || !/^win(32|64)$/i.test(arch.name)) continue;
         const archDir = path.join(verDir, arch.name);
         const entries = safeReaddir(archDir);
-        const settings = entries.find(entry => entry.isDirectory() && entry.name.toLowerCase() === "steam_settings");
+        // A real Steamworks module ships steam_api(64).dll beside the emulator files; without it
+        // a stray Engine tree in a shared parent folder must not be claimed as this game's emulator.
+        const hasSteamApi = entries.some(entry => entry.isFile() && /^steam_api(64)?\.dll$/i.test(entry.name));
+        const settings = hasSteamApi
+          ? entries.find(entry => entry.isDirectory() && entry.name.toLowerCase() === "steam_settings")
+          : null;
         if (settings) {
-          let id = "";
-          try {
-            id = fs.readFileSync(path.join(archDir, settings.name, "steam_appid.txt"), "utf8").trim();
-          } catch {
-            // steam_settings without steam_appid.txt — still a Goldberg layout
-          }
-          markHit("goldbergSettings", /^[0-9]+$/.test(id) && id !== SPACEWAR_APPID ? id : "", "goldberg");
+          markHit("goldbergSettings", goldbergSettingsAppid(path.join(archDir, settings.name)), "goldberg");
         } else if (entries.some(entry => entry.isFile() && /^steam_api(64)?\.v38$/i.test(entry.name))) {
           markHit("goldbergV38", "", "goldberg");
         }
       }
     }
-    if (hit) return true;
+    // Stop at the first level that has a Steamworks tree at all: anything above it belongs to
+    // another folder (shared library dir, engine build), never to this game.
+    if (hit || versions.length > 0) return hit;
     const parent = path.dirname(base);
     if (!parent || parent === base) break;
     base = parent;
@@ -246,13 +260,7 @@ function detectEmulator(appDir) {
       const lower = entry.name.toLowerCase();
       if (entry.isDirectory()) {
         if (lower === "steam_settings") {
-          let id = "";
-          try {
-            id = fs.readFileSync(path.join(full, "steam_appid.txt"), "utf8").trim();
-          } catch {
-            // steam_settings without steam_appid.txt — still a Goldberg layout
-          }
-          mark("goldbergSettings", /^[0-9]+$/.test(id) && id !== SPACEWAR_APPID ? id : "", "goldberg");
+          mark("goldbergSettings", goldbergSettingsAppid(full), "goldberg");
         } else if (depth < MAX_SCAN_DEPTH && lower !== "drive_c" && lower !== "pfx") {
           queue.push({ dir: full, depth: depth + 1 });
         }
