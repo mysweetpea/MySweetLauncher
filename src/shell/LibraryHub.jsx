@@ -692,6 +692,7 @@ export default function LibraryHub({
   onStoreFilterChange,
   storeQuery = "",
   onStoreQueryChange,
+  onScrollTop,
 }) {
   const [modal, setModal] = useState(null);
   const [storeDialog, setStoreDialog] = useState(null);
@@ -1672,8 +1673,10 @@ export default function LibraryHub({
       data-testid={testId}
       tabIndex={-1}
       onScroll={event => {
-        const next = event.currentTarget.scrollTop > BACK_TO_TOP_OFFSET && viewMode !== "home";
+        const top = event.currentTarget.scrollTop;
+        const next = top > BACK_TO_TOP_OFFSET && viewMode !== "home";
         setShowTop(prev => (prev === next ? prev : next));
+        onScrollTop?.(top);
       }}
       onClick={event => {
         if (event.target.closest(".hub-inline-view, button, a, input, select, textarea")) return;

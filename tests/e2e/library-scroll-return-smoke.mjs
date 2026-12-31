@@ -1,0 +1,153 @@
+/**
+ * Library scroll-return smoke: scrolling the hub, opening a game's detail and pressing Back
+ * lands on the same scroll offset instead of the top of the library.
+ */
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { _electron as electron } from "playwright";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const configDir = mkdtempSync(path.join(tmpdir(), "msp-e2e-scroll-config-"));
+const dataDir = mkdtempSync(path.join(tmpdir(), "msp-e2e-scroll-data-"));
+const env = {
+  ...process.env,
+  MSP_DISABLE_ONBOARDING: "1",
+  MSP_DISABLE_AUTO_ACH: "1",
+  MSP_DISABLE_ENRICH: "1",
+  XDG_CONFIG_HOME: configDir,
+  XDG_DATA_HOME: dataDir,
+};
+delete env.ELECTRON_RUN_AS_NODE;
+
+const pageErrors = [];
+
+async function launch() {
+  const app = await electron.launch({
+    args: [path.join(root, "electron/app.js"), "--no-sandbox"],
+    cwd: root,
+    env,
+    timeout: 90000,
+  });
+  const page = await app.firstWindow({ timeout: 90000 });
+  page.on("pageerror", error => {
+    pageErrors.push(error.message);
+    console.log(`PAGEERROR: ${error.message}`);
+  });
+  return { app, page };
+}
+
+async function main() {
+  let { app, page } = await launch();
+  await page.waitForSelector('[data-testid="pnl-page"]', { timeout: 60000 });
+  await page.evaluate(async () => {
+    for (let i = 1; i <= 96; i += 1) {
+      await window.electron.msp.library.create({ name: `Scroll Game ${String(i).padStart(2, "0")}`, platform: "PC" });
+    }
+  });
+  await app.close();
+
+  ({ app, page } = await launch());
+  try {
+    // a normal laptop-sized window so the grid is taller than the viewport
+    await app.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows().find(item => item.isVisible()) || BrowserWindow.getAllWindows()[0];
+      if (win) win.setSize(1400, 860);
+    });
+    await page.waitForSelector('[data-testid="pnl-page"]', { timeout: 60000 });
+    // search gives a tile grid inside the same .hub-scroll scroller
+    await page.fill(".pnl-search input", "Scroll Game");
+    await page.waitForFunction(() => document.querySelectorAll(".hub-tile").length > 6, null, { timeout: 30000 });
+    // the windowed grid grows its scroll height over a couple of frames — keep nudging until it sticks
+    await page.waitForFunction(
+      () => {
+        const scroller = document.querySelector(".hub-scroll");
+        if (!scroller) return false;
+        if (scroller.scrollTop < 400) scroller.scrollTop = 900;
+        return scroller.scrollTop > 400;
+      },
+      null,
+      { timeout: 15000 }
+    );
+    const scrolled = await page.evaluate(() => document.querySelector(".hub-scroll").scrollTop);
+    assert.ok(scrolled > 400, `hub is scrollable enough to test (scrolled=${scrolled})`);
+    await page.waitForTimeout(200); // let the scroll event reach the hub before the click
+
+    const clicked = await page.evaluate(() => {
+      const scroller = document.querySelector(".hub-scroll");
+      const box = scroller.getBoundingClientRect();
+      const tile = [...document.querySelectorAll(".hub-tile")].find(el => {
+        const rect = el.getBoundingClientRect();
+        return rect.top >= box.top + 10 && rect.bottom <= box.bottom - 10;
+      });
+      if (!tile) return null;
+      const name = tile.querySelector(".hub-tile-name")?.textContent || "";
+      const top = scroller.scrollTop;
+      tile.click();
+      return { name, top };
+    });
+    assert.ok(clicked && clicked.name, "a hub tile was visible to click");
+    assert.ok(clicked.top > 400, `the hub was still scrolled down when the tile was clicked (top=${clicked.top})`);
+
+    await page.waitForSelector('[data-testid="pnd-pane"]', { timeout: 10000 });
+    await page.locator('[data-testid="pnd-back"]').click();
+    await page.waitForSelector(".hub-scroll .hub-tile", { timeout: 10000 });
+    // the windowed grid's height estimate can settle a few px after the remount, so allow a small delta
+    await page.waitForFunction(
+      expected => Math.abs((document.querySelector(".hub-scroll")?.scrollTop || 0) - expected) <= 8,
+      clicked.top,
+      { timeout: 5000 }
+    );
+    const restored = await page.evaluate(() => document.querySelector(".hub-scroll").scrollTop);
+    assert.ok(restored > 400, `back landed scrolled down (restored=${restored})`);
+
+    // classic grid (/library/classic) → detail route → Back returns to the same offset too
+    await page.evaluate(() => {
+      window.location.hash = "#/library/classic";
+    });
+    await page.waitForSelector('[data-testid="library-page"] [data-testid="game-card"]', { timeout: 15000 });
+    let classic = await page.evaluate(() => {
+      const content = document.querySelector(".content");
+      content.scrollTop = 600;
+      return content.scrollTop;
+    });
+    assert.ok(classic > 300, `classic grid is scrollable (scrolled=${classic})`);
+    await page.waitForTimeout(150);
+    // click a card that is actually in view, so the browser doesn't scroll the grid for us
+    const clickedCard = await page.evaluate(() => {
+      const content = document.querySelector(".content");
+      const box = content.getBoundingClientRect();
+      const card = [...document.querySelectorAll('[data-testid="game-card"]')].find(el => {
+        const rect = el.getBoundingClientRect();
+        return rect.top >= box.top + 10 && rect.bottom <= box.bottom - 10;
+      });
+      if (!card) return null;
+      const top = content.scrollTop;
+      card.click();
+      return { top };
+    });
+    assert.ok(clickedCard, "a classic grid card was visible to click");
+    assert.ok(clickedCard.top > 300, "the classic grid stayed scrolled when clicked");
+    classic = clickedCard.top;
+    await page.waitForSelector('[data-testid="game-detail"]', { timeout: 10000 });
+    await page.locator('[data-testid="detail-back"]').click();
+    await page.waitForSelector('[data-testid="library-page"] [data-testid="game-card"]', { timeout: 10000 });
+    await page.waitForFunction(
+      expected => Math.abs((document.querySelector(".content")?.scrollTop || 0) - expected) <= 8,
+      classic,
+      { timeout: 5000 }
+    );
+
+    assert.deepEqual(pageErrors, [], "no renderer errors");
+    console.log(`library scroll return smoke: PASS — back from ${clicked.name} scrollTop ${restored} (was ${clicked.top})`);
+  } finally {
+    await app.close().catch(() => {});
+  }
+}
+
+main().catch(error => {
+  console.error(error);
+  process.exit(1);
+});

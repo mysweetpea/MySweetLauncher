@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowDown,
   ArrowUp,
@@ -175,11 +175,30 @@ function SelectFilter({ testId, label, value, onChange, options }) {
   );
 }
 
+// grid scroll position remembered while a detail route is open; restored only when the same
+// history entry comes back (browser Back), so a fresh visit to the library starts at the top
+let gridReturn = null;
+
 export function LibraryPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const openGame = id => {
+    const content = document.querySelector(".content");
+    gridReturn = { key: location.key, top: content ? content.scrollTop : 0 };
+    navigate(`/library/${id}`);
+  };
   const [games, setGames] = useState([]);
   const [lookups, setLookups] = useState(null);
   const [loaded, setLoaded] = useState(false);
+  // back from a detail route returns to the scroll offset this grid entry had
+  useEffect(() => {
+    if (!loaded || !gridReturn) return;
+    const saved = gridReturn;
+    gridReturn = null;
+    if (saved.key !== location.key) return;
+    const content = document.querySelector(".content");
+    if (content) content.scrollTop = saved.top;
+  }, [loaded, location.key]);
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -901,7 +920,7 @@ export function LibraryPage() {
                 type="button"
                 className={"lib-card" + (selected.has(game.id) ? " selected" : "")}
                 data-testid="game-card"
-                onClick={() => (selectMode ? toggleSelected(game.id) : navigate(`/library/${game.id}`))}
+                onClick={() => (selectMode ? toggleSelected(game.id) : openGame(game.id))}
                 onMouseEnter={() => {
                   if (!selectMode) setHover(game.id);
                 }}
@@ -1017,7 +1036,7 @@ export function LibraryPage() {
               className={"lib-row" + (selected.has(game.id) ? " selected" : "")}
               style={{ gridTemplateColumns: listTemplate, minWidth: listMinStyle }}
               data-testid="game-row"
-              onClick={() => (selectMode ? toggleSelected(game.id) : navigate(`/library/${game.id}`))}
+              onClick={() => (selectMode ? toggleSelected(game.id) : openGame(game.id))}
             >
               <Cover game={game} className="small" />
               {listColumns.map(column => {
@@ -1119,7 +1138,7 @@ export function LibraryPage() {
                         className="btn btn-sm"
                         onClick={() => {
                           setDups(null);
-                          navigate(`/library/${g.id}`);
+                          openGame(g.id);
                         }}
                       >
                         {g.name}
