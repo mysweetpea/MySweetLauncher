@@ -726,7 +726,7 @@ async function main() {
       assert.equal(gdkSt.blockedFromSwitch, true);
       assert.equal(gdkSt.canPrepare, false);
 
-    // navigate from hk detail back to library and open GDK fixture's Achievements tab
+      // navigate from hk detail back to library and open GDK fixture's Achievements tab
       if (await page.locator('[data-testid="pnd-back"]').count()) await page.locator('[data-testid="pnd-back"]').click();
       await openLibraryTile(page, gdkId, "GDK Palworld Fixture");
       await page.waitForSelector('[data-testid="pnd-tab-achievements"]', { timeout: 10000 });
@@ -872,7 +872,8 @@ async function main() {
 
   const segRectX = () => page.evaluate(() => {
     const el = document.querySelector('[data-testid="gd-ach-panel"] .ach-filter-ind');
-    return el ? el.getBoundingClientRect().x : 0;
+    if (!el) throw new Error("Missing segmented indicator (.ach-filter-ind)");
+    return el.getBoundingClientRect().x;
   });
   const segAllX = await segRectX();
   await page.locator('[data-testid="ach-filter-unlocked"]').click();
@@ -923,7 +924,11 @@ async function main() {
   await page.waitForFunction(() => document.activeElement?.closest('[data-testid="ach-menu"]'), null, { timeout: 4000 });
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-testid")), "ach-edit", "opening row menu focuses its first menu item");
   await page.keyboard.press("ArrowDown");
-  assert.notEqual(await page.evaluate(() => document.activeElement?.getAttribute("data-testid")), "ach-edit", "ArrowDown moves focus within row menu");
+  const rowArrowFocus = await page.evaluate(() => ({
+    testid: document.activeElement?.getAttribute("data-testid") || "",
+    inMenu: Boolean(document.activeElement?.closest('[data-testid="ach-menu"]')),
+  }));
+  assert.ok(rowArrowFocus.inMenu && rowArrowFocus.testid !== "ach-edit", "ArrowDown moves focus to another item within row menu");
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => !document.querySelector('[data-testid="ach-menu"]'), null, { timeout: 4000 });
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-testid")), "ach-menu-btn", "Escape from row menu returns focus to its trigger");
@@ -1131,11 +1136,11 @@ async function main() {
   await page.evaluate(() => { const scroller = document.querySelector(".hub-scroll"); if (scroller) scroller.scrollTop = 0; });
   await page.waitForSelector(`[data-testid="pnl-tile-${hk.id}"]`, { timeout: 8000 });
   const hkTile = page.locator(`[data-testid="pnl-tile-${hk.id}"]`);
-  assert.equal((await hkTile.locator(".hub-tile-name").innerText()).trim(), "Brawlhalla");
-  assert.equal((await hkTile.locator(".hub-tile-sub").innerText()).trim(), "Single Player");
-  assert.equal((await hkTile.locator(".hub-tile-status").innerText()).trim(), "On Hold", "tile shows the set status");
+  assert.equal((await hkTile.locator(".hub-tile-name").textContent()).trim(), "Brawlhalla");
+  assert.equal((await hkTile.locator(".hub-tile-sub").textContent()).trim(), "Single Player");
+  assert.equal((await hkTile.locator(".hub-tile-status").textContent()).trim(), "On Hold", "tile shows the set status");
   assert.equal((await hkTile.locator(".hub-tile-status .gd-statusdot").getAttribute("data-status")), "On Hold");
-  assert.match((await hkTile.locator(".hub-tile-played").innerText()).trim(), /^2h 10m$/, "tile shows play time");
+  assert.match((await hkTile.locator(".hub-tile-played").textContent()).trim(), /^2h 10m$/, "tile shows play time");
   await page.fill('[data-testid="pnl-search"]', "Hollow Knight");
   await page.waitForTimeout(400);
 

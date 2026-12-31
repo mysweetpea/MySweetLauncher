@@ -1099,6 +1099,13 @@ function AchievementModal({ initial, saving, error, onSave, onClose }) {
 // ------------------------------------------------------------ per-game block
 
 /** Per-game achievements block for the library detail page. */
+function menuPlacement(rect, width, height) {
+  const x = Math.max(8, Math.min(window.innerWidth - width - 8, rect.right - width));
+  const below = window.innerHeight - rect.bottom >= height + 12;
+  const y = below ? rect.bottom + 6 : Math.max(8, rect.top - height - 6);
+  return { x, y };
+}
+
 export function GameAchievements({ gameId, onChange, onLinked }) {
   const [state, setState] = useState({ loading: true });
   const [busy, setBusy] = useState(false);
@@ -1122,6 +1129,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
   const manageMenuRef = useRef(null);
   const rowMenuRef = useRef(null);
   const rowMenuTriggerRef = useRef(null);
+  const searchInputRef = useRef(null);
   const menuOpenedAtRef = useRef(0);
   const filtersRef = useRef(null);
   const [segInd, setSegInd] = useState({ x: 0, w: 0, ready: false });
@@ -1430,8 +1438,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     const rect = event.currentTarget.getBoundingClientRect();
     const width = 208;
     const height = item.origin === "manual" ? 200 : 166;
-    const x = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
-    const y = window.innerHeight - rect.bottom >= height + 12 ? rect.bottom + 6 : Math.max(8, rect.top - height - 6);
+    const { x, y } = menuPlacement(rect, width, height);
     setMenu({ item, x, y });
   };
 
@@ -1526,6 +1533,10 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     if (rowMenuTriggerRef.current) rowMenuTriggerRef.current.focus({ preventScroll: true });
     setMenu(null);
   };
+  const closeRowMenuFocusSearch = () => {
+    setMenu(null);
+    if (searchInputRef.current) searchInputRef.current.focus({ preventScroll: true });
+  };
   const manageToggle = () => {
     menuOpenedAtRef.current = performance.now();
     if (manageOpen) {
@@ -1534,10 +1545,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     }
     const rect = manageBtnRef.current ? manageBtnRef.current.getBoundingClientRect() : null;
     if (rect) {
-      const width = 228;
-      const x = Math.max(8, Math.min(window.innerWidth - width - 8, rect.right - width));
-      const y = Math.min(rect.bottom + 6, Math.max(8, window.innerHeight - 248));
-      setManagePos({ x, y });
+      setManagePos(menuPlacement(rect, 228, 210));
     }
     setManageOpen(true);
   };
@@ -1571,7 +1579,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
           className="btn btn-sm gda-refresh-btn"
           data-testid="ach-refresh"
           disabled={busy || Boolean(state.meta && state.meta.excluded)}
-          onClick={() => refreshInfo()}
+          onClick={() => { setBadShots({}); refreshInfo(); }}
         >
           <RefreshCw size={14} aria-hidden="true" className={busy ? "gda-spin" : undefined} />{" "}
           {busy ? "Fetching…" : counts.total > 0 ? "Refresh info" : "Fetch achievement info"}
@@ -1886,6 +1894,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
               type="search"
               placeholder="Search achievements"
               aria-label="Search achievements"
+              ref={searchInputRef}
               data-testid="ach-search"
               value={query}
               onChange={event => setQuery(event.target.value)}
@@ -2127,7 +2136,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
               role="menuitem"
               onClick={() => {
                 toggleFiltered(menu.item);
-                closeRowMenuAndRefocus();
+                closeRowMenuFocusSearch();
               }}
             >
               {menu.item.filtered ? <Eye size={13} aria-hidden="true" /> : <EyeOff size={13} aria-hidden="true" />} {menu.item.filtered ? "Show in list" : "Hide from list"}
@@ -2139,7 +2148,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
                 className="danger"
                 onClick={() => {
                   removeItem(menu.item);
-                  closeRowMenuAndRefocus();
+                  closeRowMenuFocusSearch();
                 }}
               >
                 <Trash2 size={13} aria-hidden="true" /> Delete
