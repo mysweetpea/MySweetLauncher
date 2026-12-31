@@ -945,9 +945,17 @@ async function main() {
     };
     requestAnimationFrame(tick);
   });
+  const expectedFirstAfterMove = await page.evaluate(() => document.querySelectorAll('[data-testid="ach-row"]')[1]?.getAttribute("data-api-name") || "");
+  assert.ok(expectedFirstAfterMove, "fixture has at least two rows before Move down");
   await page.locator('[data-testid="ach-menu"] button', { hasText: "Move down" }).click();
-  await page.waitForTimeout(500);
-  await page.evaluate(() => { window.__focusWatchStop = true; });
+  await page.waitForFunction(expectedFirst => {
+    const first = document.querySelector('[data-testid="ach-row"]');
+    return !document.querySelector('.ach-menu') && Boolean(first && first.getAttribute("data-api-name") === expectedFirst);
+  }, expectedFirstAfterMove, { timeout: 6000 });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
+    window.__focusWatchStop = true;
+    resolve();
+  }))));
   assert.equal(await page.evaluate(() => window.__focusSawBody), false, "focus never drops to <body> during Move down action");
 
   // hiding a row unmounts it -> focus moves to the adjacent surviving row's More button
