@@ -11,7 +11,7 @@ const goldberg = require("./goldberg");
 const achievements = require("./achievements");
 const uplay = require("./uplay");
 const os = require("os");
-const { activeOwnPrefixRoot, isInsideDir } = require("./prefixPaths");
+const { activeOwnPrefixRoot } = require("./prefixPaths");
 
 function kickWatcher() {
   try {
@@ -73,7 +73,7 @@ function target(game) {
     };
   }
   const appDir = workDir && fs.existsSync(workDir) ? workDir : exeDir;
-  const extraDirs = exeDir && exeDir !== appDir && isInsideDir(appDir, exeDir, { allowSame: false }) ? [exeDir] : [];
+  const extraDirs = exeDir && exeDir !== appDir ? [exeDir] : [];
   return { ok: true, cfg, exeDir, exeName: path.basename(exePath), appDir, extraDirs };
 }
 
@@ -96,7 +96,7 @@ function status(_event, gameId) {
   } catch {
     requiredLoader = ""; // prepare() reports the unsupported architecture with its own message
   }
-  const payload = goldberg.payloadStatus(goldberg.payloadDir(msp.xdgDataDir(), requiredLoader));
+  const payload = goldberg.payloadStatusFor(msp.xdgDataDir(), requiredLoader);
   // Steam-library games (runner "steam" / steam:// target) are launched and tracked by Steam itself —
   // no emulator switch belongs on them. (A DRM-free Steam-build copy launched via a Proton .exe is not
   // exempt: that is exactly the case where Goldberg is useful.)
@@ -381,7 +381,7 @@ function restore(_event, gameId) {
   if (!game) throw new Error("Game not found");
   const cfg = game.launchConfig || {};
   const t = target(game);
-  const exeDir = t.ok ? t.exeDir : "";
+  const exeDir = t.ok ? t.exeDir : cfg.executable ? path.dirname(cfg.executable) : "";
   if (!exeDir) return { ok: false, message: "No launch executable set for this game." };
   if (gameRunning(exeDir)) {
     throw new Error("Close the game first — its files are in use while it is running.");

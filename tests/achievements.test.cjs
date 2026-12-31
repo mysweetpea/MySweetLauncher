@@ -892,11 +892,14 @@ test("achievements: detectEmulator names Razor1911 patched releases and blocks a
   fs.writeFileSync(path.join(dir, "1911.dll"), "xx Razor1911 yy");
   assert.deepEqual(ach.detectEmulator(dir), { appid: "", emulator: "razor1911" });
   assert.equal(ach.emulatorInfo("razor1911").supported, false);
-  // a 1911.dll without the tag is not a Razor1911 marker
+  // a 1911.dll / cracktro launcher without the tag is not a Razor1911 marker
   const other = path.join(dir, "other");
   fs.mkdirSync(other, { recursive: true });
   fs.writeFileSync(path.join(other, "1911.dll"), "plain");
+  fs.writeFileSync(path.join(other, "launcher_with_cracktro.exe"), "plain");
   assert.equal(ach.detectEmulator(other), null);
+  fs.writeFileSync(path.join(other, "launcher_with_cracktro.exe"), "cracktro by Razor1911");
+  assert.deepEqual(ach.detectEmulator(other), { appid: "", emulator: "razor1911" });
   const goldberg = require("../electron/modules/core/goldberg.js");
   assert.equal(goldberg.emulatorBlocker("razor1911").code, "razor1911");
   assert.equal(goldberg.switchRefusal({ detectedEmulator: "razor1911" }).code, "razor1911");

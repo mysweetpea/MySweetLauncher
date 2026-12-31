@@ -25,12 +25,15 @@ const PAYLOAD_FILES = [
 ];
 
 /** Imported Playnite copy in <data>/goldberg first, else the bundled binaries/goldberg. */
+function clientDllFor(loader) {
+  return loader === LOADER_X86 ? "steamclient.dll" : "steamclient64.dll";
+}
+
 function payloadDir(dataDir, requiredLoader = "") {
-  const requiredClient = requiredLoader === LOADER_X86 ? "steamclient.dll" : requiredLoader ? "steamclient64.dll" : "";
   const usable = dir =>
     payloadStatus(dir).ready &&
-    (!requiredLoader || fs.existsSync(path.join(dir, requiredLoader))) &&
-    (!requiredClient || fs.existsSync(path.join(dir, requiredClient)));
+    (!requiredLoader ||
+      (fs.existsSync(path.join(dir, requiredLoader)) && fs.existsSync(path.join(dir, clientDllFor(requiredLoader)))));
   const custom = path.join(dataDir, "goldberg");
   if (usable(custom)) return custom;
   const bundled = [
@@ -38,7 +41,18 @@ function payloadDir(dataDir, requiredLoader = "") {
     path.resolve(__dirname, "../../../binaries/goldberg"),
   ].filter(Boolean);
   for (const dir of bundled) if (usable(dir)) return dir;
+  // nothing matches the needed arch: return a ready folder so status()/prepare() can report the missing file
+  for (const dir of [custom, ...bundled]) if (payloadStatus(dir).ready) return dir;
   return custom;
+}
+
+/** payloadStatus for a target architecture: ready only when its loader AND matching client DLL exist. */
+function payloadStatusFor(dataDir, loader = "") {
+  const dir = payloadDir(dataDir, loader);
+  const status = payloadStatus(dir);
+  if (!loader) return status;
+  const missing = [loader, clientDllFor(loader)].filter(file => !fs.existsSync(path.join(dir, file)));
+  return { ...status, dir, ready: status.ready && missing.length === 0, missing: status.ready ? missing : status.missing };
 }
 
 function payloadStatus(dir) {
@@ -53,25 +67,26 @@ function exeMachine(exePath) {
     const fd = fs.openSync(exePath, "r");
     try {
       const head = Buffer.alloc(0x40);
-      if (fs.readSync(fd, head, 0, head.length, 0) < 0x40) return 0;
-      if (head.toString("ascii", 0, 2) !== "MZ") return 0;
+      if (fs.readSync(fd, head, 0, head.length, 0) < 0x40) return null;
+      if (head.toString("ascii", 0, 2) !== "MZ") return null;
       const peOff = head.readUInt32LE(0x3c);
       const pe = Buffer.alloc(6);
-      if (fs.readSync(fd, pe, 0, pe.length, peOff) < 6) return 0;
-      if (pe.toString("ascii", 0, 4) !== "PE\0\0") return 0;
+      if (fs.readSync(fd, pe, 0, pe.length, peOff) < 6) return null;
+      if (pe.toString("ascii", 0, 4) !== "PE\0\0") return null;
       return pe.readUInt16LE(4);
     } finally {
       fs.closeSync(fd);
     }
   } catch {
-    return 0;
+    return null;
   }
 }
 
 function loaderForExe(exePath) {
   const machine = exeMachine(exePath);
   if (machine === 0x14c) return LOADER_X86;
-  if (machine === 0 || machine === 0x8664) return LOADER;
+  // unparseable headers (wrappers, packed stubs) keep the historical x64 default
+  if (machine === null || machine === 0x8664) return LOADER;
   throw new Error(`Unsupported executable architecture (PE machine 0x${machine.toString(16)}) — Goldberg ships no matching loader`);
 }
 
@@ -420,8 +435,9 @@ function prepare({ payload, gameDir, exeName, args = "", appid = "", previous = 
   const name = validExeName(exeName);
   const exePath = path.join(gameDir, name);
   if (!fs.existsSync(exePath)) throw new Error(`Executable not found: ${name}`);
-  const loaderName = isLoaderName(presetLoader) ? presetLoader : loaderForExe(exePath);
-  const clientDll = loaderName === LOADER_X86 ? "steamclient.dll" : "steamclient64.dll";
+  const canonical = LOADERS.find(loader => loader.toLowerCase() === String(presetLoader || "").toLowerCase()) || "";
+  const loaderName = canonical || loaderForExe(exePath);
+  const clientDll = clientDllFor(loaderName);
   const missing = [loaderName, clientDll].filter(file => !fs.existsSync(path.join(payload, file)));
   if (missing.length) {
     throw new Error(`Goldberg payload is missing ${missing.join(", ")} — it ships with MySweetLauncher in binaries/goldberg`);
@@ -876,6 +892,8 @@ module.exports = {
   LOADER,
   LOADER_X86,
   LOADERS,
+  clientDllFor,
+  payloadStatusFor,
   isLoaderName,
   loaderForExe,
   exeMachine,

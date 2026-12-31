@@ -17,6 +17,7 @@ const path = require("node:path");
 const { driveCsOf, isInsideDir } = require("./prefixPaths");
 
 const MAX_SCAN_DIRS = 400;
+const RAZOR_TAG_SCAN_BYTES = 1024 * 1024;
 const MAX_SCAN_DEPTH = 4;
 const UE_PROBE_MAX_LIFT = 4;
 const SPACEWAR_APPID = "480";
@@ -340,6 +341,15 @@ function parseTenokeStats(text) {
  * Inspect one file entry inside a scanned directory and record any emulator marker it carries.
  * Shared by the breadth-first scan and the UE Steamworks probe (files in the same module folder).
  */
+function markIniFamily(file, key, family, mark) {
+  try {
+    const parsed = appidFromIni(parseIni(fs.readFileSync(file, "utf8")));
+    mark(key, parsed ? parsed.appid : "", family);
+  } catch {
+    mark(key, "", family);
+  }
+}
+
 function inspectEmulatorFile(full, lower, mark, ctx) {
   if (lower === "steam_appid.txt" && !ctx.weakAppid) {
     try {
@@ -375,36 +385,19 @@ function inspectEmulatorFile(full, lower, mark, ctx) {
     mark("rune", "", "rune");
   } else if (lower === "smartsteamemu.ini") {
     // SmartSteamEmu (Game/BBT.exe SmartSteamLoader layout): AppId lives in [SmartSteamEmu]
-    try {
-      const parsed = appidFromIni(parseIni(fs.readFileSync(full, "utf8")));
-      mark("sse", parsed ? parsed.appid : "", "sse");
-    } catch {
-      mark("sse", "", "sse");
-    }
+    markIniFamily(full, "sse", "sse", mark);
   } else if (lower === "smartsteamemu.dll") {
     // marker only — the ini carries the appid (some setups ship the plugin alone)
     mark("sseDll", "", "sse");
-  } else if (lower === "launcher_with_cracktro.exe") {
-    // Razor1911 releases (e.g. RDR2 1491.50) ship this cracktro launcher; no Steam API layer
-    mark("razor1911", "", "razor1911");
-  } else if (lower === "1911.dll") {
-    // only a plugin carrying the Razor1911 tag is an emulator marker (the tag sits past 512 KiB)
-    if (fileHead(full, 1024 * 1024).toLowerCase().includes("razor1911")) mark("razor1911", "", "razor1911");
+  } else if (lower === "launcher_with_cracktro.exe" || lower === "1911.dll") {
+    // Razor1911 releases (e.g. RDR2 1491.50) ship a tagged cracktro launcher + 1911.dll; the tag
+    // sits past 512 KiB, so read a bounded head and require it (a bare file name proves nothing)
+    if (fileHead(full, RAZOR_TAG_SCAN_BYTES).toLowerCase().includes("razor1911")) mark("razor1911", "", "razor1911");
   } else if (lower === "flt.ini") {
-    try {
-      const parsed = appidFromIni(parseIni(fs.readFileSync(full, "utf8")));
-      mark("flt", parsed ? parsed.appid : "", "flt");
-    } catch {
-      mark("flt", "", "flt");
-    }
+    markIniFamily(full, "flt", "flt", mark);
   } else if (lower === "sovereign.ini") {
     // SOVEREIGN (Rust Steam emulator): config + achievement flags in one INI; [Game] AppID
-    try {
-      const parsed = appidFromIni(parseIni(fs.readFileSync(full, "utf8")));
-      mark("sovereign", parsed ? parsed.appid : "", "sovereign");
-    } catch {
-      mark("sovereign", "", "sovereign");
-    }
+    markIniFamily(full, "sovereign", "sovereign", mark);
   } else if (lower === "sovereign64.dll" || lower === "sovereign.dll") {
     // emulator DLL shipped beside winmm.dll (its loader proxy); marker when SOVEREIGN.ini is gone
     mark("sovereignDll", "", "sovereign");
@@ -572,13 +565,13 @@ function detectEmulator(appDir, extraDirs = []) {
     ["sovereignDll", "sovereign"],
     ["sse", "sse"],
     ["sseDll", "sse"],
-    ["razor1911", "razor1911"],
     ["tenoke", "tenoke"],
     ["rune", "rune"],
     ["codex", "codex"],
     ["empress", "empress"],
     ["hoodlum", "hoodlum"],
     ["steam_emu", "steam_emu"],
+    ["razor1911", "razor1911"],
     ["flt", "flt"],
     ["lumaplay", "lumaplay"],
     ["uplay_r2", "uplay_r2"],
