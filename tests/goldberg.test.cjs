@@ -51,6 +51,10 @@ test("goldberg: preparePolicy reports blockers and the repair/finish modes", () 
   assert.match(goldberg.emulatorBlocker("uplay_r1").message, /Mini_Uplay/);
   assert.equal(goldberg.emulatorBlocker("goldberg"), null);
   assert.equal(goldberg.emulatorBlocker("rune"), null);
+  assert.equal(goldberg.emulatorBlocker("onlinefix").code, "onlinefix");
+  const onlinefix = goldberg.preparePolicy({ payloadReady: true, appid: "1234", emulatorId: "onlinefix" });
+  assert.equal(onlinefix.canPrepare, false);
+  assert.deepEqual(onlinefix.blockers.map(item => item.code), ["onlinefix"]);
 
   const foreign = goldberg.preparePolicy({ payloadReady: true, appid: "1234", foreignBackup: true });
   assert.equal(foreign.canPrepare, false);

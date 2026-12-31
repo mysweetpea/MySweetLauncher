@@ -168,13 +168,15 @@ function prepare(_event, gameId) {
   } catch {
     detectedNow = null;
   }
-  const familyBlocker = detectedNow ? goldberg.emulatorBlocker(detectedNow.emulator) : null;
+  // A game already launching through the Goldberg loader (appid repair) keeps the previous
+  // emulator's config files, so the family guard only applies to a fresh switch.
+  const loaderTarget = path.basename(t.cfg.executable) === goldberg.LOADER;
+  const familyBlocker = !loaderTarget && detectedNow ? goldberg.emulatorBlocker(detectedNow.emulator) : null;
   if (familyBlocker) throw new Error(familyBlocker.message);
   if (gameRunning(t.exeDir)) {
     throw new Error("Close the game first — its files are in use while it is running.");
   }
   const expectedAppid = steamAppidFor(db, game, t.exeDir);
-  const loaderTarget = path.basename(t.cfg.executable) === goldberg.LOADER;
   if (loaderTarget && goldberg.tenokeSwapped(t.exeDir)) {
     let detectedLoaderAppid = "";
     try {
