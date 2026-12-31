@@ -237,10 +237,13 @@ function probeUeSteamworks(appDir, mark) {
 
 /**
  * Detect which Steam emulator a game folder uses and which appid it claims.
- * Returns { appid, emulator: "goldberg"|"rune"|"codex"|"onlinefix"|"empress"|"tenoke"|"hoodlum"|"steam_emu"|"flt"|"unknown" }
- * or null. Detection is order-independent: every marker is collected first, then the most
- * specific family wins (OnlineFix > Goldberg loader > Goldberg steam_settings > goldbergV38 >
- * TENOKE > RUNE > CODEX > EMPRESS > Hoodlum > generic steam_emu > FLT > weak steam_appid.txt).
+ * Returns { appid, emulator } — one of "goldberg"|"rune"|"codex"|"onlinefix"|"empress"|"tenoke"|
+ * "hoodlum"|"steam_emu"|"flt"|"sovereign"|"uplay_r2"|"uplay_r1"|"lumaplay"|"unknown" — or null.
+ * Detection is order-independent: every marker is collected first, then the most specific family
+ * wins (OnlineFix > Goldberg loader > Goldberg steam_settings > goldbergV38 > sovereign (SOVEREIGN.ini)
+ * > sovereignDll > TENOKE > RUNE > CODEX > EMPRESS > Hoodlum > generic steam_emu > FLT > LumaPlay >
+ * Uplay R2 > Uplay R1 > weak steam_appid.txt). UE Steamworks trees are probed for Goldberg markers
+ * (steam_settings / *.v38) only when the game itself has no other emulator marker.
  */
 function detectEmulator(appDir) {
   if (!appDir) return null;

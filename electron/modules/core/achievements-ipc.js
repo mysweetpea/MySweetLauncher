@@ -337,6 +337,8 @@ function buildPlan() {
     } catch {
       detected = null;
     }
+    const exeRaw = row.executable || "";
+    const exePath = exeRaw ? path.resolve(appDir, exeRaw.replace(/^~(?=$|[\\/])/, os.homedir())) : "";
     const expectedAppid = expectedSteamAppid(db, row.id);
     const detectedAppid = detected && detected.appid ? String(detected.appid) : "";
     const appid = expectedAppid || detectedAppid;
@@ -374,7 +376,7 @@ function buildPlan() {
       gameId: row.id,
       name: row.name,
       appDir,
-      exeDir: row.executable ? path.dirname(row.executable) : "",
+      exeDir: exePath ? path.dirname(exePath) : "",
       appid,
       expectedAppid,
       detectedAppid,
