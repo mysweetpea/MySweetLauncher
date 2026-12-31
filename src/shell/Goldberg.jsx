@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import Select from "./Select.jsx";
 
 const api = () => window.electron?.msp?.goldberg;
 
@@ -13,6 +14,12 @@ export function GoldBergCard({ gameId, onChanged }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [restoring, setRestoring] = useState(false);
+  const [ovEmulator, setOvEmulator] = useState("");
+  const [ovAppid, setOvAppid] = useState("");
+  const [ovPath, setOvPath] = useState("");
+  const [ovBusy, setOvBusy] = useState(false);
+  const [ovMessage, setOvMessage] = useState("");
+  const [ovError, setOvError] = useState("");
 
   const refresh = useCallback(async () => {
     if (!api()) return;
@@ -28,6 +35,33 @@ export function GoldBergCard({ gameId, onChanged }) {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  const savedOverrideKey = status ? JSON.stringify(status.override || null) : "";
+  useEffect(() => {
+    setOvEmulator(status?.override?.emulator || "");
+    setOvAppid(status?.override?.appid || "");
+    setOvPath(status?.override?.statePath || "");
+    setOvMessage("");
+    setOvError("");
+  }, [gameId, savedOverrideKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const saveOverride = async () => {
+    if (!api()?.setOverride) return;
+    setOvBusy(true);
+    setOvError("");
+    setOvMessage("");
+    try {
+      const payload = ovEmulator ? { emulator: ovEmulator, appid: ovAppid, statePath: ovPath } : null;
+      const next = await api().setOverride(gameId, payload);
+      if (next && next.ready !== undefined) setStatus(next);
+      setOvMessage(payload ? "Override saved — the watcher re-reads this game." : "Override cleared — back to automatic detection.");
+      if (onChanged) onChanged();
+    } catch (e) {
+      setOvError(e.message || String(e));
+    } finally {
+      setOvBusy(false);
+    }
+  };
 
   // Re-read the status when the window regains focus (e.g. after a refresh linked an appid).
   useEffect(() => {
@@ -200,6 +234,51 @@ export function GoldBergCard({ gameId, onChanged }) {
       )}
     </>
   );
+  const emulatorFamilies = (status.emulatorFamilies || []).filter(item => item && item.id);
+  const overrideBox =
+    status.ready && emulatorFamilies.length ? (
+      <div className="gb-override" data-testid="gb-override">
+        <p className="gb-override-title">Emulator override</p>
+        <p className="muted-text gb-note">
+          When detection misses your emulator, pick the family it matches and optionally point at its state file.
+        </p>
+        <div className="gb-override-row">
+          <Select value={ovEmulator} onChange={event => setOvEmulator(event.target.value)} aria-label="Emulator family">
+            <option value="">Auto (detected)</option>
+            {emulatorFamilies.map(item => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </Select>
+          <input
+            type="text"
+            inputMode="numeric"
+            placeholder="App id (optional)"
+            aria-label="App id override"
+            data-testid="gb-override-appid"
+            value={ovAppid}
+            onChange={event => setOvAppid(event.target.value)}
+          />
+        </div>
+        <input
+          type="text"
+          placeholder="State file path (optional)"
+          aria-label="Emulator state file path"
+          data-testid="gb-override-path"
+          value={ovPath}
+          onChange={event => setOvPath(event.target.value)}
+        />
+        {ovError && <div className="form-error" data-testid="gb-override-error">{ovError}</div>}
+        {ovMessage && <p className="muted-text gb-note" data-testid="gb-override-message">{ovMessage}</p>}
+        <div className="gb-actions">
+          <button type="button" className="btn btn-sm" data-testid="gb-override-save" disabled={ovBusy} onClick={saveOverride}>
+            {ovBusy ? "Saving…" : "Save override"}
+          </button>
+        </div>
+      </div>
+    ) : null;
+
   const hasActions = Boolean((canSwitch && status.canPrepare) || status.backup);
   const actions = hasActions ? <div className="gb-actions">{renderActionButtons(canSwitch)}</div> : null;
 
@@ -257,6 +336,7 @@ export function GoldBergCard({ gameId, onChanged }) {
         {blockerNote}
         {alerts}
         {(status.canPrepare || status.backup) && <div className="gb-actions">{renderActionButtons(true)}</div>}
+        {overrideBox}
       </div>
     );
   }
@@ -315,6 +395,7 @@ export function GoldBergCard({ gameId, onChanged }) {
         )}
         {alerts}
         {actions}
+        {overrideBox}
       </div>
     );
   }
@@ -351,6 +432,7 @@ export function GoldBergCard({ gameId, onChanged }) {
       )}
       {alerts}
       {actions}
+      {overrideBox}
     </div>
   );
 }

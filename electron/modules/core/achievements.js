@@ -54,6 +54,51 @@ function emulatorInfo(id) {
   return { id: key || "unknown", label: info.label, supported: info.supported };
 }
 
+const EMULATOR_OVERRIDE_PREFIX = "emulator_override:";
+
+/**
+ * Per-game manual emulator override (kv `emulator_override:<gameId>`): lets the user pin the
+ * emulator family, appid, or state file when detection misses an emulator the watcher can read.
+ */
+function readEmulatorOverride(db, gameId) {
+  try {
+    const row = db.prepare("SELECT value FROM kv WHERE key = ?").get(`${EMULATOR_OVERRIDE_PREFIX}${gameId}`);
+    if (!row) return null;
+    const data = JSON.parse(row.value || "{}");
+    const emulator = String(data.emulator || "").toLowerCase();
+    if (!Object.prototype.hasOwnProperty.call(EMULATORS, emulator)) return null;
+    return {
+      emulator,
+      appid: /^[0-9]+$/.test(String(data.appid || "")) ? String(data.appid) : "",
+      statePath: typeof data.statePath === "string" ? data.statePath.trim() : "",
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Save (or clear, when override is null/empty) a game's manual emulator override; returns the stored shape. */
+function writeEmulatorOverride(db, gameId, override) {
+  const key = `${EMULATOR_OVERRIDE_PREFIX}${gameId}`;
+  if (!override || !override.emulator) {
+    db.prepare("DELETE FROM kv WHERE key = ?").run(key);
+    return null;
+  }
+  const emulator = String(override.emulator).toLowerCase();
+  if (!Object.prototype.hasOwnProperty.call(EMULATORS, emulator) || !EMULATORS[emulator].supported) {
+    throw new Error("Unknown or unsupported emulator family.");
+  }
+  const data = { emulator };
+  const appid = String(override.appid || "").trim();
+  if (/^[0-9]+$/.test(appid)) data.appid = appid;
+  const statePath = typeof override.statePath === "string" ? override.statePath.trim() : "";
+  if (statePath) data.statePath = statePath;
+  db.prepare(
+    "INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+  ).run(key, JSON.stringify(data));
+  return data;
+}
+
 /** Which steam_emu.ini family this is (RUNE/CODEX/EMPRESS/Hoodlum banners, else generic). */
 function steamEmuFamily(text) {
   const value = String(text || "");
@@ -187,15 +232,106 @@ function parseTenokeStats(text) {
 // --------------------------------------------------------------- discovery
 
 /**
+ * Inspect one file entry inside a scanned directory and record any emulator marker it carries.
+ * Shared by the breadth-first scan and the UE Steamworks probe (files in the same module folder).
+ */
+function inspectEmulatorFile(full, lower, mark, ctx) {
+    if (lower === "steam_appid.txt" && !ctx.weakAppid) {
+    try {
+      const id = fs.readFileSync(full, "utf8").trim();
+      if (/^[0-9]+$/.test(id) && id !== SPACEWAR_APPID) ctx.weakAppid = id;
+    } catch {
+      // unreadable
+    }
+  } else if (lower === "onlinefix.ini") {
+    try {
+      const parsed = appidFromIni(parseIni(fs.readFileSync(full, "utf8")));
+      if (parsed && parsed.appid) mark("onlinefix", parsed.appid, "onlinefix");
+    } catch {
+      // ignore
+    }
+  } else if (lower === "tenoke.ini") {
+    try {
+      const parsed = parseTenokeIni(fs.readFileSync(full, "utf8"));
+      if (parsed.appid && parsed.appid !== SPACEWAR_APPID) mark("tenoke", parsed.appid, "tenoke");
+    } catch {
+      // ignore
+    }
+  } else if (lower === "coldclientloader.ini") {
+    // Goldberg ColdClientLoader (installed by MySweetLauncher's "Prepare Goldberg launch")
+    try {
+      const parsed = appidFromIni(parseIni(fs.readFileSync(full, "utf8")));
+      if (parsed && parsed.appid) mark("goldbergLoader", parsed.appid, "goldberg");
+    } catch {
+      // ignore
+    }
+  } else if (lower === "steam_api.rne" || lower === "steam_api64.rne") {
+    // RUNE keeps Valve's original Steam API DLL under *.rne
+    mark("rune", "", "rune");
+  } else if (lower === "flt.ini") {
+    try {
+      const parsed = appidFromIni(parseIni(fs.readFileSync(full, "utf8")));
+      mark("flt", parsed ? parsed.appid : "", "flt");
+    } catch {
+      mark("flt", "", "flt");
+    }
+  } else if (lower === "sovereign.ini") {
+    // SOVEREIGN (Rust Steam emulator): config + achievement flags in one INI; [Game] AppID
+    try {
+      const parsed = appidFromIni(parseIni(fs.readFileSync(full, "utf8")));
+      mark("sovereign", parsed ? parsed.appid : "", "sovereign");
+    } catch {
+      mark("sovereign", "", "sovereign");
+    }
+  } else if (lower === "sovereign64.dll" || lower === "sovereign.dll") {
+    // emulator DLL shipped beside winmm.dll (its loader proxy); marker when SOVEREIGN.ini is gone
+    mark("sovereignDll", "", "sovereign");
+  } else if (lower === "upc_r2.ini" || lower === "uplay_r2.ini") {
+    // Goldberg Uplay R2 emulator (Ubisoft Connect games): the Ubisoft app id comes from the
+    // game at runtime (UPC_Init), so there is no appid to read out of the config
+    mark("uplay_r2", "", "uplay_r2");
+  } else if (lower === "lumaplay.ini" || lower === "lumaplay_x86.dll") {
+    // LumaPlay — Uplay R1 emulator (older Ubisoft titles); achievements live in the registry
+    mark("lumaplay", "", "lumaplay");
+  } else if (R1_LOADER_NAMES.has(lower)) {
+    // The genuine Ubisoft R1 loader ships with official games and records nothing; only the
+    // emulator replacement (Mini_Uplay_API_Emu) carries these markers.
+    try {
+      // only the head of the loader is needed; read it bounded so large DLLs are not loaded whole
+      const head = fileHead(full, 262144).toLowerCase();
+      if (head.includes("mini_uplay") || head.includes("r1 uplayemu saves")) mark("uplay_r1", "", "uplay_r1");
+    } catch {
+      // unreadable DLL — not a detection
+    }
+  } else if (EMU_CONFIG_LOWER.has(lower)) {
+    try {
+      const text = fs.readFileSync(full, "utf8");
+      const parsed = appidFromIni(parseIni(text));
+      const appid = parsed ? parsed.appid : "";
+      let family = "steam_emu";
+      if (lower === "onlinefix.ini") family = "onlinefix";
+      else if (lower === "hlm.ini") family = "hoodlum";
+      else if (lower === "steam_emu.ini") family = steamEmuFamily(text);
+      if (parsed && parsed.onlinefix) family = "onlinefix";
+      mark(family, appid, family);
+    } catch {
+      // unreadable config — ignore
+    }
+  }
+}
+
+/**
  * UE games ship the Steamworks module as Engine/Binaries/ThirdParty/Steamworks/<version>/<Win64|Win32>
  * at the game root: too deep for the BFS above (depth 4) and outside the exe dir
  * (<Game>/<Project>/Binaries/Win64). The emulator lives beside steam_api64.dll there — Goldberg's
- * steam_settings folder, or the voices38 GSE build (steam_api64.v38) which ships without one.
+ * steam_settings folder, the voices38 GSE build (steam_api64.v38) which ships without one, or any
+ * other family's config/marker files inspected by inspectEmulatorFile (e.g. RUNE's steam_emu.ini
+ * plus steam_api64.rne).
  * Walks the app dir and up to 4 ancestors (covers any exe depth; cheap existsSync/readdir only),
  * stopping at the first level that yields a hit so a parent folder's Steamworks tree can never
  * override the game's own. Returns true when something was marked.
  */
-function probeUeSteamworks(appDir, mark) {
+function probeUeSteamworks(appDir, mark, ctx) {
   let base = appDir;
   for (let lift = 0; lift <= UE_PROBE_MAX_LIFT; lift += 1) {
     let hit = false;
@@ -223,6 +359,10 @@ function probeUeSteamworks(appDir, mark) {
         } else if (entries.some(entry => entry.isFile() && /^steam_api(64)?\.v38$/i.test(entry.name))) {
           markHit("goldbergV38", "", "goldberg");
         }
+        // RUNE / steam_emu / other config markers can live in the same UE Steamworks folder
+        for (const entry of entries) {
+          if (entry.isFile()) inspectEmulatorFile(path.join(archDir, entry.name), entry.name.toLowerCase(), markHit, ctx);
+        }
       }
     }
     // Stop at the first level that has a Steamworks tree at all: anything above it belongs to
@@ -248,7 +388,7 @@ function probeUeSteamworks(appDir, mark) {
  */
 function detectEmulator(appDir, extraDirs = []) {
   if (!appDir) return null;
-  let weakAppid = null;
+  const ctx = { weakAppid: "" };
   const found = {};
   const mark = (key, appid, emulator) => {
     if (!found[key]) found[key] = { appid: appid || "", emulator };
@@ -277,88 +417,7 @@ function detectEmulator(appDir, extraDirs = []) {
         continue;
       }
       if (!entry.isFile()) continue;
-      if (lower === "steam_appid.txt" && !weakAppid) {
-        try {
-          const id = fs.readFileSync(full, "utf8").trim();
-          if (/^[0-9]+$/.test(id) && id !== SPACEWAR_APPID) weakAppid = id;
-        } catch {
-          // unreadable
-        }
-      } else if (lower === "onlinefix.ini") {
-        try {
-          const parsed = appidFromIni(parseIni(fs.readFileSync(full, "utf8")));
-          if (parsed && parsed.appid) mark("onlinefix", parsed.appid, "onlinefix");
-        } catch {
-          // ignore
-        }
-      } else if (lower === "tenoke.ini") {
-        try {
-          const parsed = parseTenokeIni(fs.readFileSync(full, "utf8"));
-          if (parsed.appid && parsed.appid !== SPACEWAR_APPID) mark("tenoke", parsed.appid, "tenoke");
-        } catch {
-          // ignore
-        }
-      } else if (lower === "coldclientloader.ini") {
-        // Goldberg ColdClientLoader (installed by MySweetLauncher's "Prepare Goldberg launch")
-        try {
-          const parsed = appidFromIni(parseIni(fs.readFileSync(full, "utf8")));
-          if (parsed && parsed.appid) mark("goldbergLoader", parsed.appid, "goldberg");
-        } catch {
-          // ignore
-        }
-      } else if (lower === "steam_api.rne" || lower === "steam_api64.rne") {
-        // RUNE keeps Valve's original Steam API DLL under *.rne
-        mark("rune", "", "rune");
-      } else if (lower === "flt.ini") {
-        try {
-          const parsed = appidFromIni(parseIni(fs.readFileSync(full, "utf8")));
-          mark("flt", parsed ? parsed.appid : "", "flt");
-        } catch {
-          mark("flt", "", "flt");
-        }
-      } else if (lower === "sovereign.ini") {
-        // SOVEREIGN (Rust Steam emulator): config + achievement flags in one INI; [Game] AppID
-        try {
-          const parsed = appidFromIni(parseIni(fs.readFileSync(full, "utf8")));
-          mark("sovereign", parsed ? parsed.appid : "", "sovereign");
-        } catch {
-          mark("sovereign", "", "sovereign");
-        }
-      } else if (lower === "sovereign64.dll" || lower === "sovereign.dll") {
-        // emulator DLL shipped beside winmm.dll (its loader proxy); marker when SOVEREIGN.ini is gone
-        mark("sovereignDll", "", "sovereign");
-      } else if (lower === "upc_r2.ini" || lower === "uplay_r2.ini") {
-        // Goldberg Uplay R2 emulator (Ubisoft Connect games): the Ubisoft app id comes from the
-        // game at runtime (UPC_Init), so there is no appid to read out of the config
-        mark("uplay_r2", "", "uplay_r2");
-      } else if (lower === "lumaplay.ini" || lower === "lumaplay_x86.dll") {
-        // LumaPlay — Uplay R1 emulator (older Ubisoft titles); achievements live in the registry
-        mark("lumaplay", "", "lumaplay");
-      } else if (R1_LOADER_NAMES.has(lower)) {
-        // The genuine Ubisoft R1 loader ships with official games and records nothing; only the
-        // emulator replacement (Mini_Uplay_API_Emu) carries these markers.
-        try {
-          // only the head of the loader is needed; read it bounded so large DLLs are not loaded whole
-          const head = fileHead(full, 262144).toLowerCase();
-          if (head.includes("mini_uplay") || head.includes("r1 uplayemu saves")) mark("uplay_r1", "", "uplay_r1");
-        } catch {
-          // unreadable DLL — not a detection
-        }
-      } else if (EMU_CONFIG_LOWER.has(lower)) {
-        try {
-          const text = fs.readFileSync(full, "utf8");
-          const parsed = appidFromIni(parseIni(text));
-          const appid = parsed ? parsed.appid : "";
-          let family = "steam_emu";
-          if (lower === "onlinefix.ini") family = "onlinefix";
-          else if (lower === "hlm.ini") family = "hoodlum";
-          else if (lower === "steam_emu.ini") family = steamEmuFamily(text);
-          if (parsed && parsed.onlinefix) family = "onlinefix";
-          mark(family, appid, family);
-        } catch {
-          // unreadable config — ignore
-        }
-      }
+      inspectEmulatorFile(full, lower, mark, ctx);
     }
   }
   // Probe only when the BFS found no other emulator marker: a UE tree in an ancestor folder must
@@ -368,7 +427,7 @@ function detectEmulator(appDir, extraDirs = []) {
   if (!otherMarkers && (!found.goldbergSettings || !found.goldbergSettings.appid)) {
     for (const root of [appDir, ...(extraDirs || [])]) {
       try {
-        if (probeUeSteamworks(root, mark)) break;
+        if (probeUeSteamworks(root, mark, ctx)) break;
       } catch {
         // a odd filesystem layout never breaks detection
       }
@@ -394,9 +453,9 @@ function detectEmulator(appDir, extraDirs = []) {
   ];
   for (const [key, emulator] of order) {
     if (!found[key]) continue;
-    return { appid: found[key].appid || weakAppid || "", emulator };
+    return { appid: found[key].appid || ctx.weakAppid || "", emulator };
   }
-  if (weakAppid) return { appid: weakAppid, emulator: "unknown" };
+  if (ctx.weakAppid) return { appid: ctx.weakAppid, emulator: "unknown" };
   return null;
 }
 
@@ -1781,6 +1840,8 @@ module.exports = {
   detectEmulator,
   SPACEWAR_APPID,
   emulatorInfo,
+  readEmulatorOverride,
+  writeEmulatorOverride,
   EMULATORS,
   stateFiles,
   uplaySaveDirs,

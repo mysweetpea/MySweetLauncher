@@ -466,6 +466,25 @@ async function main() {
   // the Goldberg Steam-emulator card sits in the live detail achievements panel (PlayniteDetail)
   await page.waitForSelector('[data-testid="gd-ach-panel"] [data-testid="goldberg-card"]', { timeout: 8000 });
   assert.match(await text('[data-testid="goldberg-card"]'), /Steam emulator/);
+  // manual emulator override: pin a family, save, the pill reflects it, then clear back to Auto
+  await page.waitForSelector('[data-testid="gb-override"]', { timeout: 8000 });
+  assert.match(await text('[data-testid="gb-override"]'), /Emulator override/);
+  await page.locator('[data-testid="gb-override"] .msp-select-btn').click();
+  await page.locator(".msp-select-menu .msp-select-opt", { hasText: "RUNE" }).first().click();
+  await page.locator('[data-testid="gb-override-save"]').click();
+  await page.waitForFunction(
+    () => /Active · RUNE/.test(document.querySelector('[data-testid="goldberg-state"]')?.textContent || ""),
+    null,
+    { timeout: 8000 }
+  );
+  await page.locator('[data-testid="gb-override"] .msp-select-btn').click();
+  await page.locator(".msp-select-menu .msp-select-opt", { hasText: "Auto (detected)" }).first().click();
+  await page.locator('[data-testid="gb-override-save"]').click();
+  await page.waitForFunction(
+    () => /Not active/.test(document.querySelector('[data-testid="goldberg-state"]')?.textContent || ""),
+    null,
+    { timeout: 8000 }
+  );
   await page.waitForFunction(() => /appid 367520/.test(document.querySelector('[data-testid="ach-count"]')?.textContent || ""), null, { timeout: 8000 });
 
   // regression: Select filters inside the detail pane must not bubble a click-outside into the

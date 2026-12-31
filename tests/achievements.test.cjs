@@ -771,6 +771,41 @@ test("prefixPaths: isInsideDir is segment-based and strict when allowSame is off
   assert.equal(isInsideDir("/g/Game", "", strict), false);
 });
 
+test("achievements: detectEmulator finds RUNE markers inside a UE Steamworks tree", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-uerune-"));
+  try {
+    const game = path.join(root, "Atomic Heart");
+    const sw = path.join(game, "Engine", "Binaries", "ThirdParty", "Steamworks", "Steamv151", "Win64");
+    const exeDir = path.join(game, "AtomicHeart", "Binaries", "Win64");
+    fs.mkdirSync(sw, { recursive: true });
+    fs.mkdirSync(exeDir, { recursive: true });
+    fs.writeFileSync(path.join(sw, "steam_api64.rne"), "MZ");
+    fs.writeFileSync(path.join(sw, "steam_emu.ini"), "### = -RUNE- =\n[Settings]\nAppId=668580\n");
+    fs.writeFileSync(path.join(exeDir, "AtomicHeart-Win64-Shipping.exe"), "MZ");
+    fs.writeFileSync(path.join(exeDir, "AtomicHeart-Win64-Shipping.rne"), "MZ");
+    assert.deepEqual(ach.detectEmulator(game), { appid: "668580", emulator: "rune" });
+    assert.deepEqual(ach.detectEmulator(exeDir), { appid: "668580", emulator: "rune" });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("achievements: emulator override round-trips through kv and validates the family", () => {
+  const { DatabaseSync } = require("node:sqlite");
+  const db = new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+  const gid = "game-1";
+  assert.equal(ach.readEmulatorOverride(db, gid), null);
+  const saved = ach.writeEmulatorOverride(db, gid, { emulator: "RUNE", appid: " 668580 ", statePath: " /tmp/x.ini " });
+  assert.deepEqual(saved, { emulator: "rune", appid: "668580", statePath: "/tmp/x.ini" });
+  assert.deepEqual(ach.readEmulatorOverride(db, gid), saved);
+  assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "not-a-family" }), /Unknown or unsupported/);
+  assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "flt" }), /Unknown or unsupported/);
+  assert.equal(ach.writeEmulatorOverride(db, gid, { emulator: "rune", appid: "abc" }).appid, undefined);
+  assert.equal(ach.writeEmulatorOverride(db, gid, null), null);
+  assert.equal(ach.readEmulatorOverride(db, gid), null);
+});
+
 test("achievements: detectEmulator finds SOVEREIGN and parseStateFile reads its [Achievements] flags", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-sov-"));
   try {

@@ -12497,3 +12497,27 @@ p.pt-sess-more { color: color-mix(in srgb, var(--text) 58%, transparent); cursor
   .pt-sess-more { transition: none; }
 }
 html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
+
+
+/* Steam emulator card — manual emulator override (Dec 31 2026) */
+.gb-override { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent); }
+.gb-override-title { margin: 0; font-size: 13px; font-weight: 650; color: var(--text); }
+.gb-override .gb-note { margin: 0; }
+.gb-override-row { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 8px; }
+.gb-override .msp-select { min-width: 0; }
+.gb-override .msp-select-btn { width: 100%; }
+.gb-override input[type="text"] {
+  width: 100%; min-height: 36px; padding: 8px 10px; border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--text) 11%, transparent);
+  background: color-mix(in srgb, var(--text) 4%, transparent); color: var(--text);
+  font: inherit; font-size: 12.5px;
+  transition: border-color var(--dur-quick) var(--ease-soft), background var(--dur-quick) var(--ease-soft);
+}
+.gb-override input[type="text"]::placeholder { color: color-mix(in srgb, var(--text) 42%, transparent); }
+.gb-override input[type="text"]:hover { border-color: color-mix(in srgb, var(--text) 22%, transparent); }
+.gb-override input[type="text"]:focus-visible {
+  outline: none; border-color: color-mix(in srgb, var(--accent) 62%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.gb-override .gb-actions { margin-top: 2px; }
+@media (max-width: 520px) { .gb-override-row { grid-template-columns: minmax(0, 1fr); } }

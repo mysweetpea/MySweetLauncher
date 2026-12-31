@@ -347,13 +347,17 @@ function buildPlan() {
       detected = null;
     }
     const expectedAppid = expectedSteamAppid(db, row.id);
+    const override = ach.readEmulatorOverride(db, row.id);
     const detectedAppid = detected && detected.appid ? String(detected.appid) : "";
-    const appid = expectedAppid || detectedAppid;
+    const appid = (override && override.appid) || expectedAppid || detectedAppid;
+    const ubisoftFamilies = ["uplay_r2", "uplay_r1", "lumaplay"];
     // Ubisoft-only folders (Uplay emulators) carry no Steam appid at all; keep them watched so
     // their Uplay saves / LumaPlay registry get read (definitions still come from a Steam link
     // when one exists)
-    const ubisoftOnly = Boolean(detected && ["uplay_r2", "uplay_r1", "lumaplay"].includes(detected.emulator));
-    if (!appid && !ubisoftOnly) continue;
+    const ubisoftOnly = Boolean(
+      (detected && ubisoftFamilies.includes(detected.emulator)) || (override && ubisoftFamilies.includes(override.emulator))
+    );
+    if (!appid && !ubisoftOnly && !(override && override.statePath)) continue;
     const prefix =
       row.prefix ||
       activeOwnPrefixRoot({
@@ -364,7 +368,10 @@ function buildPlan() {
     // Ubisoft emulator saves are keyed by Ubisoft product id, not Steam appid — pick this game's
     // folders by matching the achievement names it lists, or its numeric ids (the save keys are
     // the same <N> the schema api names end in), so a renamed/localised display name still matches.
-    const uplayEmu = Boolean(detected && (detected.emulator === "uplay_r2" || detected.emulator === "uplay_r1"));
+    const uplayEmu = Boolean(
+      (detected && (detected.emulator === "uplay_r2" || detected.emulator === "uplay_r1")) ||
+        (override && (override.emulator === "uplay_r2" || override.emulator === "uplay_r1"))
+    );
     let uplayDirs = [];
     if (uplayEmu) {
       const defs = db.prepare("SELECT api_name, name FROM achievements WHERE game_id = ?").all(row.id);
@@ -392,8 +399,9 @@ function buildPlan() {
       // (uplay_r2/uplay_r1) are exempt — their folders are picked by achievement match, not appid.
       // LumaPlay is NOT exempt: its registry state is appid-less and generic, so a mismatched appid
       // must still block it.
-      emulatorMismatch: !uplayEmu && Boolean(expectedAppid && detectedAppid && expectedAppid !== detectedAppid),
-      emulator: detected && detected.emulator ? detected.emulator : expectedAppid ? "manual" : "unknown",
+      emulatorMismatch: !override && !uplayEmu && Boolean(expectedAppid && detectedAppid && expectedAppid !== detectedAppid),
+      emulator: override ? override.emulator : detected && detected.emulator ? detected.emulator : expectedAppid ? "manual" : "unknown",
+      statePath: override ? override.statePath : "",
       prefix,
       uplayDirs,
     });
@@ -611,6 +619,9 @@ function tick({ force = false } = {}) {
                 uplayDirs: entry.uplayDirs,
                 emulator: entry.emulator,
               });
+        if (entry.statePath && !entry.retro && !entry.emulatorMismatch && !deferUntilSchema) {
+          stateFiles.push({ path: path.resolve(entry.statePath), kind: entry.emulator || "manual" });
+        }
         for (const file of stateFiles) {
           let stat;
           try {

@@ -93,10 +93,16 @@ function status(_event, gameId) {
   } catch {
     detected = null;
   }
-  // Effective emulator: Goldberg when our loader took over, TENOKE while a TENOKE release still runs its own
-  // DLL, else whatever detectEmulator found. Active = the watcher knows how to read that emulator.
+  // Manual override (user-picked family/appid/state file) wins; else Goldberg when our loader took
+  // over, TENOKE while a TENOKE release still runs its own DLL, else whatever detectEmulator found.
+  const override = achievements.readEmulatorOverride(db, gameId);
   let emulator = null;
-  if (usingLoader) {
+  if (override) {
+    emulator = {
+      ...achievements.emulatorInfo(override.emulator),
+      appid: override.appid || (detected && detected.appid ? detected.appid : ""),
+    };
+  } else if (usingLoader) {
     emulator = { ...achievements.emulatorInfo("goldberg"), appid: detected && detected.appid ? detected.appid : "" };
   } else if (tenokePending) {
     emulator = { ...achievements.emulatorInfo("tenoke"), appid: detected && detected.appid ? detected.appid : "" };
@@ -106,7 +112,10 @@ function status(_event, gameId) {
   const active = Boolean(emulator && emulator.supported);
   const expectedAppid = steamAppidFor(db, game, t.exeDir);
   const detectedAppid = emulator && emulator.appid ? String(emulator.appid) : detected && detected.appid ? String(detected.appid) : "";
-  const appidMismatch = Boolean(expectedAppid && detectedAppid && expectedAppid !== detectedAppid);
+  const appidMismatch = !override && Boolean(expectedAppid && detectedAppid && expectedAppid !== detectedAppid);
+  const emulatorFamilies = Object.entries(achievements.EMULATORS)
+    .filter(([id, info]) => info.supported && !["manual", "linked", "steam", "rpcs3", "unknown"].includes(id))
+    .map(([id, info]) => ({ id, label: info.label }));
   const crack =
     detected && (detected.emulator === "flt" || detected.emulator === "tenoke") ? detected.emulator.toUpperCase() : "";
   const manifest = goldberg.readBackupManifest(t.exeDir);
@@ -133,6 +142,8 @@ function status(_event, gameId) {
   return {
     ready: true,
     payload: payload.ready,
+    override,
+    emulatorFamilies,
     blockedFromSwitch,
     installed: goldberg.loaderInstalled(t.exeDir),
     usingLoader,
@@ -388,10 +399,25 @@ function uplayEnable(_event, gameId) {
   return { ...result, status: uplay.status({ gameDir, definitions }) };
 }
 
+/** Save (or clear) the game's manual emulator override, then re-read the card status. */
+function setOverride(_event, gameId, override) {
+  const db = msp.getDb();
+  const game = library.getGame(db, gameId);
+  if (!game) throw new Error("Game not found");
+  require("./achievements").writeEmulatorOverride(db, gameId, override);
+  try {
+    require("./achievements-ipc").tick({ force: true });
+  } catch {
+    // watcher not running — the plan rebuilds within 60 s
+  }
+  return status(null, gameId);
+}
+
 function registerHandlers() {
   ipcMain.handle("msp:goldberg:status", status);
   ipcMain.handle("msp:goldberg:prepare", prepare);
   ipcMain.handle("msp:goldberg:restore", restore);
+  ipcMain.handle("msp:goldberg:setOverride", setOverride);
   ipcMain.handle("msp:uplay:status", uplayStatus);
   ipcMain.handle("msp:uplay:enable", uplayEnable);
 }
