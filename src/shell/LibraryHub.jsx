@@ -694,6 +694,7 @@ export default function LibraryHub({
   onStoreQueryChange,
   onScrollTop,
   restoreScrollTop = 0,
+  onRestoreApplied,
   initialPeekKey = null,
   onPeekChange,
 }) {
@@ -745,9 +746,10 @@ export default function LibraryHub({
     if (scroller) {
       scroller.scrollTop = restoreScrollTop || 0;
       if (restoreScrollTop > 0) {
-        scroller.addEventListener("wheel", stop, { passive: true });
-        scroller.addEventListener("touchstart", stop, { passive: true });
-        scroller.addEventListener("keydown", stop);
+        scroller.addEventListener("wheel", stop, { passive: true, once: true });
+        scroller.addEventListener("touchstart", stop, { passive: true, once: true });
+        scroller.addEventListener("keydown", stop, { once: true });
+        onRestoreApplied?.();
         let tries = 0;
         const apply = () => {
           if (cancelled || scrollRef.current !== scroller) return;

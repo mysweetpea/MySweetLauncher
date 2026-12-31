@@ -93,18 +93,26 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
   const [storeQuery, setStoreQuery] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const hubScrollRef = useRef({ top: 0, section: "" });
-  const prevSelectedRef = useRef("");
+  const prevSelectedRef = useRef(null);
+  const pendingRestoreRef = useRef(0);
   const peekRef = useRef(null);
   // Remember how far down the hub was scrolled (LibraryHub reports its .hub-scroll offset) and
   // which inline tray was open, so closing a detail returns the user exactly where they were.
-  // The render that closes a detail still sees the open id in prevSelectedRef → restore props.
-  let restoreScrollTop = 0;
-  if (!selectedId && prevSelectedRef.current && hubScrollRef.current.section === section) {
-    restoreScrollTop = hubScrollRef.current.top;
+  // The render that closes a detail still sees the open game in prevSelectedRef → pending offset;
+  // pending stays until LibraryHub actually mounts (it may be waiting on data/refresh).
+  if (selectedId) {
+    pendingRestoreRef.current = 0;
+  } else if (
+    prevSelectedRef.current &&
+    prevSelectedRef.current.section === section &&
+    hubScrollRef.current.section === section
+  ) {
+    pendingRestoreRef.current = hubScrollRef.current.top;
   }
+  const restoreScrollTop = pendingRestoreRef.current;
   useEffect(() => {
-    prevSelectedRef.current = selectedId;
-  }, [selectedId]);
+    prevSelectedRef.current = selectedId ? { id: selectedId, section } : null;
+  }, [selectedId, section]);
   const [selection, setSelection] = useState(() => new Set());
   const [anchorId, setAnchorId] = useState("");
   const [focusMode, setFocusMode] = useState(false);
@@ -1067,6 +1075,9 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
                 hubScrollRef.current = { top, section };
               }}
               restoreScrollTop={restoreScrollTop}
+              onRestoreApplied={() => {
+                pendingRestoreRef.current = 0;
+              }}
               initialPeekKey={peekRef.current}
               onPeekChange={key => {
                 peekRef.current = key;
