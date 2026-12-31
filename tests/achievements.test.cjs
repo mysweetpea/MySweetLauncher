@@ -98,7 +98,7 @@ test("achievements: detectEmulator identifies RUNE/CODEX/EMPRESS/FLT markers and
     // support table
     assert.deepEqual(ach.emulatorInfo("rune"), { id: "rune", label: "RUNE", supported: true });
     assert.deepEqual(ach.emulatorInfo("tenoke"), { id: "tenoke", label: "TENOKE", supported: true });
-    assert.equal(ach.emulatorInfo("skidrow").supported, false);
+    assert.equal(ach.emulatorInfo("skidrow").supported, true);
     assert.equal(ach.emulatorInfo("mystery").supported, false);
     assert.equal(ach.emulatorInfo("mystery").label, "MYSTERY");
   } finally {
@@ -1171,5 +1171,71 @@ test("Razor1911 Steam emulator (RDR1): detection, state path, parser and picker 
     assert.equal(other.some(file => file.kind === "razor1911steam"), false);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test("achievements: SKIDROW (steam_32.dll + steam_api.ini [GameSettings]) detection, state paths and achiev.ini parser", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-skidrow-"));
+  try {
+    // 1) real Human Fall Flat layout: exe at root, SKIDROW files in Human_Data/Plugins
+    const game = path.join(dir, "game");
+    const plugs = path.join(game, "Human_Data", "Plugins");
+    fs.mkdirSync(plugs, { recursive: true });
+    fs.writeFileSync(path.join(game, "Human.exe"), "MZ");
+    const iniText =
+      "; S K i D R O W banner\r\n[GameSettings]\r\nAppName=Human Fall Flat Candyland\r\nAppId=0000477160\r\nUserName=STEAMRIP\r\nUserDataFolder=MyDocuments\r\nOffline=0\r\n[Steam]\r\n";
+    fs.writeFileSync(path.join(plugs, "steam_api.ini"), iniText);
+    fs.writeFileSync(path.join(plugs, "steam_api.dll"), Buffer.from("MZ proxy imports steam_32.dll", "latin1"));
+    fs.writeFileSync(path.join(plugs, "steam_32.dll"), Buffer.from("MZ ... SteamEmulator ... achiev.ini ... UserDataFolder", "latin1"));
+
+    assert.deepEqual(ach.detectEmulator(game, [plugs]), { appid: "477160", emulator: "skidrow" });
+    // also detected from AppId stripped of leading zeros even without steam_32.dll
+    const onlyIni = path.join(dir, "only-ini");
+    fs.mkdirSync(onlyIni);
+    fs.writeFileSync(path.join(onlyIni, "steam_api.ini"), iniText);
+    assert.deepEqual(ach.detectEmulator(onlyIni), { appid: "477160", emulator: "skidrow" });
+
+    // 2) RELOADED steam_api.ini (Far Cry 4 style — no [GameSettings], no steam_32.dll) must NOT claim skidrow
+    const rld = path.join(dir, "rld");
+    fs.mkdirSync(rld);
+    fs.writeFileSync(path.join(rld, "steam_api.ini"), "[Steam]\nAppId=0000298110\nUserName=AnkerGames\n");
+    assert.notEqual((ach.detectEmulator(rld) || {}).emulator, "skidrow");
+    fs.writeFileSync(path.join(rld, "orbit_api.ini"), "[Orbit]\nGameId = 420\n[Settings]\nUserName = AnkerGames\n");
+    assert.deepEqual(ach.detectEmulator(rld), { appid: "", emulator: "uplay_orbit" });
+
+    // 3) stateFiles finds achiev.ini under <Documents>/<UserName>/<appid>/SteamEmu/UserStats/achiev.ini,
+    //    including when Documents is a symlink to a host directory (real Wine behavior)
+    const pfx = path.join(dir, "pfx");
+    const hostDocs = path.join(dir, "host-documents");
+    fs.mkdirSync(path.join(pfx, "drive_c", "users", "steamuser"), { recursive: true });
+    fs.symlinkSync(hostDocs, path.join(pfx, "drive_c", "users", "steamuser", "Documents"), "dir");
+    const userStats = path.join(hostDocs, "STEAMRIP", "477160", "SteamEmu", "UserStats");
+    fs.mkdirSync(userStats, { recursive: true });
+    const iniAchiev = [
+      "[Achievements]",
+      "Achievement000=1@Achievement000@Achievement000@0@100@0@0@1798749191",
+      "Achievement001=0@Achievement001@Achievement001@0@100@0@0@0",
+      "BogusTwo=2@BogusTwo@Weird@0@100@0@0@12345",
+      "",
+    ].join("\r\n");
+    const achPath = path.join(userStats, "achiev.ini");
+    fs.writeFileSync(achPath, iniAchiev);
+
+    const skFiles = ach.stateFiles({ prefix: pfx, appid: "477160", gameDir: game, emulator: "skidrow" });
+    const hit = skFiles.find(f => f.kind === "skidrow" && f.path.endsWith("SteamEmu/UserStats/achiev.ini"));
+    assert.ok(hit, "stateFiles includes SKIDROW SteamEmu/UserStats/achiev.ini");
+    assert.ok(fs.existsSync(hit.path));
+    // non-skidrow games never get that path in their stateFiles
+    const otherFiles = ach.stateFiles({ prefix: pfx, appid: "477160", gameDir: game, emulator: "rune" });
+    assert.ok(!otherFiles.some(f => f.path.includes("SteamEmu/UserStats")));
+
+    const parsed = ach.parseStateFile(hit.path);
+    const byApi = Object.fromEntries(parsed.map(p => [p.apiName, p]));
+    assert.deepEqual(byApi.Achievement000, { apiName: "Achievement000", earned: true, unlockTime: 1798749191 });
+    assert.equal(byApi.Achievement001.earned, false);
+    assert.equal(byApi.BogusTwo.earned, false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

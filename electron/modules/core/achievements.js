@@ -53,7 +53,7 @@ const EMULATORS = {
   razor1911steam: { label: "Razor1911 Steam", supported: true },
   razor1911: { label: "Razor1911", supported: false },
   flt: { label: "FLT", supported: false },
-  skidrow: { label: "SKIDROW", supported: false },
+  skidrow: { label: "SKIDROW", supported: true },
   unknown: { label: "Unknown emulator", supported: false },
 };
 
@@ -544,6 +544,26 @@ function parseTenokeStats(text) {
 // --------------------------------------------------------------- discovery
 
 /** Read an emulator INI and record (key, appid) under `family`; an unreadable file still marks the family. */
+/**
+ * SKIDROW's steam_api.ini (PepeLePew SteamEmulator, steam_32.dll) has a [GameSettings] section with
+ * AppId, UserName and UserDataFolder. Returns null for other steam_api.ini files (e.g. RELOADED's).
+ */
+function skidrowConfigInfo(filePath) {
+  try {
+    const parsed = parseIni(fs.readFileSync(filePath, "utf8"));
+    const gsKey = Object.keys(parsed).find(name => name.toLowerCase() === "gamesettings");
+    if (!gsKey) return null;
+    const gs = parsed[gsKey];
+    const rawId = String(gs.AppId || gs.appid || "").trim();
+    const stripped = rawId.replace(/^0+/, "");
+    const appid = /^\d+$/.test(stripped) && stripped !== SPACEWAR_APPID ? stripped : "";
+    const gsLower = Object.fromEntries(Object.entries(gs).map(([k, v]) => [k.toLowerCase(), v]));
+    return { appid, userName: String(gsLower.username || "STEAMRIP").trim() || "STEAMRIP" };
+  } catch {
+    return null;
+  }
+}
+
 function markIniFamily(file, key, family, mark) {
   try {
     const parsed = appidFromIni(parseIni(fs.readFileSync(file, "utf8")));
@@ -616,6 +636,21 @@ function inspectEmulatorFile(full, lower, mark, ctx) {
     if (fileHead(full, RAZOR_TAG_SCAN_BYTES).toLowerCase().includes("razor1911")) mark("razor1911", "", "razor1911");
   } else if (lower === "flt.ini") {
     markIniFamily(full, "flt", "flt", mark);
+  } else if (lower === "steam_api.ini") {
+    // SKIDROW (steam_32.dll / steam_api.dll proxy). Only [GameSettings] configs mark skidrow —
+    // RELOADED's steam_api.ini (Far Cry 4) never claims steam_emu or skidrow here.
+    const info = skidrowConfigInfo(full);
+    if (info) mark("skidrow", info.appid, "skidrow");
+  } else if (lower === "steam_32.dll") {
+    // SKIDROW PepeLePew emulator core DLL ("SteamEmulator"); sibling steam_api.ini carries AppId.
+    try {
+      if (fs.statSync(full).size <= 8 * 1024 * 1024 && fileHead(full, 4 * 1024 * 1024).toLowerCase().includes("steamemulator")) {
+        const info = skidrowConfigInfo(path.join(path.dirname(full), "steam_api.ini"));
+        mark("skidrow", info ? info.appid : "", "skidrow");
+      }
+    } catch {
+      // unreadable DLL — not a detection
+    }
   } else if (lower === "sovereign.ini") {
     // SOVEREIGN (Rust Steam emulator): config + achievement flags in one INI; [Game] AppID
     markIniFamily(full, "sovereign", "sovereign", mark);
@@ -794,6 +829,7 @@ function detectEmulator(appDir, extraDirs = []) {
     ["codex", "codex"],
     ["empress", "empress"],
     ["hoodlum", "hoodlum"],
+    ["skidrow", "skidrow"],
     ["steam_emu", "steam_emu"],
     ["flt", "flt"],
     ["lumaplay", "lumaplay"],
@@ -961,6 +997,23 @@ function stateFiles({ prefix, home, appid, gameDir, exeDir, uplayDirs, emulator 
         add(path.join(appdata, "EMPRESS", id, "remote", id, "achievements.json"), "empress");
         add(path.join(appdata, "Steam", "CODEX", id, "achievements.ini"), "codex");
         add(path.join(driveC, "users", user, "AppData", "Local", "SKIDROW", id, "achieve.dat"), "skidrow");
+        // SKIDROW (PepeLePew steam_32.dll) writes <Documents>/<UserName>/<appid>/SteamEmu/UserStats/achiev.ini.
+        // In Wine prefixes Documents is typically a symlink to the host's ~/Documents, which paths follow.
+        // Gated on emulator === "skidrow" so non-SKIDROW games sharing a prefix/Documents never read it.
+        if (emulator === "skidrow") {
+          const docsDir = path.join(driveC, "users", user, "Documents");
+          const userNames = new Set(["STEAMRIP"]);
+          for (const sub of safeReaddir(docsDir)) {
+            try {
+              if (fs.statSync(path.join(docsDir, sub.name)).isDirectory()) userNames.add(sub.name);
+            } catch {
+              // skip unreadable subdirectory
+            }
+          }
+          for (const name of userNames) {
+            add(path.join(docsDir, name, id, "SteamEmu", "UserStats", "achiev.ini"), "skidrow");
+          }
+        }
       }
       if (!id) continue;
       add(path.join(driveC, "users", "Public", "Documents", "Steam", "CODEX", id, "achievements.ini"), "codex");
@@ -1208,6 +1261,29 @@ function parseRazor1911Achievements(text) {
 }
 
 /** Parse any supported emulator state file. Returns [{apiName, earned, unlockTime}]. */
+/**
+ * SKIDROW (PepeLePew steam_32.dll) [Achievements] lines:
+ *   <api> = <flag>@<api>@<displayName>@0@100@0@0@<unix timestamp>
+ * Only flag === "1" is unlocked (verified against SKIDROW's own GetAchievement: 0 and 2 both read back 0).
+ */
+function parseSkidrowAchievIni(text) {
+  const ini = parseIni(text);
+  const key = Object.keys(ini).find(name => /^achievements$/i.test(name));
+  if (!key) return [];
+  const out = [];
+  for (const [keyName, raw] of Object.entries(ini[key])) {
+    const parts = String(raw).split("@");
+    if (parts.length < 2) continue;
+    const apiName = parts[1].trim() || keyName;
+    out.push({
+      apiName,
+      earned: parts[0].trim() === "1",
+      unlockTime: normalizeUnlockTime(parts[parts.length - 1]),
+    });
+  }
+  return out;
+}
+
 function parseStateFile(filePath) {
   const text = fs.readFileSync(filePath, "utf8");
   const lower = filePath.toLowerCase();
@@ -1221,6 +1297,10 @@ function parseStateFile(filePath) {
     // hoodlum / SKIDROW files keep the achievement map inside [ACHIEVE_DATA]
     const ini = parseIni(text);
     if (ini.ACHIEVE_DATA) return parseAchievementJson(JSON.stringify(ini.ACHIEVE_DATA));
+    const achKey = Object.keys(ini).find(name => /^achievements$/i.test(name));
+    if (achKey && Object.values(ini[achKey]).some(v => String(v).includes("@"))) {
+      return parseSkidrowAchievIni(text);
+    }
     return parseAchievementIni(text);
   }
   return [];
@@ -2222,6 +2302,7 @@ module.exports = {
   uplaySaveDirs,
   parseAchievementJson,
   parseAchievementIni,
+  parseSkidrowAchievIni,
   parseRuneAchievements,
   parseLumaPlayRegistry,
   parseStateFile,
