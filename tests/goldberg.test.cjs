@@ -60,6 +60,9 @@ test("goldberg: preparePolicy reports blockers and the repair/finish modes", () 
   assert.equal(goldberg.switchGateFamily({ overrideEmulator: "rune", detectedEmulator: "sovereign" }), "rune");
   assert.equal(goldberg.switchGateFamily({ loaderActive: true, detectedEmulator: "sovereign" }), "");
   assert.equal(goldberg.switchGateFamily({}), "");
+  // callers pass `override && override.emulator` / `detected && detected.emulator` → null is valid
+  assert.equal(goldberg.switchGateFamily({ overrideEmulator: null, detectedEmulator: null }), "");
+  assert.throws(() => goldberg.switchGateFamily({ detectedEmulator: { id: "rune" } }), /switchGateFamily\/switchRefusal take/);
   assert.equal(goldberg.switchRefusal({ detectedEmulator: "sovereign" }).code, "sovereign");
   assert.equal(goldberg.switchRefusal({ detectedEmulator: "onlinefix" }).code, "onlinefix");
   assert.equal(goldberg.switchRefusal({ overrideEmulator: "uplay_r2" }).code, "uplay");

@@ -167,7 +167,8 @@ function assertGateOptions(options) {
   if (options.loaderActive !== undefined && typeof options.loaderActive !== "boolean") throw new Error(GATE_OPTIONS_ERROR);
   for (const key of ["overrideEmulator", "detectedEmulator"]) {
     const value = options[key];
-    if (value !== undefined && value !== "" && value !== false && typeof value !== "string") {
+    // callers pass `override && override.emulator`, so null/undefined mean "no family"
+    if (value !== undefined && value !== null && typeof value !== "string") {
       throw new Error(`${GATE_OPTIONS_ERROR} (bad ${key})`);
     }
   }
