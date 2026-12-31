@@ -3,6 +3,8 @@ import Select from "./Select.jsx";
 
 const api = () => window.electron?.msp?.goldberg;
 
+const errText = error => String((error && error.message) || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
+
 /**
  * Game detail → Achievements card: shows which Steam emulator a game uses and whether the
  * achievement watcher can read it (Active), and can switch a Windows game to the bundled
@@ -18,10 +20,10 @@ export function GoldBergCard({ gameId, onChanged }) {
   const [ovAppid, setOvAppid] = useState("");
   const [ovPath, setOvPath] = useState("");
   const [ovBusy, setOvBusy] = useState(false);
-  const [ovPickBusy, setOvPickBusy] = useState(false);
+  const [ovPickMode, setOvPickMode] = useState("");
   const [ovMessage, setOvMessage] = useState("");
   const [ovError, setOvError] = useState("");
-  const formLocked = ovBusy || ovPickBusy || busy || restoring;
+  const formLocked = ovBusy || Boolean(ovPickMode) || busy || restoring;
 
   const gameIdRef = useRef(gameId);
   useEffect(() => {
@@ -48,7 +50,7 @@ export function GoldBergCard({ gameId, onChanged }) {
     setOvAppid("");
     setOvPath("");
     setOvBusy(false);
-    setOvPickBusy(false);
+    setOvPickMode("");
     setOvMessage("");
     setOvError("");
     setMessage("");
@@ -101,7 +103,7 @@ export function GoldBergCard({ gameId, onChanged }) {
       if (onChanged) onChanged();
     } catch (e) {
       if (gameIdRef.current === gameId) {
-        setOvError(String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ""));
+        setOvError(errText(e));
       }
     } finally {
       if (gameIdRef.current === gameId) setOvBusy(false);
@@ -113,13 +115,13 @@ export function GoldBergCard({ gameId, onChanged }) {
       setOvError("Browsing for an emulator is not supported by this build.");
       return;
     }
-    setOvPickBusy(true);
-    setOvError("");
-    setOvMessage("");
+    setOvPickMode(mode);
     try {
       const res = await api().pickEmulator({ mode, startDir: ovPath.trim() || (status && status.exeDir) || "" });
       if (gameIdRef.current !== gameId) return;
-      if (!res || !res.ok) return;
+      if (!res || !res.ok) return; // cancelled: keep the previous confirmation/error
+      setOvError("");
+      setOvMessage("");
       const inferred = res.inferred || {};
       const family = emulatorFamilies.find(item => item.id === inferred.emulator);
       editOverride(() => {
@@ -143,11 +145,9 @@ export function GoldBergCard({ gameId, onChanged }) {
           : "Selected. Pick the emulator family (and a state file if needed), then Save override."
       );
     } catch (e) {
-      if (gameIdRef.current === gameId) {
-        setOvError(String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ""));
-      }
+      if (gameIdRef.current === gameId) setOvError(errText(e));
     } finally {
-      if (gameIdRef.current === gameId) setOvPickBusy(false);
+      if (gameIdRef.current === gameId) setOvPickMode("");
     }
   };
 
@@ -356,7 +356,8 @@ export function GoldBergCard({ gameId, onChanged }) {
             editOverride(() => {
               setOvEmulator(value);
               // appid/state file are family-specific — clear them when the family changes
-              if (value !== ovEmulator) {
+              // keep picker-inferred values when no family was set yet; switching between families clears them
+              if (ovEmulator && value !== ovEmulator) {
                 setOvAppid("");
                 setOvPath("");
               }
@@ -399,7 +400,7 @@ export function GoldBergCard({ gameId, onChanged }) {
           title="Pick your emulator file (steam_emu.ini, *.rne, ColdClientLoader.ini) or its state file"
           onClick={() => browseEmulator("file")}
         >
-          {ovPickBusy ? "Checking…" : "Browse file…"}
+          {ovPickMode === "file" ? "Checking…" : "Browse file…"}
         </button>
         <button
           type="button"
@@ -409,7 +410,7 @@ export function GoldBergCard({ gameId, onChanged }) {
           title="Pick the emulator folder or its save folder"
           onClick={() => browseEmulator("dir")}
         >
-          Folder…
+          {ovPickMode === "dir" ? "Checking…" : "Folder…"}
         </button>
       </div>
     </>

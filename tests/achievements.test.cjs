@@ -1066,13 +1066,34 @@ test("inferEmulatorSource fills family/appid/state file from emulator files, fol
     assert.equal(settingsInfo.emulator, "goldberg");
     assert.equal(settingsInfo.appid, "1234560");
 
-    // a random file infers nothing
-    const random = path.join(root, "notes.txt");
+    // a random file in its own temp tree infers nothing
+    const isolated = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "msp-infer-unknown-"));
+    const random = path.join(isolated, "notes.txt");
     fs.writeFileSync(random, "hello");
     const unknown = ach.inferEmulatorSource(random);
+    fs.rmSync(isolated, { recursive: true, force: true });
     assert.equal(unknown.emulator, "");
     assert.equal(unknown.appid, "");
     assert.equal(unknown.statePath, "");
+
+    // OnlineFix state folder: mixed-case Stats/Achievements.ini resolves case-insensitively
+    const onlineFix = path.join(root, "pfx", "drive_c", "users", "Public", "Documents", "OnlineFix", "4001890", "Stats");
+    fs.mkdirSync(onlineFix, { recursive: true });
+    const ofState = path.join(onlineFix, "Achievements.ini");
+    fs.writeFileSync(ofState, "[ACH_1]\nachieved=true\n");
+    const ofDir = ach.inferEmulatorSource(path.dirname(onlineFix));
+    assert.equal(ofDir.emulator, "onlinefix");
+    assert.equal(ofDir.appid, "4001890");
+    assert.equal(ofDir.statePath, ofState);
+
+    // LumaPlay registry picks infer from user.reg content
+    const regDir = path.join(root, "luma-prefix");
+    fs.mkdirSync(regDir, { recursive: true });
+    const reg = path.join(regDir, "user.reg");
+    fs.writeFileSync(reg, "WINE REGISTRY Version 2\n[Software\\\\LumaPlay\\\\x]\n");
+    const regInfo = ach.inferEmulatorSource(reg);
+    assert.equal(regInfo.emulator, "lumaplay");
+    assert.equal(regInfo.statePath, reg);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

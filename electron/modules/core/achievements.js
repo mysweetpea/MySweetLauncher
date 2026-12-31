@@ -140,9 +140,33 @@ function stateFamilyFromPath(normPath) {
   if (/\/steam\/cpy\//.test(normPath)) return "cpy";
   if (/\/(?:steam\/)?empress\//.test(normPath)) return "empress";
   if (/\/onlinefix\//.test(normPath)) return "onlinefix";
-  if (/\/skidrow\//.test(normPath)) return "skidrow";
   if (/\/steamdata\/user_stats\.ini$/.test(normPath)) return "tenoke";
   if (/\/sovereign\.ini$/.test(normPath)) return "sovereign";
+  return "";
+}
+
+/** Case-insensitive state-file lookup inside a folder (Wine paths are mixed-case; Linux is not). */
+function findStateCandidate(dir) {
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return "";
+  }
+  const files = entries.filter(entry => entry.isFile()).map(entry => entry.name);
+  for (const wanted of ["achievements.json", "achievements.ini", "user_stats.ini", "SOVEREIGN.ini"]) {
+    const hit = files.find(name => name.toLowerCase() === wanted.toLowerCase());
+    if (hit) return path.join(dir, hit);
+  }
+  const stats = entries.find(entry => entry.isDirectory() && entry.name.toLowerCase() === "stats");
+  if (stats) {
+    try {
+      const hit = fs.readdirSync(path.join(dir, stats.name)).find(name => name.toLowerCase() === "achievements.ini");
+      if (hit) return path.join(dir, stats.name, hit);
+    } catch {
+      // unreadable Stats folder
+    }
+  }
   return "";
 }
 
@@ -153,9 +177,11 @@ function stateFamilyFromPath(normPath) {
  */
 function inferEmulatorSource(targetPath) {
   const empty = { path: "", kind: "", emulator: "", appid: "", statePath: "" };
+  const raw = String(targetPath || "").trim();
+  if (!raw) return empty;
   let resolved;
   try {
-    resolved = fs.realpathSync(path.resolve(String(targetPath || "")));
+    resolved = fs.realpathSync(path.resolve(raw));
   } catch {
     return empty;
   }
@@ -174,27 +200,19 @@ function inferEmulatorSource(targetPath) {
   if (stat.isDirectory()) {
     if (base === "steam_settings") {
       setFamily("goldberg");
-      const appidFile = path.join(resolved, "steam_appid.txt");
-      if (fs.existsSync(appidFile)) {
-        const raw = String(fileHead(appidFile, 64)).trim();
-        if (/^[0-9]+$/.test(raw)) result.appid = raw;
-      }
+      const appid = goldbergSettingsAppid(resolved);
+      if (appid) result.appid = appid;
     } else {
       const detected = detectEmulator(resolved, []);
       if (detected) {
         setFamily(detected.emulator);
         if (detected.appid) result.appid = detected.appid;
       }
-      if (!result.appid && /^[0-9]{1,9}$/.test(base)) result.appid = base;
+      if (!result.appid && /^[0-9]{1,9}$/.test(base) && base !== String(SPACEWAR_APPID)) result.appid = base;
       if (!result.emulator) setFamily(stateFamilyFromPath(`${norm}/`));
     }
-    for (const name of ["achievements.json", "achievements.ini", "user_stats.ini", "achieve.dat", "SOVEREIGN.ini"]) {
-      const candidate = path.join(resolved, name);
-      if (fs.existsSync(candidate)) {
-        result.statePath = candidate;
-        break;
-      }
-    }
+    const stateFile = findStateCandidate(resolved);
+    if (stateFile) result.statePath = stateFile;
     return result;
   }
   const readText = /\.(ini|txt|json|cfg|conf)$/i.test(base) ? fileHead(resolved, 512 * 1024) : "";
@@ -230,6 +248,16 @@ function inferEmulatorSource(targetPath) {
     result.statePath = resolved;
     return result;
   }
+  if (EMU_CONFIG_LOWER.has(base)) {
+    const parsed = appidFromIni(parseIni(readText));
+    let family = "steam_emu";
+    if (base === "hlm.ini") family = "hoodlum";
+    else if (base === "onlinefix.ini") family = "onlinefix";
+    if (parsed && parsed.onlinefix) family = "onlinefix";
+    setFamily(family);
+    result.appid = parsed && parsed.appid ? parsed.appid : "";
+    return result;
+  }
   const pathFamily = stateFamilyFromPath(norm);
   if (pathFamily) {
     setFamily(pathFamily);
@@ -237,14 +265,18 @@ function inferEmulatorSource(targetPath) {
     result.statePath = resolved;
     return result;
   }
-  if (base === "user.reg" && /lumaplay/i.test(readText)) {
-    setFamily("lumaplay");
-    result.statePath = resolved;
+  if (base === "user.reg") {
+    if (/lumaplay/i.test(fileHead(resolved, 512 * 1024))) {
+      setFamily("lumaplay");
+      result.statePath = resolved;
+    }
     return result;
   }
-  if (readText && /-RUNE-|EMPRESS|CODEX|Hoodlum/i.test(readText)) {
-    setFamily(steamEmuFamily(readText));
-    result.appid = iniAppId(readText);
+  // unknown file: let emulator detection look at the folder it lives in
+  const folder = detectEmulator(path.dirname(resolved), []);
+  if (folder) {
+    setFamily(folder.emulator);
+    if (folder.appid) result.appid = folder.appid;
   }
   return result;
 }
