@@ -567,7 +567,7 @@ function stateFiles({ prefix, home, appid, gameDir, exeDir, uplayDirs, emulator 
     // working dir may be the game root while the exe (and ini) live deeper (UE Binaries/Win64)
     if (emulator === "sovereign") {
       add(path.join(gameDir, "SOVEREIGN.ini"), "sovereign");
-      if (exeDir) add(path.join(exeDir, "SOVEREIGN.ini"), "sovereign");
+      if (exeDir && exeDir !== gameDir) add(path.join(exeDir, "SOVEREIGN.ini"), "sovereign");
     }
   }
   if (home && id) {
@@ -720,21 +720,16 @@ function parseAchievementIni(text) {
  * documentation for the overlay, not state.
  */
 function parseSovereignAchievements(text) {
-  const block = (/\[Achievements\]([\s\S]*?)(?:\r?\n\[|$)/i.exec(String(text || "")) || [])[1] || "";
+  const ini = parseIni(text);
+  const key = Object.keys(ini).find(name => /^achievements$/i.test(name));
+  if (!key) return [];
   const out = [];
-  for (const rawLine of block.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith(";") || line.startsWith("#")) continue;
-    const eq = line.indexOf("=");
-    if (eq < 1) continue;
-    const apiName = line.slice(0, eq).trim();
-    const raw = line.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
+  for (const [apiName, raw] of Object.entries(ini[key])) {
     if (!raw) continue;
     const num = Number(raw);
     const numeric = Number.isFinite(num);
     const earned = numeric ? num !== 0 : /^(true|yes|unlocked)$/i.test(raw);
-    const unlockTime = normalizeUnlockTime(num);
-    out.push({ apiName, earned, unlockTime });
+    out.push({ apiName, earned, unlockTime: normalizeUnlockTime(num) });
   }
   return out;
 }
