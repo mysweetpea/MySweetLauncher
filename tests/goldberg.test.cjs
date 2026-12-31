@@ -45,6 +45,12 @@ test("goldberg: preparePolicy reports blockers and the repair/finish modes", () 
   const sovereign = goldberg.preparePolicy({ payloadReady: true, appid: "1285190", emulatorId: "sovereign" });
   assert.equal(sovereign.canPrepare, false);
   assert.deepEqual(sovereign.blockers.map(item => item.code), ["sovereign"]);
+  // the prepare() guard shares these messages; other families stay switchable
+  assert.match(goldberg.emulatorBlockerMessage("sovereign"), /SOVEREIGN/);
+  assert.match(goldberg.emulatorBlockerMessage("uplay_r2"), /Uplay R2/);
+  assert.match(goldberg.emulatorBlockerMessage("uplay_r1"), /Mini_Uplay/);
+  assert.equal(goldberg.emulatorBlockerMessage("goldberg"), "");
+  assert.equal(goldberg.emulatorBlockerMessage("rune"), "");
 
   const foreign = goldberg.preparePolicy({ payloadReady: true, appid: "1234", foreignBackup: true });
   assert.equal(foreign.canPrepare, false);

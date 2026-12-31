@@ -91,10 +91,11 @@ function activeOwnPrefixRoot({ prefixesDir, gameId, launchConfig, prefixSets }) 
 }
 
 /** True when `target` is `parent` itself or lives inside it (realpath-free string check). */
-function isInsideDir(parent, target) {
+function isInsideDir(parent, target, { allowSame = true } = {}) {
   if (!parent || !target) return false;
   const rel = path.relative(path.resolve(parent), path.resolve(target));
-  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+  if (rel === "") return allowSame;
+  return rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
 }
 
 module.exports = {

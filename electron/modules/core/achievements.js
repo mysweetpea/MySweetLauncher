@@ -13,7 +13,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { driveCsOf } = require("./prefixPaths");
+const { driveCsOf, isInsideDir } = require("./prefixPaths");
 
 const MAX_SCAN_DIRS = 400;
 const MAX_SCAN_DEPTH = 4;
@@ -108,14 +108,6 @@ function goldbergSettingsAppid(settingsDir) {
     // steam_settings without steam_appid.txt — still a Goldberg layout
   }
   return /^[0-9]+$/.test(id) && id !== SPACEWAR_APPID ? id : "";
-}
-
-/** True when target sits inside base (strictly, unless allowSame). Segment-based, so a folder named "..cache" is fine. */
-function isUnderDir(base, target, { allowSame = false } = {}) {
-  if (!base || !target) return false;
-  const rel = path.relative(path.resolve(base), path.resolve(target));
-  if (rel === "") return allowSame;
-  return rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
 }
 
 function normalizeName(value) {
@@ -582,9 +574,11 @@ function stateFiles({ prefix, home, appid, gameDir, exeDir, uplayDirs, emulator 
     add(path.join(gameDir, "SteamData", "user_stats.ini"), "tenoke");
     // SOVEREIGN updates the [Achievements] flags in the ini that sits beside the exe; the launch
     // working dir may be the game root while the exe (and ini) live deeper (UE Binaries/Win64)
-    if (emulator === "sovereign") {
-      add(path.join(gameDir, "SOVEREIGN.ini"), "sovereign");
-      if (isUnderDir(gameDir, exeDir)) add(path.join(exeDir, "SOVEREIGN.ini"), "sovereign");
+    if (emulator === "sovereign") add(path.join(gameDir, "SOVEREIGN.ini"), "sovereign");
+    // both state files can sit beside the exe instead of the working dir (deep exe layouts)
+    if (isInsideDir(gameDir, exeDir, { allowSame: false })) {
+      add(path.join(exeDir, "SteamData", "user_stats.ini"), "tenoke");
+      if (emulator === "sovereign") add(path.join(exeDir, "SOVEREIGN.ini"), "sovereign");
     }
   }
   if (home && id) {
@@ -1784,7 +1778,7 @@ module.exports = {
   parseTenokeIni,
   parseTenokeStats,
   detectEmulator,
-  isUnderDir,
+  isInsideDir,
   SPACEWAR_APPID,
   emulatorInfo,
   EMULATORS,

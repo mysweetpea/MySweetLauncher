@@ -342,7 +342,7 @@ function buildPlan() {
     const exeDir = exePath ? path.dirname(exePath) : "";
     // the launch working dir can be the game root while the emulator files live beside the exe;
     // seed the same scan with the exe folder (only when it sits inside the working dir)
-    const extraDirs = exeDir && ach.isUnderDir(appDir, exeDir) && fs.existsSync(exeDir) ? [exeDir] : [];
+    const extraDirs = exeDir && ach.isInsideDir(appDir, exeDir, { allowSame: false }) && fs.existsSync(exeDir) ? [exeDir] : [];
     let detected = null;
     try {
       detected = ach.detectEmulator(appDir, extraDirs);

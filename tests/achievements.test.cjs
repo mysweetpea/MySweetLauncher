@@ -758,14 +758,16 @@ test("achievements: mergeSteamLocal skips the upsert when the local state is alr
   }
 });
 
-test("achievements: isUnderDir is segment-based and strict by default", () => {
-  assert.equal(ach.isUnderDir("/g/Game", "/g/Game/OakGame/Binaries/Win64"), true);
-  assert.equal(ach.isUnderDir("/g/Game", "/g/Game"), false);
-  assert.equal(ach.isUnderDir("/g/Game", "/g/Game", { allowSame: true }), true);
-  assert.equal(ach.isUnderDir("/g/Game", "/g/Game/..cache"), true);
-  assert.equal(ach.isUnderDir("/g/Game", "/g/Game2"), false);
-  assert.equal(ach.isUnderDir("/g/Game", "/g/Game/../Other"), false);
-  assert.equal(ach.isUnderDir("/g/Game", ""), false);
+test("achievements: isInsideDir is segment-based and strict when allowSame is off", () => {
+  const strict = { allowSame: false };
+  assert.equal(ach.isInsideDir("/g/Game", "/g/Game/OakGame/Binaries/Win64", strict), true);
+  assert.equal(ach.isInsideDir("/g/Game", "/g/Game/OakGame/Binaries/Win64"), true);
+  assert.equal(ach.isInsideDir("/g/Game", "/g/Game"), true);
+  assert.equal(ach.isInsideDir("/g/Game", "/g/Game", strict), false);
+  assert.equal(ach.isInsideDir("/g/Game", "/g/Game/..cache", strict), true);
+  assert.equal(ach.isInsideDir("/g/Game", "/g/Game2", strict), false);
+  assert.equal(ach.isInsideDir("/g/Game", "/g/Game/../Other", strict), false);
+  assert.equal(ach.isInsideDir("/g/Game", "", strict), false);
 });
 
 test("achievements: detectEmulator finds SOVEREIGN and parseStateFile reads its [Achievements] flags", () => {

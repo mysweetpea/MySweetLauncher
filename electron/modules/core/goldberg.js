@@ -128,6 +128,18 @@ function restorePolicy({ manifest, gameId = "", usingLoader = false }) {
 
 const SOVEREIGN_BLOCKER_MESSAGE =
   "This game uses the SOVEREIGN emulator, which records achievements already — switching to Goldberg would stack a second emulator over it.";
+const UPLAY_R2_BLOCKER_MESSAGE =
+  "This game uses Ubisoft's Connect emulator (Goldberg Uplay R2), not Steam achievements — use the Uplay achievements switch on this card.";
+const UPLAY_R1_BLOCKER_MESSAGE =
+  "This game uses a Ubisoft Connect R1 emulator (Mini_Uplay), not Steam achievements — a Goldberg Steam switch would track nothing.";
+
+/** Why a Goldberg switch is refused for this emulator family ("" = allowed). */
+function emulatorBlockerMessage(emulatorId) {
+  if (emulatorId === "sovereign") return SOVEREIGN_BLOCKER_MESSAGE;
+  if (emulatorId === "uplay_r2") return UPLAY_R2_BLOCKER_MESSAGE;
+  if (emulatorId === "uplay_r1") return UPLAY_R1_BLOCKER_MESSAGE;
+  return "";
+}
 
 /**
  * What the emulator card may offer for a game: "install" (nothing trackable), "finish-tenoke",
@@ -155,18 +167,9 @@ function preparePolicy({
         "This game folder already has a Goldberg backup from another library entry — restore or clear it there first.",
     });
   }
-  const ubisoft = emulatorId === "uplay_r2" || emulatorId === "uplay_r1";
-  if (ubisoft) {
-    blockers.push({
-      code: "uplay",
-      message:
-        emulatorId === "uplay_r2"
-          ? "This game uses Ubisoft's Connect emulator (Goldberg Uplay R2), not Steam achievements — use the Uplay achievements switch on this card."
-          : "This game uses a Ubisoft Connect R1 emulator (Mini_Uplay), not Steam achievements — a Goldberg Steam switch would track nothing.",
-    });
-  }
-  if (emulatorId === "sovereign") {
-    blockers.push({ code: "sovereign", message: SOVEREIGN_BLOCKER_MESSAGE });
+  const emulatorBlocker = emulatorBlockerMessage(emulatorId);
+  if (emulatorBlocker) {
+    blockers.push({ code: emulatorId === "sovereign" ? "sovereign" : "uplay", message: emulatorBlocker });
   }
   if (!payloadReady && mode !== "repair" && mode !== "already") {
     blockers.push({
@@ -773,6 +776,7 @@ function loaderInstalled(gameDir) {
 }
 
 module.exports = {
+  emulatorBlockerMessage,
   SOVEREIGN_BLOCKER_MESSAGE,
   LOADER,
   PAYLOAD_FILES,

@@ -164,16 +164,8 @@ function prepare(_event, gameId) {
   } catch {
     detectedNow = null;
   }
-  if (detectedNow && ["uplay_r2", "uplay_r1"].includes(detectedNow.emulator)) {
-    throw new Error(
-      detectedNow.emulator === "uplay_r2"
-        ? "This game uses Ubisoft's Connect emulator (Goldberg Uplay R2), not Steam achievements — use the Uplay achievements switch on this card."
-        : "This game uses a Ubisoft Connect R1 emulator (Mini_Uplay), not Steam achievements — a Goldberg Steam switch would track nothing."
-    );
-  }
-  if (detectedNow && detectedNow.emulator === "sovereign") {
-    throw new Error(goldberg.SOVEREIGN_BLOCKER_MESSAGE);
-  }
+  const emulatorBlocker = detectedNow ? goldberg.emulatorBlockerMessage(detectedNow.emulator) : "";
+  if (emulatorBlocker) throw new Error(emulatorBlocker);
   if (gameRunning(t.exeDir)) {
     throw new Error("Close the game first — its files are in use while it is running.");
   }
