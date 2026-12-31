@@ -18,6 +18,7 @@ const { driveCsOf, isInsideDir } = require("./prefixPaths");
 
 const MAX_SCAN_DIRS = 400;
 const RAZOR_TAG_SCAN_BYTES = 1024 * 1024;
+const RAZOR_STEAM_DLL_SCAN_BYTES = 2 * 1024 * 1024;
 const MAX_SCAN_DEPTH = 4;
 const UE_PROBE_MAX_LIFT = 4;
 const SPACEWAR_APPID = "480";
@@ -144,7 +145,7 @@ function stateFamilyFromPath(normPath) {
   if (/\/(?:steam\/)?empress\//.test(normPath)) return "empress";
   if (/\/onlinefix\//.test(normPath)) return "onlinefix";
   if (/\/steamdata\/user_stats\.ini$/.test(normPath)) return "tenoke";
-  if (/\/\.1911\/(?:achievement|stats)$/.test(normPath)) return "razor1911steam";
+  if (/\/\.1911\/achievement$/.test(normPath)) return "razor1911steam";
   return "";
 }
 
@@ -203,13 +204,8 @@ function inferEmulatorSource(targetPath) {
   if (stat.isDirectory()) {
     if (base === ".1911") {
       setFamily("razor1911steam");
-      for (const name of ["achievement", "stats"]) {
-        const candidate = path.join(resolved, name);
-        if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-          result.statePath = candidate;
-          break;
-        }
-      }
+      const stateFile = path.join(resolved, "achievement");
+      if (fs.existsSync(stateFile) && fs.statSync(stateFile).isFile()) result.statePath = stateFile;
       return result;
     }
     if (base === "steam_settings") {
@@ -241,11 +237,8 @@ function inferEmulatorSource(targetPath) {
     const parsed = appidFromIni(parseIni(text));
     return parsed && parsed.appid ? parsed.appid : "";
   };
-  if (base === "steam_api64.dll" || base === "steam_api.dll") {
-    const head = fileHead(resolved, 2 * 1024 * 1024);
-    if (head.includes("/.1911") && head.includes("getHomePath") && head.includes("ISteamUserStats")) {
-      setFamily("razor1911steam");
-    }
+  if (isRazor1911SteamDllFile(base) && isRazor1911SteamDll(resolved)) {
+    setFamily("razor1911steam");
     return result;
   }
   if (base === "steam_emu.ini") {
@@ -443,6 +436,17 @@ function fileHead(file, bytes) {
   }
 }
 
+/** Razor1911's Steam emulator DLL (RDR1) implements ISteamUserStats and keeps state in %APPDATA%/.1911. */
+function isRazor1911SteamDllFile(name) {
+  const lower = String(name || "").toLowerCase();
+  return lower === "steam_api64.dll" || lower === "steam_api.dll";
+}
+
+function isRazor1911SteamDll(file) {
+  const head = fileHead(file, RAZOR_STEAM_DLL_SCAN_BYTES);
+  return head.includes("/.1911") && head.includes("getHomePath") && head.includes("ISteamUserStats");
+}
+
 function safeReaddir(dir) {
   try {
     return fs.readdirSync(dir, { withFileTypes: true });
@@ -600,14 +604,11 @@ function inspectEmulatorFile(full, lower, mark, ctx) {
   } else if (lower === "smartsteamemu.dll") {
     // marker only — the ini carries the appid (some setups ship the plugin alone)
     mark("sseDll", "", "sse");
-  } else if (lower === "steam_api64.dll" || lower === "steam_api.dll") {
+  } else if (isRazor1911SteamDllFile(lower)) {
     // Razor1911 Steam emulator DLL (Red Dead Redemption 2010 re-release): implements
-    // ISteamUserStats and stores state under %APPDATA%/.1911/{achievement,stats}; the
-    // marker strings sit ~1.2 MiB in, past the generic head scan.
-    const head = fileHead(full, 2 * 1024 * 1024);
-    if (head.includes("/.1911") && head.includes("getHomePath") && head.includes("ISteamUserStats")) {
-      mark("razor1911steam", "", "razor1911steam");
-    }
+    // ISteamUserStats and stores state under %APPDATA%/.1911/achievement; the marker
+    // strings sit ~1.2 MiB in, past the generic head scan.
+    if (isRazor1911SteamDll(full)) mark("razor1911steam", "", "razor1911steam");
   } else if (lower === "launcher_with_cracktro.exe" || lower === "1911.dll") {
     // Razor1911 releases (e.g. RDR2 1491.50) ship a tagged cracktro launcher + 1911.dll; the tag
     // sits past 512 KiB, so read a bounded head and require it (a bare file name proves nothing)
