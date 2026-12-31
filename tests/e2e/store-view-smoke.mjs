@@ -10,7 +10,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
-import { NEW_MARKS_EVENT, NEW_MARKS_KEY, newMarksPayload } from "../../src/shell/newMarks.mjs";
+import { NEW_MARKS_EVENT, NEW_MARKS_KEY } from "../../src/shell/newMarks.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const configDir = mkdtempSync(path.join(tmpdir(), "msp-e2e-owned-config-"));
@@ -186,11 +186,13 @@ async function main() {
 
     // viewing a collection inline (LMB) clears its "N new" badge just like opening it (RMB)
     await page.evaluate(
-      ({ key, eventName, payload }) => {
-        localStorage.setItem(key, JSON.stringify(payload));
+      ({ key, eventName, ids }) => {
+        const games = {};
+        for (const id of ids) games[id] = Date.now();
+        localStorage.setItem(key, JSON.stringify({ games, seen: {} }));
         window.dispatchEvent(new Event(eventName));
       },
-      { key: NEW_MARKS_KEY, eventName: NEW_MARKS_EVENT, payload: newMarksPayload([installedId, ownedId]) }
+      { key: NEW_MARKS_KEY, eventName: NEW_MARKS_EVENT, ids: [installedId, ownedId] }
     );
     await page.waitForSelector('[data-testid="hub-col-store:Steam-new"]', { timeout: 5000 });
     assert.match(await page.textContent('[data-testid="hub-col-store:Steam-new"]'), /2 new/);

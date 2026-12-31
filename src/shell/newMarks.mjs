@@ -44,13 +44,6 @@ function normalizeIds(ids) {
   return [...new Set((Array.isArray(ids) ? ids : [ids]).filter(id => typeof id === "string" && id))];
 }
 
-/** Fresh marks state with the given game ids stamped now (payload builder shared with tests). */
-export function newMarksPayload(ids, now = Date.now()) {
-  const state = fresh();
-  for (const id of normalizeIds(ids).slice(-MAX_GAMES)) state.games[id] = now;
-  return state;
-}
-
 /** Mark freshly added/imported game ids as new. */
 export function markNewGames(ids) {
   const list = normalizeIds(ids);
