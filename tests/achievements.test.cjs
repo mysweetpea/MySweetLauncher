@@ -771,7 +771,7 @@ test("achievements: detectEmulator finds the UE Steamworks emulator from the gam
         fs.mkdirSync(dir, { recursive: true });
         if (settingsVersions.includes(version)) {
           fs.mkdirSync(path.join(dir, "steam_settings"), { recursive: true });
-          fs.writeFileSync(path.join(dir, "steam_api64.dll"), "MZ");
+          fs.writeFileSync(path.join(dir, /^win32$/i.test(arch) ? "steam_api.dll" : "steam_api64.dll"), "MZ");
           if (appid !== null) fs.writeFileSync(path.join(dir, "steam_settings", "steam_appid.txt"), `${appid}\n`);
         } else if (settingsVersions.length === 0 && version === versions[versions.length - 1]) {
           fs.writeFileSync(path.join(dir, "steam_api64.v38"), "MZ");
@@ -804,6 +804,17 @@ test("achievements: detectEmulator finds the UE Steamworks emulator from the gam
     const noSw = path.join(root, "No Steamworks");
     fs.mkdirSync(path.join(noSw, "Engine", "Binaries"), { recursive: true });
     assert.equal(ach.detectEmulator(noSw), null);
+
+    // an emulator detected inside the game itself outranks a UE Steamworks tree in an ancestor
+    const outer = path.join(root, "Outer");
+    const outerArch = path.join(outer, "Engine", "Binaries", "ThirdParty", "Steamworks", "Steamv157", "Win64");
+    fs.mkdirSync(path.join(outerArch, "steam_settings"), { recursive: true });
+    fs.writeFileSync(path.join(outerArch, "steam_api64.dll"), "MZ");
+    fs.writeFileSync(path.join(outerArch, "steam_settings", "steam_appid.txt"), "1941540\n");
+    const inner = path.join(outer, "Inner Game");
+    fs.mkdirSync(inner, { recursive: true });
+    fs.writeFileSync(path.join(inner, "steam_emu.ini"), "[Settings]\nAppId=1196590\n");
+    assert.deepEqual(ach.detectEmulator(inner), { appid: "1196590", emulator: "steam_emu" });
 
     // settings without steam_api(64).dll beside them are not claimed (stray engine tree)
     const stray = path.join(root, "Stray Engine");

@@ -226,7 +226,7 @@ function probeUeSteamworks(appDir, mark) {
     }
     // Stop at the first level that has a Steamworks tree at all: anything above it belongs to
     // another folder (shared library dir, engine build), never to this game.
-    if (hit || versions.length > 0) return hit;
+    if (hit || fs.existsSync(sw)) return hit;
     const parent = path.dirname(base);
     if (!parent || parent === base) break;
     base = parent;
