@@ -39,8 +39,12 @@ export function YearReview({ filters }) {
 
   const monthly = data && Array.isArray(data.monthly) ? data.monthly : [];
   const maxMonth = Math.max(1, ...monthly);
-  const bestMonth = monthly.reduce((best, seconds, index) => (seconds > (monthly[best] || 0) ? index : best), 0);
-  const maxTop = data && data.top ? Math.max(...data.top.map(item => item.seconds), 1) : 1;
+  const bestMonth = monthly.reduce(
+    (best, seconds, index) => (seconds > (monthly[best] || 0) ? index : best),
+    0
+  );
+  const maxTop =
+    data && data.top ? Math.max(...data.top.map(item => item.seconds), 1) : 1;
   const count = value => Number(value || 0).toLocaleString();
   // Empty years let the chart caption ("No recorded playtime this year") do the talking — one
   // message per state instead of the same line in the head and under the chart.
@@ -76,7 +80,12 @@ export function YearReview({ filters }) {
             <ChevronRight size={14} aria-hidden="true" />
           </button>
           {year !== currentYear && (
-            <button type="button" className="btn btn-sm" data-testid="yr-current" onClick={() => setYear(currentYear)}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              data-testid="yr-current"
+              onClick={() => setYear(currentYear)}
+            >
               This year
             </button>
           )}
@@ -92,11 +101,14 @@ export function YearReview({ filters }) {
       ) : !data.hasData ? (
         <>
           <p className="muted-text" data-testid="yr-empty">
-            {filtersActive ? `No sessions in ${year} match these filters.` : `Nothing recorded in sessions for ${year} yet.`}
+            {filtersActive
+              ? `No sessions in ${year} match these filters.`
+              : `Nothing recorded in sessions for ${year} yet.`}
           </p>
           {data.importedSeconds > 0 && (
             <p className="muted-text yr-imported" data-testid="yr-imported">
-              Imported history (all time): {hours(data.importedSeconds)} has no session dates.
+              Imported history (all time): {hours(data.importedSeconds)} has no session
+              dates.
             </p>
           )}
         </>
@@ -104,23 +116,33 @@ export function YearReview({ filters }) {
         <>
           <div className="yr-stats" data-testid="yr-stats">
             <div className="yr-stat">
-              <div className="yr-value" data-testid="yr-hours">{hours(data.totalSeconds)}</div>
+              <div className="yr-value" data-testid="yr-hours">
+                {hours(data.totalSeconds)}
+              </div>
               <div className="yr-label">playtime</div>
             </div>
             <div className="yr-stat">
-              <div className="yr-value" data-testid="yr-games">{count(data.gamesPlayed)}</div>
-              <div className="yr-label">{data.gamesPlayed === 1 ? "game played" : "games played"}</div>
+              <div className="yr-value" data-testid="yr-games">
+                {count(data.gamesPlayed)}
+              </div>
+              <div className="yr-label">
+                {data.gamesPlayed === 1 ? "game played" : "games played"}
+              </div>
             </div>
             <div className="yr-stat">
               <div className="yr-value">{count(data.daysPlayed)}</div>
               <div className="yr-label">active days</div>
             </div>
             <div className="yr-stat">
-              <div className="yr-value" data-testid="yr-ach">{count(data.achievementsUnlocked)}</div>
+              <div className="yr-value" data-testid="yr-ach">
+                {count(data.achievementsUnlocked)}
+              </div>
               <div className="yr-label">achievements unlocked</div>
             </div>
             <div className="yr-stat">
-              <div className="yr-value" data-testid="yr-added">{count(data.gamesAdded)}</div>
+              <div className="yr-value" data-testid="yr-added">
+                {count(data.gamesAdded)}
+              </div>
               <div className="yr-label">games added</div>
             </div>
           </div>
@@ -129,7 +151,9 @@ export function YearReview({ filters }) {
               const seconds = monthly[index] || 0;
               return (
                 <div
-                  className={"yr-month" + (index === bestMonth && seconds > 0 ? " is-best" : "")}
+                  className={
+                    "yr-month" + (index === bestMonth && seconds > 0 ? " is-best" : "")
+                  }
                   key={month}
                   data-tip={`${month} ${year}`}
                   data-tip-sub={seconds > 0 ? `${hours(seconds)} played` : "No play"}
@@ -137,7 +161,12 @@ export function YearReview({ filters }) {
                   <div className="yr-bar-wrap">
                     <span
                       className={"yr-bar" + (seconds > 0 ? "" : " is-empty")}
-                      style={{ height: `${Math.round((seconds / maxMonth) * 100)}%` }}
+                      style={{
+                        height:
+                          seconds > 0
+                            ? `${Math.max(4, Math.round((seconds / maxMonth) * 100))}%`
+                            : "0%",
+                      }}
                     />
                   </div>
                   <span className="yr-month-label">{month}</span>
@@ -155,11 +184,25 @@ export function YearReview({ filters }) {
               <div className="yr-top-label">Top games</div>
               <ol className="yr-top" data-testid="yr-top">
                 {data.top.map(item => (
-                  <li key={item.id} className="yr-top-item" data-tip={item.name} data-tip-sub={`${hours(item.seconds)} played`}>
-                    <GameIcon gameId={item.id} name={item.name} hasIcon={item.icon} updatedAt={item.updatedAt} />
+                  <li
+                    key={item.id}
+                    className="yr-top-item"
+                    data-tip={item.name}
+                    data-tip-sub={`${hours(item.seconds)} played`}
+                  >
+                    <GameIcon
+                      gameId={item.id}
+                      name={item.name}
+                      hasIcon={item.icon}
+                      updatedAt={item.updatedAt}
+                    />
                     <span className="yr-top-name">{item.name}</span>
                     <span className="yr-top-bar" aria-hidden="true">
-                      <i style={{ width: `${Math.max(6, Math.round((item.seconds / maxTop) * 100))}%` }} />
+                      <i
+                        style={{
+                          width: `${Math.max(6, Math.round((item.seconds / maxTop) * 100))}%`,
+                        }}
+                      />
                     </span>
                     <span className="yr-top-time muted-text">{hours(item.seconds)}</span>
                   </li>
@@ -169,7 +212,8 @@ export function YearReview({ filters }) {
           )}
           {data.importedSeconds > 0 && (
             <p className="muted-text yr-imported" data-testid="yr-imported">
-              Imported history ({hours(data.importedSeconds)}) has no session dates, not counted above.
+              Imported history ({hours(data.importedSeconds)}) has no session dates, not
+              counted above.
             </p>
           )}
         </>

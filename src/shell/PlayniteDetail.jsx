@@ -30,11 +30,23 @@ import {
   X,
 } from "lucide-react";
 import { StoreLogo } from "./wizardIcons.jsx";
-import { getExtras, getGame as getDiscoverGame, getSoundtrack, getTrainers } from "./discoverApi.mjs";
+import {
+  getExtras,
+  getGame as getDiscoverGame,
+  getSoundtrack,
+  getTrainers,
+} from "./discoverApi.mjs";
 import { requirementVerdict } from "../lib/requirementVerdict.js";
 import { useLaunchState } from "./useLaunchState.js";
 import { formatPlaytime, playtimeLabel } from "./playtimeFormat.mjs";
-import { QUARTER_LABELS, completionYearOptions, currentPeriod, statusChoices as statusNamesFor, statusPeriod, statusSlug } from "./statuses.mjs";
+import {
+  QUARTER_LABELS,
+  completionYearOptions,
+  currentPeriod,
+  statusChoices as statusNamesFor,
+  statusPeriod,
+  statusSlug,
+} from "./statuses.mjs";
 import { YearPicker } from "./YearPicker.jsx";
 import Select from "./Select.jsx";
 import { LIBRARY_CHANGED_EVENT } from "./launchers.mjs";
@@ -115,7 +127,11 @@ function fmtDate(value) {
   if (!value) return "—";
   const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value);
   if (Number.isNaN(d.getTime())) return String(value);
-  return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  return d.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
 }
 
 function fmtHours(seconds) {
@@ -215,7 +231,9 @@ function MediaViewer({ trailers, screenshots, cover, background }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [zoom]);
-  const trailerList = (Array.isArray(trailers) ? trailers : []).filter(t => t && (t.mp4 || t.hls || t.webm));
+  const trailerList = (Array.isArray(trailers) ? trailers : []).filter(
+    t => t && (t.mp4 || t.hls || t.webm)
+  );
   const shotList = screenshotItems(screenshots);
   // Steam's movie thumbnail is 293×165 — use a real still (first screenshot, else the backdrop) so the poster stays sharp
   const heroPoster = (shotList[0] && shotList[0].full) || background || cover || "";
@@ -255,7 +273,14 @@ function MediaViewer({ trailers, screenshots, cover, background }) {
   };
 
   return (
-    <div className="gd-media" data-testid="pnd-media" role="group" aria-label="Media viewer — use the arrow keys to browse" tabIndex={0} onKeyDown={onKeyDown}>
+    <div
+      className="gd-media"
+      data-testid="pnd-media"
+      role="group"
+      aria-label="Media viewer — use the arrow keys to browse"
+      tabIndex={0}
+      onKeyDown={onKeyDown}
+    >
       <div className="gd-media-stage">
         {current.kind === "trailer" ? (
           <TrailerFrame trailer={current.trailer} poster={heroPoster} />
@@ -274,13 +299,27 @@ function MediaViewer({ trailers, screenshots, cover, background }) {
         )}
         {items.length > 1 && (
           <>
-            <button type="button" className="gd-media-nav prev" aria-label="Previous media" onClick={() => step(-1)}>
+            <button
+              type="button"
+              className="gd-media-nav prev"
+              aria-label="Previous media"
+              onClick={() => step(-1)}
+            >
               <ChevronLeft size={18} />
             </button>
-            <button type="button" className="gd-media-nav next" aria-label="Next media" onClick={() => step(1)}>
+            <button
+              type="button"
+              className="gd-media-nav next"
+              aria-label="Next media"
+              onClick={() => step(1)}
+            >
               <ChevronRight size={18} />
             </button>
-            <span className="gd-media-count" data-testid="gd-media-count" aria-live="polite">
+            <span
+              className="gd-media-count"
+              data-testid="gd-media-count"
+              aria-live="polite"
+            >
               {safe + 1} / {items.length}
             </span>
           </>
@@ -294,12 +333,22 @@ function MediaViewer({ trailers, screenshots, cover, background }) {
               type="button"
               role="tab"
               aria-selected={safe === index}
-              className={"gd-thumb" + (safe === index ? " is-active" : "") + (item.kind === "trailer" ? " is-trailer" : "")}
-              data-testid={item.kind === "trailer" ? "pnd-trailer-thumb" : "pnd-shot-thumb"}
+              className={
+                "gd-thumb" +
+                (safe === index ? " is-active" : "") +
+                (item.kind === "trailer" ? " is-trailer" : "")
+              }
+              data-testid={
+                item.kind === "trailer" ? "pnd-trailer-thumb" : "pnd-shot-thumb"
+              }
               title={item.label}
               onClick={() => setActive(index)}
             >
-              {item.thumb ? <img src={item.thumb} alt="" loading="lazy" /> : <span className="gd-thumb-ph" />}
+              {item.thumb ? (
+                <img src={item.thumb} alt="" loading="lazy" />
+              ) : (
+                <span className="gd-thumb-ph" />
+              )}
               {item.kind === "trailer" && (
                 <span className="gd-thumb-play" aria-hidden="true">
                   <Play size={11} fill="currentColor" />
@@ -311,7 +360,12 @@ function MediaViewer({ trailers, screenshots, cover, background }) {
       )}
       {zoom &&
         createPortal(
-          <div className="gd-lightbox" role="dialog" aria-label="Screenshot" onClick={() => setZoom("")}>
+          <div
+            className="gd-lightbox"
+            role="dialog"
+            aria-label="Screenshot"
+            onClick={() => setZoom("")}
+          >
             <img src={zoom} alt="" />
             <button
               type="button"
@@ -358,7 +412,11 @@ function ActivitySpark({ activity }) {
         title={`${range} · ${formatPlaytime(total)} played`}
       >
         {rows.map(row => (
-          <i key={row.date} className={row.seconds > 0 ? "is-on" : ""} style={{ height: `${Math.max(8, Math.round((row.seconds / max) * 100))}%` }} />
+          <i
+            key={row.date}
+            className={row.seconds > 0 ? "is-on" : ""}
+            style={{ height: `${Math.max(8, Math.round((row.seconds / max) * 100))}%` }}
+          />
         ))}
       </span>
     </span>
@@ -385,7 +443,8 @@ function HltbBar({ hltb, currentSeconds }) {
   const max = Math.max(main, extra, complete, 1);
   const playedRaw = Number(currentSeconds || 0) / 3600;
   const played = Math.min(playedRaw, max);
-  const playedLabel = playedRaw >= 1 ? Math.round(playedRaw).toLocaleString("en-US") : "<1";
+  const playedLabel =
+    playedRaw >= 1 ? Math.round(playedRaw).toLocaleString("en-US") : "<1";
   const modes = [
     hltb.coop ? `Co-op ${hltb.coop}h` : null,
     hltb.multiplayer ? `Multiplayer ${hltb.multiplayer}h` : null,
@@ -419,15 +478,43 @@ function HltbBar({ hltb, currentSeconds }) {
       ) : null}
       <div className="gd-hltb-track">
         <span className="hltb-seg seg-main" style={{ width: `${(main / max) * 100}%` }} />
-        <span className="hltb-seg seg-extra" style={{ width: `${(Math.max(0, extra - main) / max) * 100}%` }} />
-        <span className="hltb-seg seg-complete" style={{ width: `${(Math.max(0, complete - Math.max(main, extra)) / max) * 100}%` }} />
-        {played > 0 && playedRaw <= max && <span className="hltb-played-marker" style={{ left: `${(played / max) * 100}%` }} />}
+        <span
+          className="hltb-seg seg-extra"
+          style={{ width: `${(Math.max(0, extra - main) / max) * 100}%` }}
+        />
+        <span
+          className="hltb-seg seg-complete"
+          style={{
+            width: `${(Math.max(0, complete - Math.max(main, extra)) / max) * 100}%`,
+          }}
+        />
+        {played > 0 && playedRaw <= max && (
+          <span
+            className="hltb-played-marker"
+            style={{ left: `${(played / max) * 100}%` }}
+          />
+        )}
       </div>
       {extra || complete || playedRaw > 0 ? (
         <span className="gd-hltb-times">
-          {extra ? <em className="hltb-extra"><i aria-hidden="true" />Main + extra <b>{extra}h</b></em> : null}
-          {complete ? <em className="hltb-complete"><i aria-hidden="true" />Completionist <b>{complete}h</b></em> : null}
-          {playedRaw > 0 ? <em className="hltb-played"><i aria-hidden="true" />You <b>{playedLabel}h</b></em> : null}
+          {extra ? (
+            <em className="hltb-extra">
+              <i aria-hidden="true" />
+              Main + extra <b>{extra}h</b>
+            </em>
+          ) : null}
+          {complete ? (
+            <em className="hltb-complete">
+              <i aria-hidden="true" />
+              Completionist <b>{complete}h</b>
+            </em>
+          ) : null}
+          {playedRaw > 0 ? (
+            <em className="hltb-played">
+              <i aria-hidden="true" />
+              You <b>{playedLabel}h</b>
+            </em>
+          ) : null}
         </span>
       ) : null}
       {modes.length > 0 && (
@@ -463,9 +550,11 @@ function ActivityChart({ activity, period, onPeriod }) {
   const step = activityLabelStep(chart);
   let range = "";
   if (buckets.length === 1) range = buckets[0].label;
-  else if (buckets.length > 1) range = `${buckets[0].label} – ${buckets[buckets.length - 1].label}`;
+  else if (buckets.length > 1)
+    range = `${buckets[0].label} – ${buckets[buckets.length - 1].label}`;
   let summary = "";
-  if (range) summary = `${range} · ${totalSeconds > 0 ? `${formatPlaytime(totalSeconds)} played` : "no play time"}`;
+  if (range)
+    summary = `${range} · ${totalSeconds > 0 ? `${formatPlaytime(totalSeconds)} played` : "no play time"}`;
   const gap = buckets.length > 18 ? "2px" : "5px";
   let bestLabel = "Best day";
   if (granularity === "week") bestLabel = "Best week";
@@ -474,7 +563,14 @@ function ActivityChart({ activity, period, onPeriod }) {
   return (
     <section className="gd-card gd-chart" data-testid="pnd-chart">
       <div className="gd-chart-head">
-        <h3 className="gd-card-title">Play time</h3>
+        <div className="gd-chart-head-text">
+          <h3 className="gd-card-title">Play time</h3>
+          {summary && (
+            <p className="gd-chart-sub" data-testid="gd-chart-summary">
+              {summary}
+            </p>
+          )}
+        </div>
         <div className="gd-seg gd-chart-period" role="group" aria-label="Chart window">
           {ACTIVITY_PERIODS.map(([id, label]) => (
             <button
@@ -489,11 +585,6 @@ function ActivityChart({ activity, period, onPeriod }) {
             </button>
           ))}
         </div>
-        {summary && (
-          <p className="gd-chart-sub" data-testid="gd-chart-summary">
-            {summary}
-          </p>
-        )}
       </div>
       {buckets.length === 0 ? (
         <div className="gd-chart-empty" data-testid="gd-chart-empty">
@@ -504,7 +595,10 @@ function ActivityChart({ activity, period, onPeriod }) {
           <small>Playtime and sessions appear here after you launch the game.</small>
         </div>
       ) : (
-        <div className="gd-chart-plot" style={{ "--gd-chart-cols": buckets.length, "--gd-chart-gap": gap }}>
+        <div
+          className="gd-chart-plot"
+          style={{ "--gd-chart-cols": buckets.length, "--gd-chart-gap": gap }}
+        >
           <div className="gd-chart-y" aria-hidden="true">
             <span>{formatPlaytime(scale.maxSeconds)}</span>
             <span>{formatPlaytime(scale.midSeconds)}</span>
@@ -516,18 +610,34 @@ function ActivityChart({ activity, period, onPeriod }) {
               <i />
               <i />
             </div>
-            <div className="gd-chart-bars" role="img" aria-label={`Play time chart, ${summary || "no play time"}`}>
+            <div
+              className="gd-chart-bars"
+              role="img"
+              aria-label={`Play time chart, ${summary || "no play time"}`}
+            >
               {buckets.map(bucket => {
-                const pct = scale.maxSeconds > 0 ? Math.min(100, (bucket.seconds / scale.maxSeconds) * 100) : 0;
+                const pct =
+                  scale.maxSeconds > 0
+                    ? Math.min(100, (bucket.seconds / scale.maxSeconds) * 100)
+                    : 0;
                 return (
                   <div
                     key={bucket.key}
-                    className={"gd-chart-col" + (bucket.seconds > 0 ? "" : " is-zero") + (bucket.isToday ? " is-today" : "")}
+                    className={
+                      "gd-chart-col" +
+                      (bucket.seconds > 0 ? "" : " is-zero") +
+                      (bucket.isToday ? " is-today" : "")
+                    }
                     data-tip={bucket.fullLabel}
                     data-tip-sub={playTip(bucket.seconds, bucket.sessions)}
                     data-date={bucket.key}
                   >
-                    <span className="gd-chart-bar" style={{ height: pct > 0 ? `${Math.max(3, Math.round(pct))}%` : "0%" }} />
+                    <span
+                      className="gd-chart-bar"
+                      style={{
+                        height: pct > 0 ? `${Math.max(3, Math.round(pct))}%` : "0%",
+                      }}
+                    />
                   </div>
                 );
               })}
@@ -535,7 +645,10 @@ function ActivityChart({ activity, period, onPeriod }) {
             <div className="gd-chart-x" aria-hidden="true">
               {buckets.map((bucket, index) => (
                 <span key={bucket.key}>
-                  {index === buckets.length - 1 || (buckets.length - 1 - index) % step === 0 ? bucket.label : ""}
+                  {index === buckets.length - 1 ||
+                  (buckets.length - 1 - index) % step === 0
+                    ? bucket.label
+                    : ""}
                 </span>
               ))}
             </div>
@@ -621,8 +734,14 @@ function NewsBlock({ news }) {
       <h2 className="gd-sec-title">News</h2>
       <div className="gd-news">
         {list.map((item, index) => (
-          <article className="gd-news-item" key={`${item.url}-${index}`} data-testid="pnd-news-item">
-            <span className="gd-news-date">{item.date ? fmtDate(item.date * 1000) : ""}</span>
+          <article
+            className="gd-news-item"
+            key={`${item.url}-${index}`}
+            data-testid="pnd-news-item"
+          >
+            <span className="gd-news-date">
+              {item.date ? fmtDate(item.date * 1000) : ""}
+            </span>
             <a
               className="gd-news-title"
               href={item.url}
@@ -654,13 +773,20 @@ function TechSpecs({ meta, profile, gameId }) {
   const reqs = (meta && meta.systemRequirements) || null;
   const minimum = parseRequirementLines(reqs && reqs.minimum);
   const recommended = parseRequirementLines(reqs && reqs.recommended);
-  const [level, setLevel] = useState(() => (recommended.length && !minimum.length ? "recommended" : "minimum"));
+  const [level, setLevel] = useState(() =>
+    recommended.length && !minimum.length ? "recommended" : "minimum"
+  );
   const [playniteReqs, setPlayniteReqs] = useState(null);
   const rows = level === "recommended" ? recommended : minimum;
   const langs = languageRows(meta && meta.languagesDetailed, meta && meta.languages);
   const audioNames = langs.filter(lang => lang.audio === true).map(lang => lang.name);
   const controller = (meta && meta.controllerSupport) || "";
-  const ctrlLabel = controller === "full" ? "Full support" : controller === "partial" ? "Partial support" : "Not listed";
+  const ctrlLabel =
+    controller === "full"
+      ? "Full support"
+      : controller === "partial"
+        ? "Partial support"
+        : "Not listed";
   const ctrlNote =
     controller === "full"
       ? "Plays start to finish with a controller."
@@ -681,28 +807,47 @@ function TechSpecs({ meta, profile, gameId }) {
 
   // Playnite SystemChecker rows stand in when Steam has no requirement list (non-Steam games).
   const playniteRows = [];
-  if (minimum.length === 0 && recommended.length === 0 && playniteReqs && Array.isArray(playniteReqs.items)) {
+  if (
+    minimum.length === 0 &&
+    recommended.length === 0 &&
+    playniteReqs &&
+    Array.isArray(playniteReqs.items)
+  ) {
     for (const item of playniteReqs.items) {
       const prefix = item.minimum ? "Min" : "Rec";
-      if (item.os && item.os.length) playniteRows.push({ label: `${prefix} OS`, value: item.os.join(", ") });
-      if (item.cpu && item.cpu.length) playniteRows.push({ label: `${prefix} CPU`, value: item.cpu.join(" / ") });
-      if (item.gpu && item.gpu.length) playniteRows.push({ label: `${prefix} GPU`, value: item.gpu.join(" / ") });
+      if (item.os && item.os.length)
+        playniteRows.push({ label: `${prefix} OS`, value: item.os.join(", ") });
+      if (item.cpu && item.cpu.length)
+        playniteRows.push({ label: `${prefix} CPU`, value: item.cpu.join(" / ") });
+      if (item.gpu && item.gpu.length)
+        playniteRows.push({ label: `${prefix} GPU`, value: item.gpu.join(" / ") });
       if (item.ram) playniteRows.push({ label: `${prefix} RAM`, value: item.ram });
-      if (item.storage && item.storage !== "0.0 bytes") playniteRows.push({ label: `${prefix} Storage`, value: item.storage });
+      if (item.storage && item.storage !== "0.0 bytes")
+        playniteRows.push({ label: `${prefix} Storage`, value: item.storage });
     }
   }
   const activeRows = rows.length ? rows : playniteRows;
   const verdict = activeRows.length ? requirementVerdict(activeRows, profile) : null;
   const fmtGb = bytes => `${Math.round((bytes / 1073741824) * 10) / 10} GB`;
-  const STATUS_TEXT = { pass: "meets the requirement", close: "close to the requirement", fail: "below the requirement", unknown: "can't be verified" };
+  const STATUS_TEXT = {
+    pass: "meets the requirement",
+    close: "close to the requirement",
+    fail: "below the requirement",
+    unknown: "can't be verified",
+  };
   const STATUS_WORD = { pass: "Meets", close: "Close to", fail: "Below" };
   const checkTitle = check => {
-    if (check.key === "ram" && check.have !== undefined) return `This PC has ${fmtGb(check.have)} RAM · needs ${fmtGb(check.required)}`;
-    if (check.key === "storage" && check.have !== undefined) return `Most free drive has ${fmtGb(check.have)} · needs ${fmtGb(check.needed)}`;
+    if (check.key === "ram" && check.have !== undefined)
+      return `This PC has ${fmtGb(check.have)} RAM · needs ${fmtGb(check.required)}`;
+    if (check.key === "storage" && check.have !== undefined)
+      return `Most free drive has ${fmtGb(check.have)} · needs ${fmtGb(check.needed)}`;
     return `${check.key.toUpperCase()}: ${STATUS_TEXT[check.status]}`;
   };
   const verdictTitle = verdict
-    ? verdict.checks.filter(check => check.status !== "pass").map(checkTitle).join(" · ")
+    ? verdict.checks
+        .filter(check => check.status !== "pass")
+        .map(checkTitle)
+        .join(" · ")
     : "";
   const renderRows = list =>
     list.map((row, index) => {
@@ -713,9 +858,16 @@ function TechSpecs({ meta, profile, gameId }) {
           <dd>
             {row.value}
             {check && check.status !== "unknown" ? (
-              <span className={`gd-req-mark is-${check.status}`} title={checkTitle(check)}>
+              <span
+                className={`gd-req-mark is-${check.status}`}
+                title={checkTitle(check)}
+              >
                 {requirementIcon(check.status, 12)}
-                <span className="sr-only">{check.status === "pass" ? " — meets requirement" : ` — ${STATUS_TEXT[check.status]}`}</span>
+                <span className="sr-only">
+                  {check.status === "pass"
+                    ? " — meets requirement"
+                    : ` — ${STATUS_TEXT[check.status]}`}
+                </span>
               </span>
             ) : null}
           </dd>
@@ -730,11 +882,19 @@ function TechSpecs({ meta, profile, gameId }) {
   if (rows.length) {
     levelWord = level === "recommended" ? "recommended" : "minimum";
   } else {
-    const missed = verdict ? verdict.checks.filter(check => check.status === "fail" || check.status === "close") : [];
+    const missed = verdict
+      ? verdict.checks.filter(
+          check => check.status === "fail" || check.status === "close"
+        )
+      : [];
     const labelOf = check => playniteRows[check.index]?.label || "";
     if (missed.some(check => /^min\b/i.test(labelOf(check)))) levelWord = "minimum";
-    else if (missed.some(check => /^rec\b/i.test(labelOf(check)))) levelWord = "recommended";
-    else levelWord = playniteRows.some(row => /^rec\b/i.test(row.label)) ? "recommended" : "minimum";
+    else if (missed.some(check => /^rec\b/i.test(labelOf(check))))
+      levelWord = "recommended";
+    else
+      levelWord = playniteRows.some(row => /^rec\b/i.test(row.label))
+        ? "recommended"
+        : "minimum";
   }
 
   return (
@@ -742,7 +902,9 @@ function TechSpecs({ meta, profile, gameId }) {
       <h2 className="gd-sec-title">Technical</h2>
       <div className="gd-tech">
         <div className="gd-card gd-tech-card" data-testid="gd-controller">
-          <h3 className="gd-card-title"><Gamepad2 size={12} aria-hidden="true" /> Controller support</h3>
+          <h3 className="gd-card-title">
+            <Gamepad2 size={12} aria-hidden="true" /> Controller support
+          </h3>
           <strong className="gd-ctrl-label">{ctrlLabel}</strong>
           <p className="gd-muted">{ctrlNote}</p>
         </div>
@@ -751,7 +913,9 @@ function TechSpecs({ meta, profile, gameId }) {
           <summary className="gd-card-title gd-summary">
             <ChevronDown size={12} aria-hidden="true" /> Languages
             <span className="gd-sum-note">
-              {audioNames.length ? `Audio: ${audioNames.join(", ")} · Captions: ${langs.length} languages` : `${langs.length} languages`}
+              {audioNames.length
+                ? `Audio: ${audioNames.join(", ")} · Captions: ${langs.length} languages`
+                : `${langs.length} languages`}
             </span>
           </summary>
           {langs.length ? (
@@ -767,7 +931,13 @@ function TechSpecs({ meta, profile, gameId }) {
                 {langs.map(lang => (
                   <tr key={lang.name}>
                     <td>{lang.name}</td>
-                    <td>{lang.captions ? <Check size={13} aria-label="Yes" /> : <X size={13} aria-label="No" />}</td>
+                    <td>
+                      {lang.captions ? (
+                        <Check size={13} aria-label="Yes" />
+                      ) : (
+                        <X size={13} aria-label="No" />
+                      )}
+                    </td>
                     <td>
                       {lang.audio === null ? (
                         <span className="gd-muted">—</span>
@@ -788,7 +958,9 @@ function TechSpecs({ meta, profile, gameId }) {
 
         <div className="gd-card gd-tech-card gd-req-card" data-testid="gd-requirements">
           <div className="gd-card-head">
-            <h3 className="gd-card-title"><Cpu size={12} aria-hidden="true" /> System requirements</h3>
+            <h3 className="gd-card-title">
+              <Cpu size={12} aria-hidden="true" /> System requirements
+            </h3>
             {minimum.length > 0 && recommended.length > 0 && (
               <div className="gd-req-tabs" role="tablist" aria-label="Requirements level">
                 <button
@@ -817,7 +989,9 @@ function TechSpecs({ meta, profile, gameId }) {
           {rows.length ? (
             <dl className="gd-req">{renderRows(rows)}</dl>
           ) : playniteRows.length ? (
-            <dl className="gd-req" data-testid="gd-req-playnite">{renderRows(playniteRows)}</dl>
+            <dl className="gd-req" data-testid="gd-req-playnite">
+              {renderRows(playniteRows)}
+            </dl>
           ) : (
             <p className="gd-muted">No system requirements published.</p>
           )}
@@ -827,7 +1001,10 @@ function TechSpecs({ meta, profile, gameId }) {
               <span className="gd-pc-specs">
                 <span>{profile.cpu || "CPU unknown"}</span>
                 <span>{profile.gpu || "GPU unknown"}</span>
-                <span>{profile.ramLabel || `${Math.round((Number(profile.ramBytes) || 0) / 1073741824)} GB`}</span>
+                <span>
+                  {profile.ramLabel ||
+                    `${Math.round((Number(profile.ramBytes) || 0) / 1073741824)} GB`}
+                </span>
               </span>
               {verdict && verdict.status !== "unknown" && (
                 <span
@@ -874,14 +1051,19 @@ function ProtonCard({ meta }) {
       <div className="gd-card gd-proton-card">
         {proton ? (
           <div className="gd-proton-main">
-            <span className={`gd-tier gd-tier-${tier || "pending"}`}>{tier ? tier.toUpperCase() : "UNKNOWN"}</span>
+            <span className={`gd-tier gd-tier-${tier || "pending"}`}>
+              {tier ? tier.toUpperCase() : "UNKNOWN"}
+            </span>
             {pct !== null && (
               <div className="gd-proton-meter" aria-hidden="true">
                 <span style={{ width: `${pct}%` }} />
               </div>
             )}
             {pct !== null && (
-              <span className="gd-proton-score" title="ProtonDB rating score — the share of reports rated playable or better">
+              <span
+                className="gd-proton-score"
+                title="ProtonDB rating score — the share of reports rated playable or better"
+              >
                 {pct}%
               </span>
             )}
@@ -889,7 +1071,11 @@ function ProtonCard({ meta }) {
         ) : (
           <p className="gd-muted">No ProtonDB reports yet.</p>
         )}
-        {proton && proton.total ? <p className="gd-fine">{proton.total.toLocaleString("en-US")} community reports</p> : null}
+        {proton && proton.total ? (
+          <p className="gd-fine">
+            {proton.total.toLocaleString("en-US")} community reports
+          </p>
+        ) : null}
         {deck && (
           <div className="gd-deck-row">
             <span className="gd-muted">Steam Deck</span>
@@ -906,20 +1092,32 @@ function CompareBlock({ game, meta }) {
   const build = (meta && meta.build) || null;
   const cmp = compareBuilds(game.version, build);
   const installedIsBuild = isInstalledBuild(game.version);
-  const latestId = build && /^\d+$/.test(String(build.buildId || "").trim()) ? String(build.buildId).trim() : "";
-  const latestVersionText = build && String(build.version || "").trim().replace(/^v/i, "");
+  const latestId =
+    build && /^\d+$/.test(String(build.buildId || "").trim())
+      ? String(build.buildId).trim()
+      : "";
+  const latestVersionText =
+    build &&
+    String(build.version || "")
+      .trim()
+      .replace(/^v/i, "");
   let latestLabel = "Unavailable";
-  if (latestId) latestLabel = latestVersionText ? `v${latestVersionText} · Build ${latestId}` : `Build ${latestId}`;
+  if (latestId)
+    latestLabel = latestVersionText
+      ? `v${latestVersionText} · Build ${latestId}`
+      : `Build ${latestId}`;
   else if (latestVersionText) latestLabel = `v${latestVersionText}`;
   const hasLatest = Boolean(latestId || latestVersionText);
   const installedLabel = game.version || "Not tracked";
   const same = cmp.state === "current";
   const sameVersion = same && build && build.version ? `v${build.version}` : "";
   let installedRowLabel = "Version";
-  if (!same) installedRowLabel = installedIsBuild ? "Installed build" : "Installed version";
+  if (!same)
+    installedRowLabel = installedIsBuild ? "Installed build" : "Installed version";
   else if (installedIsBuild) installedRowLabel = sameVersion ? "Version" : "Build";
   let installedRowValue = sameVersion || installedLabel;
-  if (same && installedIsBuild && !sameVersion) installedRowValue = installedLabel.replace(/^build\s+/i, "");
+  if (same && installedIsBuild && !sameVersion)
+    installedRowValue = installedLabel.replace(/^build\s+/i, "");
   return (
     <>
       {game.version && (
@@ -933,7 +1131,11 @@ function CompareBlock({ game, meta }) {
           <span>Latest official</span>
           <em
             data-testid="gd-compare-latest"
-            title={build && build.versionTitle ? `Steam announcement: ${build.versionTitle}` : undefined}
+            title={
+              build && build.versionTitle
+                ? `Steam announcement: ${build.versionTitle}`
+                : undefined
+            }
           >
             {latestLabel}
           </em>
@@ -975,19 +1177,32 @@ function ReviewCard({ review, primary }) {
   }, [open, review.text]);
 
   return (
-    <article className="gd-review-card" data-testid={primary ? "pnd-review-card" : undefined}>
+    <article
+      className="gd-review-card"
+      data-testid={primary ? "pnd-review-card" : undefined}
+    >
       <header className="gd-review-top">
         <div className="gd-rev-who">
           <strong className="gd-rev-author">{author}</strong>
-          <span className="gd-rev-sub">{review.hours ? `${review.hours} hrs on record` : "Playtime not shown"}</span>
+          <span className="gd-rev-sub">
+            {review.hours ? `${review.hours} hrs on record` : "Playtime not shown"}
+          </span>
         </div>
         <span className={"gd-vote " + (review.votedUp ? "up" : "down")}>
-          {review.votedUp ? <ThumbsUp size={12} aria-hidden="true" /> : <ThumbsDown size={12} aria-hidden="true" />}
+          {review.votedUp ? (
+            <ThumbsUp size={12} aria-hidden="true" />
+          ) : (
+            <ThumbsDown size={12} aria-hidden="true" />
+          )}
           {review.votedUp ? "Recommended" : "Not recommended"}
         </span>
       </header>
       <div className="gd-review-body">
-        <p id={textId} ref={textRef} className={"gd-review-text" + (open ? "" : " is-clamped")}>
+        <p
+          id={textId}
+          ref={textRef}
+          className={"gd-review-text" + (open ? "" : " is-clamped")}
+        >
           {text}
         </p>
         {overflowing && (
@@ -1030,19 +1245,33 @@ function ReviewsTab({ reviews }) {
   const [limit, setLimit] = useState(10);
   const all = (reviews && reviews.reviews) || [];
   const upCount = all.filter(r => r.votedUp).length;
-  const list = filter === "up" ? all.filter(r => r.votedUp) : filter === "down" ? all.filter(r => !r.votedUp) : all;
+  const list =
+    filter === "up"
+      ? all.filter(r => r.votedUp)
+      : filter === "down"
+        ? all.filter(r => !r.votedUp)
+        : all;
   const shown = list.slice(0, limit);
 
   if (!reviews || (!all.length && !reviews.summary)) {
-    return <p className="gd-muted gd-empty-line">No Steam reviews for this title right now.</p>;
+    return (
+      <p className="gd-muted gd-empty-line">No Steam reviews for this title right now.</p>
+    );
   }
-  const tooltips = [...new Set((Array.isArray(reviews.tooltips) ? reviews.tooltips : []).filter(Boolean))].slice(0, 3);
+  const tooltips = [
+    ...new Set((Array.isArray(reviews.tooltips) ? reviews.tooltips : []).filter(Boolean)),
+  ].slice(0, 3);
   const lead = tooltips[0] ? /^\s*(\d+(?:\.\d+)?)%\s*/.exec(tooltips[0]) : null;
   const pct = lead ? Math.max(0, Math.min(100, Math.round(Number(lead[1])))) : null;
   const tone = reviewTone(reviews.summary);
   const eyebrow = /last 30 days/i.test(tooltips[0] || "") ? "Recent reviews" : "Reviews";
   // the first tooltip's remainder keeps the sample size visible ("of the 2,994 reviews in the last 30 days")
-  const scope = lead ? tooltips[0].slice(lead[0].length).replace(/\s*are positive\.?\s*$/i, "").trim() : "";
+  const scope = lead
+    ? tooltips[0]
+        .slice(lead[0].length)
+        .replace(/\s*are positive\.?\s*$/i, "")
+        .trim()
+    : "";
   const lines = tooltips.slice(1);
 
   return (
@@ -1062,7 +1291,11 @@ function ReviewsTab({ reviews }) {
             )}
           </div>
           {pct !== null && (
-            <div className="gd-rev-meter" role="img" aria-label={`${pct}% of ${eyebrow.toLowerCase()} are positive`}>
+            <div
+              className="gd-rev-meter"
+              role="img"
+              aria-label={`${pct}% of ${eyebrow.toLowerCase()} are positive`}
+            >
               <span style={{ width: `${pct}%` }} />
               <em />
             </div>
@@ -1083,7 +1316,9 @@ function ReviewsTab({ reviews }) {
               })}
             </ul>
           )}
-          {all.length > 0 && <p className="gd-fine">Top {all.length} most helpful reviews on Steam</p>}
+          {all.length > 0 && (
+            <p className="gd-fine">Top {all.length} most helpful reviews on Steam</p>
+          )}
         </section>
       )}
       {all.length > 0 && (
@@ -1157,14 +1392,28 @@ function ActivityTab({ game, hltb, hltbMatch, onReload }) {
   // ActivityTab is keyed by game id at the call site, so switching games resets this window and
   // opens on the window that actually holds the recorded play.
   const [period, setPeriod] = useState(() => defaultActivityPeriod(activity));
-  const sessionCount = Number.isFinite(Number(game.sessionCount)) ? Number(game.sessionCount) : sessions.length;
-  const facts = activityFacts(activity, { sessionCount, sessionLongestSeconds: game.sessionLongestSeconds });
+  const sessionCount = Number.isFinite(Number(game.sessionCount))
+    ? Number(game.sessionCount)
+    : sessions.length;
+  const facts = activityFacts(activity, {
+    sessionCount,
+    sessionLongestSeconds: game.sessionLongestSeconds,
+  });
   const trackedSeconds = facts.trackedSeconds;
   const importedSeconds = Math.max(0, Number(game.playtimeSeconds || 0) - trackedSeconds);
   const groups = groupSessionsByDay(sessions);
-  const maxSessionSeconds = Math.max(...sessions.map(item => Number(item.seconds) || 0), 1);
-  const longestAt = facts.longestSeconds > 0 ? sessions.find(item => Number(item.seconds) === facts.longestSeconds) : null;
-  const totalLabel = formatPlaytime(game.playtimeSeconds) === "—" ? "0 minutes" : formatPlaytime(game.playtimeSeconds);
+  const maxSessionSeconds = Math.max(
+    ...sessions.map(item => Number(item.seconds) || 0),
+    1
+  );
+  const longestAt =
+    facts.longestSeconds > 0
+      ? sessions.find(item => Number(item.seconds) === facts.longestSeconds)
+      : null;
+  const totalLabel =
+    formatPlaytime(game.playtimeSeconds) === "—"
+      ? "0 minutes"
+      : formatPlaytime(game.playtimeSeconds);
   let totalSub = "from recorded sessions";
   if (importedSeconds > 0) {
     totalSub =
@@ -1181,41 +1430,59 @@ function ActivityTab({ game, hltb, hltbMatch, onReload }) {
   const longestDay = longestAt ? shortDayLabel(longestAt.startedAt) : "";
   if (longestDay) longestSub = `on ${longestDay}`;
   const weekSub = `${shortDayLabel(facts.weekStartKey)} – ${shortDayLabel(facts.todayKey)}`;
-  const pctRecorded = Math.round((trackedSeconds / Math.max(1, trackedSeconds + importedSeconds)) * 100);
+  const pctRecorded = Math.round(
+    (trackedSeconds / Math.max(1, trackedSeconds + importedSeconds)) * 100
+  );
   return (
     <div className="gd-activity" data-testid="pnd-activity">
-      <div className="gd-activity-tools">
-        <button type="button" className="btn btn-sm" data-testid="pnd-edit-playtime" onClick={() => setEditOpen(true)}>
-          <Pencil size={12} aria-hidden="true" /> Correct playtime
-        </button>
-      </div>
-      <div className="gd-stat-grid">
-        <div className="gd-card gd-stat">
-          <span className="gd-stat-label">Total play time</span>
-          <strong data-testid="gd-stat-total">{totalLabel}</strong>
-          <span className="gd-stat-sub">{totalSub}</span>
+      <section className="gd-card gd-act-overview">
+        <div className="gd-act-ov-head">
+          <h3 className="gd-card-title">Play time overview</h3>
+          <button
+            type="button"
+            className="btn btn-sm"
+            data-testid="pnd-edit-playtime"
+            onClick={() => setEditOpen(true)}
+          >
+            <Pencil size={12} aria-hidden="true" /> Correct playtime
+          </button>
         </div>
-        <div className="gd-card gd-stat">
-          <span className="gd-stat-label">Sessions</span>
-          <strong data-testid="gd-stat-sessions">{sessionCount}</strong>
-          <span className="gd-stat-sub">{sessionsSub}</span>
+        <div className="gd-stat-grid">
+          <div className="gd-card gd-stat">
+            <span className="gd-stat-label">Total play time</span>
+            <strong data-testid="gd-stat-total">{totalLabel}</strong>
+            <span className="gd-stat-sub">{totalSub}</span>
+          </div>
+          <div className="gd-card gd-stat">
+            <span className="gd-stat-label">Sessions</span>
+            <strong data-testid="gd-stat-sessions">{sessionCount}</strong>
+            <span className="gd-stat-sub">{sessionsSub}</span>
+          </div>
+          <div className="gd-card gd-stat">
+            <span className="gd-stat-label">Average session</span>
+            <strong>
+              {facts.averageSeconds > 0 ? formatPlaytime(facts.averageSeconds) : "0s"}
+            </strong>
+            <span className="gd-stat-sub">
+              {sessionCount > 0 ? "per recorded session" : "no sessions yet"}
+            </span>
+          </div>
+          <div className="gd-card gd-stat">
+            <span className="gd-stat-label">Longest session</span>
+            <strong>
+              {facts.longestSeconds > 0 ? formatPlaytime(facts.longestSeconds) : "0s"}
+            </strong>
+            <span className="gd-stat-sub">{longestSub}</span>
+          </div>
+          <div className="gd-card gd-stat">
+            <span className="gd-stat-label">Last 7 days</span>
+            <strong>
+              {facts.weekSeconds > 0 ? formatPlaytime(facts.weekSeconds) : "0s"}
+            </strong>
+            <span className="gd-stat-sub">{weekSub}</span>
+          </div>
         </div>
-        <div className="gd-card gd-stat">
-          <span className="gd-stat-label">Average session</span>
-          <strong>{fmtHours(facts.averageSeconds)}</strong>
-          <span className="gd-stat-sub">{sessionCount > 0 ? "per recorded session" : "no sessions yet"}</span>
-        </div>
-        <div className="gd-card gd-stat">
-          <span className="gd-stat-label">Longest session</span>
-          <strong>{fmtHours(facts.longestSeconds)}</strong>
-          <span className="gd-stat-sub">{longestSub}</span>
-        </div>
-        <div className="gd-card gd-stat">
-          <span className="gd-stat-label">Last 7 days</span>
-          <strong>{fmtHours(facts.weekSeconds)}</strong>
-          <span className="gd-stat-sub">{weekSub}</span>
-        </div>
-      </div>
+      </section>
       {importedSeconds > 0 && (
         <div className="gd-cov" data-testid="pnd-activity-imported">
           <span className="gd-cov-bar" aria-hidden="true">
@@ -1232,8 +1499,11 @@ function ActivityTab({ game, hltb, hltbMatch, onReload }) {
       <HltbBar hltb={hltb} currentSeconds={game.playtimeSeconds} />
       {hltbMatch && hltbMatch.timeToBeatSeconds > 0 && (
         <p className="gd-muted gd-empty-line">
-          HLTB tracker: played {formatPlaytime(hltbMatch.currentSeconds)} · to beat {formatPlaytime(hltbMatch.timeToBeatSeconds)}
-          {hltbMatch.remainingSeconds > 0 ? ` · ${formatPlaytime(hltbMatch.remainingSeconds)} left` : ""}
+          HLTB tracker: played {formatPlaytime(hltbMatch.currentSeconds)} · to beat{" "}
+          {formatPlaytime(hltbMatch.timeToBeatSeconds)}
+          {hltbMatch.remainingSeconds > 0
+            ? ` · ${formatPlaytime(hltbMatch.remainingSeconds)} left`
+            : ""}
         </p>
       )}
       {sessions.length > 0 && (
@@ -1273,7 +1543,11 @@ function ActivityTab({ game, hltb, hltbMatch, onReload }) {
                         }}
                       />
                     </span>
-                    <strong>{Number(session.seconds) > 0 ? formatPlaytime(session.seconds) : "0m"}</strong>
+                    <strong>
+                      {Number(session.seconds) > 0
+                        ? formatPlaytime(session.seconds)
+                        : "0m"}
+                    </strong>
                   </li>
                 ))}
               </ul>
@@ -1313,24 +1587,37 @@ function SoundtrackTab({ name }) {
       : getSoundtrack(name);
     request
       .then(data => !cancelled && setState({ loading: false, data }))
-      .catch(error =>
-        !cancelled &&
-        setState({
-          loading: false,
-          error: String(error.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, ""),
-        })
+      .catch(
+        error =>
+          !cancelled &&
+          setState({
+            loading: false,
+            error: String(error.message || error).replace(
+              /^Error invoking remote method '[^']+': (Error: )?/,
+              ""
+            ),
+          })
       );
     return () => {
       cancelled = true;
     };
   }, [name, attempt]);
 
-  if (state.loading) return <p className="gd-muted gd-loading" data-testid="gd-st-msg">Searching KHInsider for this soundtrack…</p>;
+  if (state.loading)
+    return (
+      <p className="gd-muted gd-loading" data-testid="gd-st-msg">
+        Searching KHInsider for this soundtrack…
+      </p>
+    );
   if (state.error) {
     return (
       <div className="gd-empty" data-testid="gd-st-msg">
         <p>Soundtrack lookup failed — {state.error}.</p>
-        <button type="button" className="btn btn-sm" onClick={() => setAttempt(a => a + 1)}>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => setAttempt(a => a + 1)}
+        >
           Try again
         </button>
       </div>
@@ -1340,12 +1627,18 @@ function SoundtrackTab({ name }) {
   if (!album) {
     return (
       <div className="gd-empty" data-testid="gd-st-msg">
-        <span className="gd-empty-ico" aria-hidden="true"><Disc3 size={18} /></span>
+        <span className="gd-empty-ico" aria-hidden="true">
+          <Disc3 size={18} />
+        </span>
         <p>No soundtrack found on KHInsider for “{name}”.</p>
         <button
           type="button"
           className="btn btn-sm"
-          onClick={() => openExternal(`https://downloads.khinsider.com/search?search=${encodeURIComponent(name)}`)}
+          onClick={() =>
+            openExternal(
+              `https://downloads.khinsider.com/search?search=${encodeURIComponent(name)}`
+            )
+          }
         >
           Search KHInsider <span aria-hidden="true">↗</span>
         </button>
@@ -1366,7 +1659,9 @@ function SoundtrackTab({ name }) {
     audio
       .play()
       .then(() => setPlaying(url))
-      .catch(() => setError("Could not play this track — the archive may be unreachable."));
+      .catch(() =>
+        setError("Could not play this track — the archive may be unreachable.")
+      );
   };
 
   const firstPlayable = (album.tracks.find(track => track.url) || {}).url || "";
@@ -1388,16 +1683,24 @@ function SoundtrackTab({ name }) {
   return (
     <div className="gd-soundtrack" data-testid="gd-soundtrack">
       <div className="gd-st-head">
-        {album.image && <img className="gd-st-cover" src={album.image} alt="" loading="lazy" />}
+        {album.image && (
+          <img className="gd-st-cover" src={album.image} alt="" loading="lazy" />
+        )}
         <div className="gd-st-meta">
           <h3 data-testid="gd-st-album">{album.name}</h3>
           <p className="gd-muted">
-            {[album.year, album.type, `${album.trackCount} tracks`].filter(Boolean).join(" · ")}
+            {[album.year, album.type, `${album.trackCount} tracks`]
+              .filter(Boolean)
+              .join(" · ")}
             {album.truncated ? ` · showing first ${album.tracks.length}` : ""}
           </p>
           <p className="gd-fine">
             Audio streams from KHInsider’s public archive.{" "}
-            <button type="button" className="gd-link" onClick={() => openExternal(album.url)}>
+            <button
+              type="button"
+              className="gd-link"
+              onClick={() => openExternal(album.url)}
+            >
               Open album <span aria-hidden="true">↗</span>
             </button>
           </p>
@@ -1425,7 +1728,10 @@ function SoundtrackTab({ name }) {
       {error && <p className="gd-err">{error}</p>}
       <ol className="gd-tracks">
         {album.tracks.map(track => (
-          <li key={track.n} className={"gd-track" + (playing === track.url ? " is-active" : "")}>
+          <li
+            key={track.n}
+            className={"gd-track" + (playing === track.url ? " is-active" : "")}
+          >
             <span className="gd-track-n">{track.n}</span>
             <button
               type="button"
@@ -1435,14 +1741,24 @@ function SoundtrackTab({ name }) {
               aria-label={`${playing === track.url ? "Stop" : "Play"} ${track.title}`}
               onClick={() => play(track.url)}
             >
-              {playing === track.url ? <Square size={11} fill="currentColor" /> : <Play size={11} fill="currentColor" />}
+              {playing === track.url ? (
+                <Square size={11} fill="currentColor" />
+              ) : (
+                <Play size={11} fill="currentColor" />
+              )}
             </button>
             <span className="gd-track-title">{track.title}</span>
             <span className="gd-track-dur">{track.duration}</span>
           </li>
         ))}
       </ol>
-      <audio ref={audioRef} className="gd-audio" controls data-testid="gd-audio" onEnded={onTrackEnded} />
+      <audio
+        ref={audioRef}
+        className="gd-audio"
+        controls
+        data-testid="gd-audio"
+        onEnded={onTrackEnded}
+      />
     </div>
   );
 }
@@ -1456,18 +1772,31 @@ function TrainersTab({ name }) {
     setState({ loading: true });
     getTrainers(name)
       .then(data => !cancelled && setState({ loading: false, data }))
-      .catch(error => !cancelled && setState({ loading: false, error: String(error.message || error) }));
+      .catch(
+        error =>
+          !cancelled &&
+          setState({ loading: false, error: String(error.message || error) })
+      );
     return () => {
       cancelled = true;
     };
   }, [name, attempt]);
 
-  if (state.loading) return <p className="gd-muted gd-loading" data-testid="gd-tr-msg">Looking for a FLiNG trainer…</p>;
+  if (state.loading)
+    return (
+      <p className="gd-muted gd-loading" data-testid="gd-tr-msg">
+        Looking for a FLiNG trainer…
+      </p>
+    );
   if (state.error) {
     return (
       <div className="gd-empty" data-testid="gd-tr-msg">
         <p>Trainer lookup failed — {state.error}.</p>
-        <button type="button" className="btn btn-sm" onClick={() => setAttempt(a => a + 1)}>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => setAttempt(a => a + 1)}
+        >
           Try again
         </button>
       </div>
@@ -1478,12 +1807,18 @@ function TrainersTab({ name }) {
   if (!data.supported || !trainer) {
     return (
       <div className="gd-empty" data-testid="gd-tr-msg">
-        <span className="gd-empty-ico" aria-hidden="true"><Wrench size={18} /></span>
+        <span className="gd-empty-ico" aria-hidden="true">
+          <Wrench size={18} />
+        </span>
         <p>No FLiNG trainer listed for “{name}” right now.</p>
         <button
           type="button"
           className="btn btn-sm"
-          onClick={() => openExternal(data.searchUrl || `https://flingtrainer.com/?s=${encodeURIComponent(name)}`)}
+          onClick={() =>
+            openExternal(
+              data.searchUrl || `https://flingtrainer.com/?s=${encodeURIComponent(name)}`
+            )
+          }
         >
           Search FLiNG <span aria-hidden="true">↗</span>
         </button>
@@ -1496,15 +1831,18 @@ function TrainersTab({ name }) {
         <div>
           <h3 data-testid="gd-trainer-title">{trainer.title}</h3>
           <p className="gd-muted">
-            {trainer.options ? `${trainer.options} options` : "Options on the trainer page"}
+            {trainer.options
+              ? `${trainer.options} options`
+              : "Options on the trainer page"}
             {trainer.version ? ` · game version ${trainer.version}` : ""}
           </p>
         </div>
         <span className="gd-chip tone-accent">FLiNG</span>
       </div>
       <p className="gd-fine">
-        Third-party cheat trainer from flingtrainer.com. Downloaded trainers are Windows executables — point them at the
-        game’s Proton prefix when playing the Linux/Proton build.
+        Third-party cheat trainer from flingtrainer.com. Downloaded trainers are Windows
+        executables — point them at the game’s Proton prefix when playing the Linux/Proton
+        build.
       </p>
       <div className="gd-trainer-actions">
         <button
@@ -1516,7 +1854,12 @@ function TrainersTab({ name }) {
         >
           Download trainer <span aria-hidden="true">↗</span>
         </button>
-        <button type="button" className="btn btn-sm" data-testid="gd-trainer-page" onClick={() => openExternal(trainer.pageUrl)}>
+        <button
+          type="button"
+          className="btn btn-sm"
+          data-testid="gd-trainer-page"
+          onClick={() => openExternal(trainer.pageUrl)}
+        >
           Open trainer page
         </button>
       </div>
@@ -1535,8 +1878,16 @@ function TrainersTab({ name }) {
 /** How often a Steam install is polled while the detail page is open. */
 const INSTALL_POLL_MS = 2000;
 
-
-export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, onDeleted, onBack, editRequest = null, onEditHandled }) {
+export default function PlayniteDetail({
+  gameId,
+  onClose,
+  onSelect,
+  onChanged,
+  onDeleted,
+  onBack,
+  editRequest = null,
+  onEditHandled,
+}) {
   const [game, setGame] = useState(null);
   const [editOpen, setEditOpen] = useState(false);
   const handledEdit = useRef(null);
@@ -1570,13 +1921,18 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
   const [logoBroken, setLogoBroken] = useState(false);
   const [aboutTall, setAboutTall] = useState(false);
   const aboutRef = useRef(null);
-  const metaAboutHtml = meta && typeof meta.aboutHtml === "string" ? meta.aboutHtml.trim() : "";
+  const metaAboutHtml =
+    meta && typeof meta.aboutHtml === "string" ? meta.aboutHtml.trim() : "";
   const rawDescription = String((game && game.description) || "");
   const storedAboutHtml = descriptionIsHtml(rawDescription) ? rawDescription.trim() : "";
-  const manualDescription = Boolean(game && game.manual && game.manual.fields && game.manual.fields.description);
+  const manualDescription = Boolean(
+    game && game.manual && game.manual.fields && game.manual.fields.description
+  );
   // A hand-edited description wins over Steam's live about text; otherwise the rich Steam about is
   // shown and the stored HTML description covers entries Steam has nothing for (Playnite imports…).
-  const aboutHtml = manualDescription ? storedAboutHtml : metaAboutHtml || storedAboutHtml;
+  const aboutHtml = manualDescription
+    ? storedAboutHtml
+    : metaAboutHtml || storedAboutHtml;
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [copyState, setCopyState] = useState("");
   const copiedTimer = useRef(null);
@@ -1591,11 +1947,14 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
   if (running && pendingLaunch) playMode = "launching";
   else if (running) playMode = "running";
   let playTitle;
-  if (playMode === "launching") playTitle = "Handed off to Steam — waiting for the game process to appear (click to cancel)";
+  if (playMode === "launching")
+    playTitle =
+      "Handed off to Steam — waiting for the game process to appear (click to cancel)";
   else if (playMode === "running") {
-    playTitle = running && running.paused
-      ? "The game is running — playtime is paused (click to stop)"
-      : "The game is running — click to stop";
+    playTitle =
+      running && running.paused
+        ? "The game is running — playtime is paused (click to stop)"
+        : "The game is running — click to stop";
   }
   let playLabel;
   if (playMode === "launching") {
@@ -1621,7 +1980,9 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
   }
   // Owned through a store account but not on disk yet: Play becomes Install / Open store page
   const ownedStore =
-    game && game.imported && game.imported.installed === false ? String(game.imported.source || "").toLowerCase() : "";
+    game && game.imported && game.imported.installed === false
+      ? String(game.imported.source || "").toLowerCase()
+      : "";
   // every store that owns this game (a game owned on Steam + Epic offers both to install from)
   const [installTargets, setInstallTargets] = useState([]);
   const [installMenu, setInstallMenu] = useState(null);
@@ -1654,7 +2015,11 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
   useEffect(() => {
     if (!installMenu) return undefined;
     const onDown = event => {
-      if (installMenuRef.current?.contains(event.target) || installBtnRef.current?.contains(event.target)) return;
+      if (
+        installMenuRef.current?.contains(event.target) ||
+        installBtnRef.current?.contains(event.target)
+      )
+        return;
       setInstallMenu(null);
     };
     const onKey = event => {
@@ -1681,7 +2046,8 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
     try {
       // open = true → main opens the store URL itself (steam:// is not an https link)
       const opened = await api()?.installTarget?.(gameId, true, store || "");
-      if (!opened || !opened.length) setLaunchError("This store has no install link for this game yet.");
+      if (!opened || !opened.length)
+        setLaunchError("This store has no install link for this game yet.");
     } catch (error) {
       setLaunchError(cleanError(error));
     } finally {
@@ -1742,7 +2108,8 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
   useEffect(() => {
     if (!statusOpen) return undefined;
     const onDown = event => {
-      const inside = (statusRef.current && statusRef.current.contains(event.target)) ||
+      const inside =
+        (statusRef.current && statusRef.current.contains(event.target)) ||
         (statusMenuRef.current && statusMenuRef.current.contains(event.target));
       if (!inside) setStatusOpen(false);
     };
@@ -1781,8 +2148,12 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
 
   // Install button copy: Installing… while Steam downloads, Opening during the click, else the store label.
   const installBusy = installingOwned || installState === "installing";
-  let installLabel = installTargets[0]?.label || (ownedStore === "steam" ? "Install" : "Open store page");
-  let installTitle = (installTargets[0]?.store || ownedStore) === "steam" ? "Open Steam's install dialog" : "Open this game's store page";
+  let installLabel =
+    installTargets[0]?.label || (ownedStore === "steam" ? "Install" : "Open store page");
+  let installTitle =
+    (installTargets[0]?.store || ownedStore) === "steam"
+      ? "Open Steam's install dialog"
+      : "Open this game's store page";
   if (installingOwned) installLabel = "Opening";
   if (installState === "installing") {
     installLabel = "Installing…";
@@ -1855,7 +2226,8 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
     if (!el) return undefined;
     const measure = () => setAboutTall(el.offsetHeight > ABOUT_CLAMP);
     measure();
-    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    const observer =
+      typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
     if (observer) observer.observe(el);
     return () => {
       if (observer) observer.disconnect();
@@ -1879,7 +2251,11 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
   useEffect(() => {
     if (!menuOpen) return undefined;
     const onDown = event => {
-      if (menuRef.current?.contains(event.target) || moreRef.current?.contains(event.target)) return;
+      if (
+        menuRef.current?.contains(event.target) ||
+        moreRef.current?.contains(event.target)
+      )
+        return;
       setMenuOpen(false);
     };
     const onKey = event => {
@@ -1914,9 +2290,11 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
       if (event.key !== "Tab") return;
       const sheet = document.querySelector(".gd-sheet");
       if (!sheet) return;
-      const items = [...sheet.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(
-        el => !el.disabled && el.offsetParent !== null
-      );
+      const items = [
+        ...sheet.querySelectorAll(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+        ),
+      ].filter(el => !el.disabled && el.offsetParent !== null);
       if (!items.length) return;
       const first = items[0];
       const last = items[items.length - 1];
@@ -1994,12 +2372,17 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
   // HltbBar renders nothing without data; the rail uses the same flag to drop its empty third track.
   const hasHltb = Boolean(hltb);
   const shortDescription = decodeEntities((meta && meta.shortDescription) || "");
-  const description = decodeEntities(game.description || (meta && meta.synopsis) || game.notes || "");
-  const lede = shortDescription && !description.startsWith(shortDescription) ? shortDescription : "";
-  const players = d && d.players !== null && d.players !== undefined ? Number(d.players) : null;
+  const description = decodeEntities(
+    game.description || (meta && meta.synopsis) || game.notes || ""
+  );
+  const lede =
+    shortDescription && !description.startsWith(shortDescription) ? shortDescription : "";
+  const players =
+    d && d.players !== null && d.players !== undefined ? Number(d.players) : null;
   const news = (d && d.news) || [];
   const trailers = (d && d.trailers) || [];
-  const critic = meta && meta.ratings && meta.ratings.metacritic ? meta.ratings.metacritic : null;
+  const critic =
+    meta && meta.ratings && meta.ratings.metacritic ? meta.ratings.metacritic : null;
   const background = game.media.background ? artUrl(game.id, "background", game) : "";
   const cover = game.media.cover ? artUrl(game.id, "cover", game) : "";
   // Banner art lives in its own 16:9 band (see .gd-bg) instead of `background-size: cover` on the
@@ -2017,24 +2400,33 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
     : undefined;
   const localLogo = game.media.logo ? artUrl(game.id, "logo", game) : "";
   // Playnite backups rarely carry logos — fall back to Steam's transparent title logo
-  const steamLogo = appid ? `https://cdn.cloudflare.steamstatic.com/steam/apps/${appid}/logo_2x.png` : "";
+  const steamLogo = appid
+    ? `https://cdn.cloudflare.steamstatic.com/steam/apps/${appid}/logo_2x.png`
+    : "";
   const logo = logoBroken ? "" : localLogo || steamLogo;
   const achCounts = ach && ach.counts && ach.counts.total > 0 ? ach.counts : null;
   // next up: the locked achievement the most players already have (highest Steam global %),
   // i.e. the closest next unlock; hidden/filtered rows are ignored
   const nextAch = (() => {
     const items = ach && Array.isArray(ach.items) ? ach.items : [];
-    const locked = items.filter(item => !item.unlockedAt && !item.filtered && !item.hidden);
+    const locked = items.filter(
+      item => !item.unlockedAt && !item.filtered && !item.hidden
+    );
     if (!locked.length) return null;
     const rated = locked.filter(item => Number.isFinite(item.rarity) && item.rarity > 0);
     const pool = rated.length ? rated : locked;
-    return pool.reduce((best, item) => (Number.isFinite(item.rarity) && item.rarity > best.rarity ? item : best), pool[0]);
+    return pool.reduce(
+      (best, item) =>
+        Number.isFinite(item.rarity) && item.rarity > best.rarity ? item : best,
+      pool[0]
+    );
   })();
   const allUnlocked = Boolean(achCounts && achCounts.unlocked >= achCounts.total);
   let achNextLine = "";
   if (achCounts) {
     if (allUnlocked) achNextLine = "All achievements unlocked";
-    else if (nextAch) achNextLine = `Next up: ${nextAch.name}${Number.isFinite(nextAch.rarity) && nextAch.rarity > 0 ? ` (${nextAch.rarity}%)` : ""}`;
+    else if (nextAch)
+      achNextLine = `Next up: ${nextAch.name}${Number.isFinite(nextAch.rarity) && nextAch.rarity > 0 ? ` (${nextAch.rarity}%)` : ""}`;
     else achNextLine = "Open for the full list";
   }
   const categoryParts = (game.categories || [])
@@ -2046,7 +2438,10 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
     )
     .filter(Boolean);
   const installDir =
-    game.installDir || (game.imported && game.imported.installPath) || (game.launchConfig && game.launchConfig.workingDir) || "";
+    game.installDir ||
+    (game.imported && game.imported.installPath) ||
+    (game.launchConfig && game.launchConfig.workingDir) ||
+    "";
   const copyInstallDir = async () => {
     if (!installDir) return;
     clearTimeout(copiedTimer.current);
@@ -2061,24 +2456,40 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
   };
   const openInstallDir = () => {
     const pending = window.electron?.msp?.openPath?.(installDir);
-    if (pending && typeof pending.catch === "function") pending.catch(err => setLaunchError(cleanError(err)));
+    if (pending && typeof pending.catch === "function")
+      pending.catch(err => setLaunchError(cleanError(err)));
   };
   const sizeBytes =
-    Number(game.installSizeBytes || 0) || (game.imported && game.imported.sizeBytes ? Number(game.imported.sizeBytes) : 0);
+    Number(game.installSizeBytes || 0) ||
+    (game.imported && game.imported.sizeBytes ? Number(game.imported.sizeBytes) : 0);
   const releaseSource = game.releaseDate || (meta && meta.releaseDate) || "";
   const releaseLabel = releaseSource ? fmtDate(releaseSource) : "";
-  const developerName = (game.developer && game.developer.name) || (meta && meta.developers && meta.developers[0]) || "";
-  const publisherName = (game.publisher && game.publisher.name) || (meta && meta.publishers && meta.publishers[0]) || "";
+  const developerName =
+    (game.developer && game.developer.name) ||
+    (meta && meta.developers && meta.developers[0]) ||
+    "";
+  const publisherName =
+    (game.publisher && game.publisher.name) ||
+    (meta && meta.publishers && meta.publishers[0]) ||
+    "";
   // labelled facts: "Released · Developer · Publisher" instead of a bare "date · studio · studio" run
   const bylineParts = [
     releaseLabel ? { k: "Released", v: releaseLabel } : null,
     developerName ? { k: "Developer", v: developerName } : null,
-    publisherName && publisherName !== developerName ? { k: "Publisher", v: publisherName } : null,
+    publisherName && publisherName !== developerName
+      ? { k: "Publisher", v: publisherName }
+      : null,
   ].filter(Boolean);
   const versionPart = game.version
-    ? { k: /^Build\s+/i.test(game.version) ? "Build" : "Version", v: game.version.replace(/^Build\s+/i, "") }
+    ? {
+        k: /^Build\s+/i.test(game.version) ? "Build" : "Version",
+        v: game.version.replace(/^Build\s+/i, ""),
+      }
     : null;
-  const factsParts = [versionPart, sizeBytes ? { k: "Install size", v: fmtSize(sizeBytes) } : null].filter(Boolean);
+  const factsParts = [
+    versionPart,
+    sizeBytes ? { k: "Install size", v: fmtSize(sizeBytes) } : null,
+  ].filter(Boolean);
   const descriptionLong = description.length > 620 && !showFull;
 
   // Completion state pill: status name (+ " · 2026 Q4" when Completed); playtime sits beside it.
@@ -2107,10 +2518,16 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
   };
   const applyStatus = async (name, period) => {
     if (!gameId || statusBusy) return;
-    const base = { year: game.completedYear || statusDraft.year, quarter: game.completedQuarter || statusDraft.quarter };
+    const base = {
+      year: game.completedYear || statusDraft.year,
+      quarter: game.completedQuarter || statusDraft.quarter,
+    };
     const year = period ? period.year : base.year;
     const quarter = period ? period.quarter : base.quarter;
-    const patch = name === "Completed" ? { status: "Completed", completedYear: year, completedQuarter: quarter } : { status: name };
+    const patch =
+      name === "Completed"
+        ? { status: "Completed", completedYear: year, completedQuarter: quarter }
+        : { status: name };
     setStatusBusy(true);
     setLaunchError("");
     try {
@@ -2180,7 +2597,9 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
     }
     setDeleting(true);
     setDeleteError("");
-    const task = beginActivity(`delete-${game.id}`, "Removing game…", { detail: game.name });
+    const task = beginActivity(`delete-${game.id}`, "Removing game…", {
+      detail: game.name,
+    });
     try {
       await api().remove(game.id);
       onDeleted?.();
@@ -2192,9 +2611,13 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
     }
   };
   const toggleFavorite = async () => {
-    const task = beginActivity(`favorite-${game.id}`, game.favorite ? "Removing from favourites…" : "Adding to favourites…", {
-      detail: game.name,
-    });
+    const task = beginActivity(
+      `favorite-${game.id}`,
+      game.favorite ? "Removing from favourites…" : "Adding to favourites…",
+      {
+        detail: game.name,
+      }
+    );
     try {
       await api().update(game.id, { favorite: !game.favorite });
       await load();
@@ -2217,13 +2640,24 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
       <header className="gd-hero">
         <div className="gd-topbar">
           {onBack && (
-            <button type="button" className="gd-back" data-testid="pnd-back" onClick={onBack}>
+            <button
+              type="button"
+              className="gd-back"
+              data-testid="pnd-back"
+              onClick={onBack}
+            >
               <ChevronLeft size={16} aria-hidden="true" />
               <span>Library</span>
             </button>
           )}
           <div className="gd-topbar-r">
-            <button type="button" className="gd-close" data-testid="pnd-close" aria-label="Close details" onClick={onClose}>
+            <button
+              type="button"
+              className="gd-close"
+              data-testid="pnd-close"
+              aria-label="Close details"
+              onClick={onClose}
+            >
               <X size={16} />
             </button>
           </div>
@@ -2240,7 +2674,9 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
                     data-testid="pnd-ingame"
                     title="Live player count — open the charts on SteamDB"
                     aria-label={`${players.toLocaleString("en-US")} players in-game right now. Open the live player count on SteamDB`}
-                    onClick={() => openExternal(`https://steamdb.info/app/${appid}/charts/`)}
+                    onClick={() =>
+                      openExternal(`https://steamdb.info/app/${appid}/charts/`)
+                    }
                   >
                     <i aria-hidden="true" />
                     {players.toLocaleString("en-US")} players in-game
@@ -2256,9 +2692,18 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
             )}
             <div className="gd-title-row">
               {logo && (
-                <img className="gd-logo" src={logo} alt="" data-testid="pnd-logo" onError={() => setLogoBroken(true)} />
+                <img
+                  className="gd-logo"
+                  src={logo}
+                  alt=""
+                  data-testid="pnd-logo"
+                  onError={() => setLogoBroken(true)}
+                />
               )}
-              <h1 className={"gd-title" + (logo ? " sr-only" : "")} data-testid="pnd-title">
+              <h1
+                className={"gd-title" + (logo ? " sr-only" : "")}
+                data-testid="pnd-title"
+              >
                 {game.name}
               </h1>
             </div>
@@ -2304,12 +2749,21 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
                     >
                       {installingOwned ? (
                         <>
-                          <LoaderCircle className="gd-spin" size={15} aria-hidden="true" /> Opening
+                          <LoaderCircle
+                            className="gd-spin"
+                            size={15}
+                            aria-hidden="true"
+                          />{" "}
+                          Opening
                         </>
                       ) : (
                         <>
                           <Download size={15} aria-hidden="true" /> Install{" "}
-                          <ChevronDown size={14} className="gd-install-caret" aria-hidden="true" />
+                          <ChevronDown
+                            size={14}
+                            className="gd-install-caret"
+                            aria-hidden="true"
+                          />
                         </>
                       )}
                     </button>
@@ -2333,7 +2787,11 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
                                 installOwned(target.store);
                               }}
                             >
-                              <StoreLogo id={target.store} size={15} className="gd-install-logo" />
+                              <StoreLogo
+                                id={target.store}
+                                size={15}
+                                className="gd-install-logo"
+                              />
                               <span className="gd-install-text">
                                 {target.store === "steam"
                                   ? `Install with ${installStoreName(target.store)}`
@@ -2358,7 +2816,8 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
                   >
                     {installBusy ? (
                       <>
-                        <LoaderCircle className="gd-spin" size={15} aria-hidden="true" /> {installLabel}
+                        <LoaderCircle className="gd-spin" size={15} aria-hidden="true" />{" "}
+                        {installLabel}
                       </>
                     ) : (
                       <>
@@ -2403,9 +2862,17 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
                   title="Set completion status"
                   onClick={openStatusPop}
                 >
-                  <i className="gd-statusdot" data-status={statusName || "none"} aria-hidden="true" />
+                  <i
+                    className="gd-statusdot"
+                    data-status={statusName || "none"}
+                    aria-hidden="true"
+                  />
                   <span data-testid="pnd-status-label">{statusLabel}</span>
-                  {completedLabel ? <span className="gd-statuswhen" data-testid="pnd-status-when">· {completedLabel}</span> : null}
+                  {completedLabel ? (
+                    <span className="gd-statuswhen" data-testid="pnd-status-when">
+                      · {completedLabel}
+                    </span>
+                  ) : null}
                   <ChevronDown size={12} aria-hidden="true" />
                 </button>
                 {statusOpen &&
@@ -2416,55 +2883,74 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
                       aria-label="Completion status"
                       data-testid="pnd-status-menu"
                       ref={statusMenuRef}
-                      style={statusPos ? { left: statusPos.left, top: statusPos.top } : { visibility: "hidden", left: 0, top: 0 }}
+                      style={
+                        statusPos
+                          ? { left: statusPos.left, top: statusPos.top }
+                          : { visibility: "hidden", left: 0, top: 0 }
+                      }
                     >
-                    {statusChoices.map(name => (
-                      <button
-                        key={name}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={statusName === name}
-                        className={"gd-statusopt" + (statusName === name ? " on" : "")}
-                        data-testid={`pnd-status-opt-${statusSlug(name)}`}
-                        onClick={() => applyStatus(name)}
-                      >
-                        <i className="gd-statusdot" data-status={name} aria-hidden="true" />
-                        <span>{name}</span>
-                        {statusName === name ? <Check size={13} aria-hidden="true" /> : null}
-                      </button>
-                    ))}
-                    {statusName === "Completed" && (
-                      <div className="gd-statuswhenrow" data-testid="pnd-status-period">
-                        <span className="gd-statuswhenlbl">Completed in</span>
-                        <div className="gd-statuswhenfields">
-                          <YearPicker
-                            className="gd-statuswhen-year"
-                            testId="pnd-status-year"
-                            ariaLabel="Completion year"
-                            value={statusDraft.year}
-                            options={completionYearOptions(statusDraft.year)}
-                            onChange={year => applyStatus("Completed", { year, quarter: statusDraft.quarter })}
+                      {statusChoices.map(name => (
+                        <button
+                          key={name}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={statusName === name}
+                          className={"gd-statusopt" + (statusName === name ? " on" : "")}
+                          data-testid={`pnd-status-opt-${statusSlug(name)}`}
+                          onClick={() => applyStatus(name)}
+                        >
+                          <i
+                            className="gd-statusdot"
+                            data-status={name}
+                            aria-hidden="true"
                           />
-                          <Select
-                            className="gd-statuswhen-quarter"
-                            data-testid="pnd-status-quarter"
-                            aria-label="Completion quarter"
-                            value={`Q${statusDraft.quarter}`}
-                            onChange={event =>
-                              applyStatus("Completed", {
-                                year: statusDraft.year,
-                                quarter: Number(String(event.target.value).replace(/^Q/, "")),
-                              })
-                            }
-                          >
-                            {QUARTER_LABELS.map(quarter => (
-                              <option key={quarter} value={quarter}>{quarter}</option>
-                            ))}
-                          </Select>
+                          <span>{name}</span>
+                          {statusName === name ? (
+                            <Check size={13} aria-hidden="true" />
+                          ) : null}
+                        </button>
+                      ))}
+                      {statusName === "Completed" && (
+                        <div className="gd-statuswhenrow" data-testid="pnd-status-period">
+                          <span className="gd-statuswhenlbl">Completed in</span>
+                          <div className="gd-statuswhenfields">
+                            <YearPicker
+                              className="gd-statuswhen-year"
+                              testId="pnd-status-year"
+                              ariaLabel="Completion year"
+                              value={statusDraft.year}
+                              options={completionYearOptions(statusDraft.year)}
+                              onChange={year =>
+                                applyStatus("Completed", {
+                                  year,
+                                  quarter: statusDraft.quarter,
+                                })
+                              }
+                            />
+                            <Select
+                              className="gd-statuswhen-quarter"
+                              data-testid="pnd-status-quarter"
+                              aria-label="Completion quarter"
+                              value={`Q${statusDraft.quarter}`}
+                              onChange={event =>
+                                applyStatus("Completed", {
+                                  year: statusDraft.year,
+                                  quarter: Number(
+                                    String(event.target.value).replace(/^Q/, "")
+                                  ),
+                                })
+                              }
+                            >
+                              {QUARTER_LABELS.map(quarter => (
+                                <option key={quarter} value={quarter}>
+                                  {quarter}
+                                </option>
+                              ))}
+                            </Select>
+                          </div>
                         </div>
-                      </div>
-                    )}
-                    <span className="gd-statussep" aria-hidden="true" />
+                      )}
+                      <span className="gd-statussep" aria-hidden="true" />
                       <button
                         type="button"
                         role="menuitem"
@@ -2487,7 +2973,9 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
                   data-testid="plugin-action"
                   onClick={() => {
                     try {
-                      Promise.resolve(action.onClick(game)).catch(err => setLaunchError(cleanError(err)));
+                      Promise.resolve(action.onClick(game)).catch(err =>
+                        setLaunchError(cleanError(err))
+                      );
                     } catch (err) {
                       setLaunchError(cleanError(err));
                     }
@@ -2527,7 +3015,12 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
                       ref={menuRef}
                       style={{ top: menuPos.top, left: menuPos.left }}
                     >
-                      <button type="button" role="menuitem" data-testid="pnd-menu-edit" onClick={openEdit}>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        data-testid="pnd-menu-edit"
+                        onClick={openEdit}
+                      >
                         Edit game…
                       </button>
                       <button
@@ -2561,7 +3054,11 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
                         disabled={deleting}
                         onClick={askDelete}
                       >
-                        {deleting ? "Deleting…" : confirmDelete ? "Click again to delete" : "Delete game…"}
+                        {deleting
+                          ? "Deleting…"
+                          : confirmDelete
+                            ? "Click again to delete"
+                            : "Delete game…"}
                       </button>
                       {deleteError && (
                         <p className="gd-menu-err" data-testid="pnd-menu-error">
@@ -2580,7 +3077,6 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
             )}
           </div>
         </div>
-
       </header>
 
       <nav className="gd-tabs" role="tablist" aria-label="Game details">
@@ -2607,182 +3103,239 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
       <div className="gd-body">
         <div className="gd-main">
           <div className="gd-tabpane" key={tab}>
-          {tab === "overview" && (
-            <>
-              <div className="gd-top">
-                <div className={"gd-rail" + (hasHltb ? "" : " is-2col")} data-testid="pnd-rail">
-                  <div className="gd-rcard" data-testid="pnd-rail-playtime">
-                    <span className="gd-rcard-k">
-                      <Clock size={12} aria-hidden="true" /> Play time
-                    </span>
-                    <strong className="gd-rcard-v">
-                      <NumUnit text={playtimeLabel(game) || "Not played"} />
-                    </strong>
-                    <span className="gd-rcard-sub" data-testid="pnd-rail-lastplayed">
-                      {game.playCount > 0 ? `${game.playCount} ${game.playCount === 1 ? "launch" : "launches"} · ` : ""}
-                      {game.lastPlayedAt
-                        ? `Last played ${fmtDate(game.lastPlayedAt)} · ${relativeDays(game.lastPlayedAt)}`
-                        : "Never played"}
-                    </span>
-                    {game.playCount > 0 && game.playtimeSeconds > 0 && (
-                      <span className="gd-rcard-sub">
-                        Avg. session {formatPlaytime(Math.round(game.playtimeSeconds / game.playCount))}
-                      </span>
-                    )}
-                    <ActivitySpark activity={game.activity} />
-                  </div>
-                  <button
-                    type="button"
-                    className="gd-rcard gd-rcard-ach"
-                    data-testid="pnd-rail-ach"
-                    title="Open achievements"
-                    onClick={() => setTab("achievements")}
+            {tab === "overview" && (
+              <>
+                <div className="gd-top">
+                  <div
+                    className={"gd-rail" + (hasHltb ? "" : " is-2col")}
+                    data-testid="pnd-rail"
                   >
-                    <span className="gd-rcard-k">
-                      <Trophy size={12} aria-hidden="true" /> Achievements
-                    </span>
-                    <ChevronRight size={15} className="gd-rcard-go" aria-hidden="true" />
-                    {achCounts ? (
-                      <>
-                        <strong className="gd-rcard-v">
-                          <span className="gd-v-n">{achCounts.unlocked}</span>
-                          <span className="gd-v-slash">/</span>
-                          <span className="gd-v-den">{achCounts.total}</span>
-                        </strong>
-                        <span className="gd-rcard-bar" aria-hidden="true">
-                          <i style={{ width: `${Math.round((achCounts.unlocked / Math.max(1, achCounts.total)) * 100)}%` }} />
-                        </span>
+                    <div className="gd-rcard" data-testid="pnd-rail-playtime">
+                      <span className="gd-rcard-k">
+                        <Clock size={12} aria-hidden="true" /> Play time
+                      </span>
+                      <strong className="gd-rcard-v">
+                        <NumUnit text={playtimeLabel(game) || "Not played"} />
+                      </strong>
+                      <span className="gd-rcard-sub" data-testid="pnd-rail-lastplayed">
+                        {game.playCount > 0
+                          ? `${game.playCount} ${game.playCount === 1 ? "launch" : "launches"} · `
+                          : ""}
+                        {game.lastPlayedAt
+                          ? `Last played ${fmtDate(game.lastPlayedAt)} · ${relativeDays(game.lastPlayedAt)}`
+                          : "Never played"}
+                      </span>
+                      {game.playCount > 0 && game.playtimeSeconds > 0 && (
                         <span className="gd-rcard-sub">
-                          {Math.round((achCounts.unlocked / Math.max(1, achCounts.total)) * 100)}% complete ·{" "}
-                          {Math.max(0, achCounts.total - achCounts.unlocked)} to go
+                          Avg. session{" "}
+                          {formatPlaytime(
+                            Math.round(game.playtimeSeconds / game.playCount)
+                          )}
                         </span>
-                        <span className="gd-rcard-next" data-testid="pnd-rail-next">
-                          {achNextLine}
-                        </span>
+                      )}
+                      <ActivitySpark activity={game.activity} />
+                    </div>
+                    <button
+                      type="button"
+                      className="gd-rcard gd-rcard-ach"
+                      data-testid="pnd-rail-ach"
+                      title="Open achievements"
+                      onClick={() => setTab("achievements")}
+                    >
+                      <span className="gd-rcard-k">
+                        <Trophy size={12} aria-hidden="true" /> Achievements
+                      </span>
+                      <ChevronRight
+                        size={15}
+                        className="gd-rcard-go"
+                        aria-hidden="true"
+                      />
+                      {achCounts ? (
+                        <>
+                          <strong className="gd-rcard-v">
+                            <span className="gd-v-n">{achCounts.unlocked}</span>
+                            <span className="gd-v-slash">/</span>
+                            <span className="gd-v-den">{achCounts.total}</span>
+                          </strong>
+                          <span className="gd-rcard-bar" aria-hidden="true">
+                            <i
+                              style={{
+                                width: `${Math.round((achCounts.unlocked / Math.max(1, achCounts.total)) * 100)}%`,
+                              }}
+                            />
+                          </span>
+                          <span className="gd-rcard-sub">
+                            {Math.round(
+                              (achCounts.unlocked / Math.max(1, achCounts.total)) * 100
+                            )}
+                            % complete ·{" "}
+                            {Math.max(0, achCounts.total - achCounts.unlocked)} to go
+                          </span>
+                          <span className="gd-rcard-next" data-testid="pnd-rail-next">
+                            {achNextLine}
+                          </span>
+                        </>
+                      ) : (
+                        <strong className="gd-rcard-v gd-rcard-muted">Not tracked</strong>
+                      )}
+                    </button>
+                    {hasHltb && (
+                      <HltbBar hltb={hltb} currentSeconds={game.playtimeSeconds} />
+                    )}
+                  </div>
+                  <MediaViewer
+                    trailers={trailers}
+                    screenshots={meta && meta.screenshots}
+                    cover={cover}
+                    background={background}
+                  />
+                </div>
+                {(aboutHtml || lede.trim() || description.trim()) && (
+                  <section className="gd-sec" data-testid="pnd-description">
+                    <h2 className="gd-sec-title">About this game</h2>
+                    {aboutHtml ? (
+                      <>
+                        <div className="gd-about-card">
+                          <div
+                            className={
+                              "gd-about-clip" +
+                              (aboutTall && !showFull ? " is-clamped" : "")
+                            }
+                            style={
+                              aboutTall && !showFull
+                                ? { maxHeight: ABOUT_CLAMP }
+                                : undefined
+                            }
+                          >
+                            <div
+                              className="gd-about"
+                              ref={aboutRef}
+                              data-testid="pnd-about"
+                            >
+                              <SteamAbout html={aboutHtml} onLink={openExternal} />
+                            </div>
+                          </div>
+                          {aboutTall && (
+                            <button
+                              type="button"
+                              className="gd-about-more"
+                              data-testid="pnd-desc-more"
+                              aria-expanded={showFull}
+                              onClick={() => setShowFull(v => !v)}
+                            >
+                              {showFull ? "Show less" : "Read more"}
+                              <ChevronDown size={14} aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
                       </>
                     ) : (
-                      <strong className="gd-rcard-v gd-rcard-muted">Not tracked</strong>
-                    )}
-                  </button>
-                  {hasHltb && <HltbBar hltb={hltb} currentSeconds={game.playtimeSeconds} />}
-                </div>
-                <MediaViewer trailers={trailers} screenshots={meta && meta.screenshots} cover={cover} background={background} />
-              </div>
-              {(aboutHtml || lede.trim() || description.trim()) && (
-              <section className="gd-sec" data-testid="pnd-description">
-                <h2 className="gd-sec-title">About this game</h2>
-                {aboutHtml ? (
-                  <>
-                    <div className="gd-about-card">
-                      <div
-                        className={"gd-about-clip" + (aboutTall && !showFull ? " is-clamped" : "")}
-                        style={aboutTall && !showFull ? { maxHeight: ABOUT_CLAMP } : undefined}
-                      >
-                        <div className="gd-about" ref={aboutRef} data-testid="pnd-about">
-                          <SteamAbout html={aboutHtml} onLink={openExternal} />
-                        </div>
-                      </div>
-                      {aboutTall && (
-                        <button
-                          type="button"
-                          className="gd-about-more"
-                          data-testid="pnd-desc-more"
-                          aria-expanded={showFull}
-                          onClick={() => setShowFull(v => !v)}
-                        >
-                          {showFull ? "Show less" : "Read more"}
-                          <ChevronDown size={14} aria-hidden="true" />
-                        </button>
-                      )}
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    {lede && <p className="gd-lede">{lede}</p>}
-                    {description && <p className={"gd-desc-text" + (descriptionLong ? " is-clamped" : "")}>{description}</p>}
-                    {description.length > 620 && (
-                      <button type="button" className="gd-link" data-testid="pnd-desc-more" onClick={() => setShowFull(v => !v)}>
-                        {showFull ? "Show less" : "Show more"}
-                      </button>
-                    )}
-                  </>
-                )}
-              </section>
-              )}
-              {(game.genres.length > 0 || game.tags.length > 0 || game.features.length > 0) && (
-                <div className="gd-chips" data-testid="pnd-chips">
-                  {game.genres.length > 0 && (
-                    <div className="gd-chip-row">
-                      <span className="gd-chip-label">Genres</span>
-                      <span className="gd-chip-list">
-                        {game.genres.map(x => (
-                          <span key={x.id} className="gd-chip gd-tag gd-tag-genre">{x.name}</span>
-                        ))}
-                      </span>
-                    </div>
-                  )}
-                  {game.tags.length > 0 && (
-                    <div className="gd-chip-row">
-                      <span className="gd-chip-label">Tags</span>
-                      <span className="gd-chip-list">
-                        {(tagsOpen ? game.tags : game.tags.slice(0, 8)).map(x => (
-                          <span key={x.id} className="gd-chip gd-tag">{x.name}</span>
-                        ))}
-                        {game.tags.length > 8 && (
+                      <>
+                        {lede && <p className="gd-lede">{lede}</p>}
+                        {description && (
+                          <p
+                            className={
+                              "gd-desc-text" + (descriptionLong ? " is-clamped" : "")
+                            }
+                          >
+                            {description}
+                          </p>
+                        )}
+                        {description.length > 620 && (
                           <button
                             type="button"
-                            className="gd-chip-btn gd-tag-toggle"
-                            data-testid="pnd-tags-toggle"
-                            aria-expanded={tagsOpen}
-                            onClick={() => setTagsOpen(v => !v)}
+                            className="gd-link"
+                            data-testid="pnd-desc-more"
+                            onClick={() => setShowFull(v => !v)}
                           >
-                            {tagsOpen ? "Show fewer" : `Show all ${game.tags.length}`}
+                            {showFull ? "Show less" : "Show more"}
                           </button>
                         )}
-                      </span>
-                    </div>
-                  )}
-                  {game.features.length > 0 && (
-                    <div className="gd-chip-row">
-                      <span className="gd-chip-label">Features</span>
-                      <span className="gd-chip-list">
-                        {game.features.map(x => (
-                          <span key={x.id} className="gd-chip gd-tag">{x.name}</span>
-                        ))}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              )}
-              <NewsBlock news={news} />
-              <RelatedSection gameId={game.id} onSelect={onSelect} />
-              <GameUpdates gameId={game.id} />
-            </>
-          )}
-          {tab === "achievements" && (
-            <div className="gd-panel ach-tab-surface" data-testid="gd-ach-panel">
-              <GoldBergCard gameId={gameId} onChanged={loadAch} />
-              <GameAchievements gameId={gameId} onChange={loadAch} onLinked={load} />
-            </div>
-          )}
-          {tab === "reviews" && <ReviewsTab reviews={d ? d.reviews : null} />}
-          {tab === "activity" && (
-            <ActivityTab
-              key={game.id}
-              game={game}
-              hltb={hltb}
-              hltbMatch={hltbMatch}
-              onReload={async () => {
-                await load();
-                onChanged?.();
-              }}
-            />
-          )}
-          {tab === "soundtrack" && <SoundtrackTab name={game.name} />}
-          {tab === "trainers" && <TrainersTab name={game.name} />}
+                      </>
+                    )}
+                  </section>
+                )}
+                {(game.genres.length > 0 ||
+                  game.tags.length > 0 ||
+                  game.features.length > 0) && (
+                  <div className="gd-chips" data-testid="pnd-chips">
+                    {game.genres.length > 0 && (
+                      <div className="gd-chip-row">
+                        <span className="gd-chip-label">Genres</span>
+                        <span className="gd-chip-list">
+                          {game.genres.map(x => (
+                            <span key={x.id} className="gd-chip gd-tag gd-tag-genre">
+                              {x.name}
+                            </span>
+                          ))}
+                        </span>
+                      </div>
+                    )}
+                    {game.tags.length > 0 && (
+                      <div className="gd-chip-row">
+                        <span className="gd-chip-label">Tags</span>
+                        <span className="gd-chip-list">
+                          {(tagsOpen ? game.tags : game.tags.slice(0, 8)).map(x => (
+                            <span key={x.id} className="gd-chip gd-tag">
+                              {x.name}
+                            </span>
+                          ))}
+                          {game.tags.length > 8 && (
+                            <button
+                              type="button"
+                              className="gd-chip-btn gd-tag-toggle"
+                              data-testid="pnd-tags-toggle"
+                              aria-expanded={tagsOpen}
+                              onClick={() => setTagsOpen(v => !v)}
+                            >
+                              {tagsOpen ? "Show fewer" : `Show all ${game.tags.length}`}
+                            </button>
+                          )}
+                        </span>
+                      </div>
+                    )}
+                    {game.features.length > 0 && (
+                      <div className="gd-chip-row">
+                        <span className="gd-chip-label">Features</span>
+                        <span className="gd-chip-list">
+                          {game.features.map(x => (
+                            <span key={x.id} className="gd-chip gd-tag">
+                              {x.name}
+                            </span>
+                          ))}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+                <NewsBlock news={news} />
+                <RelatedSection gameId={game.id} onSelect={onSelect} />
+                <GameUpdates gameId={game.id} />
+              </>
+            )}
+            {tab === "achievements" && (
+              <div className="gd-panel ach-tab-surface" data-testid="gd-ach-panel">
+                <GoldBergCard gameId={gameId} onChanged={loadAch} />
+                <GameAchievements gameId={gameId} onChange={loadAch} onLinked={load} />
+              </div>
+            )}
+            {tab === "reviews" && <ReviewsTab reviews={d ? d.reviews : null} />}
+            {tab === "activity" && (
+              <ActivityTab
+                key={game.id}
+                game={game}
+                hltb={hltb}
+                hltbMatch={hltbMatch}
+                onReload={async () => {
+                  await load();
+                  onChanged?.();
+                }}
+              />
+            )}
+            {tab === "soundtrack" && <SoundtrackTab name={game.name} />}
+            {tab === "trainers" && <TrainersTab name={game.name} />}
           </div>
         </div>
-
       </div>
 
       <GameForm
@@ -2803,7 +3356,13 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
       />
       {detailsOpen &&
         createPortal(
-          <div className="gd-sheet-layer" data-testid="gd-sheet" role="dialog" aria-modal="true" aria-label="Details">
+          <div
+            className="gd-sheet-layer"
+            data-testid="gd-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Details"
+          >
             <div className="gd-sheet-backdrop" onClick={() => setDetailsOpen(false)} />
             <aside className="gd-sheet">
               <header className="gd-sheet-head">
@@ -2811,7 +3370,11 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
                   <h2>Details</h2>
                   <span className="gd-sheet-sub">
                     {game.name}
-                    {game.imported ? ` · ${libraryLabel(game.imported.source)}` : game.source ? ` · ${game.source}` : ""}
+                    {game.imported
+                      ? ` · ${libraryLabel(game.imported.source)}`
+                      : game.source
+                        ? ` · ${game.source}`
+                        : ""}
                   </span>
                 </div>
                 <button
@@ -2835,7 +3398,9 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
                       <em>
                         {installDir ? (
                           <>
-                            <code className="gd-path" title={installDir}>{installDir.split("/").join("/\u200b")}</code>
+                            <code className="gd-path" title={installDir}>
+                              {installDir.split("/").join("/\u200b")}
+                            </code>
                             <span className="gd-path-actions">
                               <button
                                 type="button"
@@ -2844,9 +3409,17 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
                                 aria-label="Copy install folder path"
                                 onClick={copyInstallDir}
                               >
-                                {copyState === "copied" ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+                                {copyState === "copied" ? (
+                                  <Check size={12} aria-hidden="true" />
+                                ) : (
+                                  <Copy size={12} aria-hidden="true" />
+                                )}
                                 <span aria-live="polite">
-                                  {copyState === "copied" ? "Copied" : copyState === "failed" ? "Copy failed" : "Copy"}
+                                  {copyState === "copied"
+                                    ? "Copied"
+                                    : copyState === "failed"
+                                      ? "Copy failed"
+                                      : "Copy"}
                                 </span>
                               </button>
                               <button
@@ -2868,7 +3441,11 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
                     </div>
                     <div className="gd-meta-row">
                       <span>Library</span>
-                      <em>{game.imported ? libraryLabel(game.imported.source) : game.source || "—"}</em>
+                      <em>
+                        {game.imported
+                          ? libraryLabel(game.imported.source)
+                          : game.source || "—"}
+                      </em>
                     </div>
                   </div>
                   {game.links.length > 0 && (
@@ -2876,7 +3453,12 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
                       <span className="gd-links-row-label">Links</span>
                       <div className="gd-links-list" data-testid="pnd-links">
                         {game.links.map(link => (
-                          <button key={link.id} type="button" title={link.url} onClick={() => openExternal(link.url)}>
+                          <button
+                            key={link.id}
+                            type="button"
+                            title={link.url}
+                            onClick={() => openExternal(link.url)}
+                          >
                             {link.label || link.kind || "Link"}
                             <ExternalLink size={11} aria-hidden="true" />
                           </button>
@@ -2900,7 +3482,9 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
                         {categoryParts.length ? (
                           <span className="gd-cat-chips">
                             {categoryParts.map(part => (
-                              <span key={part} className="gd-cat-chip">{part}</span>
+                              <span key={part} className="gd-cat-chip">
+                                {part}
+                              </span>
                             ))}
                           </span>
                         ) : (
@@ -2936,7 +3520,8 @@ export default function PlayniteDetail({ gameId, onClose, onSelect, onChanged, o
                       <div className="gd-meta-row">
                         <span>Your rating</span>
                         <em>
-                          <span className="gd-stars">{stars(game.rating)}</span> {game.rating}/5
+                          <span className="gd-stars">{stars(game.rating)}</span>{" "}
+                          {game.rating}/5
                         </em>
                       </div>
                     )}
