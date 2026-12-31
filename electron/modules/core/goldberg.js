@@ -266,6 +266,35 @@ function switchRefusal(options = {}) {
 }
 
 /**
+ * GOG offline installer build ("galaxy" when Galaxy.dll ships, else "offline" wrapper) or "".
+ * Only describes a card with no detected Steam emulator — never blocks the switch, because
+ * some GOG builds also include a working Steam client achievement mode.
+ */
+function detectGogBuild(appDir, exeDir, exeName = "") {
+  const dirs = [...new Set([appDir, exeDir].filter(Boolean).map(dir => path.resolve(dir)))];
+  let found = false;
+  for (const dir of dirs) {
+    try {
+      if (fs.readdirSync(dir).some(name => /^goggame-.+\.info$/i.test(name))) {
+        found = true;
+        break;
+      }
+    } catch {
+      // unreadable directory
+    }
+  }
+  if (!found) return "";
+  const base = String(exeName || "").replace(/\.exe$/i, "");
+  const candidates = dirs.map(dir => path.join(dir, "Galaxy.dll"));
+  if (base) {
+    for (const dir of dirs) {
+      candidates.push(path.join(dir, `${base}_Data`, "Plugins", "Galaxy.dll"));
+    }
+  }
+  return candidates.some(file => fs.existsSync(file)) ? "galaxy" : "offline";
+}
+
+/**
  * What the emulator card may offer for a game: "install" (nothing trackable), "finish-tenoke",
  * "repair" (Goldberg loader with the wrong AppId in its ini) or "already". Blockers carry the
  * reason the switch cannot run yet (payload missing, no Steam appid, Ubisoft or SOVEREIGN emulator).
@@ -917,6 +946,7 @@ function loaderInstalled(gameDir) {
 
 module.exports = {
   emulatorBlocker,
+  detectGogBuild,
   switchRefusal,
   switchGateFamily,
   LOADER,

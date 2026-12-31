@@ -187,6 +187,7 @@ function status(_event, gameId) {
     exeDir: t.exeDir,
     emulator,
     active,
+    gogBuild: !emulator ? goldberg.detectGogBuild(t.appDir || t.exeDir, t.exeDir, t.exeName) : "",
     appidMismatch,
     expectedAppid,
     detectedAppid,

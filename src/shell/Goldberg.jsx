@@ -593,6 +593,12 @@ export function GoldBergCard({ gameId, onChanged }) {
     hint = missing.length
       ? `The Goldberg payload is missing ${missing.join(", ")} for this build (expected in binaries/goldberg).`
       : "The Goldberg payload is missing from this build (expected in binaries/goldberg).";
+  } else if (status.gogBuild === "galaxy") {
+    hint =
+      "This is a GOG Galaxy build with no Steam emulator installed. GOG achievements need the GOG Galaxy client running to unlock; a Goldberg switch only tracks achievements if this game also has a Steam client achievement mode.";
+  } else if (status.gogBuild === "offline") {
+    hint =
+      "This is a GOG offline build with no Steam emulator installed. A Goldberg switch only tracks achievements if this game also has a Steam client achievement mode (some games have none on Steam either).";
   } else {
     hint =
       "No Steam emulator detected in this game folder. If this is a Windows Steam build, switch to Goldberg (no Steam client needed) so achievements get tracked. Existing saves keep working — the previous emulator's Steam ID is carried over.";

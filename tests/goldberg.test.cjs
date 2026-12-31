@@ -273,3 +273,27 @@ test("goldberg: setLoaderAppId rewrites ColdClientLoader.ini and steam_appid.txt
   assert.equal(fs.readFileSync(path.join(gameDir, "steam_settings", "steam_appid.txt"), "utf8").trim(), "1593500");
   assert.throws(() => goldberg.setLoaderAppId(gameDir, "abc"), /numeric Steam appid/);
 });
+
+test("goldberg: detectGogBuild names GOG Galaxy vs GOG offline builds without blocking switches", t => {
+  const dir = tmp(t);
+  // Unity GOG Galaxy build (Bad North layout: goggame info in root, Galaxy.dll in <Exe>_Data/Plugins)
+  const unity = path.join(dir, "unity");
+  fs.mkdirSync(path.join(unity, "BadNorth_Data", "Plugins"), { recursive: true });
+  fs.writeFileSync(path.join(unity, "goggame-1656388860.info"), "{}");
+  fs.writeFileSync(path.join(unity, "BadNorth_Data", "Plugins", "Galaxy.dll"), "dll");
+  assert.equal(goldberg.detectGogBuild(unity, unity, "BadNorth.exe"), "galaxy");
+
+  // GOG legacy offline wrapper build (SPORE layout: goggame info in root, exe in SporebinEP1, no Galaxy.dll)
+  const offline = path.join(dir, "spore");
+  fs.mkdirSync(path.join(offline, "SporebinEP1"), { recursive: true });
+  fs.writeFileSync(path.join(offline, "goggame-1948823323.info"), "{}");
+  assert.equal(
+    goldberg.detectGogBuild(offline, path.join(offline, "SporebinEP1"), "SporeApp.exe"),
+    "offline"
+  );
+
+  // plain Steam / non-GOG folder
+  const plain = path.join(dir, "plain");
+  fs.mkdirSync(plain, { recursive: true });
+  assert.equal(goldberg.detectGogBuild(plain, plain, "game.exe"), "");
+});
