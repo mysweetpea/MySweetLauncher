@@ -117,6 +117,7 @@ contextBridge.exposeInMainWorld("electron", {
       prepare: gameId => ipcRenderer.invoke("msp:goldberg:prepare", gameId),
       restore: gameId => ipcRenderer.invoke("msp:goldberg:restore", gameId),
       setOverride: (gameId, override) => ipcRenderer.invoke("msp:goldberg:setOverride", gameId, override),
+      pickEmulator: options => ipcRenderer.invoke("msp:goldberg:pickEmulator", options || {}),
     },
     uplay: {
       status: gameId => ipcRenderer.invoke("msp:uplay:status", gameId),

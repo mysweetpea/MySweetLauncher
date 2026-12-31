@@ -111,6 +111,144 @@ function emulatorFamilyOptions() {
   return OVERRIDABLE_EMULATORS.map(id => ({ id, label: EMULATORS[id].label }));
 }
 
+/** Nearest numeric (Steam appid shaped) folder name walking up from a state file / folder. */
+function nearestNumericFolder(target, levels = 3) {
+  let dir = target;
+  try {
+    if (fs.statSync(dir).isFile()) dir = path.dirname(dir);
+  } catch {
+    // keep the path as given
+  }
+  for (let i = 0; i < levels; i++) {
+    const base = path.basename(dir);
+    if (/^[0-9]{1,9}$/.test(base) && base !== String(SPACEWAR_APPID)) return base;
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return "";
+}
+
+/** Emulator family implied by a save/state file path (Goldberg/GSE, RUNE, CODEX, ...). */
+function stateFamilyFromPath(normPath) {
+  if (/\/goldberg steamemu saves\//.test(normPath)) return "goldberg";
+  if (/\/gse saves\//.test(normPath)) return "gse";
+  if (/\/goldberg uplayemu saves\//.test(normPath)) return "uplay_r2";
+  if (/\/r1 uplayemu saves\//.test(normPath)) return "uplay_r1";
+  if (/\/steam\/rune\//.test(normPath)) return "rune";
+  if (/\/(?:appdata\/roaming\/)?steam\/codex\//.test(normPath)) return "codex";
+  if (/\/steam\/cpy\//.test(normPath)) return "cpy";
+  if (/\/(?:steam\/)?empress\//.test(normPath)) return "empress";
+  if (/\/onlinefix\//.test(normPath)) return "onlinefix";
+  if (/\/skidrow\//.test(normPath)) return "skidrow";
+  if (/\/steamdata\/user_stats\.ini$/.test(normPath)) return "tenoke";
+  if (/\/sovereign\.ini$/.test(normPath)) return "sovereign";
+  return "";
+}
+
+/**
+ * Inspect a user-picked emulator file or folder and infer what the manual override can fill:
+ * family, appid and/or state file. Used by the "Browse file / Browse folder" pickers so users
+ * never have to know family names or where an emulator keeps its saves.
+ */
+function inferEmulatorSource(targetPath) {
+  const empty = { path: "", kind: "", emulator: "", appid: "", statePath: "" };
+  let resolved;
+  try {
+    resolved = fs.realpathSync(path.resolve(String(targetPath || "")));
+  } catch {
+    return empty;
+  }
+  let stat;
+  try {
+    stat = fs.statSync(resolved);
+  } catch {
+    return empty;
+  }
+  const result = { path: resolved, kind: stat.isDirectory() ? "dir" : "file", emulator: "", appid: "", statePath: "" };
+  const setFamily = id => {
+    if (id && isOverridableEmulator(id)) result.emulator = id;
+  };
+  const norm = resolved.replace(/\\/g, "/").toLowerCase();
+  const base = path.basename(resolved).toLowerCase();
+  if (stat.isDirectory()) {
+    if (base === "steam_settings") {
+      setFamily("goldberg");
+      const appidFile = path.join(resolved, "steam_appid.txt");
+      if (fs.existsSync(appidFile)) {
+        const raw = String(fileHead(appidFile, 64)).trim();
+        if (/^[0-9]+$/.test(raw)) result.appid = raw;
+      }
+    } else {
+      const detected = detectEmulator(resolved, []);
+      if (detected) {
+        setFamily(detected.emulator);
+        if (detected.appid) result.appid = detected.appid;
+      }
+      if (!result.appid && /^[0-9]{1,9}$/.test(base)) result.appid = base;
+      if (!result.emulator) setFamily(stateFamilyFromPath(`${norm}/`));
+    }
+    for (const name of ["achievements.json", "achievements.ini", "user_stats.ini", "achieve.dat", "SOVEREIGN.ini"]) {
+      const candidate = path.join(resolved, name);
+      if (fs.existsSync(candidate)) {
+        result.statePath = candidate;
+        break;
+      }
+    }
+    return result;
+  }
+  const readText = /\.(ini|txt|json|cfg|conf)$/i.test(base) ? fileHead(resolved, 512 * 1024) : "";
+  const iniAppId = text => {
+    const parsed = appidFromIni(parseIni(text));
+    return parsed && parsed.appid ? parsed.appid : "";
+  };
+  if (base === "steam_emu.ini") {
+    setFamily(steamEmuFamily(readText));
+    result.appid = iniAppId(readText);
+    return result;
+  }
+  if (base.endsWith(".rne")) {
+    setFamily("rune");
+    const sibling = path.join(path.dirname(resolved), "steam_emu.ini");
+    if (fs.existsSync(sibling)) result.appid = iniAppId(fileHead(sibling, 512 * 1024));
+    return result;
+  }
+  if (base === "coldclientloader.ini") {
+    setFamily("goldberg");
+    result.appid = iniAppId(readText);
+    return result;
+  }
+  if (base === "tenoke.ini") {
+    setFamily("tenoke");
+    const parsed = parseTenokeIni(readText);
+    if (parsed && parsed.appid) result.appid = parsed.appid;
+    return result;
+  }
+  if (base === "sovereign.ini") {
+    setFamily("sovereign");
+    result.appid = iniAppId(readText);
+    result.statePath = resolved;
+    return result;
+  }
+  const pathFamily = stateFamilyFromPath(norm);
+  if (pathFamily) {
+    setFamily(pathFamily);
+    result.appid = nearestNumericFolder(resolved);
+    result.statePath = resolved;
+    return result;
+  }
+  if (base === "user.reg" && /lumaplay/i.test(readText)) {
+    setFamily("lumaplay");
+    result.statePath = resolved;
+    return result;
+  }
+  if (readText && /-RUNE-|EMPRESS|CODEX|Hoodlum/i.test(readText)) {
+    setFamily(steamEmuFamily(readText));
+    result.appid = iniAppId(readText);
+  }
+  return result;
+}
+
 /**
  * Per-game manual emulator override (kv `emulator_override:<gameId>`): lets the user pin the
  * emulator family, appid, or state file when detection misses an emulator the watcher can read.
@@ -1969,6 +2107,7 @@ module.exports = {
   SPACEWAR_APPID,
   emulatorInfo,
   emulatorFamilyOptions,
+  inferEmulatorSource,
   readEmulatorOverride,
   writeEmulatorOverride,
   resolveBoundAppid,

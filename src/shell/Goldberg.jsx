@@ -18,9 +18,10 @@ export function GoldBergCard({ gameId, onChanged }) {
   const [ovAppid, setOvAppid] = useState("");
   const [ovPath, setOvPath] = useState("");
   const [ovBusy, setOvBusy] = useState(false);
+  const [ovPickBusy, setOvPickBusy] = useState(false);
   const [ovMessage, setOvMessage] = useState("");
   const [ovError, setOvError] = useState("");
-  const formLocked = ovBusy || busy || restoring;
+  const formLocked = ovBusy || ovPickBusy || busy || restoring;
 
   const gameIdRef = useRef(gameId);
   useEffect(() => {
@@ -47,6 +48,7 @@ export function GoldBergCard({ gameId, onChanged }) {
     setOvAppid("");
     setOvPath("");
     setOvBusy(false);
+    setOvPickBusy(false);
     setOvMessage("");
     setOvError("");
     setMessage("");
@@ -103,6 +105,49 @@ export function GoldBergCard({ gameId, onChanged }) {
       }
     } finally {
       if (gameIdRef.current === gameId) setOvBusy(false);
+    }
+  };
+
+  const browseEmulator = async mode => {
+    if (!api()?.pickEmulator) {
+      setOvError("Browsing for an emulator is not supported by this build.");
+      return;
+    }
+    setOvPickBusy(true);
+    setOvError("");
+    setOvMessage("");
+    try {
+      const res = await api().pickEmulator({ mode, startDir: ovPath.trim() || (status && status.exeDir) || "" });
+      if (gameIdRef.current !== gameId) return;
+      if (!res || !res.ok) return;
+      const inferred = res.inferred || {};
+      const family = emulatorFamilies.find(item => item.id === inferred.emulator);
+      editOverride(() => {
+        if (family) {
+          if (family.id !== ovEmulator) {
+            setOvAppid("");
+            setOvPath("");
+          }
+          setOvEmulator(family.id);
+        }
+        if (inferred.appid) setOvAppid(inferred.appid);
+        if (inferred.statePath) setOvPath(inferred.statePath);
+      });
+      const found = [];
+      if (family) found.push(family.label);
+      if (inferred.appid) found.push(`app id ${inferred.appid}`);
+      if (inferred.statePath) found.push("state file");
+      setOvMessage(
+        found.length
+          ? `Recognized ${found.join(", ")} from the selection — review and Save override.`
+          : "Selected. Pick the emulator family (and a state file if needed), then Save override."
+      );
+    } catch (e) {
+      if (gameIdRef.current === gameId) {
+        setOvError(String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ""));
+      }
+    } finally {
+      if (gameIdRef.current === gameId) setOvPickBusy(false);
     }
   };
 
@@ -336,15 +381,37 @@ export function GoldBergCard({ gameId, onChanged }) {
           onChange={event => editOverride(() => setOvAppid(event.target.value))}
         />
       </div>
-      <input
-        type="text"
-        placeholder="State file path (optional)"
-        aria-label="Emulator state file path"
-        data-testid="gb-override-path"
-        value={ovPath}
-        disabled={formLocked || !ovEmulator}
-        onChange={event => editOverride(() => setOvPath(event.target.value))}
-      />
+      <div className="gb-override-pathrow">
+        <input
+          type="text"
+          placeholder="State file path (optional)"
+          aria-label="Emulator state file path"
+          data-testid="gb-override-path"
+          value={ovPath}
+          disabled={formLocked || !ovEmulator}
+          onChange={event => editOverride(() => setOvPath(event.target.value))}
+        />
+        <button
+          type="button"
+          className="btn btn-sm"
+          data-testid="gb-override-browse-file"
+          disabled={formLocked}
+          title="Pick your emulator file (steam_emu.ini, *.rne, ColdClientLoader.ini) or its state file"
+          onClick={() => browseEmulator("file")}
+        >
+          {ovPickBusy ? "Checking…" : "Browse file…"}
+        </button>
+        <button
+          type="button"
+          className="btn btn-sm"
+          data-testid="gb-override-browse-folder"
+          disabled={formLocked}
+          title="Pick the emulator folder or its save folder"
+          onClick={() => browseEmulator("dir")}
+        >
+          Folder…
+        </button>
+      </div>
     </>
   );
   const clearOverride = () => saveOverride(null);
@@ -362,7 +429,7 @@ export function GoldBergCard({ gameId, onChanged }) {
   const overrideBox = emulatorFamilies.length
     ? renderOverridePanel({
         description:
-          "When detection misses your emulator, pick the family it matches and optionally point at its state file.",
+          "When detection misses your emulator, pick the family it matches — or browse to the emulator file, its folder, or the emulator's state file and we fill in what we recognize.",
         body: overrideFields,
         actions: overrideSaveButton,
       })

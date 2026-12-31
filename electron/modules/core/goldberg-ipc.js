@@ -467,8 +467,36 @@ async function setOverride(_event, gameId, override) {
   return status(null, gameId);
 }
 
+/** Native picker for the emulator override: choose the emulator file, folder, or its state file. */
+async function pickEmulator(_event, options = {}) {
+  const { dialog, BrowserWindow } = require("electron");
+  const mode = options && options.mode === "dir" ? "dir" : "file";
+  const startDir = options && typeof options.startDir === "string" ? options.startDir : "";
+  const dialogOptions = {
+    title: mode === "dir" ? "Choose your Steam emulator folder" : "Choose your Steam emulator file",
+    properties: [mode === "dir" ? "openDirectory" : "openFile"],
+  };
+  if (startDir) {
+    let usable = startDir;
+    try {
+      if (fs.existsSync(startDir) && fs.statSync(startDir).isFile()) usable = path.dirname(startDir);
+    } catch {
+      usable = startDir;
+    }
+    dialogOptions.defaultPath = usable;
+  }
+  const win = BrowserWindow.getFocusedWindow();
+  const picked = win ? await dialog.showOpenDialog(win, dialogOptions) : await dialog.showOpenDialog(dialogOptions);
+  if (!picked || picked.canceled || !Array.isArray(picked.filePaths) || !picked.filePaths[0]) {
+    return { ok: false, cancelled: true };
+  }
+  const filePath = picked.filePaths[0];
+  return { ok: true, path: filePath, inferred: achievements.inferEmulatorSource(filePath) };
+}
+
 function registerHandlers() {
   ipcMain.handle("msp:goldberg:status", status);
+  ipcMain.handle("msp:goldberg:pickEmulator", pickEmulator);
   ipcMain.handle("msp:goldberg:prepare", prepare);
   ipcMain.handle("msp:goldberg:restore", restore);
   ipcMain.handle("msp:goldberg:setOverride", setOverride);

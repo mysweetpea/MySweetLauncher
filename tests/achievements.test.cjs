@@ -1014,3 +1014,66 @@ test("achievements: detectEmulator finds the UE Steamworks emulator from the gam
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("inferEmulatorSource fills family/appid/state file from emulator files, folders and state paths", () => {
+  const root = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "msp-infer-emu-"));
+  try {
+    // RUNE steam_emu.ini + steam_api64.rne (Atomic Heart layout)
+    const win64 = path.join(root, "Engine", "Binaries", "ThirdParty", "Steamworks", "Steamv151", "Win64");
+    fs.mkdirSync(win64, { recursive: true });
+    fs.writeFileSync(path.join(win64, "steam_api64.rne"), "MZ");
+    fs.writeFileSync(path.join(win64, "steam_emu.ini"), "-RUNE- banner\n[Settings]\nAppId=668580\n");
+    assert.deepEqual(
+      { emulator: ach.inferEmulatorSource(path.join(win64, "steam_emu.ini")).emulator, appid: ach.inferEmulatorSource(path.join(win64, "steam_emu.ini")).appid },
+      { emulator: "rune", appid: "668580" }
+    );
+    const rne = ach.inferEmulatorSource(path.join(win64, "steam_api64.rne"));
+    assert.equal(rne.emulator, "rune");
+    assert.equal(rne.appid, "668580");
+    const folder = ach.inferEmulatorSource(win64);
+    assert.equal(folder.emulator, "rune");
+    assert.equal(folder.appid, "668580");
+
+    // RUNE state file under the Wine prefix Public Documents path
+    const runeState = path.join(root, "pfx", "drive_c", "users", "Public", "Documents", "Steam", "RUNE", "668580", "achievements.ini");
+    fs.mkdirSync(path.dirname(runeState), { recursive: true });
+    fs.writeFileSync(runeState, "[SteamAchievements]\n");
+    const rune = ach.inferEmulatorSource(runeState);
+    assert.equal(rune.emulator, "rune");
+    assert.equal(rune.appid, "668580");
+    assert.equal(rune.statePath, runeState);
+
+    // Goldberg save file under its AppData folder
+    const gseState = path.join(root, "pfx", "drive_c", "users", "steamuser", "AppData", "Roaming", "GSE Saves", "440", "achievements.json");
+    fs.mkdirSync(path.dirname(gseState), { recursive: true });
+    fs.writeFileSync(gseState, "{}");
+    const gse = ach.inferEmulatorSource(gseState);
+    assert.equal(gse.emulator, "gse");
+    assert.equal(gse.appid, "440");
+    assert.equal(gse.statePath, gseState);
+
+    // ColdClientLoader.ini and a steam_settings folder
+    const cclDir = path.join(root, "Game");
+    fs.mkdirSync(cclDir, { recursive: true });
+    const ccl = path.join(cclDir, "ColdClientLoader.ini");
+    fs.writeFileSync(ccl, "[SteamClient]\nAppId=1593500\n");
+    assert.equal(ach.inferEmulatorSource(ccl).emulator, "goldberg");
+    assert.equal(ach.inferEmulatorSource(ccl).appid, "1593500");
+    const settings = path.join(cclDir, "steam_settings");
+    fs.mkdirSync(settings, { recursive: true });
+    fs.writeFileSync(path.join(settings, "steam_appid.txt"), "1234560\n");
+    const settingsInfo = ach.inferEmulatorSource(settings);
+    assert.equal(settingsInfo.emulator, "goldberg");
+    assert.equal(settingsInfo.appid, "1234560");
+
+    // a random file infers nothing
+    const random = path.join(root, "notes.txt");
+    fs.writeFileSync(random, "hello");
+    const unknown = ach.inferEmulatorSource(random);
+    assert.equal(unknown.emulator, "");
+    assert.equal(unknown.appid, "");
+    assert.equal(unknown.statePath, "");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -12522,3 +12522,9 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
 }
 .gb-override .gb-actions { margin-top: 2px; }
 @media (max-width: 520px) { .gb-override-row { grid-template-columns: minmax(0, 1fr); } }
+
+/* Emulator override: path field + native Browse file / Folder pickers */
+.gb-override-pathrow { display: flex; align-items: center; gap: 8px; }
+.gb-override-pathrow input[type="text"] { flex: 1 1 auto; min-width: 0; }
+.gb-override-pathrow .btn { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 520px) { .gb-override-pathrow { flex-wrap: wrap; } .gb-override-pathrow input[type="text"] { flex-basis: 100%; } }
