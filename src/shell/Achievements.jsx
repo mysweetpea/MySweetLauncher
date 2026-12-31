@@ -955,7 +955,7 @@ function AchievementModal({ initial, saving, error, onSave, onClose }) {
               <span>Notes <span className="ach-field-opt">(only visible to you)</span></span>
               <textarea rows={2} maxLength={600} data-testid="achf-notes" placeholder="Personal notes" value={form.notes} onChange={event => set("notes", event.target.value)} />
             </label>
-            <div className="ach-form-sec" aria-hidden="true">Classification</div>
+            <h3 className="ach-form-sec">Classification</h3>
             <label className="field">
               <span>Category</span>
               <input list="ach-category-list" data-testid="achf-category" maxLength={80} spellCheck={false} placeholder="e.g. Base" value={form.category} onChange={event => set("category", event.target.value)} />
@@ -1035,7 +1035,7 @@ function AchievementModal({ initial, saving, error, onSave, onClose }) {
               <span>Points</span>
               <input type="number" inputMode="numeric" min="0" step="1" data-testid="achf-points" value={form.points} onChange={event => set("points", event.target.value)} />
             </label>
-            <div className="ach-form-sec" aria-hidden="true">Progress</div>
+            <h3 className="ach-form-sec">Progress</h3>
             <div className="ach-form-trio">
               <label className="field">
                 <span>Current progress</span>
@@ -1050,7 +1050,7 @@ function AchievementModal({ initial, saving, error, onSave, onClose }) {
                 <input type="number" inputMode="numeric" min="0" step="1" data-testid="achf-progress-max" value={form.progressMax} onChange={event => set("progressMax", event.target.value)} />
               </label>
             </div>
-            <div className="ach-form-sec" aria-hidden="true">Artwork and visibility</div>
+            <h3 className="ach-form-sec">Artwork and visibility</h3>
             <label className="field">
               <span>Locked icon URL</span>
               <input data-testid="achf-icon-locked" maxLength={500} spellCheck={false} value={form.iconLocked} onChange={event => set("iconLocked", event.target.value)} />
@@ -1166,7 +1166,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     const close = () => {
       const menuNode = rowMenuRef.current;
       if (menuNode && menuNode.contains(document.activeElement) && rowMenuTriggerRef.current) {
-        rowMenuTriggerRef.current.focus();
+        rowMenuTriggerRef.current.focus({ preventScroll: true });
       }
       setMenu(null);
     };
@@ -1203,20 +1203,23 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
       const first = rowMenuRef.current?.querySelector("button:not(:disabled)");
       if (first) first.focus();
     });
-    const onScroll = () => {
+    const onScroll = event => {
+      const menuNode = rowMenuRef.current;
+      if (menuNode && event.target instanceof Node && menuNode.contains(event.target)) return;
       if (performance.now() - menuOpenedAtRef.current < 200) return;
-      close();
+      setMenu(null); // scroll/resize close must not scroll page back to the trigger
     };
     window.addEventListener("pointerdown", onPointer, true);
     window.addEventListener("keydown", onKey, true);
+    const onResize = () => setMenu(null);
     window.addEventListener("scroll", onScroll, true);
-    window.addEventListener("resize", close);
+    window.addEventListener("resize", onResize);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("pointerdown", onPointer, true);
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("scroll", onScroll, true);
-      window.removeEventListener("resize", close);
+      window.removeEventListener("resize", onResize);
     };
   }, [menu]);
 
@@ -1504,7 +1507,8 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     rarityFilter !== "all" ||
     (hasTrophyTypes && trophyFilter !== "all") ||
     categoryFilter !== "all" ||
-    sortBy !== "custom";
+    sortBy !== "custom" ||
+    showFiltered;
   const resetFilters = () => {
     setFilter("all");
     setQuery("");
@@ -1512,6 +1516,15 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     setTrophyFilter("all");
     setCategoryFilter("all");
     setSortBy("custom");
+    setShowFiltered(false);
+  };
+  const closeManageMenuAndRefocus = () => {
+    if (manageBtnRef.current) manageBtnRef.current.focus({ preventScroll: true });
+    setManageOpen(false);
+  };
+  const closeRowMenuAndRefocus = () => {
+    if (rowMenuTriggerRef.current) rowMenuTriggerRef.current.focus({ preventScroll: true });
+    setMenu(null);
   };
   const manageToggle = () => {
     menuOpenedAtRef.current = performance.now();
@@ -1704,9 +1717,8 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
         <div className="ach-row-actions">
           <button
             type="button"
-            className="ach-iconbtn ach-toggle-btn"
+            className={"ach-iconbtn ach-toggle-btn" + (unlocked ? " is-on" : "")}
             aria-label={unlocked ? "Mark locked" : "Mark unlocked"}
-            aria-pressed={unlocked}
             title={unlocked ? "Mark locked" : "Mark unlocked"}
             data-testid="ach-toggle"
             disabled={busy}
@@ -1962,7 +1974,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
                 data-testid="ach-change-steam"
                 disabled={busy}
                 onClick={() => {
-                  setManageOpen(false);
+                  closeManageMenuAndRefocus();
                   setSteamOpen(true);
                 }}
               >
@@ -1975,7 +1987,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
                 role="menuitem"
                 data-testid="ach-view-steam"
                 onClick={() => {
-                  setManageOpen(false);
+                  closeManageMenuAndRefocus();
                   window.electron?.msp?.openExternal?.(`https://steamcommunity.com/stats/${state.appid}/achievements`);
                 }}
               >
@@ -1990,7 +2002,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
                 data-testid="ach-exclude"
                 disabled={busy}
                 onClick={() => {
-                  setManageOpen(false);
+                  closeManageMenuAndRefocus();
                   toggleExcluded();
                 }}
               >
@@ -2005,7 +2017,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
               data-testid="ach-export-csv"
               disabled={busy || counts.total === 0}
               onClick={() => {
-                setManageOpen(false);
+                closeManageMenuAndRefocus();
                 exportCsv();
               }}
             >
@@ -2017,7 +2029,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
               data-testid="ach-import-csv"
               disabled={busy}
               onClick={() => {
-                setManageOpen(false);
+                closeManageMenuAndRefocus();
                 importCsv();
               }}
             >
@@ -2094,7 +2106,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
               disabled={items.findIndex(i => i.apiName === menu.item.apiName) <= 0}
               onClick={() => {
                 move(menu.item, -1);
-                setMenu(null);
+                closeRowMenuAndRefocus();
               }}
             >
               <ArrowUp size={13} aria-hidden="true" /> Move up
@@ -2105,7 +2117,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
               disabled={items.findIndex(i => i.apiName === menu.item.apiName) >= items.length - 1}
               onClick={() => {
                 move(menu.item, 1);
-                setMenu(null);
+                closeRowMenuAndRefocus();
               }}
             >
               <ArrowDown size={13} aria-hidden="true" /> Move down
@@ -2115,7 +2127,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
               role="menuitem"
               onClick={() => {
                 toggleFiltered(menu.item);
-                setMenu(null);
+                closeRowMenuAndRefocus();
               }}
             >
               {menu.item.filtered ? <Eye size={13} aria-hidden="true" /> : <EyeOff size={13} aria-hidden="true" />} {menu.item.filtered ? "Show in list" : "Hide from list"}
@@ -2127,7 +2139,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
                 className="danger"
                 onClick={() => {
                   removeItem(menu.item);
-                  setMenu(null);
+                  closeRowMenuAndRefocus();
                 }}
               >
                 <Trash2 size={13} aria-hidden="true" /> Delete
