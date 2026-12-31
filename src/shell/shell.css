@@ -12857,15 +12857,26 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
 .ach-tab-surface .gda-search-clear:hover { background: color-mix(in srgb, var(--text) 16%, transparent); color: var(--text); }
 .ach-tab-surface .gda-search-clear:active { transform: scale(0.92); }
 .ach-tab-surface .gda-filter-reset {
-  height: 32px; display: inline-flex; align-items: center; gap: 4px; padding: 0 8px;
-  border-radius: 8px; border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
-  color: color-mix(in srgb, var(--accent) 92%, var(--text)); font: inherit; font-size: 12px; font-weight: 600;
-  cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease;
+  padding: 0 8px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  background: transparent;
+  color: color-mix(in srgb, var(--text) 68%, transparent);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+  border-color: transparent;
 }
 .ach-tab-surface .gda-filter-reset:hover {
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
-  border-color: color-mix(in srgb, var(--accent) 44%, transparent);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  border-color: transparent;
+  color: var(--text);
 }
 .ach-tab-surface .gda-filter-reset:active { transform: scale(0.97); }
 
@@ -13130,15 +13141,22 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
 /* ---- Add / Edit achievement modal (portalled) ---- */
 .modal-backdrop.ach-modal-backdrop { animation: gdaFadeIn 150ms ease-out backwards; }
 .ach-modal-backdrop .ach-modal {
-  width: min(660px, 100%); max-height: min(860px, calc(100dvh - 48px)); border-radius: 18px;
+  max-height: min(960px, calc(100dvh - 32px));
+  width: min(660px, 100%);
+  border-radius: 18px;
   border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
   background: var(--surface);
   box-shadow: 0 8px 24px color-mix(in srgb, var(--bg) 62%, transparent), inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent);
   animation: gdaModalIn 230ms cubic-bezier(0.24, 1, 0.4, 1) backwards;
 }
 .ach-modal-backdrop .ach-modal .modal-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 16px 20px 12px; margin: 0; border-bottom: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  padding: 12px 20px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
 }
 .ach-modal-backdrop .ach-modal .modal-head h2 { margin: 0; font-size: 17px; font-weight: 680; letter-spacing: -0.015em; color: var(--text); }
 .ach-modal-backdrop .ach-modal .icon-btn.ach-modal-close {
@@ -13155,19 +13173,34 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   outline: 2px solid color-mix(in srgb, var(--accent) 75%, transparent); outline-offset: 2px;
 }
 .ach-modal-backdrop .ach-modal .ach-form-body {
-  display: flex; flex-wrap: wrap; align-content: flex-start; gap: 12px 12px; padding: 16px 20px 16px;
-  overflow-y: auto; scrollbar-width: auto;
+
+  padding: 12px 20px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 8px 12px;
+  overflow-y: auto;
+  scrollbar-width: auto;
 }
 .ach-modal-backdrop .ach-modal .ach-form-body .field {
-  display: flex; flex-direction: column; gap: 8px; flex: 1 1 calc(50% - 7px); min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 calc(50% - 7px);
+  min-width: 0;
 }
 .ach-modal-backdrop .ach-modal .ach-form-body .field.field-wide { flex-basis: 100%; }
 .ach-modal-backdrop .ach-modal .ach-form-body .field > span { font-size: 12px; font-weight: 600; color: color-mix(in srgb, var(--text) 82%, transparent); }
 .ach-modal-backdrop .ach-modal .ach-field-opt { font-weight: 450; color: color-mix(in srgb, var(--text) 52%, transparent); }
 .ach-modal-backdrop .ach-form-sec {
-  flex: 1 1 100%; margin: 4px 0 -4px; padding-top: 12px;
+  padding-top: 8px;
+  margin: 0;
+  flex: 1 1 100%;
   border-top: 1px solid color-mix(in srgb, var(--text) 13%, transparent);
-  font-size: 13px; font-weight: 680; color: color-mix(in srgb, var(--text) 92%, transparent); letter-spacing: 0;
+  font-size: 13px;
+  font-weight: 680;
+  color: color-mix(in srgb, var(--text) 92%, transparent);
+  letter-spacing: 0;
 }
 .ach-modal-backdrop .ach-modal .ach-form-body .field input,
 .ach-modal-backdrop .ach-modal .ach-form-body .field textarea,
@@ -13179,7 +13212,11 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   box-shadow: none; transition: border-color 130ms ease, background-color 130ms ease;
 }
 .ach-modal-backdrop .ach-modal .ach-form-body .field textarea {
-  height: auto; min-height: 52px; padding: 8px 12px; line-height: 1.45; resize: none;
+  padding: 8px 12px;
+  height: auto;
+  min-height: 58px;
+  line-height: 1.45;
+  resize: vertical;
 }
 .ach-modal-backdrop .ach-modal .ach-form-body .field .msp-select-btn { display: flex; align-items: center; justify-content: space-between; text-align: left; cursor: pointer; }
 .ach-modal-backdrop .ach-modal .ach-form-body .field input::placeholder,
@@ -13202,11 +13239,21 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
 }
 .ach-modal-backdrop .ach-modal .ach-flag {
-  display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%;
-  padding: 8px 12px; border-radius: 12px; font-size: 12.5px; font-weight: 550; line-height: 1.3;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  border-radius: 12px;
+  font-size: 12.5px;
+  font-weight: 550;
+  line-height: 1.3;
   border: 1px solid color-mix(in srgb, var(--text) 11%, transparent);
   background: color-mix(in srgb, var(--text) 3%, transparent);
-  color: color-mix(in srgb, var(--text) 80%, transparent); text-align: left; cursor: pointer;
+  color: color-mix(in srgb, var(--text) 80%, transparent);
+  text-align: left;
+  cursor: pointer;
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 .ach-modal-backdrop .ach-modal .ach-flag:hover { background: color-mix(in srgb, var(--text) 6%, transparent); border-color: color-mix(in srgb, var(--text) 22%, transparent); color: var(--text); }
@@ -13230,8 +13277,14 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
 .ach-modal-backdrop .ach-modal .ach-flag.on .ach-flag-dot { background: var(--accent); border: 0; }
 .ach-modal-backdrop .ach-modal .ach-flag.on .ach-flag-dot::after { transform: translateX(11px); background: var(--accent-ink); }
 .ach-modal-backdrop .ach-modal .ach-modal-foot {
-  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px;
-  margin: 0; padding: 12px 20px 16px; border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  padding: 12px 20px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
 }
 .ach-modal-backdrop .ach-modal .ach-modal-foot-hint {
   margin-right: auto; font-size: 12px; color: color-mix(in srgb, var(--text) 68%, transparent);
@@ -13286,7 +13339,10 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   border-color: color-mix(in srgb, var(--accent) 58%, transparent);
   color: color-mix(in srgb, var(--accent) 96%, var(--text));
 }
-.ach-tab-surface .gb-card .gb-head .gb-head-actions { margin: 0 0 0 auto; padding: 0; }
+.ach-tab-surface .gb-card .gb-head .gb-head-actions {
+  padding: 0;
+  margin: 0 0 0 auto;
+}
 
 
 .ach-tab-surface .ach-detail .ach-iconbtn.ach-toggle-btn:disabled {
@@ -13300,13 +13356,6 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   color: color-mix(in srgb, var(--wz-ok) 95%, var(--text));
 }
 .ach-tab-surface .ach-detail .ach-iconbtn { color: color-mix(in srgb, var(--text) 76%, transparent); }
-.ach-tab-surface .gda-filter-reset {
-  background: transparent; border-color: transparent; color: color-mix(in srgb, var(--text) 68%, transparent);
-}
-.ach-tab-surface .gda-filter-reset:hover {
-  background: color-mix(in srgb, var(--text) 7%, transparent);
-  border-color: transparent; color: var(--text);
-}
 .ach-tab-surface .ach-detail .gda-actions .btn.gda-manage-btn[aria-expanded="true"]:not(:disabled) {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   border-color: color-mix(in srgb, var(--accent) 40%, transparent);
@@ -13315,14 +13364,6 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
 .gd-menu.ach-menu.ach-manage-menu { width: 228px; min-width: 228px; }
 
 .modal-backdrop.ach-modal-backdrop { align-items: center; justify-content: center; padding: 24px; }
-.ach-modal-backdrop .ach-modal .ach-form-body { gap: 8px 12px; padding: 16px 20px 20px; }
-.ach-modal-backdrop .ach-modal .ach-form-body .field { gap: 4px; }
-.ach-modal-backdrop .ach-form-sec {
-  flex: 1 1 100%; margin: 4px 0 -4px; padding-top: 8px;
-  border-top: 1px solid color-mix(in srgb, var(--text) 13%, transparent);
-  font-size: 13px; font-weight: 680; color: color-mix(in srgb, var(--text) 92%, transparent); letter-spacing: 0;
-}
-.ach-modal-backdrop .ach-modal .ach-form-body .field textarea { height: auto; min-height: 52px; padding: 8px 12px; line-height: 1.45; resize: vertical; }
 .ach-modal-backdrop .ach-modal .ach-form-body::-webkit-scrollbar { -webkit-appearance: none; width: 8px; height: 8px; }
 .ach-modal-backdrop .ach-modal .ach-form-body::-webkit-scrollbar-track { -webkit-appearance: none; background: transparent; border: 0; }
 .ach-modal-backdrop .ach-modal .ach-form-body::-webkit-scrollbar-thumb {
@@ -13339,7 +13380,6 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
 }
 .ach-tab-surface .ach-detail .ach-rarity-chip .ach-rarity-name { overflow: hidden; text-overflow: ellipsis; }
 .ach-tab-surface .ach-detail .ach-rarity-chip.tone-common::before { opacity: 0.4; }
-.ach-modal-backdrop .ach-modal .ach-form-body { padding-bottom: 24px; }
 .ach-modal-backdrop .ach-modal .ach-form-body::-webkit-scrollbar-button:vertical:start:decrement,
 .ach-modal-backdrop .ach-modal .ach-form-body::-webkit-scrollbar-button:vertical:end:increment,
 .ach-modal-backdrop .ach-modal .ach-form-body::-webkit-scrollbar-button:vertical:start:increment,
@@ -13348,13 +13388,6 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
 }
 
 
-.ach-modal-backdrop .ach-modal { max-height: min(960px, calc(100dvh - 32px)); }
-.ach-modal-backdrop .ach-modal .modal-head { padding: 12px 20px; }
-.ach-modal-backdrop .ach-modal .ach-modal-foot { padding: 12px 20px; }
-.ach-modal-backdrop .ach-modal .ach-form-body { padding: 12px 20px 16px; }
-.ach-modal-backdrop .ach-modal .ach-form-body .field textarea { height: auto; min-height: 58px; }
-.ach-modal-backdrop .ach-form-sec { margin: 0; padding-top: 8px; }
-.ach-modal-backdrop .ach-modal .ach-flag { padding: 8px 12px; }
 
 
 @media (max-width: 640px) {
@@ -13362,7 +13395,6 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   .ach-modal-backdrop .ach-modal .ach-form-trio { grid-template-columns: minmax(0, 1fr); }
   .ach-modal-backdrop .ach-modal .ach-form-trio .field { flex-basis: auto; }
 }
-.ach-modal-backdrop .ach-modal .ach-form-body { gap: 8px 12px; }
 .gb-override-status-msg { margin: 4px 0 0; }
 .gb-override-warn { margin: 4px 0 0; color: color-mix(in srgb, var(--accent) 88%, var(--text)); }
 
@@ -13401,6 +13433,34 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   .ach-tab-surface .ach-detail .gda-search { width: 100%; margin-left: 0; }
   .ach-tab-surface .ach-detail .gda-search input { flex: 1 1 auto; width: auto; }
 }
+
+/* Narrow containers reflow rows to two lines so More/Mark actions can never be clipped.
+   PlayniteDetail panel (no sidebar): below 1080px viewport. Sidebar route (/library/:id): below 1280px viewport. */
+@media (max-width: 1080px) {
+  .gd-panel.ach-tab-surface .ach-detail .ach-row {
+    grid-template-columns: 44px minmax(0, 1fr) auto; column-gap: 12px;
+  }
+  .gd-panel.ach-tab-surface .ach-detail .ach-icon { width: 44px; height: 44px; }
+  .gd-panel.ach-tab-surface .ach-detail .ach-row-side {
+    grid-column: 2 / 3; grid-row: 2; justify-content: flex-start; text-align: left; flex-wrap: wrap;
+  }
+  .gd-panel.ach-tab-surface .ach-detail .ach-row-actions {
+    grid-column: 3; grid-row: 1 / span 2; align-self: center; width: auto; flex: 0 0 auto;
+  }
+}
+@media (max-width: 1280px) {
+  .detail-section.ach-tab-surface .ach-detail .ach-row {
+    grid-template-columns: 44px minmax(0, 1fr) auto; column-gap: 12px;
+  }
+  .detail-section.ach-tab-surface .ach-detail .ach-icon { width: 44px; height: 44px; }
+  .detail-section.ach-tab-surface .ach-detail .ach-row-side {
+    grid-column: 2 / 3; grid-row: 2; justify-content: flex-start; text-align: left; flex-wrap: wrap;
+  }
+  .detail-section.ach-tab-surface .ach-detail .ach-row-actions {
+    grid-column: 3; grid-row: 1 / span 2; align-self: center; width: auto; flex: 0 0 auto;
+  }
+}
+
 @media (max-width: 640px) {
   .ach-modal-backdrop .ach-modal .ach-form-flags { grid-template-columns: 1fr; }
   .ach-modal-backdrop .ach-modal .ach-modal-foot-hint { flex-basis: 100%; }

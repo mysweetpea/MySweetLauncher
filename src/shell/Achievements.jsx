@@ -1120,6 +1120,9 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
   const [managePos, setManagePos] = useState({ x: 0, y: 0 });
   const manageBtnRef = useRef(null);
   const manageMenuRef = useRef(null);
+  const rowMenuRef = useRef(null);
+  const rowMenuTriggerRef = useRef(null);
+  const menuOpenedAtRef = useRef(0);
   const filtersRef = useRef(null);
   const [segInd, setSegInd] = useState({ x: 0, w: 0, ready: false });
   const [badShots, setBadShots] = useState({});
@@ -1156,28 +1159,63 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     setCollapsed({});
   }, [gameId]);
 
-  // close the row menu on outside press / Escape / scroll / resize
+  // close the row menu on outside press / Escape / Tab / scroll / resize, keeping focus sane
   useEffect(() => {
     if (!menu) return undefined;
-    const close = () => setMenu(null);
+    // return focus to the row's More button whenever focus is currently inside the portalled menu
+    const close = () => {
+      const menuNode = rowMenuRef.current;
+      if (menuNode && menuNode.contains(document.activeElement) && rowMenuTriggerRef.current) {
+        rowMenuTriggerRef.current.focus();
+      }
+      setMenu(null);
+    };
     const onPointer = event => {
       if (event.target.closest?.(".ach-menu")) return;
-      close();
+      setMenu(null); // outside click focuses the clicked target itself — don't pull focus back
     };
     const onKey = event => {
+      const menuNode = rowMenuRef.current;
+      if (!menuNode) return;
       if (event.key === "Escape") {
         event.stopPropagation();
         close();
+        return;
       }
+      if (event.key === "Tab") {
+        close();
+        return; // close() already focused trigger, so native Tab continues from the row's More button
+      }
+      const focusInMenu = menuNode.contains(document.activeElement) || document.activeElement === rowMenuTriggerRef.current;
+      if ((event.key === "ArrowDown" || event.key === "ArrowUp") && focusInMenu) {
+        const opts = Array.from(menuNode.querySelectorAll("button:not(:disabled)"));
+        if (!opts.length) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const idx = opts.indexOf(document.activeElement);
+        let next = 0;
+        if (event.key === "ArrowDown") next = (idx + 1) % opts.length;
+        else next = idx <= 0 ? opts.length - 1 : idx - 1;
+        opts[next].focus();
+      }
+    };
+    const raf = requestAnimationFrame(() => {
+      const first = rowMenuRef.current?.querySelector("button:not(:disabled)");
+      if (first) first.focus();
+    });
+    const onScroll = () => {
+      if (performance.now() - menuOpenedAtRef.current < 200) return;
+      close();
     };
     window.addEventListener("pointerdown", onPointer, true);
     window.addEventListener("keydown", onKey, true);
-    window.addEventListener("scroll", close, true);
+    window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", close);
     return () => {
+      cancelAnimationFrame(raf);
       window.removeEventListener("pointerdown", onPointer, true);
       window.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", close);
     };
   }, [menu]);
@@ -1204,6 +1242,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
         return;
       }
       if (event.key === "Tab") {
+        if (manageBtnRef.current) manageBtnRef.current.focus();
         setManageOpen(false);
         return;
       }
@@ -1221,6 +1260,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
       }
     };
     const onScroll = event => {
+      if (event.type === "scroll" && performance.now() - menuOpenedAtRef.current < 200) return;
       const menuNode = manageMenuRef.current;
       if (menuNode && event.target instanceof Node && menuNode.contains(event.target)) return;
       setManageOpen(false);
@@ -1382,6 +1422,8 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
   };
 
   const openRowMenu = (event, item) => {
+    rowMenuTriggerRef.current = event.currentTarget;
+    menuOpenedAtRef.current = performance.now();
     const rect = event.currentTarget.getBoundingClientRect();
     const width = 208;
     const height = item.origin === "manual" ? 200 : 166;
@@ -1472,6 +1514,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     setSortBy("custom");
   };
   const manageToggle = () => {
+    menuOpenedAtRef.current = performance.now();
     if (manageOpen) {
       setManageOpen(false);
       return;
@@ -2022,7 +2065,17 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
         )}
       {menu &&
         createPortal(
-          <div className="ach-menu gd-menu" style={{ left: menu.x, top: menu.y, width: 208 }} data-testid="ach-menu">
+          <div
+            ref={rowMenuRef}
+            className="ach-menu gd-menu"
+            role="menu"
+            aria-label="Achievement actions"
+            style={{ left: menu.x, top: menu.y, width: 208 }}
+            data-testid="ach-menu"
+            onBlur={event => {
+              if (!event.currentTarget.contains(event.relatedTarget) && event.relatedTarget !== rowMenuTriggerRef.current) setMenu(null);
+            }}
+          >
             <button
               type="button"
               role="menuitem"
@@ -2037,6 +2090,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
             </button>
             <button
               type="button"
+              role="menuitem"
               disabled={items.findIndex(i => i.apiName === menu.item.apiName) <= 0}
               onClick={() => {
                 move(menu.item, -1);
@@ -2047,6 +2101,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
             </button>
             <button
               type="button"
+              role="menuitem"
               disabled={items.findIndex(i => i.apiName === menu.item.apiName) >= items.length - 1}
               onClick={() => {
                 move(menu.item, 1);
@@ -2057,6 +2112,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
             </button>
             <button
               type="button"
+              role="menuitem"
               onClick={() => {
                 toggleFiltered(menu.item);
                 setMenu(null);
@@ -2067,6 +2123,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
             {menu.item.origin === "manual" && (
               <button
                 type="button"
+                role="menuitem"
                 className="danger"
                 onClick={() => {
                   removeItem(menu.item);

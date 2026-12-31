@@ -863,6 +863,13 @@ async function main() {
   await page.evaluate(() => window.dispatchEvent(new Event("resize")));
   await page.waitForFunction(() => !document.querySelector('[data-testid="ach-manage-menu"]'), null, { timeout: 4000 });
 
+  // Tab from inside Manage menu closes it and continues native Tab order from its trigger
+  await page.locator('[data-testid="ach-manage-btn"]').click();
+  await page.waitForFunction(() => document.activeElement?.closest('[data-testid="ach-manage-menu"]'), null, { timeout: 4000 });
+  await page.keyboard.press("Tab");
+  await page.waitForFunction(() => !document.querySelector('[data-testid="ach-manage-menu"]'), null, { timeout: 4000 });
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-testid")), "ach-filter-all", "Tab from Manage menu lands on next control after trigger (not body top)");
+
   const segRectX = () => page.evaluate(() => {
     const el = document.querySelector('[data-testid="gd-ach-panel"] .ach-filter-ind');
     return el ? el.getBoundingClientRect().x : 0;
@@ -910,6 +917,16 @@ async function main() {
   assert.ok((await page.inputValue('[data-testid="achf-name"]')).length > 0, "row menu Edit prefills the achievement name");
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => !document.querySelector('[data-testid="ach-modal"]'), null, { timeout: 4000 });
+
+  await page.locator('[data-testid="ach-row"] [data-testid="ach-menu-btn"]').first().click();
+  await page.waitForSelector('[data-testid="ach-menu"]', { state: "visible", timeout: 4000 });
+  await page.waitForFunction(() => document.activeElement?.closest('[data-testid="ach-menu"]'), null, { timeout: 4000 });
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-testid")), "ach-edit", "opening row menu focuses its first menu item");
+  await page.keyboard.press("ArrowDown");
+  assert.notEqual(await page.evaluate(() => document.activeElement?.getAttribute("data-testid")), "ach-edit", "ArrowDown moves focus within row menu");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector('[data-testid="ach-menu"]'), null, { timeout: 4000 });
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-testid")), "ach-menu-btn", "Escape from row menu returns focus to its trigger");
 
   // reviews tab
   await page.locator('[data-testid="pnd-tab-reviews"]').click();
