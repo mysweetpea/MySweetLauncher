@@ -19,7 +19,8 @@ const { driveCsOf, isInsideDir } = require("./prefixPaths");
 const MAX_SCAN_DIRS = 400;
 const RAZOR_TAG_SCAN_BYTES = 1024 * 1024;
 const RAZOR_STEAM_DLL_SCAN_BYTES = 2 * 1024 * 1024;
-const MAX_SCAN_DEPTH = 4;
+// Electron Steamworks packages sit 6 levels deep: resources/app.asar.unpacked/node_modules/steamworks.js/dist/win64
+const MAX_SCAN_DEPTH = 8;
 const UE_PROBE_MAX_LIFT = 4;
 const SPACEWAR_APPID = "480";
 const EMU_CONFIG_FILES = ["OnlineFix.ini", "steam_emu.ini", "valve.ini", "ALI213.ini", "hlm.ini", "ds.ini", "SteamConfig.ini"];
@@ -836,7 +837,8 @@ function detectEmulator(appDir, extraDirs = []) {
       if (entry.isDirectory()) {
         if (lower === "steam_settings") {
           mark("goldbergSettings", goldbergSettingsAppid(full), "goldberg");
-        } else if (depth < MAX_SCAN_DEPTH && lower !== "drive_c" && lower !== "pfx") {
+        } else if (depth < MAX_SCAN_DEPTH && lower !== "drive_c" && lower !== "pfx" && lower !== "engine") {
+          // UE Engine trees are handled by probeUeSteamworks (enforces steam_api(64).dll beside markers)
           queue.push({ dir: full, depth: depth + 1 });
         }
         continue;

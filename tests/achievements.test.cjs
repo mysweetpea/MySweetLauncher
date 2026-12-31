@@ -1342,3 +1342,29 @@ test("achievements: SKIDROW (steam_32.dll + steam_api.ini [GameSettings]) detect
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test("achievements: Electron steamworks.js deep node_modules layout detected at depth 6 (Happy Wheels)", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-electron-steam-"));
+  try {
+    const win64 = path.join(dir, "resources", "app.asar.unpacked", "node_modules", "steamworks.js", "dist", "win64");
+    fs.mkdirSync(path.join(win64, "steam_settings"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "Happy Wheels.exe"), "MZ");
+    fs.writeFileSync(path.join(win64, "steam_api64.dll"), Buffer.from("MZ steam_api64 steamworks", "latin1"));
+    fs.writeFileSync(path.join(win64, "steam_settings", "steam_appid.txt"), "4705510\n");
+    // noisy sibling asset tree at depth 4-5 should not prevent finding it within the 400-dir budget
+    for (let i = 0; i < 40; i++) fs.mkdirSync(path.join(dir, "resources", "webroot", `assets-${i}`, "animate", `c${i}`), { recursive: true });
+
+    assert.deepEqual(ach.detectEmulator(dir, []), { appid: "4705510", emulator: "goldberg" });
+    assert.deepEqual(ach.detectEmulator(dir, [path.join(dir, "resources")]), { appid: "4705510", emulator: "goldberg" });
+
+    // still bounded: emulator markers deeper than MAX_SCAN_DEPTH=8 from root are not crawled blindly
+    const deepRoot = path.join(dir, "only-deep-probe");
+    const tooDeep = path.join(deepRoot, "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9", "online");
+    fs.mkdirSync(tooDeep, { recursive: true });
+    fs.writeFileSync(path.join(tooDeep, "OnlineFix.ini"), "[Main]\nRealAppId=12345\n");
+    assert.equal(ach.detectEmulator(deepRoot, []), null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
