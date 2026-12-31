@@ -1364,6 +1364,14 @@ test("achievements: Electron steamworks.js deep node_modules layout detected at 
     fs.mkdirSync(tooDeep, { recursive: true });
     fs.writeFileSync(path.join(tooDeep, "OnlineFix.ini"), "[Main]\nRealAppId=12345\n");
     assert.equal(ach.detectEmulator(deepRoot, []), null);
+
+    // nested non-root Engine folder is still covered by BFS (probeUeSteamworks only probes scan roots)
+    const nestedRoot = path.join(dir, "nested-proj");
+    const nestedWin = path.join(nestedRoot, "Project", "Engine", "Binaries", "ThirdParty", "Steamworks", "Steamv157", "Win64");
+    fs.mkdirSync(path.join(nestedWin, "steam_settings"), { recursive: true });
+    fs.writeFileSync(path.join(nestedWin, "steam_api64.dll"), "MZ");
+    fs.writeFileSync(path.join(nestedWin, "steam_settings", "steam_appid.txt"), "777777\n");
+    assert.deepEqual(ach.detectEmulator(nestedRoot, []), { appid: "777777", emulator: "goldberg" });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

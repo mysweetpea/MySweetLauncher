@@ -837,8 +837,8 @@ function detectEmulator(appDir, extraDirs = []) {
       if (entry.isDirectory()) {
         if (lower === "steam_settings") {
           mark("goldbergSettings", goldbergSettingsAppid(full), "goldberg");
-        } else if (depth < MAX_SCAN_DEPTH && lower !== "drive_c" && lower !== "pfx" && lower !== "engine") {
-          // UE Engine trees are handled by probeUeSteamworks (enforces steam_api(64).dll beside markers)
+        } else if (depth < MAX_SCAN_DEPTH && lower !== "drive_c" && lower !== "pfx" && !(depth === 0 && lower === "engine")) {
+          // Only a scan root's top-level Engine tree is handled by probeUeSteamworks (enforces steam_api(64).dll)
           queue.push({ dir: full, depth: depth + 1 });
         }
         continue;
