@@ -735,16 +735,18 @@ export default function LibraryHub({
   // frames, so a single assignment can clamp to 0 → retry until it sticks)
   useEffect(() => {
     const scroller = scrollRef.current;
+    let rafId = 0;
+    let cancelled = false;
     if (scroller) {
       scroller.scrollTop = restoreScrollTop || 0;
       if (restoreScrollTop > 0) {
         let tries = 0;
         const apply = () => {
-          if (scrollRef.current !== scroller) return;
+          if (cancelled || scrollRef.current !== scroller) return;
           scroller.scrollTop = restoreScrollTop;
           if (Math.abs(scroller.scrollTop - restoreScrollTop) > 2 && tries < 20) {
             tries += 1;
-            requestAnimationFrame(apply);
+            rafId = requestAnimationFrame(apply);
           }
         };
         apply();
@@ -755,6 +757,10 @@ export default function LibraryHub({
     onStoreFilterChange?.("all");
     setLocalStoreQuery("");
     onStoreQueryChange?.("");
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewKey]);
 
@@ -819,19 +825,24 @@ export default function LibraryHub({
       ? 0
       : Math.max(COLLECTION_CYCLE_MIN_SEC, Number(collectionCycleSec) || COLLECTION_CYCLE_DEFAULT_SEC) * 1000;
   const hasSavedOrder = key => Array.isArray(gameOrder[key]) && gameOrder[key].length > 0;
-  // Left-click a collection card: expand its games inline under the row; right-click opens it.
-  const [peekKey, setPeekKey] = useState(() => initialPeekKey || null);
-  const togglePeek = key => {
-    setPeekKey(prev => (prev === key ? null : key));
-    if (!key) return;
-    // looking inside the inline tray counts as opening that collection for its "N new" badge
+  // Looking inside a collection (inline or full view) clears its own "N new" badge only.
+  const markSeenForKey = key => {
+    if (!key || key === "all") return;
     if (key.startsWith("smart:")) {
       const smart = smartViews.find(item => item.id === key.slice("smart:".length));
       if (smart) markCollectionSeen(key, smart.games.map(game => game.id));
-    } else if (key !== "all") {
+    } else {
       const found = collectionByKey(hub, key);
       if (found) markCollectionSeen(key, found.games.map(game => game.id));
     }
+  };
+  // Left-click a collection card: expand its games inline under the row; right-click opens it.
+  const [peekKey, setPeekKey] = useState(() => initialPeekKey || null);
+  const skipRevealRef = useRef(initialPeekKey != null);
+  const togglePeek = key => {
+    const closing = peekKey === key;
+    setPeekKey(closing ? null : key);
+    if (!closing) markSeenForKey(key);
   };
   useEffect(() => {
     onPeekChange?.(peekKey);
@@ -937,16 +948,8 @@ export default function LibraryHub({
   // Opening a collection clears its own badge only — the same game in another collection stays marked there.
   function openView(next) {
     setPeekKey(null);
-    const clear = (key, games) => {
-      if (key && Array.isArray(games)) markCollectionSeen(key, games.map(game => game.id));
-    };
-    if (next && next.kind === "collection" && next.key && next.key !== "all") {
-      const found = collectionByKey(hub, next.key);
-      if (found) clear(next.key, found.games);
-    } else if (next && next.kind === "smart" && next.id) {
-      const smart = smartViews.find(item => item.id === next.id);
-      if (smart) clear(`smart:${smart.id}`, smart.games);
-    }
+    if (next && next.kind === "collection") markSeenForKey(next.key);
+    else if (next && next.kind === "smart" && next.id) markSeenForKey(`smart:${next.id}`);
     onView(next);
   }
 
@@ -1411,6 +1414,11 @@ export default function LibraryHub({
   }, [inlineOpen]);
   useEffect(() => {
     if (!peekKey) return undefined;
+    // a tray restored after closing a detail is already where the user left it — don't yank the scroll
+    if (skipRevealRef.current) {
+      skipRevealRef.current = false;
+      return undefined;
+    }
     const raf = requestAnimationFrame(() => {
       const scroller = scrollRef.current;
       const panel = scroller?.querySelector(".hub-inline-view");

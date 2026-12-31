@@ -5,7 +5,8 @@
  * A collection card shows "N new" for games it contains that are still unseen for that collection;
  * opening the collection marks them seen there only (other collections keep their own badge).
  */
-const KEY = "msp:newMarks:v1";
+export const NEW_MARKS_KEY = "msp:newMarks:v1";
+const KEY = NEW_MARKS_KEY;
 export const NEW_MARKS_EVENT = "msp:new-marks";
 const MAX_GAMES = 200;
 

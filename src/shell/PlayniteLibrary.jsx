@@ -93,8 +93,6 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
   const [storeQuery, setStoreQuery] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const hubScrollRef = useRef({ top: 0, section: "" });
-  const hubSectionRef = useRef(section);
-  hubSectionRef.current = section;
   const prevSelectedRef = useRef("");
   const peekRef = useRef(null);
   // Remember how far down the hub was scrolled (LibraryHub reports its .hub-scroll offset) and
@@ -168,8 +166,10 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
     setTip(null);
     setStoreFilter("all");
     setStoreQuery("");
-    peekRef.current = null;
   }
+  useEffect(() => {
+    peekRef.current = null;
+  }, [section]);
   useEffect(() => () => refreshAbortRef.current?.abort(), []);
   useEffect(() => {
     setRefreshNotice(getLibraryNotice());
@@ -1064,7 +1064,7 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
               storeQuery={storeQuery}
               onStoreQueryChange={setStoreQuery}
               onScrollTop={top => {
-                hubScrollRef.current = { top, section: hubSectionRef.current };
+                hubScrollRef.current = { top, section };
               }}
               restoreScrollTop={restoreScrollTop}
               initialPeekKey={peekRef.current}
