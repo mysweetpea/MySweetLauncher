@@ -94,23 +94,10 @@ function resolveBoundAppid(db, gameId) {
   return "";
 }
 
-/** Real emulator families a user may pin in an override (synthetic ids like "manual"/"steam" are not). */
-const OVERRIDABLE_EMULATORS = [
-  "goldberg",
-  "gse",
-  "rune",
-  "codex",
-  "cpy",
-  "onlinefix",
-  "empress",
-  "tenoke",
-  "hoodlum",
-  "steam_emu",
-  "uplay_r2",
-  "uplay_r1",
-  "lumaplay",
-  "sovereign",
-];
+/** Synthetic/aggregate ids that are never a real emulator family to pin (derived from EMULATORS). */
+const SYNTHETIC_EMULATORS = new Set(["manual", "linked", "steam", "rpcs3", "unknown"]);
+/** Real emulator families a user may pin in an override. */
+const OVERRIDABLE_EMULATORS = Object.keys(EMULATORS).filter(id => EMULATORS[id].supported && !SYNTHETIC_EMULATORS.has(id));
 
 function isOverridableEmulator(id) {
   return OVERRIDABLE_EMULATORS.includes(String(id || "").toLowerCase());
@@ -189,23 +176,24 @@ function writeEmulatorOverride(db, gameId, override, { homedir = os.homedir(), c
     }
     data.statePath = statePath;
   }
+  // keep the shared appid binding in sync: the pin IS an explicit appid binding for every consumer.
+  // Remember the explicit binding this pin replaces (e.g. a Link appid) so clearing restores it;
+  // a pin-owned binding carries the earlier prevBinding forward instead of nesting.
+  if (data.appid) {
+    const existingRow = db.prepare("SELECT value FROM kv WHERE key = ?").get(bindingKey);
+    const existingBinding = existingRow ? String(existingRow.value || "").trim() : "";
+    const pinOwned = Boolean(previous && previous.appid && existingBinding === previous.appid);
+    let prevBinding = "";
+    if (pinOwned) prevBinding = previous.prevBinding || "";
+    else if (existingBinding) prevBinding = existingBinding;
+    if (prevBinding) data.prevBinding = prevBinding;
+  }
   db.prepare(
     "INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
   ).run(key, JSON.stringify(data));
-  // keep the shared appid binding in sync: the pin IS an explicit appid binding for every consumer.
-  // A new binding invalidates the old appid's fetch clock, so clear meta/attempt like refresh() does.
   if (data.appid) {
-    // remember the binding we overwrite (e.g. a Link appid) so clearing the pin restores it
-    const existingRow = db.prepare("SELECT value FROM kv WHERE key = ?").get(bindingKey);
-    const existingBinding = existingRow ? String(existingRow.value || "").trim() : "";
-    if (existingBinding && existingBinding !== data.appid) data.prevBinding = existingBinding;
-    else if (previous && previous.prevBinding) data.prevBinding = previous.prevBinding;
     upsertBinding(data.appid);
-    // persist the remembered binding with the pin
-    db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(
-      key,
-      JSON.stringify({ emulator: data.emulator, appid: data.appid, prevBinding: data.prevBinding, statePath: data.statePath })
-    );
+    // a new binding invalidates the old appid's fetch clock, so clear meta/attempt like refresh() does
     const changed = !previous || previous.appid !== data.appid;
     if (changed) resetAppidFetchClock(db, gameId);
   } else {

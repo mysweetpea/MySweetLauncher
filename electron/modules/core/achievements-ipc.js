@@ -65,13 +65,14 @@ function appidOverrideKey(gameId) {
 function setAppidOverride(gameId, appid) {
   const clean = String(appid).trim();
   if (!/^[0-9]+$/.test(clean)) throw new Error("Steam appid must be a number");
-  kvSet(appidOverrideKey(gameId), clean);
   const db = msp.getDb();
-  // a stale appid pin would outrank the new binding in buildPlan()/resolveAppid()
+  // a stale appid pin would outrank the new binding in buildPlan()/resolveAppid(); clear it first
+  // so a failure cannot leave the kv binding and the pin disagreeing
   const pinned = ach.readEmulatorOverride(db, gameId);
   if (pinned && pinned.appid && pinned.appid !== clean) {
     ach.writeEmulatorOverride(db, gameId, { emulator: pinned.emulator, statePath: pinned.statePath }, { checkStatePath: false });
   }
+  kvSet(appidOverrideKey(gameId), clean);
   // the schema gate and the auto-refresh clock must follow the new appid, not the old one
   const prev = schemaState.readSchemaState(schemaKv, gameId);
   if (!prev || String(prev.appid || "") !== clean) {

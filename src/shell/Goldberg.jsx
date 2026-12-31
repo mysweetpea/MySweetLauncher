@@ -287,12 +287,12 @@ export function GoldBergCard({ gameId, onChanged }) {
     <div className="gb-override" data-testid="gb-override">
       <p className="gb-override-title">Emulator override</p>
       <p className="muted-text gb-note">{description}</p>
+      {body}
       {status.overrideNeedsAppid && !status.usingLoader && (
         <p className="muted-text gb-note" data-testid="gb-override-needs-appid">
           Add an app id above — a pinned state file is only read once the game has one.
         </p>
       )}
-      {body}
       {ovError && <div className="form-error" data-testid="gb-override-error">{ovError}</div>}
       {ovMessage && <p className="muted-text gb-note" data-testid="gb-override-message">{ovMessage}</p>}
       {actions && <div className="gb-actions">{actions}</div>}
@@ -510,7 +510,7 @@ export function GoldBergCard({ gameId, onChanged }) {
     hint =
       "This release uses the FLT emulator, which doesn't record achievements. Switching to Goldberg runs the game through the Goldberg Steam emulator (no Steam client needed) so the achievement watcher can track unlocks.";
   } else if (emulator && emulator.id !== "unknown" && !emulator.supported) {
-    hint = `Detected the ${emulator.label} emulator${appidNote}, which the achievement watcher can't read — switch to Goldberg to track achievements.`;
+    hint = `${status.override ? "Pinned" : "Detected"} the ${emulator.label} emulator${appidNote}, which the achievement watcher can't read — switch to Goldberg to track achievements.`;
   } else if (emulator && emulator.id === "unknown") {
     hint =
       "Found a Steam app id but no emulator the watcher understands — switch to Goldberg (no Steam client needed) so achievements get tracked.";

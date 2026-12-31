@@ -165,6 +165,12 @@ function assertGateOptions(options) {
     if (!GATE_OPTION_KEYS.has(key)) throw new Error(GATE_OPTIONS_ERROR);
   }
   if (options.loaderActive !== undefined && typeof options.loaderActive !== "boolean") throw new Error(GATE_OPTIONS_ERROR);
+  for (const key of ["overrideEmulator", "detectedEmulator"]) {
+    const value = options[key];
+    if (value !== undefined && value !== "" && value !== false && typeof value !== "string") {
+      throw new Error(`${GATE_OPTIONS_ERROR} (bad ${key})`);
+    }
+  }
 }
 
 function switchGateFamily(options = {}) {
