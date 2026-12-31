@@ -333,7 +333,9 @@ function buildPlan() {
     const homedir = os.homedir();
     const workDir = row.working_dir ? path.resolve(homedir, expandHome(String(row.working_dir), homedir)) : "";
     const exeRaw = row.executable || "";
-    const exePath = exeRaw ? path.resolve(workDir || homedir, expandHome(exeRaw, homedir)) : "";
+    // the "command" runner stores a shell line (e.g. "xdg-open"), not a path — never resolve it
+    const exeLooksLikePath = row.runner !== "command" && (/[\\/]/.test(exeRaw) || /\.exe$/i.test(exeRaw));
+    const exePath = exeRaw && exeLooksLikePath ? path.resolve(workDir || homedir, expandHome(exeRaw, homedir)) : "";
     const appDir = workDir || (exePath ? path.dirname(exePath) : "");
     if (!appDir || !fs.existsSync(appDir)) continue;
     const exeDir = exePath ? path.dirname(exePath) : "";

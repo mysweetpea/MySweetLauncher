@@ -126,14 +126,14 @@ function restorePolicy({ manifest, gameId = "", usingLoader = false }) {
   return { ok: true };
 }
 
-/**
- * What the emulator card may offer for a game: "install" (nothing trackable), "finish-tenoke",
- * "repair" (Goldberg loader with the wrong AppId in its ini) or "already". Blockers carry the
- * reason the switch cannot run yet (payload missing, no Steam appid, Ubisoft emulator).
- */
 const SOVEREIGN_BLOCKER_MESSAGE =
   "This game uses the SOVEREIGN emulator, which records achievements already — switching to Goldberg would stack a second emulator over it.";
 
+/**
+ * What the emulator card may offer for a game: "install" (nothing trackable), "finish-tenoke",
+ * "repair" (Goldberg loader with the wrong AppId in its ini) or "already". Blockers carry the
+ * reason the switch cannot run yet (payload missing, no Steam appid, Ubisoft or SOVEREIGN emulator).
+ */
 function preparePolicy({
   payloadReady = false,
   appid = "",

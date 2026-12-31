@@ -570,7 +570,10 @@ function stateFiles({ prefix, home, appid, gameDir, exeDir, uplayDirs, emulator 
     // working dir may be the game root while the exe (and ini) live deeper (UE Binaries/Win64)
     if (emulator === "sovereign") {
       add(path.join(gameDir, "SOVEREIGN.ini"), "sovereign");
-      if (exeDir && path.resolve(exeDir) !== path.resolve(gameDir)) add(path.join(exeDir, "SOVEREIGN.ini"), "sovereign");
+      if (exeDir && path.resolve(exeDir) !== path.resolve(gameDir)) {
+        const rel = path.relative(path.resolve(gameDir), path.resolve(exeDir));
+        if (!rel.startsWith("..") && !path.isAbsolute(rel)) add(path.join(exeDir, "SOVEREIGN.ini"), "sovereign");
+      }
     }
   }
   if (home && id) {
