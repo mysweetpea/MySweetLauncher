@@ -8,6 +8,7 @@ const { ipcMain } = require("electron");
 const msp = require("./msp");
 const library = require("./library");
 const goldberg = require("./goldberg");
+const achievements = require("./achievements");
 const uplay = require("./uplay");
 const { activeOwnPrefixRoot } = require("./prefixPaths");
 
@@ -21,6 +22,8 @@ function readFileSafe(file) {
 
 /** Steam appid from any place the library already knows it (links, achieved meta, external entry, emulator files). */
 function steamAppidFor(db, game, exeDir) {
+  const override = achievements.readEmulatorOverride(db, game.id);
+  if (override && override.appid) return override.appid;
   for (const link of game.links || []) {
     const match = /\/apps?\/(\d+)/.exec(String(link.url || ""));
     if (match) return match[1];
@@ -34,7 +37,7 @@ function steamAppidFor(db, game, exeDir) {
     .get(game.id);
   if (ext && /^\d+$/.test(String(ext.external_id || ""))) return String(ext.external_id);
   try {
-    const detected = require("./achievements").detectEmulator(exeDir);
+    const detected = achievements.detectEmulator(exeDir);
     if (detected && detected.appid) return detected.appid;
   } catch {
     // ignore
@@ -86,7 +89,6 @@ function status(_event, gameId) {
   // A TENOKE release keeps its own steam_api emulator DLL: the loader alone isn't Goldberg until the swap ran
   const tenokePending = loaderTarget && !goldberg.tenokeSwapped(t.exeDir);
   const usingLoader = loaderTarget && !tenokePending;
-  const achievements = require("./achievements");
   let detected = null;
   try {
     detected = achievements.detectEmulator(t.exeDir);
@@ -112,10 +114,10 @@ function status(_event, gameId) {
   const active = Boolean(emulator && emulator.supported);
   const expectedAppid = steamAppidFor(db, game, t.exeDir);
   const detectedAppid = emulator && emulator.appid ? String(emulator.appid) : detected && detected.appid ? String(detected.appid) : "";
-  const appidMismatch = !override && Boolean(expectedAppid && detectedAppid && expectedAppid !== detectedAppid);
-  const emulatorFamilies = Object.entries(achievements.EMULATORS)
-    .filter(([id, info]) => info.supported && !["manual", "linked", "steam", "rpcs3", "unknown"].includes(id))
-    .map(([id, info]) => ({ id, label: info.label }));
+  const appidMismatch = !(override && override.appid) && Boolean(expectedAppid && detectedAppid && expectedAppid !== detectedAppid);
+  const emulatorFamilies = achievements.emulatorFamilyOptions();
+  // the switch gate follows the family prepare() validates: the detected emulator, else a pinned one
+  const gateFamily = (detected && detected.emulator) || (override && override.emulator) || "";
   const crack =
     detected && (detected.emulator === "flt" || detected.emulator === "tenoke") ? detected.emulator.toUpperCase() : "";
   const manifest = goldberg.readBackupManifest(t.exeDir);
@@ -124,7 +126,7 @@ function status(_event, gameId) {
   const policy = goldberg.preparePolicy({
     payloadReady: payload.ready,
     appid: expectedAppid,
-    emulatorId: emulator && emulator.id ? emulator.id : "",
+    emulatorId: gateFamily,
     usingLoader,
     tenokePending,
     appidMismatch,
@@ -138,7 +140,7 @@ function status(_event, gameId) {
   }
   // renderer gate for the switch: any family the shared blocker table refuses (Ubisoft, SOVEREIGN,
   // OnlineFix) — one source of truth instead of a renderer-side family list
-  const blockedFromSwitch = Boolean(emulator && goldberg.emulatorBlocker(emulator.id));
+  const blockedFromSwitch = Boolean(gateFamily && goldberg.emulatorBlocker(gateFamily));
   return {
     ready: true,
     payload: payload.ready,
@@ -175,14 +177,16 @@ function prepare(_event, gameId) {
   // Goldberg Steam switch — the family list lives in goldberg.emulatorBlocker.
   let detectedNow = null;
   try {
-    detectedNow = require("./achievements").detectEmulator(t.exeDir);
+    detectedNow = achievements.detectEmulator(t.exeDir);
   } catch {
     detectedNow = null;
   }
   // A game already launching through the Goldberg loader (appid repair) keeps the previous
   // emulator's config files, so the family guard only applies to a fresh switch.
   const loaderTarget = path.basename(t.cfg.executable) === goldberg.LOADER;
-  const familyBlocker = goldberg.switchRefusal({ loaderTarget, emulatorId: detectedNow && detectedNow.emulator ? detectedNow.emulator : "" });
+  const overrideNow = achievements.readEmulatorOverride(db, gameId);
+  const gateFamily = (detectedNow && detectedNow.emulator) || (overrideNow && overrideNow.emulator) || "";
+  const familyBlocker = goldberg.switchRefusal({ loaderTarget, emulatorId: gateFamily });
   if (familyBlocker) throw new Error(familyBlocker.message);
   if (gameRunning(t.exeDir)) {
     throw new Error("Close the game first — its files are in use while it is running.");
@@ -191,7 +195,7 @@ function prepare(_event, gameId) {
   if (loaderTarget && goldberg.tenokeSwapped(t.exeDir)) {
     let detectedLoaderAppid = "";
     try {
-      const activeDetected = require("./achievements").detectEmulator(t.exeDir);
+      const activeDetected = achievements.detectEmulator(t.exeDir);
       detectedLoaderAppid = activeDetected && activeDetected.appid ? String(activeDetected.appid) : "";
     } catch {
       detectedLoaderAppid = "";
@@ -404,7 +408,7 @@ function setOverride(_event, gameId, override) {
   const db = msp.getDb();
   const game = library.getGame(db, gameId);
   if (!game) throw new Error("Game not found");
-  require("./achievements").writeEmulatorOverride(db, gameId, override);
+  achievements.writeEmulatorOverride(db, gameId, override);
   try {
     require("./achievements-ipc").tick({ force: true });
   } catch {

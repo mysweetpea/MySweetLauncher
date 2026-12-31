@@ -12,6 +12,7 @@
  */
 
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { driveCsOf, isInsideDir } = require("./prefixPaths");
 
@@ -56,6 +57,33 @@ function emulatorInfo(id) {
 
 const EMULATOR_OVERRIDE_PREFIX = "emulator_override:";
 
+/** Real emulator families a user may pin in an override (synthetic ids like "manual"/"steam" are not). */
+const OVERRIDABLE_EMULATORS = [
+  "goldberg",
+  "gse",
+  "rune",
+  "codex",
+  "cpy",
+  "onlinefix",
+  "empress",
+  "tenoke",
+  "hoodlum",
+  "steam_emu",
+  "uplay_r2",
+  "uplay_r1",
+  "lumaplay",
+  "sovereign",
+];
+
+function isOverridableEmulator(id) {
+  return OVERRIDABLE_EMULATORS.includes(String(id || "").toLowerCase());
+}
+
+/** { id, label } options for the manual emulator picker. */
+function emulatorFamilyOptions() {
+  return OVERRIDABLE_EMULATORS.map(id => ({ id, label: EMULATORS[id].label }));
+}
+
 /**
  * Per-game manual emulator override (kv `emulator_override:<gameId>`): lets the user pin the
  * emulator family, appid, or state file when detection misses an emulator the watcher can read.
@@ -66,7 +94,7 @@ function readEmulatorOverride(db, gameId) {
     if (!row) return null;
     const data = JSON.parse(row.value || "{}");
     const emulator = String(data.emulator || "").toLowerCase();
-    if (!Object.prototype.hasOwnProperty.call(EMULATORS, emulator)) return null;
+    if (!isOverridableEmulator(emulator)) return null;
     return {
       emulator,
       appid: /^[0-9]+$/.test(String(data.appid || "")) ? String(data.appid) : "",
@@ -85,14 +113,22 @@ function writeEmulatorOverride(db, gameId, override) {
     return null;
   }
   const emulator = String(override.emulator).toLowerCase();
-  if (!Object.prototype.hasOwnProperty.call(EMULATORS, emulator) || !EMULATORS[emulator].supported) {
-    throw new Error("Unknown or unsupported emulator family.");
-  }
+  if (!isOverridableEmulator(emulator)) throw new Error("Unknown or unsupported emulator family.");
   const data = { emulator };
   const appid = String(override.appid || "").trim();
   if (/^[0-9]+$/.test(appid)) data.appid = appid;
-  const statePath = typeof override.statePath === "string" ? override.statePath.trim() : "";
-  if (statePath) data.statePath = statePath;
+  const rawPath = typeof override.statePath === "string" ? override.statePath.trim() : "";
+  if (rawPath) {
+    const statePath = rawPath.startsWith("~/") ? path.join(os.homedir(), rawPath.slice(2)) : rawPath;
+    let stat = null;
+    try {
+      stat = fs.statSync(statePath);
+    } catch {
+      stat = null;
+    }
+    if (!stat || !stat.isFile()) throw new Error(`State file not found: ${statePath}`);
+    data.statePath = statePath;
+  }
   db.prepare(
     "INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
   ).run(key, JSON.stringify(data));
@@ -236,7 +272,7 @@ function parseTenokeStats(text) {
  * Shared by the breadth-first scan and the UE Steamworks probe (files in the same module folder).
  */
 function inspectEmulatorFile(full, lower, mark, ctx) {
-    if (lower === "steam_appid.txt" && !ctx.weakAppid) {
+  if (lower === "steam_appid.txt" && !ctx.weakAppid) {
     try {
       const id = fs.readFileSync(full, "utf8").trim();
       if (/^[0-9]+$/.test(id) && id !== SPACEWAR_APPID) ctx.weakAppid = id;
@@ -359,9 +395,14 @@ function probeUeSteamworks(appDir, mark, ctx) {
         } else if (entries.some(entry => entry.isFile() && /^steam_api(64)?\.v38$/i.test(entry.name))) {
           markHit("goldbergV38", "", "goldberg");
         }
-        // RUNE / steam_emu / other config markers can live in the same UE Steamworks folder
-        for (const entry of entries) {
-          if (entry.isFile()) inspectEmulatorFile(path.join(archDir, entry.name), entry.name.toLowerCase(), markHit, ctx);
+        // RUNE / steam_emu / other config markers can live in the same UE Steamworks folder — only
+        // trusted when the Steamworks module itself is there (Valve DLL or a renamed *.rne / *.v38)
+        const hasSteamModule =
+          hasSteamApi || entries.some(entry => entry.isFile() && /^steam_api(64)?\.(rne|v38)$/i.test(entry.name));
+        if (hasSteamModule) {
+          for (const entry of entries) {
+            if (entry.isFile()) inspectEmulatorFile(path.join(archDir, entry.name), entry.name.toLowerCase(), markHit, ctx);
+          }
         }
       }
     }
@@ -382,9 +423,10 @@ function probeUeSteamworks(appDir, mark, ctx) {
  * Detection is order-independent: every marker is collected first, then the most specific family
  * wins (OnlineFix > Goldberg loader > Goldberg steam_settings > goldbergV38 > sovereign (SOVEREIGN.ini)
  * > sovereignDll > TENOKE > RUNE > CODEX > EMPRESS > Hoodlum > generic steam_emu > FLT > LumaPlay >
- * Uplay R2 > Uplay R1 > weak steam_appid.txt). UE Steamworks trees are probed for Goldberg markers
- * (steam_settings / *.v38) only when the game itself has no other emulator marker. extraDirs seed
- * the same breadth-first scan (e.g. the exe folder when the launch working dir is the game root).
+ * Uplay R2 > Uplay R1 > weak steam_appid.txt). UE Steamworks trees are probed for emulator markers
+ * (Goldberg steam_settings / *.v38, RUNE *.rne + steam_emu.ini, …) only when the game itself has no
+ * other emulator marker. extraDirs seed the same breadth-first scan (e.g. the exe folder when the
+ * launch working dir is the game root).
  */
 function detectEmulator(appDir, extraDirs = []) {
   if (!appDir) return null;
@@ -1840,6 +1882,7 @@ module.exports = {
   detectEmulator,
   SPACEWAR_APPID,
   emulatorInfo,
+  emulatorFamilyOptions,
   readEmulatorOverride,
   writeEmulatorOverride,
   EMULATORS,

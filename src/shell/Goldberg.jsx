@@ -41,12 +41,18 @@ export function GoldBergCard({ gameId, onChanged }) {
     setOvEmulator(status?.override?.emulator || "");
     setOvAppid(status?.override?.appid || "");
     setOvPath(status?.override?.statePath || "");
+  }, [gameId, savedOverrideKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
     setOvMessage("");
     setOvError("");
-  }, [gameId, savedOverrideKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [gameId]);
 
   const saveOverride = async () => {
     if (!api()?.setOverride) return;
+    if (!ovEmulator && (ovAppid.trim() || ovPath.trim())) {
+      setOvError("Pick an emulator family first — the app id and state file only apply to a pinned family.");
+      return;
+    }
     setOvBusy(true);
     setOvError("");
     setOvMessage("");
@@ -258,6 +264,7 @@ export function GoldBergCard({ gameId, onChanged }) {
             aria-label="App id override"
             data-testid="gb-override-appid"
             value={ovAppid}
+            disabled={!ovEmulator}
             onChange={event => setOvAppid(event.target.value)}
           />
         </div>
@@ -267,6 +274,7 @@ export function GoldBergCard({ gameId, onChanged }) {
           aria-label="Emulator state file path"
           data-testid="gb-override-path"
           value={ovPath}
+          disabled={!ovEmulator}
           onChange={event => setOvPath(event.target.value)}
         />
         {ovError && <div className="form-error" data-testid="gb-override-error">{ovError}</div>}
@@ -314,11 +322,12 @@ export function GoldBergCard({ gameId, onChanged }) {
       <div className="card gb-card" data-testid="goldberg-card">
         <div className="gb-head">
           <h2 className="card-title">Steam emulator</h2>
-          <span className="gb-pill is-on" data-testid="goldberg-state">Active · Goldberg</span>
+          <span className="gb-pill is-on" data-testid="goldberg-state">Active · {status.override ? emulator.label : "Goldberg"}</span>
         </div>
         <p className="muted-text" data-testid="goldberg-state-text">
-          This game launches through the Goldberg Steam emulator ({status.exeName}). Achievements unlock into Goldberg's
-          own saves and the watcher tracks them automatically.
+          {status.override
+            ? `This game runs through the ColdClientLoader (${status.exeName}); the watcher follows the pinned ${emulator.label} emulator.`
+            : `This game launches through the Goldberg Steam emulator (${status.exeName}). Achievements unlock into Goldberg's own saves and the watcher tracks them automatically.`}
         </p>
         {status.appidMismatch && (
           <p className="muted-text gb-note" data-testid="goldberg-mismatch">

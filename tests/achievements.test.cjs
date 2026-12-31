@@ -795,15 +795,24 @@ test("achievements: emulator override round-trips through kv and validates the f
   const db = new DatabaseSync(":memory:");
   db.exec("CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
   const gid = "game-1";
-  assert.equal(ach.readEmulatorOverride(db, gid), null);
-  const saved = ach.writeEmulatorOverride(db, gid, { emulator: "RUNE", appid: " 668580 ", statePath: " /tmp/x.ini " });
-  assert.deepEqual(saved, { emulator: "rune", appid: "668580", statePath: "/tmp/x.ini" });
-  assert.deepEqual(ach.readEmulatorOverride(db, gid), saved);
-  assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "not-a-family" }), /Unknown or unsupported/);
-  assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "flt" }), /Unknown or unsupported/);
-  assert.equal(ach.writeEmulatorOverride(db, gid, { emulator: "rune", appid: "abc" }).appid, undefined);
-  assert.equal(ach.writeEmulatorOverride(db, gid, null), null);
-  assert.equal(ach.readEmulatorOverride(db, gid), null);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ov-"));
+  try {
+    const stateFile = path.join(dir, "state.ini");
+    fs.writeFileSync(stateFile, "[Achievements]\n");
+    assert.equal(ach.readEmulatorOverride(db, gid), null);
+    const saved = ach.writeEmulatorOverride(db, gid, { emulator: "RUNE", appid: " 668580 ", statePath: ` ${stateFile} ` });
+    assert.deepEqual(saved, { emulator: "rune", appid: "668580", statePath: stateFile });
+    assert.deepEqual(ach.readEmulatorOverride(db, gid), saved);
+    assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "not-a-family" }), /Unknown or unsupported/);
+    assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "flt" }), /Unknown or unsupported/);
+    assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "steam" }), /Unknown or unsupported/);
+    assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "rune", statePath: path.join(dir, "missing.ini") }), /State file not found/);
+    assert.equal(ach.writeEmulatorOverride(db, gid, { emulator: "rune", appid: "abc" }).appid, undefined);
+    assert.equal(ach.writeEmulatorOverride(db, gid, null), null);
+    assert.equal(ach.readEmulatorOverride(db, gid), null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("achievements: detectEmulator finds SOVEREIGN and parseStateFile reads its [Achievements] flags", () => {
