@@ -283,15 +283,17 @@ async function runRefresh({
     try {
       integrationUpdate("library-refresh", { detail: "Refreshing store accounts…", done: 1 });
       const synced = await withAbort(refreshConnectedStoreAccounts(signal), signal);
+      if (synced && synced !== ABORTED) {
+        for (const line of Array.isArray(synced.errors) ? synced.errors : []) {
+          fail("store accounts", new Error(line));
+        }
+        for (const line of Array.isArray(synced.warnings) ? synced.warnings : []) {
+          result.warnings.push(line);
+        }
+      }
       if (synced === ABORTED || (synced && synced.aborted)) {
         result.aborted = true;
         return result;
-      }
-      for (const line of synced && Array.isArray(synced.errors) ? synced.errors : []) {
-        fail("store accounts", new Error(line));
-      }
-      for (const line of synced && Array.isArray(synced.warnings) ? synced.warnings : []) {
-        result.warnings.push(line);
       }
       const owned = (synced && synced.owned) || null;
       result.stores = owned;

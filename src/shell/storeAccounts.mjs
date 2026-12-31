@@ -149,10 +149,12 @@ export async function refreshConnectedStoreAccounts(signal) {
     if (account.connected && account.busy) warnings.push(`${account.store}: refresh already running — skipped`);
   }
   const api = storeApi();
+  const inFlight = new Set(connected.map(account => account.store));
   const cancelAll = () => {
-    for (const account of connected) {
+    for (const store of inFlight) {
+      inFlight.delete(store);
       try {
-        const result = api && typeof api.cancel === "function" ? api.cancel(account.store) : null;
+        const result = api && typeof api.cancel === "function" ? api.cancel(store) : null;
         if (result && typeof result.catch === "function") result.catch(() => {});
       } catch {
         // best-effort cancellation
@@ -175,15 +177,18 @@ export async function refreshConnectedStoreAccounts(signal) {
         }
         try {
           const data = unwrap(await api.refresh(account.store), "Could not refresh the store account");
+          inFlight.delete(account.store);
           const notes = [];
+          const rowErrors = [];
           for (const row of Array.isArray(data && data.accounts) ? data.accounts : []) {
             if (!row || row.store !== account.store) continue;
-            const line = row.error || row.warning;
-            if (line) notes.push(`${row.store}: ${line}`);
+            if (row.error) rowErrors.push(`${row.store}: ${row.error}`);
+            else if (row.warning) notes.push(`${row.store}: ${row.warning}`);
           }
           // partial Epic catalog failures come back as per-account warnings (not thrown)
-          return { ok: true, notes };
+          return { ok: true, notes, rowErrors };
         } catch (error) {
+          inFlight.delete(account.store);
           if (signal && signal.aborted) return { aborted: true };
           return { error: `${account.store}: ${(error && error.message) || String(error)}` };
         }
@@ -193,7 +198,8 @@ export async function refreshConnectedStoreAccounts(signal) {
       if (outcome.aborted) aborted = true;
       else if (outcome.ok) {
         refreshed++;
-        warnings.push(...outcome.notes);
+        warnings.push(...(outcome.notes || []));
+        errors.push(...(outcome.rowErrors || []));
       } else if (outcome.error) errors.push(outcome.error);
     }
   } finally {

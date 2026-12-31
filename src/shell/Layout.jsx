@@ -227,11 +227,10 @@ export default function Layout() {
       .then(settings => {
         if (disposed) return;
         applyLaunchers(normalizeLaunchers(settings && settings[LAUNCHERS_SETTING_KEY]));
-        // Connected store accounts: re-fold the vault's owned library on every start (local, no
-        // network) so a deleted entry that the account still owns comes back — Playnite re-imports
-        // on library update the same way. Once a day this also re-fetches the account itself.
-        // one startup pass: refresh connected accounts when today's refresh has not run yet,
-        // otherwise just fold the cached vault (restores deleted owned entries); both fold once
+        // One startup pass: refresh connected store accounts (network) when today's refresh has
+        // not run yet, otherwise just fold the cached vault (restores deleted owned entries);
+        // both fold once. Not tracked as pending work so a manual Refresh isn't blocked by it;
+        // the main process skips busy stores and reports them as warnings.
         const startupStoreWork = autoRefreshStoreAccounts(settings)
           .then(result => {
             if (disposed) return;
@@ -245,7 +244,7 @@ export default function Layout() {
           .catch(error => {
             if (!disposed) setLibraryNotice(`Store accounts sync failed — ${(error && error.message) || String(error)}`);
           });
-        trackBackgroundWork(startupStoreWork);
+        // fire-and-forget: errors are surfaced above; pendingWork stays for the fast launcher scan
       })
       .catch(error => {
         if (!disposed) setLibraryNotice(`Settings could not be loaded — ${(error && error.message) || String(error)}`);

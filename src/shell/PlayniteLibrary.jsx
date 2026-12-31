@@ -958,17 +958,11 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
                       setRefreshNotice("A refresh is already running — try again when it finishes.");
                       return;
                     }
-                    if (result && Array.isArray(result.errors) && result.errors.length) {
-                      setRefreshError(result.errors.map(cleanError).join(" · "));
-                    }
-                    if (result && Array.isArray(result.warnings) && result.warnings.length) {
-                      const warnings = result.warnings.map(cleanError).join(" · ");
-                      if (result.errors && result.errors.length) {
-                        setRefreshError(prev => (prev ? `${prev} · ${warnings}` : warnings));
-                      } else {
-                        setRefreshNotice(warnings);
-                      }
-                    }
+                    const joinSafe = list => (Array.isArray(list) ? list.map(cleanError).join(" · ") : "");
+                    const errorText = joinSafe(result && result.errors);
+                    const warningText = joinSafe(result && result.warnings);
+                    if (errorText) setRefreshError(warningText ? `${errorText} · ${warningText}` : errorText);
+                    else if (warningText) setRefreshNotice(warningText);
                   } catch (e) {
                     if (!controller.signal.aborted) setRefreshError(cleanError(e));
                   } finally {

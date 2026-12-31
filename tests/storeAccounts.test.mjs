@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { NEW_MARKS_KEY } from "../src/shell/newMarks.mjs";
 
 // minimal localStorage + window stubs
 const store = new Map();
@@ -93,7 +94,7 @@ test("aborting a manual refresh cancels the store jobs and skips the owned fold"
   globalThis.__hangEpic = false;
   assert.equal(result.aborted, true);
   assert.equal(result.refreshed, 1, "GOG finished before the abort; Epic was cancelled");
-  assert.deepEqual(calls, ["refresh:epic", "refresh:gog", "cancel:epic", "cancel:gog"]);
+  assert.deepEqual(calls, ["refresh:epic", "refresh:gog", "cancel:epic"], "only the still-running store is cancelled");
   assert.ok(!calls.includes("import:"), "no fold after abort");
 });
 
@@ -109,10 +110,13 @@ test("store warnings and newly imported ids reach the caller and the new-marks s
 
   const importApi = globalThis.window.electron.msp.storeAccountsImport;
   const original = importApi.run;
+  store.delete(NEW_MARKS_KEY);
   importApi.run = async () => ({ success: true, data: { imported: 1, importedIds: ["g-new"], errors: [] } });
-  store.delete("msp:newMarks:v1");
-  await mod.importStoreOwned("");
-  importApi.run = original;
-  const marks = JSON.parse(store.get("msp:newMarks:v1") || "null");
+  try {
+    await mod.importStoreOwned("");
+  } finally {
+    importApi.run = original;
+  }
+  const marks = JSON.parse(store.get(NEW_MARKS_KEY) || "null");
   assert.ok(marks && marks.games["g-new"], "imported games are marked new for the hub pill");
 });
