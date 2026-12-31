@@ -121,6 +121,8 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
   }, [selectedId, section]);
   useEffect(() => {
     pendingRestoreRef.current = null;
+    // a section entered fresh is at the top; old offsets must not leak into its detail returns
+    hubScrollRef.current = { top: 0, section };
   }, [section]);
   const [selection, setSelection] = useState(() => new Set());
   const [anchorId, setAnchorId] = useState("");

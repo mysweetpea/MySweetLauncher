@@ -740,9 +740,16 @@ export default function LibraryHub({
     let rafId = 0;
     let cancelled = false;
     // a user wheel/touch/key while the retry is still settling wins over the restore
+    const detach = () => {
+      if (!scroller) return;
+      scroller.removeEventListener("wheel", stop);
+      scroller.removeEventListener("touchstart", stop);
+      window.removeEventListener("keydown", stop);
+    };
     const stop = () => {
       cancelled = true;
       cancelAnimationFrame(rafId);
+      detach();
       onRestoreApplied?.();
     };
     if (scroller) {
@@ -761,7 +768,10 @@ export default function LibraryHub({
             return;
           }
           // only clear the parent's pending offset once the restore stuck (or ran out of retries)
-          if (!cancelled) onRestoreApplied?.();
+          if (!cancelled) {
+            detach();
+            onRestoreApplied?.();
+          }
         };
         apply();
       } else {
@@ -779,11 +789,7 @@ export default function LibraryHub({
     return () => {
       cancelled = true;
       cancelAnimationFrame(rafId);
-      if (scroller) {
-        scroller.removeEventListener("wheel", stop);
-        scroller.removeEventListener("touchstart", stop);
-      }
-      window.removeEventListener("keydown", stop);
+      detach();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewKey]);
