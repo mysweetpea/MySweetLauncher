@@ -216,7 +216,7 @@ export function GoldBergCard({ gameId, onChanged }) {
       confirmText = status.standaloneApi
         ? `Update Goldberg's steam_appid.txt to appid ${status.expectedAppid} and refresh its achievement definitions?`
         : `Update ColdClientLoader.ini so Goldberg reads this game's achievements (appid ${status.expectedAppid})?`;
-    } else if (status.needsStandaloneApi) {
+    } else if (status.mode === "install" && status.needsStandaloneApi) {
       confirmText =
         "Install Goldberg's steam_api DLL directly for this game? This build's Steam API layer has no emulator for the Goldberg loader to hook. Goldberg's steam_api will go where the game loads it from, so the game keeps launching normally and tracks achievements. Original files are backed up so you can switch back from this card.";
     }

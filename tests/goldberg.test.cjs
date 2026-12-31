@@ -534,21 +534,63 @@ test("goldberg steam-api UE bridge replacement: installDir targetDir + manifest 
     assert.ok(fs.existsSync(path.join(winDir, "steam_settings", "achievements.json")));
     assert.equal(fs.existsSync(path.join(exeDir, "steam_settings", "achievements.json")), false, "no stray steam_settings beside exe");
 
-    goldberg.preserveIdentity({ gameDir: exeDir, targetDir: winDir, prefix: path.join(dir, "pfx-nonexistent-identity") });
-    // rollback restores exact bridge into winDir (filesDir)
+    // real identity so preserveIdentity writes configs.user.ini into winDir (targetDir), then rollback removes it
+    const pfxId = path.join(dir, "pfx-id");
+    const fltDir = path.join(pfxId, "drive_c", "users", "steamuser", "AppData", "Roaming", "FLT");
+    fs.mkdirSync(fltDir, { recursive: true });
+    fs.writeFileSync(path.join(fltDir, "steam_id.txt"), "76561198000000000\n");
+    const pid = goldberg.preserveIdentity({ gameDir: exeDir, targetDir: winDir, prefix: pfxId });
+    assert.ok(pid && pid.steamId);
+    assert.ok(fs.existsSync(path.join(winDir, "steam_settings", "configs.user.ini")), "configs.user.ini written in targetDir");
+    assert.equal(fs.existsSync(path.join(exeDir, "steam_settings", "configs.user.ini")), false);
     goldberg.rollbackPrepare(res.rollback);
     assert.equal(fs.readFileSync(path.join(winDir, "steam_api64.dll")).equals(bridge), true);
+    assert.equal(fs.existsSync(path.join(winDir, "steam_settings", "configs.user.ini")), false, "rollback removes preserveIdentity configs.user.ini");
 
     // fresh install (no rollback snapshot) then Restore also restores bridge and removes steam_settings
     goldberg.installSteamApi({ gameDir: exeDir, installDir: winDir, exeName: "Game-Win64-Shipping.exe", appid: "536270", gameId: "u1" });
     goldberg.writeSteamSettings({ gameDir: exeDir, targetDir: winDir, appid: "536270", achievements: [{ api_name: "Ach_01" }], update: true });
-    assert.equal(goldberg.readBackupManifest(exeDir).filesDir, winDir);
+    const manifestEntries = goldberg.readBackupManifest(exeDir).files;
+    assert.ok(manifestEntries.some(e => e.path === "steam_api64.dll" && e.dir === winDir), "manifest records per-entry dir for targetDir files");
     assert.equal(goldberg.standaloneApiInstalled(exeDir), true);
     goldberg.restoreBackup(exeDir);
     assert.equal(fs.readFileSync(path.join(winDir, "steam_api64.dll")).equals(bridge), true, "original bridge DLL restored byte-identically");
     assert.deepEqual(fs.readdirSync(winDir).sort(), ["Galaxy64.dll", "steam_api64.dll"]);
     assert.equal(fs.existsSync(path.join(exeDir, "steam_api64.dll")), false);
     assert.equal(goldberg.standaloneApiInstalled(exeDir), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test("goldberg recordBackup mixed target dirs: separate entries per directory never cross-overwrite on Restore", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-gb-mixdir-"));
+  try {
+    const gameDir = path.join(dir, "Game", "Binaries", "Win64");
+    const winDir = path.join(dir, "Game", "Engine", "Binaries", "ThirdParty", "Steamworks", "Steamv139", "Win64");
+    fs.mkdirSync(gameDir, { recursive: true });
+    fs.mkdirSync(winDir, { recursive: true });
+    // 1) earlier standalone install beside exe -> backs up gameDir/steam_api64.dll (dir omitted)
+    fs.writeFileSync(path.join(gameDir, "Game.exe"), "MZ");
+    const oldDll = Buffer.from("OLD-BESIDE-EXE-DLL");
+    fs.writeFileSync(path.join(gameDir, "steam_api64.dll"), oldDll);
+    goldberg.installSteamApi({ gameDir, exeName: "Game.exe", appid: "536270", gameId: "m1" });
+
+    // 2) later standalone install into UE Steamworks dir -> must also back up winDir's bridge DLL
+    const bridge = Buffer.from("UE-BRIDGE-DLL");
+    fs.writeFileSync(path.join(winDir, "steam_api64.dll"), bridge);
+    goldberg.installSteamApi({ gameDir, installDir: winDir, exeName: "Game.exe", appid: "536270", gameId: "m1" });
+    const mf = goldberg.readBackupManifest(gameDir);
+    const apiEntries = mf.files.filter(f => f.path === "steam_api64.dll");
+    assert.equal(apiEntries.length, 2, "two distinct steam_api64.dll entries for two dirs");
+
+    // Restore puts BOTH original files back in their own folders
+    goldberg.restoreBackup(gameDir);
+    assert.equal(fs.readFileSync(path.join(gameDir, "steam_api64.dll")).equals(oldDll), true);
+    assert.equal(fs.readFileSync(path.join(winDir, "steam_api64.dll")).equals(bridge), true);
+    assert.equal(fs.existsSync(path.join(gameDir, "steam_settings")), false);
+    assert.equal(fs.existsSync(path.join(winDir, "steam_settings")), false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

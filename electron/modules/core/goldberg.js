@@ -135,6 +135,12 @@ function readBackupManifest(gameDir) {
 }
 
 /** Remember the pre-Goldberg state of relPaths (once per path) before we write them. */
+function savedBackupPath(root, rel, filesDir, gameDir) {
+  if (filesDir === gameDir) return path.join(root, "files", rel);
+  const tag = require("crypto").createHash("sha1").update(String(filesDir)).digest("hex").slice(0, 12);
+  return path.join(root, "files-dirs", tag, rel);
+}
+
 function recordBackup(gameDir, relPaths, extra = {}) {
   const root = backupRoot(gameDir);
   const manifest = readBackupManifest(gameDir) || {
@@ -151,23 +157,22 @@ function recordBackup(gameDir, relPaths, extra = {}) {
     manifest.standaloneApi = true;
     changed = true;
   }
-  const filesDir = manifest.filesDir || extra.targetDir || gameDir;
-  if (extra.targetDir && filesDir !== gameDir && !manifest.filesDir) {
-    manifest.filesDir = filesDir;
-    changed = true;
-  }
+  const filesDir = extra.targetDir || gameDir;
+  const seenIn = new Set(manifest.files.map(item => `${item.dir || gameDir}\0${item.path}`));
   for (const raw of relPaths) {
     const rel = safeRelPath(raw);
-    if (!rel || seen.has(rel)) continue;
+    const key = `${filesDir}\0${rel}`;
+    if (!rel || seenIn.has(key)) continue;
     const target = path.join(filesDir, rel);
     const existed = fs.existsSync(target);
     if (existed) {
-      const saved = path.join(root, "files", rel);
+      const saved = savedBackupPath(root, rel, filesDir, gameDir);
       fs.mkdirSync(path.dirname(saved), { recursive: true });
       fs.copyFileSync(target, saved);
     }
-    manifest.files.push({ path: rel, existed });
+    manifest.files.push(filesDir !== gameDir ? { path: rel, existed, dir: filesDir } : { path: rel, existed });
     seen.add(rel);
+    seenIn.add(key);
     changed = true;
   }
   if (changed || !fs.existsSync(path.join(root, "manifest.json"))) {
@@ -410,15 +415,14 @@ function restoreBackup(gameDir) {
   const manifest = readBackupManifest(gameDir);
   if (!manifest) return null;
   const root = backupRoot(gameDir);
-  const filesDir = manifest.filesDir || gameDir;
   let restored = 0;
   let removed = 0;
   for (const entry of manifest.files) {
     const rel = safeRelPath(entry && entry.path);
     if (!rel) continue;
-    const target = path.join(filesDir, rel);
+    const target = path.join((entry.dir || gameDir), rel);
     if (entry.existed) {
-      const saved = path.join(root, "files", rel);
+      const saved = savedBackupPath(root, rel, entry.dir || gameDir, gameDir);
       if (fs.existsSync(saved)) {
         fs.mkdirSync(path.dirname(target), { recursive: true });
         fs.copyFileSync(saved, target);
@@ -429,11 +433,17 @@ function restoreBackup(gameDir) {
       removed += 1;
     }
   }
-  try {
-    const steamSettings = path.join(filesDir, "steam_settings");
-    if (fs.existsSync(steamSettings) && fs.readdirSync(steamSettings).length === 0) fs.rmdirSync(steamSettings);
-  } catch {
-    // ignore
+  const dirs = new Set([gameDir]);
+  for (const entry of manifest.files) {
+    if (entry && entry.dir) dirs.add(entry.dir);
+  }
+  for (const base of dirs) {
+    try {
+      const steamSettings = path.join(base, "steam_settings");
+      if (fs.existsSync(steamSettings) && fs.readdirSync(steamSettings).length === 0) fs.rmdirSync(steamSettings);
+    } catch {
+      // ignore
+    }
   }
   fs.rmSync(root, { recursive: true, force: true });
   return { restored, removed, previous: manifest.previous || null, gameId: manifest.gameId || "" };
@@ -661,10 +671,13 @@ function resolveStandaloneSteamApiDir(exePath) {
       } catch {
         versions = [];
       }
+      versions.sort((a, b) => (Number.parseInt(String(b).replace(/\D+/g, ""), 10) || 0) - (Number.parseInt(String(a).replace(/\D+/g, ""), 10) || 0));
       for (const ver of versions) {
         const candidate = path.join(sw, ver, archDir);
         if (fs.existsSync(path.join(candidate, dllName))) return candidate;
       }
+      // Stop at the first level that has a Steamworks tree so a parent's Engine tree is never claimed
+      break;
     }
     const parent = path.dirname(cur);
     if (parent === cur) break;
@@ -735,6 +748,7 @@ function installSteamApi({ gameDir, exeName, appid, gameId = "", rollback = fals
     "steam_settings/steam_appid.txt",
     "steam_settings/achievements.json",
     "steam_settings/steam_interfaces.txt",
+    "steam_settings/configs.user.ini",
   ];
   const snapshot = makeRollbackSnapshot(gameDir, touched, outDir);
   const hadManifest = Boolean(existing);

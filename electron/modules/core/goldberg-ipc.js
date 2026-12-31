@@ -183,13 +183,6 @@ function status(_event, gameId) {
   const backup = goldberg.backupOwnedBy(manifest, gameId);
   const foreignBackup = Boolean(manifest && !backup);
   const standaloneApi = standaloneManifest && backup;
-  const steamInstallDir = goldberg.resolveStandaloneSteamApiDir(path.join(t.exeDir, t.exeName));
-  const needsStandaloneApi =
-    !usingLoader &&
-    !standaloneApi &&
-    (goldberg.needsStandaloneSteamApi(t.exeDir, path.join(t.exeDir, t.exeName)) ||
-      (steamInstallDir !== t.exeDir &&
-        fs.existsSync(path.join(steamInstallDir, goldberg.steamApiFileForExe(path.join(t.exeDir, t.exeName))))));
   const noSteamAchievements = noSteamAchievementsOnSteam(db, gameId, expectedAppid, usingLoader);
   const policy = goldberg.preparePolicy({
     payloadReady: payload.ready,
@@ -204,6 +197,17 @@ function status(_event, gameId) {
     emulatorLabel: emulator ? emulator.label : "",
     noSteamAchievements,
   });
+  const loaderTargetCfg = goldberg.isLoaderName(path.basename(String(t.cfg.executable || "")));
+  const steamInstallDir = goldberg.resolveStandaloneSteamApiDir(path.join(t.exeDir, t.exeName));
+  const needsStandaloneApi =
+    !usingLoader &&
+    !loaderTargetCfg &&
+    !tenokePending &&
+    policy.mode === "install" &&
+    !standaloneApi &&
+    (goldberg.needsStandaloneSteamApi(t.exeDir, path.join(t.exeDir, t.exeName)) ||
+      (steamInstallDir !== t.exeDir &&
+        fs.existsSync(path.join(steamInstallDir, goldberg.steamApiFileForExe(path.join(t.exeDir, t.exeName))))));
   let definitions = 0;
   try {
     definitions = db.prepare("SELECT COUNT(*) AS n FROM achievements WHERE game_id = ?").get(gameId).n || 0;
