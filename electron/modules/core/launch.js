@@ -145,8 +145,9 @@ function resolveLaunchDirs(config = {}, { homedir = os.homedir(), requireExePath
  */
 function emulatorScanRoots({ workDir = "", exeDir = "" } = {}) {
   const appDir = workDir && fs.existsSync(workDir) ? workDir : exeDir;
+  const { isInsideDir } = require("./prefixPaths");
   const extraDirs =
-    exeDir && appDir && fs.existsSync(exeDir) && path.resolve(exeDir) !== path.resolve(appDir) ? [exeDir] : [];
+    exeDir && appDir && fs.existsSync(exeDir) && isInsideDir(appDir, exeDir, { allowSame: false }) ? [exeDir] : [];
   return { appDir, extraDirs };
 }
 

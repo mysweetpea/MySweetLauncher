@@ -12,6 +12,7 @@ const achievements = require("./achievements");
 const uplay = require("./uplay");
 const os = require("os");
 const { activeOwnPrefixRoot } = require("./prefixPaths");
+const launch = require("./launch");
 
 function kickWatcher() {
   try {
@@ -60,7 +61,7 @@ function target(game) {
     };
   }
   // same resolution as buildPlan (expandHome + homedir-relative, game-level install_dir fallback)
-  const { workDir, exePath } = require("./launch").resolveLaunchDirs(
+  const { workDir, exePath } = launch.resolveLaunchDirs(
     { ...cfg, installDir: game.installDir || "" },
     { homedir: os.homedir(), requireExePath: true }
   );
@@ -69,16 +70,18 @@ function target(game) {
     return {
       ok: false,
       reasonCode: "need-exe",
-      reason: "Set the game's launch executable to a Windows .exe first (Launch options).",
+      reason: String(cfg.executable || "").trim()
+        ? "Set the game's working folder (Launch options) so its launch executable can be resolved."
+        : "Set the game's launch executable to a Windows .exe first (Launch options).",
     };
   }
-  const { appDir, extraDirs } = require("./launch").emulatorScanRoots({ workDir, exeDir });
+  const { appDir, extraDirs } = launch.emulatorScanRoots({ workDir, exeDir });
   return { ok: true, cfg, exeDir, exeName: path.basename(exePath), appDir, extraDirs };
 }
 
 function gameRunning(dir) {
   try {
-    return require("./launch").folderProcessRunning(dir);
+    return launch.folderProcessRunning(dir);
   } catch {
     return false;
   }

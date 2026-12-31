@@ -892,3 +892,22 @@ test("steamIsRunning uses proc comm, a validated pid fallback, and rejects recyc
   fs.writeFileSync(path.join(home, ".local/share/Steam/steam.pid"), "333");
   assert.equal(launch.steamIsRunning(home, proc), true, "pid fallback validates the process identity");
 });
+
+test("emulatorScanRoots seeds the exe folder only when it is inside the working dir", t => {
+  const dir = tmpDir(t, "msp-emu-roots-");
+  const work = path.join(dir, "game");
+  const nested = path.join(work, "Binaries", "Win64");
+  const outside = path.join(dir, "other", "Bin");
+  fs.mkdirSync(nested, { recursive: true });
+  fs.mkdirSync(outside, { recursive: true });
+  assert.deepEqual(launch.emulatorScanRoots({ workDir: work, exeDir: nested }), {
+    appDir: work,
+    extraDirs: [nested],
+  });
+  assert.deepEqual(launch.emulatorScanRoots({ workDir: work, exeDir: work }), { appDir: work, extraDirs: [] });
+  assert.deepEqual(launch.emulatorScanRoots({ workDir: path.join(dir, "missing"), exeDir: nested }), {
+    appDir: nested,
+    extraDirs: [],
+  });
+  assert.deepEqual(launch.emulatorScanRoots({ workDir: work, exeDir: outside }), { appDir: work, extraDirs: [] });
+});

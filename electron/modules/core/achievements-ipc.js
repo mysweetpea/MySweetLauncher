@@ -19,7 +19,7 @@ const ach = require("./achievements");
 const schemaState = require("./achievement-schema");
 const consoleAch = require("./consoleAchievements");
 const { activeOwnPrefixRoot, parsePrefixSets } = require("./prefixPaths");
-const { resolveLaunchDirs } = require("./launch");
+const { resolveLaunchDirs, emulatorScanRoots } = require("./launch");
 const overlay = require("./overlay-host");
 const toastIcons = require("./toast-icons");
 const { getMainWindow, isOverlayWindow } = require("./window-identity");
@@ -343,7 +343,7 @@ function buildPlan() {
       { executable: row.executable || "", workingDir: row.working_dir || "", installDir: row.install_dir || "", runner: row.runner || "" },
       { homedir, requireExePath: true }
     );
-    const { appDir, extraDirs } = require("./launch").emulatorScanRoots({ workDir, exeDir });
+    const { appDir, extraDirs } = emulatorScanRoots({ workDir, exeDir });
     if (!appDir || !fs.existsSync(appDir)) continue;
     let detected = null;
     try {

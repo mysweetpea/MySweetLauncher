@@ -451,7 +451,9 @@ function prepare({ payload, gameDir, exeName, args = "", appid = "", previous = 
   const exePath = path.join(gameDir, name);
   if (!fs.existsSync(exePath)) throw new Error(`Executable not found: ${name}`);
   const canonical = canonicalLoader(presetLoader);
-  const detectedLoader = loaderForExe(exePath);
+  if (presetLoader && !canonical) throw new Error(`Unknown Goldberg loader: ${presetLoader}`);
+  // only a parseable PE machine can contradict the preset — packed wrappers keep the caller's pick
+  const detectedLoader = exeMachine(exePath) !== null ? loaderForExe(exePath) : canonical || LOADER;
   if (canonical && canonical !== detectedLoader) {
     throw new Error(`${canonical} does not match the executable architecture (${detectedLoader} expected)`);
   }

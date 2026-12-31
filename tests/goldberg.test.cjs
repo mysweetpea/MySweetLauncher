@@ -55,6 +55,31 @@ test("goldberg: PE32 target exes get the x86 loader, PE32+ keeps x64", t => {
   assert.equal(out.loader, path.join(x86Dir, goldberg.LOADER_X86));
   assert.equal(fs.existsSync(path.join(x86Dir, goldberg.LOADER_X86)), true);
   assert.equal(fs.existsSync(path.join(x86Dir, goldberg.LOADER)), false, "x64 loader not copied for an x86 game");
+
+  // an x64-only payload is not ready for a PE32 target and reports the missing x86 files
+  const x64Only = path.join(dir, "x64only", "goldberg");
+  fs.mkdirSync(x64Only, { recursive: true });
+  for (const file of [goldberg.LOADER, ...goldberg.PAYLOAD_FILES]) {
+    fs.writeFileSync(path.join(x64Only, file), `only-${file}`);
+  }
+  assert.deepEqual(goldberg.missingLoaderFiles(x64Only, goldberg.LOADER_X86), [goldberg.LOADER_X86]);
+  assert.notEqual(goldberg.payloadDir(path.dirname(x64Only), goldberg.LOADER_X86), x64Only, "x64-only payload is skipped");
+  assert.equal(goldberg.clientDllFor(goldberg.LOADER_X86), "steamclient.dll");
+  assert.equal(goldberg.clientDllFor(goldberg.LOADER), "steamclient64.dll");
+
+  // unsupported PE machine (ARM64) and a contradicting preset both fail loudly
+  const armDir = path.join(dir, "armgame");
+  fs.mkdirSync(armDir, { recursive: true });
+  mkPe(path.join(armDir, "Game.exe"), 0xaa64);
+  assert.throws(() => goldberg.loaderForExe(path.join(armDir, "Game.exe")), /Unsupported executable architecture/);
+  assert.throws(
+    () => goldberg.prepare({ payload, gameDir: x86Dir, exeName: "Game.exe", appid: "1", gameId: "g", loaderName: goldberg.LOADER }),
+    /does not match the executable architecture/
+  );
+  assert.throws(
+    () => goldberg.prepare({ payload, gameDir: x86Dir, exeName: "Game.exe", appid: "1", gameId: "g", loaderName: "bogus.exe" }),
+    /Unknown Goldberg loader/
+  );
 });
 
 test("goldberg: preparePolicy reports blockers and the repair/finish modes", () => {

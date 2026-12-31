@@ -153,7 +153,7 @@ export function GoldBergCard({ gameId, onChanged }) {
   if (!api() || !status) return null;
   if (!status.ready) {
     // Steam-library games are tracked by Steam; only a Windows .exe launch target needs the hint.
-    if (status.exempt || status.reasonCode !== "need-exe") return null;
+    if (status.exempt || (status.reasonCode !== "need-exe" && status.reasonCode !== "arch")) return null;
     return (
       <div className="card gb-card" data-testid="goldberg-card">
         <h2 className="card-title">Steam emulator</h2>
