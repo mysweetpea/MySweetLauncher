@@ -331,14 +331,23 @@ function buildPlan() {
   for (const row of rows) {
     const appDir = row.working_dir || (row.executable ? path.dirname(row.executable) : "");
     if (!appDir || !fs.existsSync(appDir)) continue;
+    const exeRaw = row.executable || "";
+    const exePath = exeRaw ? path.resolve(appDir, exeRaw.replace(/^~(?=$|[\\/])/, os.homedir())) : "";
+    const exeDir = exePath ? path.dirname(exePath) : "";
     let detected = null;
     try {
       detected = ach.detectEmulator(appDir);
     } catch {
       detected = null;
     }
-    const exeRaw = row.executable || "";
-    const exePath = exeRaw ? path.resolve(appDir, exeRaw.replace(/^~(?=$|[\\/])/, os.homedir())) : "";
+    // the launch working dir can be the game root while the emulator files live beside the exe
+    if (!detected && exeDir && exeDir !== appDir && fs.existsSync(exeDir)) {
+      try {
+        detected = ach.detectEmulator(exeDir);
+      } catch {
+        detected = null;
+      }
+    }
     const expectedAppid = expectedSteamAppid(db, row.id);
     const detectedAppid = detected && detected.appid ? String(detected.appid) : "";
     const appid = expectedAppid || detectedAppid;
@@ -376,7 +385,7 @@ function buildPlan() {
       gameId: row.id,
       name: row.name,
       appDir,
-      exeDir: exePath ? path.dirname(exePath) : "",
+      exeDir,
       appid,
       expectedAppid,
       detectedAppid,
