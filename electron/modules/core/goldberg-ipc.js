@@ -22,20 +22,24 @@ function sameAppid(a, b) {
   return Boolean(na && nb && na === nb);
 }
 
+function dbKv(db) {
+  return {
+    get: key => {
+      const row = db.prepare("SELECT value FROM kv WHERE key = ?").get(key);
+      return row ? row.value : null;
+    },
+    set: (key, value) => {
+      db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+        .run(key, String(value));
+    },
+  };
+}
+
 /** Verified-empty Steam schema for this game/appid (schema gate "empty" state), not merely unfetched. */
 function noSteamAchievementsOnSteam(db, gameId, appid, usingLoader) {
   if (usingLoader) return false;
-  const state = schemaState.readSchemaState(
-    {
-      get: key => {
-        const row = db.prepare("SELECT value FROM kv WHERE key = ?").get(key);
-        return row ? row.value : null;
-      },
-    },
-    gameId
-  );
-  if (!state || state.state !== "empty") return false;
-  return !state.appid || !appid || sameAppid(state.appid, appid);
+  const state = schemaState.readSchemaState(dbKv(db), gameId);
+  return Boolean(state && state.state === "empty" && sameAppid(state.appid, appid));
 }
 
 function kickWatcher() {
@@ -267,13 +271,10 @@ async function prepare(_event, gameId) {
     overrideEmulator: overrideNow && overrideNow.emulator,
     detectedEmulator: detectedNow && detectedNow.emulator,
   });
-  const effectiveId = overrideNow
-    ? overrideNow.emulator
-    : usingLoaderNow
-      ? "goldberg"
-      : tenokePendingNow
-        ? "tenoke"
-        : (detectedNow && detectedNow.emulator) || "";
+  let effectiveId = (detectedNow && detectedNow.emulator) || "";
+  if (overrideNow) effectiveId = overrideNow.emulator;
+  else if (usingLoaderNow) effectiveId = "goldberg";
+  else if (tenokePendingNow) effectiveId = "tenoke";
   const effectiveInfo = effectiveId ? achievements.emulatorInfo(effectiveId) : null;
   const expectedForGate = steamAppidFor(db, game, detectedNow);
   const switchBlocks = goldberg.switchBlockers({
@@ -335,27 +336,48 @@ async function prepare(_event, gameId) {
       "No Steam appid for this game yet — link it on Steam (Edit game → Find on Steam) so Goldberg knows which achievements to track, then switch again."
     );
   }
-  // A Goldberg switch only records what its schema knows: fetch official Steam definitions
-  // BEFORE touching any game files when they aren't loaded yet, and abort cleanly on 0 / error.
-  const hasSteamDefs = Boolean(
-    db.prepare("SELECT 1 FROM achievements WHERE game_id = ? AND origin = 'steam' LIMIT 1").get(gameId)
+  // A Goldberg switch only records what its schema knows: fetch official Steam definitions for
+  // THIS appid BEFORE touching any game files when they aren't ready for it. Read-only fetch +
+  // definition upsert only (never changes appid binding or the user's exclusion flag on abort).
+  let goldbergDefs = null;
+  const gateState = schemaState.readSchemaState(dbKv(db), gameId);
+  const hasReadySchemaForAppid = Boolean(
+    gateState && gateState.state === "ready" && sameAppid(gateState.appid, appid)
   );
-  if (!hasSteamDefs) {
+  if (!hasReadySchemaForAppid) {
+    let parsed = null;
     try {
-      await require("./achievements-ipc").refresh(gameId, appid);
+      parsed = await achievements.fetchSteamSchema(appid);
     } catch (error) {
-      throw new Error(
-        `Could not fetch Steam's achievement list for appid ${appid} before switching (${error.message || error}). Nothing was changed in the game folder.`
-      );
+      if (!/did not contain a schema|answered HTTP 404/.test(String(error.message || error))) {
+        throw new Error(
+          `Could not fetch Steam's achievement list for appid ${appid} before switching (${error.message || error}). Nothing was changed in the game folder.`
+        );
+      }
+      parsed = { achievements: [] };
     }
-    const officialCount = db
-      .prepare("SELECT COUNT(*) AS n FROM achievements WHERE game_id = ? AND origin = 'steam'")
-      .get(gameId).n || 0;
-    if (!officialCount) {
+    if (!parsed.achievements.length) {
       throw new Error(
         `This game has no Steam achievements on Steam (appid ${appid}), so switching to Goldberg cannot track achievements. Nothing was changed in the game folder.`
       );
     }
+    achievements.upsertDefinitions(db, gameId, parsed.achievements, "steam");
+    schemaState.recordSuccess(dbKv(db), gameId, { appid: String(appid), empty: false });
+    try { require("./achievements-ipc").invalidatePlan(); } catch { /* watcher not running */ }
+    goldbergDefs = parsed.achievements.map(item => ({
+      api_name: item.api_name,
+      name: item.name || item.api_name,
+      description: item.description || "",
+      hidden: item.hidden ? 1 : 0,
+    }));
+  } else {
+    goldbergDefs = db
+      .prepare("SELECT api_name, name, description, hidden FROM achievements WHERE game_id = ? AND origin = 'steam' ORDER BY sort_order, id")
+      .all(gameId);
+  }
+  // network fetch above could have taken seconds while the user launched the game: recheck before writing
+  if (gameRunning(t.exeDir)) {
+    throw new Error("Close the game first — its files are in use while it is running.");
   }
   const hadBackup = goldberg.hasBackup(t.exeDir);
   let result;
@@ -375,10 +397,7 @@ async function prepare(_event, gameId) {
       // recorded in the backup manifest so restore can put the launch config back
       previous,
     });
-    const defs = db
-      .prepare("SELECT api_name, name, description, hidden FROM achievements WHERE game_id = ? ORDER BY sort_order, id")
-      .all(gameId);
-    goldberg.writeSteamSettings({ gameDir: t.exeDir, appid, achievements: defs, update: true });
+    goldberg.writeSteamSettings({ gameDir: t.exeDir, appid, achievements: goldbergDefs, update: true });
     // keep the previous emulator's SteamID so saves keyed by account id (God of War, …) still load
     const prefix = t.cfg.prefix || activeOwnPrefixRoot({
       prefixesDir: path.join(msp.xdgDataDir(), "prefixes"),

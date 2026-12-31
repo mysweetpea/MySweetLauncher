@@ -270,8 +270,7 @@ function switchRefusal(options = {}) {
  * Goldberg switch. Shared by status() policy and prepare() so button and backend agree:
  * a game with no Steam achievements on Steam, a refusing family (Ubisoft, OnlineFix,
  * SOVEREIGN, non-recording cracks), or an already-active trackable Steam emulator.
- * TENOKE is excluded from active-trackable because its native DLL fails on Proton and
- * still offers its Finish Goldberg switch.
+ * Only TENOKE's Finish switch (tenokePending) is exempt from active-trackable.
  */
 function switchBlockers({
   family = "",
@@ -291,7 +290,7 @@ function switchBlockers({
   }
   const familyBlocker = emulatorBlocker(family);
   if (familyBlocker) blockers.push(familyBlocker);
-  else if (active && !usingLoader && !tenokePending && family !== "tenoke") {
+  else if (active && !usingLoader && !tenokePending) {
     const label = String(emulatorLabel || "The detected emulator").trim() || "The detected emulator";
     blockers.push({
       code: "active-trackable",
@@ -564,7 +563,15 @@ function prepare({ payload, gameDir, exeName, args = "", appid = "", previous = 
     );
   }
   const hadManifest = Boolean(existing);
-  const touched = [...files, "ColdClientLoader.ini", ...staleLoaders, ...swaps.map(pair => pair[0])];
+  const touched = [
+    ...files,
+    "ColdClientLoader.ini",
+    ...staleLoaders,
+    ...swaps.map(pair => pair[0]),
+    // also backed up and covered by the per-run rollback snapshot: writeSteamSettings(update) writes these
+    "steam_settings/steam_appid.txt",
+    "steam_settings/achievements.json",
+  ];
   const snapshot = makeRollbackSnapshot(gameDir, touched);
   try {
     // snapshot whatever we are about to overwrite so the switch is reversible
@@ -628,7 +635,7 @@ function setLoaderAppId(gameDir, appid) {
  * next to the loader so the emulator knows the achievement list (and our watcher
  * can pick the game up by appid). Existing files from the game are left alone.
  */
-function writeSteamSettings({ gameDir, appid = "", achievements = [], update = false }) {
+function writeSteamSettings({ gameDir, appid = "", achievements = [], update = false, backup = true }) {
   const dir = path.join(gameDir, "steam_settings");
   const written = [];
   const writeItem = (rel, content) => {
@@ -640,7 +647,7 @@ function writeSteamSettings({ gameDir, appid = "", achievements = [], update = f
     } catch {
       // fall through to write
     }
-    recordBackup(gameDir, [rel]);
+    if (backup) recordBackup(gameDir, [rel]);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(file, content);
     written.push(file);

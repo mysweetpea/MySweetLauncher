@@ -134,6 +134,7 @@ test("goldberg: preparePolicy reports blockers and the repair/finish modes", () 
   assert.match(activeRune[0].message, /RUNE/);
   assert.deepEqual(goldberg.switchBlockers({ family: "rune", active: true, usingLoader: true }), []);
   assert.deepEqual(goldberg.switchBlockers({ family: "tenoke", active: true, usingLoader: false, tenokePending: true }), []);
+  assert.deepEqual(goldberg.switchBlockers({ family: "tenoke", active: true, usingLoader: false, tenokePending: false }).map(b => b.code), ["active-trackable"]);
   const noAch = goldberg.switchBlockers({ family: "", active: false, noSteamAchievements: true });
   assert.deepEqual(noAch.map(b => b.code), ["no-steam-achievements"]);
   const noAchPolicy = goldberg.preparePolicy({
@@ -286,6 +287,7 @@ test("goldberg: writeSteamSettings overwrites stale schema/appid with backup and
   const dir = tmp(t);
   const gameDir = path.join(dir, "game");
   fs.mkdirSync(path.join(gameDir, "steam_settings"), { recursive: true });
+  fs.writeFileSync(path.join(gameDir, "Game.exe"), "MZ");
   fs.writeFileSync(path.join(gameDir, "steam_settings", "steam_appid.txt"), "480\n");
   fs.writeFileSync(path.join(gameDir, "steam_settings", "achievements.json"), '[{"name":"STALE"}]');
 
@@ -305,6 +307,19 @@ test("goldberg: writeSteamSettings overwrites stale schema/appid with backup and
   assert.ok(restored);
   assert.equal(fs.readFileSync(path.join(gameDir, "steam_settings", "steam_appid.txt"), "utf8"), "480\n");
   assert.equal(fs.readFileSync(path.join(gameDir, "steam_settings", "achievements.json"), "utf8"), '[{"name":"STALE"}]');
+
+  // per-run rollback after goldberg.prepare ALSO restores pre-existing steam_settings files
+  const payload = makePayload(dir);
+  const res = goldberg.prepare({ payload, gameDir, exeName: "Game.exe", appid: "238460", rollback: true });
+  fs.writeFileSync(path.join(gameDir, "steam_settings", "steam_appid.txt"), "238460\n");
+  goldberg.rollbackPrepare(res.rollback);
+  assert.equal(fs.readFileSync(path.join(gameDir, "steam_settings", "steam_appid.txt"), "utf8"), "480\n");
+  assert.equal(fs.readFileSync(path.join(gameDir, "steam_settings", "achievements.json"), "utf8"), '[{"name":"STALE"}]');
+
+  // backup:false (routine refresh sync) never writes to the backup manifest
+  fs.rmSync(goldberg.backupRoot(gameDir), { recursive: true, force: true });
+  goldberg.writeSteamSettings({ gameDir, appid: "999", achievements: [{ api_name: "NEW" }], update: true, backup: false });
+  assert.equal(goldberg.hasBackup(gameDir), false);
 });
 
 test("goldberg: setLoaderAppId rewrites ColdClientLoader.ini and steam_appid.txt", t => {

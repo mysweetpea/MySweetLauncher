@@ -1046,7 +1046,9 @@ async function refresh(gameId, appid) {
         const defs = db
           .prepare("SELECT api_name, name, description, hidden FROM achievements WHERE game_id = ? ORDER BY sort_order, id")
           .all(gameId);
-        goldberg.writeSteamSettings({ gameDir: path.dirname(exePath), appid: schemaAppid, achievements: defs, update: true });
+        // schema-only sync: steam_appid.txt belongs to ColdClientLoader.ini and background refreshes
+        // must not create or alter switch backup manifests
+        goldberg.writeSteamSettings({ gameDir: path.dirname(exePath), appid: "", achievements: defs, update: true, backup: false });
       }
     }
   } catch {
