@@ -63,7 +63,16 @@ function appidOverrideKey(gameId) {
 
 /** Explicit appid binding (the "Link appid" flow and the Goldberg switch sharing one key). */
 function setAppidOverride(gameId, appid) {
-  kvSet(appidOverrideKey(gameId), String(appid));
+  const clean = String(appid);
+  kvSet(appidOverrideKey(gameId), clean);
+  // same reset refresh(gameId, appid) does when the binding changes, so the schema gate and the
+  // auto-refresh clock follow the new appid instead of the old one
+  const prev = schemaState.readSchemaState(schemaKv, gameId);
+  if (prev && String(prev.appid || "") !== clean) {
+    kvDelete(`achievement_meta:${gameId}`);
+    kvDelete(`achievement_attempt:${gameId}`);
+    schemaState.markPending(schemaKv, gameId, { appid: clean });
+  }
 }
 
 function toastIconOptions() {
@@ -309,19 +318,7 @@ async function captureUnlockShot(entry, apiName, options = {}) {
 
 /** Steam appid the game itself claims — override, fetched meta, imported entry, or a Steam link. */
 function expectedSteamAppid(db, gameId) {
-  const override = kvGet(appidOverrideKey(gameId));
-  if (/^\d+$/.test(String(override || "").trim())) return String(override).trim();
-  const meta = ach.getAchievementMeta(db, gameId);
-  if (meta.provider === "steam" && /^\d+$/.test(String(meta.sourceId || ""))) return String(meta.sourceId);
-  const external = db
-    .prepare("SELECT external_id FROM external_entries WHERE game_id = ? AND source = 'steam' LIMIT 1")
-    .get(gameId);
-  if (external && /^\d+$/.test(String(external.external_id || ""))) return String(external.external_id);
-  for (const link of db.prepare("SELECT url FROM game_links WHERE game_id = ?").all(gameId)) {
-    const match = /(?:steamcommunity\.com|store\.steampowered\.com)\/app\/(\d+)/.exec(String(link.url || ""));
-    if (match) return match[1];
-  }
-  return "";
+  return ach.resolveBoundAppid(db, gameId);
 }
 
 function buildPlan() {
@@ -621,7 +618,9 @@ function tick({ force = false } = {}) {
                 uplayDirs: entry.uplayDirs,
                 emulator: entry.emulator,
               });
-        if (entry.statePath && !deferUntilSchema) {
+        // a pinned state file needs a known appid: without one the schema gate is bypassed and
+        // unknown api names would become ghost unlock rows
+        if (entry.statePath && entry.appid && !deferUntilSchema) {
           const overrideFile = path.resolve(entry.statePath);
           if (!stateFiles.some(file => path.resolve(file.path) === overrideFile)) {
             stateFiles.push({ path: overrideFile, kind: entry.emulator });

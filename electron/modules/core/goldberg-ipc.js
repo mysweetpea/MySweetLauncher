@@ -30,20 +30,8 @@ function readFileSafe(file) {
 
 /** Steam appid from any place the library already knows it (links, achieved meta, external entry, emulator files). */
 function steamAppidFor(db, game, exeDir) {
-  const override = achievements.readEmulatorOverride(db, game.id);
-  if (override && override.appid) return override.appid;
-  for (const link of game.links || []) {
-    const match = /\/apps?\/(\d+)/.exec(String(link.url || ""));
-    if (match) return match[1];
-  }
-  const kv = db.prepare("SELECT value FROM kv WHERE key = ?").get(`achievement_appid:${game.id}`);
-  if (kv && /^\d+$/.test(String(kv.value || "").trim())) return String(kv.value).trim();
-  const meta = db.prepare("SELECT provider, source_id FROM achievement_game_meta WHERE game_id = ?").get(game.id);
-  if (meta && meta.provider === "steam" && /^\d+$/.test(String(meta.source_id || ""))) return String(meta.source_id);
-  const ext = db
-    .prepare("SELECT external_id FROM external_entries WHERE game_id = ? AND source = 'steam' LIMIT 1")
-    .get(game.id);
-  if (ext && /^\d+$/.test(String(ext.external_id || ""))) return String(ext.external_id);
+  const bound = achievements.resolveBoundAppid(db, game.id);
+  if (bound) return bound;
   try {
     const detected = achievements.detectEmulator(exeDir);
     if (detected && detected.appid) return detected.appid;
@@ -327,17 +315,18 @@ function prepare(_event, gameId) {
   // any pinned family/state file would shadow the Goldberg config just installed; safe to fail.
   // A pinned appid that made this install correct becomes the standard appid binding first.
   if (overrideNow) {
-    if (overrideNow.appid) {
-      try {
-        require("./achievements-ipc").setAppidOverride(gameId, overrideNow.appid);
-      } catch {
-        // best effort — the pinned appid still wins via the override until it is cleared
-      }
-    }
     try {
       achievements.writeEmulatorOverride(db, gameId, null);
     } catch {
       // leave it — the user can clear it from the card
+    }
+    if (overrideNow.appid) {
+      try {
+        // after the clear, so dropping the override cannot delete the binding we are carrying over
+        require("./achievements-ipc").setAppidOverride(gameId, overrideNow.appid);
+      } catch {
+        // best effort — the pinned appid still wins via the override until it is cleared
+      }
     }
   }
   // let the achievement watcher pick the game up right away (goldberg appid + prefix state files)

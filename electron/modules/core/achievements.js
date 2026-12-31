@@ -56,6 +56,27 @@ function emulatorInfo(id) {
 }
 
 const EMULATOR_OVERRIDE_PREFIX = "emulator_override:";
+const APPID_BINDING_PREFIX = "achievement_appid:";
+
+/**
+ * Explicit Steam appid binding for a game: achievement_appid kv → Steam meta → imported external
+ * id → Steam store/community link. One resolver for the Goldberg card and the watcher.
+ */
+function resolveBoundAppid(db, gameId) {
+  const kvRow = db.prepare("SELECT value FROM kv WHERE key = ?").get(`${APPID_BINDING_PREFIX}${gameId}`);
+  if (kvRow && /^[0-9]+$/.test(String(kvRow.value || "").trim())) return String(kvRow.value).trim();
+  const meta = getAchievementMeta(db, gameId);
+  if (meta.provider === "steam" && /^[0-9]+$/.test(String(meta.sourceId || ""))) return String(meta.sourceId);
+  const externalRow = db
+    .prepare("SELECT external_id FROM external_entries WHERE game_id = ? AND source = 'steam' LIMIT 1")
+    .get(gameId);
+  if (externalRow && /^[0-9]+$/.test(String(externalRow.external_id || ""))) return String(externalRow.external_id);
+  for (const link of db.prepare("SELECT url FROM game_links WHERE game_id = ?").all(gameId)) {
+    const match = /(?:steamcommunity\.com|store\.steampowered\.com)\/app\/(\d+)/.exec(String(link.url || ""));
+    if (match) return match[1];
+  }
+  return "";
+}
 
 /** Real emulator families a user may pin in an override (synthetic ids like "manual"/"steam" are not). */
 const OVERRIDABLE_EMULATORS = [
@@ -108,15 +129,24 @@ function readEmulatorOverride(db, gameId) {
 /** Save (or clear, when override is null/empty) a game's manual emulator override; returns the stored shape. */
 function writeEmulatorOverride(db, gameId, override, { homedir = os.homedir(), checkStatePath = true } = {}) {
   const key = `${EMULATOR_OVERRIDE_PREFIX}${gameId}`;
+  const bindingKey = `${APPID_BINDING_PREFIX}${gameId}`;
+  const previous = readEmulatorOverride(db, gameId);
+  const dropStaleBinding = () => {
+    if (!previous || !previous.appid) return;
+    const row = db.prepare("SELECT value FROM kv WHERE key = ?").get(bindingKey);
+    if (row && String(row.value || "").trim() === previous.appid) db.prepare("DELETE FROM kv WHERE key = ?").run(bindingKey);
+  };
   if (!override || !override.emulator) {
     db.prepare("DELETE FROM kv WHERE key = ?").run(key);
+    dropStaleBinding();
     return null;
   }
   const emulator = String(override.emulator).toLowerCase();
   if (!isOverridableEmulator(emulator)) throw new Error("Unknown or unsupported emulator family.");
   const data = { emulator };
   const appid = String(override.appid || "").trim();
-  if (/^[0-9]+$/.test(appid)) data.appid = appid;
+  if (appid && !/^[0-9]+$/.test(appid)) throw new Error("App id must be a number (or leave it empty).");
+  if (appid) data.appid = appid;
   const rawPath = typeof override.statePath === "string" ? override.statePath.trim() : "";
   if (rawPath) {
     const expanded = rawPath.startsWith("~/") ? path.join(homedir, rawPath.slice(2)) : rawPath;
@@ -137,6 +167,15 @@ function writeEmulatorOverride(db, gameId, override, { homedir = os.homedir(), c
   db.prepare(
     "INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
   ).run(key, JSON.stringify(data));
+  // keep the shared appid binding in sync: the pin IS an explicit appid binding for every consumer
+  if (data.appid) {
+    db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(
+      bindingKey,
+      data.appid
+    );
+  } else {
+    dropStaleBinding();
+  }
   return data;
 }
 
@@ -1892,6 +1931,7 @@ module.exports = {
   emulatorFamilyOptions,
   readEmulatorOverride,
   writeEmulatorOverride,
+  resolveBoundAppid,
   EMULATORS,
   stateFiles,
   uplaySaveDirs,

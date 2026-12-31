@@ -49,6 +49,8 @@ export function GoldBergCard({ gameId, onChanged }) {
     setOvBusy(false);
     setOvMessage("");
     setOvError("");
+    setMessage("");
+    setError("");
     refresh();
   }, [refresh]);
 
@@ -332,13 +334,14 @@ export function GoldBergCard({ gameId, onChanged }) {
       />
     </>
   );
+  const clearOverride = () => saveOverride(null);
   const overrideSaveButton = (
     <button
       type="button"
       className="btn btn-sm"
       data-testid="gb-override-save"
       disabled={formLocked || (!ovEmulator && !status.override)}
-      onClick={() => saveOverride()}
+      onClick={() => (isClearing ? clearOverride() : saveOverride())}
     >
       {ovButtonLabel}
     </button>
@@ -417,7 +420,7 @@ export function GoldBergCard({ gameId, onChanged }) {
                 className="btn btn-sm"
                 data-testid="gb-override-clear"
                 disabled={formLocked}
-                onClick={() => saveOverride(null)}
+                onClick={clearOverride}
               >
                 {ovBusy ? "Clearing…" : "Clear override"}
               </button>
@@ -437,9 +440,7 @@ export function GoldBergCard({ gameId, onChanged }) {
           <span className="gb-pill is-on" data-testid="goldberg-state">Active · {emulator.label}</span>
         </div>
         <p className="muted-text" data-testid="goldberg-state-text">
-          {status.override
-            ? `Pinned the ${emulator.label} emulator${appidNote} — the achievement watcher reads its state files, so achievements track automatically.`
-            : `Detected the ${emulator.label} emulator${appidNote} — the achievement watcher reads its state files, so achievements track automatically.`}
+          {`${status.override ? "Pinned" : "Detected"} the ${emulator.label} emulator${appidNote} — the achievement watcher reads its state files, so achievements track automatically.`}
         </p>
         {status.appidMismatch && (
           <p className="muted-text gb-note" data-testid="goldberg-mismatch">

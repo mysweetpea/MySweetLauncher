@@ -811,7 +811,13 @@ test("achievements: emulator override round-trips through kv and validates its f
     assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "not-a-family" }), /Unknown or unsupported/);
     assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "flt" }), /Unknown or unsupported/);
     assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "steam" }), /Unknown or unsupported/);
-    assert.equal(ach.writeEmulatorOverride(db, gid, { emulator: "rune", appid: "abc" }).appid, undefined);
+    assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "rune", appid: "abc" }), /App id must be a number/);
+    // the pinned appid also becomes the shared explicit binding; clearing the pin removes it again
+    const bound = ach.writeEmulatorOverride(db, gid, { emulator: "rune", appid: "668580" });
+    assert.equal(bound.appid, "668580");
+    assert.equal(ach.resolveBoundAppid(db, gid), "668580");
+    ach.writeEmulatorOverride(db, gid, null);
+    assert.equal(ach.resolveBoundAppid(db, gid), "");
     // internal callers can keep a moved state path without re-validating it
     const kept = ach.writeEmulatorOverride(
       db,
