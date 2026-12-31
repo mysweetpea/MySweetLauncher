@@ -514,13 +514,13 @@ async function main() {
     try {
       await app.evaluate(({ app }, { id }) => {
         const path = process.getBuiltinModule("path");
-        const req = process.getBuiltinModule("module").createRequire(app.getAppPath() + "/package.json");
-        const base = path.join(path.basename(app.getAppPath()) === "electron" ? app.getAppPath() : path.join(app.getAppPath(), "electron"), "modules", "core");
-        const ach = req(path.join(base, "achievements.js"));
-        const msp = req(path.join(base, "msp.js"));
-        const db = msp.getDb();
-        ach.upsertDefinitions(db, id, [{ apiName: "ACH_SECRET_PRIZE", name: "Prize", description: "d", hidden: 0 }], "steam");
-        db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+        const root = path.basename(app.getAppPath()) === "electron" ? path.dirname(app.getAppPath()) : app.getAppPath();
+        const req = process.getBuiltinModule("module").createRequire(path.join(root, "package.json"));
+        const reqCore = name => req(path.join(root, "electron", "modules", "core", name));
+        const msp = reqCore("msp.js");
+        const ach = reqCore("achievements.js");
+        ach.upsertDefinitions(msp.getDb(), id, [{ apiName: "ACH_SECRET_PRIZE", name: "Prize", description: "d", hidden: 0 }], "steam");
+        msp.getDb().prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
           .run(`achievement_schema:${id}`, JSON.stringify({ state: "ready", appid: "837470", since: 0, at: new Date().toISOString(), attempts: 0, nextAt: 0, reason: "" }));
       }, { id: gooseId });
 
@@ -541,22 +541,23 @@ async function main() {
       assert.equal(stAfter.mode, "already");
       const lcAfter = await app.evaluate(({ app }, { id }) => {
         const path = process.getBuiltinModule("path");
-        const req = process.getBuiltinModule("module").createRequire(app.getAppPath() + "/package.json");
-        const base = path.join(path.basename(app.getAppPath()) === "electron" ? app.getAppPath() : path.join(app.getAppPath(), "electron"), "modules", "core");
-        const msp = req(path.join(base, "msp.js"));
-        return req(path.join(base, "library.js")).getGame(msp.getDb(), id).launchConfig;
+        const root = path.basename(app.getAppPath()) === "electron" ? path.dirname(app.getAppPath()) : app.getAppPath();
+        const req = process.getBuiltinModule("module").createRequire(path.join(root, "package.json"));
+        const msp = req(path.join(root, "electron", "modules", "core", "msp.js"));
+        return req(path.join(root, "electron", "modules", "core", "library.js")).getGame(msp.getDb(), id).launchConfig;
       }, { id: gooseId });
       assert.equal(lcAfter.executable, gooseExe, "launch executable stays the game exe, not a loader");
 
       await app.evaluate(({ app }, { id }) => {
         const path = process.getBuiltinModule("path");
-        const req = process.getBuiltinModule("module").createRequire(app.getAppPath() + "/package.json");
-        const msp = req(path.join(path.basename(app.getAppPath()) === "electron" ? path.join(app.getAppPath(), "modules", "core") : path.join(app.getAppPath(), "electron", "modules", "core"), "msp.js"));
-        const achMod = req(path.join(path.basename(app.getAppPath()) === "electron" ? path.join(app.getAppPath(), "modules", "core") : path.join(app.getAppPath(), "electron", "modules", "core"), "achievements.js"));
-        achMod.upsertDefinitions(msp.getDb(), id, [{ apiName: "FIXED_ACH", name: "Fixed", description: "", hidden: 0 }], "steam");
+        const root = path.basename(app.getAppPath()) === "electron" ? path.dirname(app.getAppPath()) : app.getAppPath();
+        const req = process.getBuiltinModule("module").createRequire(path.join(root, "package.json"));
+        const reqCore = name => req(path.join(root, "electron", "modules", "core", name));
+        const msp = reqCore("msp.js");
+        reqCore("achievements.js").upsertDefinitions(msp.getDb(), id, [{ apiName: "FIXED_ACH", name: "Fixed", description: "", hidden: 0 }], "steam");
         msp.getDb().prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
           .run(`achievement_schema:${id}`, JSON.stringify({ state: "ready", appid: "999999", since: 0, at: new Date().toISOString(), attempts: 0, nextAt: 0, reason: "" }));
-        req(path.join(path.basename(app.getAppPath()) === "electron" ? path.join(app.getAppPath(), "modules", "core") : path.join(app.getAppPath(), "electron", "modules", "core"), "achievements-ipc.js")).setAppidOverride(id, "999999");
+        reqCore("achievements-ipc.js").setAppidOverride(id, "999999");
       }, { id: gooseId });
       const stMismatch = await page.evaluate(id => window.electron.msp.goldberg.status(id), gooseId);
       assert.equal(stMismatch.mode, "repair");
@@ -569,15 +570,20 @@ async function main() {
       assert.equal(rest.ok, true);
       assert.equal(fs.existsSync(path.join(gooseDir, "steam_api64.dll")), false, "restore removes installed steam_api64.dll");
     } finally {
-      await app.evaluate(({ app }, { id }) => {
-        const path = process.getBuiltinModule("path");
-        const req = process.getBuiltinModule("module").createRequire(app.getAppPath() + "/package.json");
-        const msp = req(path.join(path.basename(app.getAppPath()) === "electron" ? path.join(app.getAppPath(), "modules", "core") : path.join(app.getAppPath(), "electron", "modules", "core"), "msp.js"));
-        const db = msp.getDb();
-        db.prepare("DELETE FROM launch_configs WHERE game_id = ?").run(id);
-        db.prepare("DELETE FROM achievements WHERE game_id = ?").run(id);
-        db.prepare("DELETE FROM games WHERE id = ?").run(id);
-      }, { id: gooseId }).catch(() => null);
+      try {
+        await app.evaluate(({ app }, { id }) => {
+          const path = process.getBuiltinModule("path");
+          const root = path.basename(app.getAppPath()) === "electron" ? path.dirname(app.getAppPath()) : app.getAppPath();
+          const req = process.getBuiltinModule("module").createRequire(path.join(root, "package.json"));
+          const msp = req(path.join(root, "electron", "modules", "core", "msp.js"));
+          const library = req(path.join(root, "electron", "modules", "core", "library.js"));
+          const db = msp.getDb();
+          library.deleteGame(db, id);
+          db.prepare("DELETE FROM kv WHERE key LIKE ?").run(`%${id}%`);
+        }, { id: gooseId });
+      } catch (cleanupErr) {
+        console.warn("goose fixture cleanup warning:", cleanupErr && cleanupErr.message);
+      }
       fs.rmSync(gooseDir, { recursive: true, force: true });
     }
 
