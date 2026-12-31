@@ -93,32 +93,21 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
   const [storeQuery, setStoreQuery] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const hubScrollRef = useRef({ top: 0, section: "" });
-  const prevSelectedRef = useRef(null);
   const pendingRestoreRef = useRef(null); // null = none, number (incl. 0) = offset to restore
   const peekRef = useRef(null);
   // Remember how far down the hub was scrolled (LibraryHub reports its .hub-scroll offset) and
   // which inline tray was open, so closing a detail returns the user exactly where they were.
-  // The render that closes a detail still sees the open game in prevSelectedRef → pending offset;
-  // pending stays until LibraryHub actually mounts (it may be waiting on data/refresh).
-  // NOTE: this derivation intentionally writes refs during render. The closing render must compute
-  // the offset in the same commit that remounts LibraryHub; the writes are idempotent, and the
-  // effect below only clears prevSelectedRef after commit, so a discarded render leaves the
-  // previous (still correct) pending value behind. Do not move this into an effect — that runs
-  // after LibraryHub has already mounted with restoreScrollTop 0.
-  if (selectedId) {
-    pendingRestoreRef.current = null;
-  } else if (
-    prevSelectedRef.current &&
-    prevSelectedRef.current.section === section &&
-    hubScrollRef.current.section === section
-  ) {
-    pendingRestoreRef.current = hubScrollRef.current.top;
-  }
+  // Close handlers call queueReturnRestore() before clearing selectedId; pending stays until
+  // LibraryHub actually mounts (it may be waiting on data/refresh) and reports back applied.
+  const queueReturnRestore = () => {
+    pendingRestoreRef.current =
+      section === "games" && hubScrollRef.current.section === section ? hubScrollRef.current.top : null;
+  };
   const restoring = pendingRestoreRef.current !== null;
   const restoreScrollTop = pendingRestoreRef.current || 0;
   useEffect(() => {
-    prevSelectedRef.current = selectedId ? { id: selectedId, section } : null;
-  }, [selectedId, section]);
+    if (selectedId) pendingRestoreRef.current = null;
+  }, [selectedId]);
   useEffect(() => {
     pendingRestoreRef.current = null;
     // a section entered fresh is at the top; old offsets must not leak into its detail returns
@@ -663,6 +652,7 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
     try {
       await api().bulkDelete(targets);
       if (targets.includes(selectedId)) {
+        queueReturnRestore();
         setSelectedId("");
         setFocusMode(false);
       }
@@ -708,6 +698,7 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
           return;
         }
         if (focusMode) {
+          if (section === "games") queueReturnRestore();
           setFocusMode(false);
           if (section === "games") setSelectedId("");
           return;
@@ -828,6 +819,7 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
   let backHandler;
   if (section === "games") {
     backHandler = () => {
+      queueReturnRestore();
       setSelectedId("");
       setFocusMode(false);
     };
@@ -841,6 +833,7 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
       editRequest={editRequest}
       onEditHandled={() => setEditRequest(null)}
       onClose={() => {
+        queueReturnRestore();
         setSelectedId("");
         setFocusMode(false);
       }}
@@ -852,6 +845,7 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
       }}
       onChanged={() => setReloadKey(k => k + 1)}
       onDeleted={() => {
+        queueReturnRestore();
         setSelectedId("");
         setFocusMode(false);
         clearSelection();
@@ -1105,6 +1099,7 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
           onClick={event => {
             if (event.target.closest(SPLIT_CLICK_GUARD)) return;
             clearSelection();
+            queueReturnRestore();
             setSelectedId("");
             setFocusMode(false);
             setMenu(null);

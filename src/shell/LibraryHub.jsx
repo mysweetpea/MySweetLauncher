@@ -790,6 +790,9 @@ export default function LibraryHub({
       cancelled = true;
       cancelAnimationFrame(rafId);
       detach();
+      // a view change abandons the restore: drop the pending offset so the next view starts at the
+      // top instead of inheriting the old hub position
+      if (restoring) onRestoreApplied?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewKey]);
