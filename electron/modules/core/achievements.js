@@ -340,8 +340,11 @@ function detectEmulator(appDir) {
       }
     }
   }
-  // Also probe when the BFS found a steam_settings without an appid: the UE tree can supply it.
-  if (!found.goldbergSettings || !found.goldbergSettings.appid) {
+  // Probe only when the BFS found no other emulator marker: a UE tree in an ancestor folder must
+  // never outrank an emulator already detected inside the game itself. A steam_settings without
+  // an appid is still probed (the UE tree supplies the appid; mark() backfills it).
+  const otherMarkers = Object.keys(found).some(key => key !== "goldbergSettings");
+  if (!otherMarkers && (!found.goldbergSettings || !found.goldbergSettings.appid)) {
     try {
       probeUeSteamworks(appDir, mark);
     } catch {
