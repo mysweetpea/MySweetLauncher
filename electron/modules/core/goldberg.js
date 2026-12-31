@@ -156,18 +156,25 @@ function emulatorBlocker(emulatorId) {
 
 /** Effective emulator family for the switch gate: a pinned override wins, else detection; an
  *  active Goldberg loader target only repairs its appid, so it carries no family gate. */
-function switchGateFamily({ loaderActive = false, overrideEmulator = "", detectedEmulator = "" } = {}) {
+const GATE_OPTION_KEYS = new Set(["loaderActive", "overrideEmulator", "detectedEmulator"]);
+const GATE_OPTIONS_ERROR = "switchGateFamily/switchRefusal take { loaderActive, overrideEmulator, detectedEmulator }";
+
+function assertGateOptions(options) {
+  if (options === null || typeof options !== "object" || Array.isArray(options)) throw new Error(GATE_OPTIONS_ERROR);
+  for (const key of Object.keys(options)) {
+    if (!GATE_OPTION_KEYS.has(key)) throw new Error(GATE_OPTIONS_ERROR);
+  }
+  if (options.loaderActive !== undefined && typeof options.loaderActive !== "boolean") throw new Error(GATE_OPTIONS_ERROR);
+}
+
+function switchGateFamily(options = {}) {
+  assertGateOptions(options);
+  const { loaderActive = false, overrideEmulator = "", detectedEmulator = "" } = options;
   return loaderActive ? "" : overrideEmulator || detectedEmulator || "";
 }
 
 /** Blocker refusing a switch for the effective family (see switchGateFamily), or null. */
 function switchRefusal(options = {}) {
-  if (options === null || typeof options !== "object" || Array.isArray(options)) {
-    throw new Error("switchRefusal() takes { loaderActive, overrideEmulator, detectedEmulator }");
-  }
-  if ("emulatorId" in options || "loaderTarget" in options) {
-    throw new Error("switchRefusal() takes { loaderActive, overrideEmulator, detectedEmulator }");
-  }
   return emulatorBlocker(switchGateFamily(options));
 }
 

@@ -57,6 +57,8 @@ function emulatorInfo(id) {
 
 const EMULATOR_OVERRIDE_PREFIX = "emulator_override:";
 const APPID_BINDING_PREFIX = "achievement_appid:";
+// a pinned state file is parsed with readFileSync on every change — keep it a sane size
+const MAX_PINNED_STATE_BYTES = 5 * 1024 * 1024;
 
 function appidBindingKey(gameId) {
   return `${APPID_BINDING_PREFIX}${gameId}`;
@@ -134,6 +136,8 @@ function readEmulatorOverride(db, gameId) {
       emulator,
       appid: /^[0-9]+$/.test(String(data.appid || "")) ? String(data.appid) : "",
       statePath: typeof data.statePath === "string" ? data.statePath.trim() : "",
+      // the explicit binding that existed before this pin overwrote it (restored on clear)
+      prevBinding: /^[0-9]+$/.test(String(data.prevBinding || "")) ? String(data.prevBinding) : "",
     };
   } catch {
     return null;
@@ -145,10 +149,14 @@ function writeEmulatorOverride(db, gameId, override, { homedir = os.homedir(), c
   const key = `${EMULATOR_OVERRIDE_PREFIX}${gameId}`;
   const bindingKey = appidBindingKey(gameId);
   const previous = readEmulatorOverride(db, gameId);
+  const upsertBinding = value =>
+    db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(bindingKey, value);
   const dropStaleBinding = () => {
     if (!previous || !previous.appid) return;
     const row = db.prepare("SELECT value FROM kv WHERE key = ?").get(bindingKey);
-    if (row && String(row.value || "").trim() === previous.appid) db.prepare("DELETE FROM kv WHERE key = ?").run(bindingKey);
+    if (!row || String(row.value || "").trim() !== previous.appid) return;
+    if (previous.prevBinding) upsertBinding(previous.prevBinding);
+    else db.prepare("DELETE FROM kv WHERE key = ?").run(bindingKey);
   };
   if (override === null || override === undefined) {
     db.prepare("DELETE FROM kv WHERE key = ?").run(key);
@@ -177,6 +185,7 @@ function writeEmulatorOverride(db, gameId, override, { homedir = os.homedir(), c
       }
       if (!stat) throw new Error(`State file not found: ${statePath}`);
       if (!stat.isFile()) throw new Error(`State path is not a file: ${statePath}`);
+      if (stat.size > MAX_PINNED_STATE_BYTES) throw new Error(`State file is too large to parse: ${statePath}`);
     }
     data.statePath = statePath;
   }
@@ -186,9 +195,16 @@ function writeEmulatorOverride(db, gameId, override, { homedir = os.homedir(), c
   // keep the shared appid binding in sync: the pin IS an explicit appid binding for every consumer.
   // A new binding invalidates the old appid's fetch clock, so clear meta/attempt like refresh() does.
   if (data.appid) {
+    // remember the binding we overwrite (e.g. a Link appid) so clearing the pin restores it
+    const existingRow = db.prepare("SELECT value FROM kv WHERE key = ?").get(bindingKey);
+    const existingBinding = existingRow ? String(existingRow.value || "").trim() : "";
+    if (existingBinding && existingBinding !== data.appid) data.prevBinding = existingBinding;
+    else if (previous && previous.prevBinding) data.prevBinding = previous.prevBinding;
+    upsertBinding(data.appid);
+    // persist the remembered binding with the pin
     db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(
-      bindingKey,
-      data.appid
+      key,
+      JSON.stringify({ emulator: data.emulator, appid: data.appid, prevBinding: data.prevBinding, statePath: data.statePath })
     );
     const changed = !previous || previous.appid !== data.appid;
     if (changed) resetAppidFetchClock(db, gameId);

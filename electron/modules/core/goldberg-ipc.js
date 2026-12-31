@@ -147,6 +147,8 @@ function status(_event, gameId) {
     ready: true,
     payload: payload.ready,
     override,
+    // a pinned state file is only read when an appid is known (schema gate / row matching)
+    overrideNeedsAppid: Boolean(override && override.statePath && !expectedAppid && !(detected && detected.appid)),
     emulatorFamilies,
     blockedFromSwitch,
     installed: goldberg.loaderInstalled(t.exeDir),

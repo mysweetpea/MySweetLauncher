@@ -66,7 +66,7 @@ export function GoldBergCard({ gameId, onChanged }) {
       setOvMessage("");
       setOvError("");
     }
-  }, [gameId, savedOverrideKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [savedOverrideKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const editOverride = apply => {
     apply();
@@ -287,6 +287,11 @@ export function GoldBergCard({ gameId, onChanged }) {
     <div className="gb-override" data-testid="gb-override">
       <p className="gb-override-title">Emulator override</p>
       <p className="muted-text gb-note">{description}</p>
+      {status.overrideNeedsAppid && !status.usingLoader && (
+        <p className="muted-text gb-note" data-testid="gb-override-needs-appid">
+          Add an app id above — a pinned state file is only read once the game has one.
+        </p>
+      )}
       {body}
       {ovError && <div className="form-error" data-testid="gb-override-error">{ovError}</div>}
       {ovMessage && <p className="muted-text gb-note" data-testid="gb-override-message">{ovMessage}</p>}

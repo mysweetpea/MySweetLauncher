@@ -799,7 +799,7 @@ test("achievements: emulator override round-trips through kv and validates its f
     assert.equal(ach.readEmulatorOverride(db, gid), null);
     const saved = ach.writeEmulatorOverride(db, gid, { emulator: "RUNE", appid: " 668580 ", statePath: ` ${stateFile} ` });
     assert.deepEqual(saved, { emulator: "rune", appid: "668580", statePath: stateFile });
-    assert.deepEqual(ach.readEmulatorOverride(db, gid), saved);
+    assert.deepEqual(ach.readEmulatorOverride(db, gid), { ...saved, prevBinding: "" });
     // ~/ is expanded before saving; non-file paths and unknown/synthetic families are rejected
     assert.equal(
       ach.writeEmulatorOverride(db, gid, { emulator: "rune", statePath: "~/state.ini" }, { homedir: root }).statePath,
@@ -835,7 +835,17 @@ test("achievements: emulator override round-trips through kv and validates its f
     assert.equal(kvHas(`achievement_meta:${gid}`), false);
     assert.equal(kvHas(`achievement_attempt:${gid}`), false);
     ach.writeEmulatorOverride(db, gid, null);
-    assert.equal(ach.resolveBoundAppid(db, gid), "");
+    // clears the 999 pin and restores the binding it had replaced
+    assert.equal(ach.resolveBoundAppid(db, gid), "668580");
+    db.prepare("DELETE FROM kv WHERE key = ?").run(`achievement_appid:${gid}`);
+    // pinning over an existing explicit binding restores it when the pin is cleared
+    kvSet(`achievement_appid:${gid}`, "111");
+    ach.writeEmulatorOverride(db, gid, { emulator: "rune", appid: "222" });
+    assert.equal(ach.resolveBoundAppid(db, gid), "222");
+    assert.equal(ach.readEmulatorOverride(db, gid).prevBinding, "111");
+    ach.writeEmulatorOverride(db, gid, null);
+    assert.equal(ach.resolveBoundAppid(db, gid), "111");
+    db.prepare("DELETE FROM kv WHERE key = ?").run(`achievement_appid:${gid}`);
     // internal callers can keep a moved state path without re-validating it
     const kept = ach.writeEmulatorOverride(
       db,
