@@ -127,12 +127,9 @@ function status(_event, gameId) {
   } catch {
     definitions = 0;
   }
-  // renderer gate for the switch: any policy blocker (Ubisoft / SOVEREIGN) or OnlineFix (needs its
-  // own DLL for online play) — one source of truth instead of a renderer-side family list
-  const blockedFromSwitch = Boolean(
-    policy.blockers.some(item => item.code === "uplay" || item.code === "sovereign") ||
-      (emulator && emulator.id === "onlinefix")
-  );
+  // renderer gate for the switch: any family the shared blocker table refuses (Ubisoft, SOVEREIGN,
+  // OnlineFix) — one source of truth instead of a renderer-side family list
+  const blockedFromSwitch = Boolean(emulator && goldberg.emulatorBlocker(emulator.id));
   return {
     ready: true,
     payload: payload.ready,
@@ -163,8 +160,8 @@ function prepare(_event, gameId) {
   if (!game) throw new Error("Game not found");
   const t = target(game);
   if (!t.ok) throw new Error(t.reason);
-  // Ubisoft Connect titles do not use Steam achievements at all — the Uplay helper on the same card
-  // turns on the Goldberg Uplay R2 layer instead; swapping in a Steam emulator would achieve nothing.
+  // Emulators that already track achievements (Ubisoft Connect, SOVEREIGN, OnlineFix) refuse a
+  // Goldberg Steam switch — the family list lives in goldberg.emulatorBlocker.
   let detectedNow = null;
   try {
     detectedNow = require("./achievements").detectEmulator(t.exeDir);

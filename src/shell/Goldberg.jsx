@@ -145,7 +145,6 @@ export function GoldBergCard({ gameId, onChanged }) {
   // Ubisoft Connect emulators (R2 / R1) record achievements on Ubisoft's API — a Goldberg Steam
   // switch tracks nothing there. LumaPlay stays switchable: those games still ship a Steam API.
   const ubisoftEmu = Boolean(uplayR2 || (status.emulator && status.emulator.id === "uplay_r1"));
-  const onlineFix = Boolean(emulator && emulator.id === "onlinefix");
   const supportedSwitch = Boolean(
     active && !status.usingLoader && !status.tenokePending && emulator && emulator.id && emulator.id !== "goldberg"
   );
@@ -283,11 +282,6 @@ export function GoldBergCard({ gameId, onChanged }) {
           <p className="muted-text gb-note" data-testid="goldberg-hint">
             The Goldberg loader is installed but this TENOKE release still runs its own emulator DLL; tracking works
             through TENOKE. Finish the switch if you want Goldberg.
-          </p>
-        )}
-        {onlineFix && (
-          <p className="muted-text gb-note" data-testid="goldberg-onlinefix-note">
-            OnlineFix already records achievements and needs Steam running for its online features — it is left as is.
           </p>
         )}
         {cautionNote}

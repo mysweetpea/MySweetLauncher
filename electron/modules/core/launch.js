@@ -540,10 +540,12 @@ function buildLaunchPlan(game, options = {}) {
   const exeRaw = expandHome(config.executable || "", homedir);
   // Windows executables always run through Proton — legacy "native" rows keep working
   if (runner === "native" && /\.exe$/i.test(exeRaw)) runner = "proton";
-  const workDirInput = expandHome(config.workingDir || game.installDir || "", homedir);
   // relative working dirs resolve against the home folder (never the Electron process cwd) — probeTarget follows
-  const workDirRaw = workDirInput ? path.resolve(homedir, workDirInput) : "";
-  const launchDirs = resolveLaunchDirs({ executable: config.executable || "", workingDir: workDirRaw, runner }, { homedir });
+  const launchDirs = resolveLaunchDirs(
+    { executable: config.executable || "", workingDir: config.workingDir || "", installDir: game.installDir || "", runner },
+    { homedir }
+  );
+  const workDirRaw = launchDirs.workDir;
   const prefixRaw = expandHome(config.prefix || "", homedir);
   const defaultPrefix = activeOwnPrefixRoot({
     prefixesDir: path.join(dataDir, "prefixes"),

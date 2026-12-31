@@ -143,6 +143,10 @@ const EMULATOR_BLOCKERS = Object.freeze({
     message:
       "This game uses a Ubisoft Connect R1 emulator (Mini_Uplay), not Steam achievements — a Goldberg Steam switch would track nothing.",
   }),
+  onlinefix: Object.freeze({
+    code: "onlinefix",
+    message: "OnlineFix already records achievements and needs Steam running for its online features — it is left as is.",
+  }),
 });
 
 /** Blocker ({ code, message }) refusing a Goldberg switch for this emulator family, or null. */
