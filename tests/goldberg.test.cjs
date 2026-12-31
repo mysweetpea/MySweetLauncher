@@ -682,6 +682,9 @@ test("goldberg GDK online-fix Game Pass build: detected as GDK (not Steam online
     fs.writeFileSync(path.join(lcBin, "onlinefix.ini"), '[Main]\nProductId="9NKV34XDW014"\nRealAppId="1623730"\n');
     assert.equal(goldberg.isGDKOnlineFixBuild(path.join(dir, "lower-app"), lcBin), false);
 
+    fs.writeFileSync(path.join(lcBin, "onlinefix.ini"), '[Main]\nProductId="9NKV34XDW014"\nRealAppId=1623730 ; Steam AppId\n');
+    assert.equal(goldberg.isGDKOnlineFixBuild(path.join(dir, "lower-app"), lcBin), false);
+
     // switch policy refuses fresh GDK switch, blocks UI, and emits clear blocker
     const blocks = goldberg.switchBlockers({ gdkOnlineFix: true });
     assert.equal(blocks.length, 1);

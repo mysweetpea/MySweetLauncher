@@ -403,7 +403,7 @@ function isGDKOnlineFixBuild(appDir, exeDir) {
     }
   }
   if (!ini) return false;
-  if (/^\s*(?:RealAppId|AppId)\s*=\s*["']?\d+["']?\s*$/im.test(ini)) return false;
+  if (/^\s*(?:RealAppId|AppId)\s*=\s*["']?\d+/im.test(ini)) return false;
   const pid = (/^\s*ProductId\s*=\s*["']?([A-Za-z0-9]{10,16})["']?\s*$/im.exec(ini) || [])[1] || "";
   if (!pid || !/[A-Za-z]/.test(pid)) return false;
 
