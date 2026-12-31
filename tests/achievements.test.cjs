@@ -886,6 +886,22 @@ test("achievements: detectEmulator names SmartSteamEmu (unsupported) from its in
   assert.deepEqual(ach.detectEmulator(bare), { appid: "", emulator: "sse" });
 });
 
+test("achievements: detectEmulator names Razor1911 patched releases and blocks a Goldberg switch", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-r1911-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, "1911.dll"), "xx Razor1911 yy");
+  assert.deepEqual(ach.detectEmulator(dir), { appid: "", emulator: "razor1911" });
+  assert.equal(ach.emulatorInfo("razor1911").supported, false);
+  // a 1911.dll without the tag is not a Razor1911 marker
+  const other = path.join(dir, "other");
+  fs.mkdirSync(other, { recursive: true });
+  fs.writeFileSync(path.join(other, "1911.dll"), "plain");
+  assert.equal(ach.detectEmulator(other), null);
+  const goldberg = require("../electron/modules/core/goldberg.js");
+  assert.equal(goldberg.emulatorBlocker("razor1911").code, "razor1911");
+  assert.equal(goldberg.switchRefusal({ detectedEmulator: "razor1911" }).code, "razor1911");
+});
+
 test("achievements: detectEmulator finds SOVEREIGN and parseStateFile reads its [Achievements] flags", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-sov-"));
   try {

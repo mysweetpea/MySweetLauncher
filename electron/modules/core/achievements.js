@@ -45,6 +45,7 @@ const EMULATORS = {
   steam: { label: "Steam", supported: true },
   sovereign: { label: "SOVEREIGN", supported: true },
   sse: { label: "SmartSteamEmu", supported: false },
+  razor1911: { label: "Razor1911", supported: false },
   flt: { label: "FLT", supported: false },
   skidrow: { label: "SKIDROW", supported: false },
   unknown: { label: "Unknown emulator", supported: false },
@@ -383,6 +384,14 @@ function inspectEmulatorFile(full, lower, mark, ctx) {
   } else if (lower === "smartsteamemu.dll") {
     // marker only — the ini carries the appid (some setups ship the plugin alone)
     mark("sseDll", "", "sse");
+  } else if (lower === "1911.dll" || lower === "launcher_with_cracktro.exe") {
+    // Razor1911 patched releases (e.g. RDR2 1491.50): no Steam API layer at all, the crack
+    // replaces the Steam integration instead of emulating it — the 1911.dll carries the tag
+    try {
+      if (lower !== "1911.dll" || fileHead(full, 4 * 1024 * 1024).includes("Razor1911")) mark("razor1911", "", "razor1911");
+    } catch {
+      if (lower === "launcher_with_cracktro.exe") mark("razor1911", "", "razor1911");
+    }
   } else if (lower === "flt.ini") {
     try {
       const parsed = appidFromIni(parseIni(fs.readFileSync(full, "utf8")));
@@ -565,6 +574,7 @@ function detectEmulator(appDir, extraDirs = []) {
     ["sovereignDll", "sovereign"],
     ["sse", "sse"],
     ["sseDll", "sse"],
+    ["razor1911", "razor1911"],
     ["tenoke", "tenoke"],
     ["rune", "rune"],
     ["codex", "codex"],

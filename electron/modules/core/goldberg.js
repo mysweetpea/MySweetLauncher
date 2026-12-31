@@ -178,6 +178,11 @@ const EMULATOR_BLOCKERS = Object.freeze({
     code: "onlinefix",
     message: "OnlineFix already records achievements and needs Steam running for its online features — it is left as is.",
   }),
+  razor1911: Object.freeze({
+    code: "razor1911",
+    message:
+      "This Razor1911 release is a fully patched crack with no Steam API layer, so a Goldberg switch cannot add achievement tracking.",
+  }),
 });
 
 /** Blocker ({ code, message }) refusing a Goldberg switch for this emulator family, or null. */

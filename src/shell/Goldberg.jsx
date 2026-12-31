@@ -509,6 +509,9 @@ export function GoldBergCard({ gameId, onChanged }) {
   if (emulator && emulator.id === "flt") {
     hint =
       "This release uses the FLT emulator, which doesn't record achievements. Switching to Goldberg runs the game through the Goldberg Steam emulator (no Steam client needed) so the achievement watcher can track unlocks.";
+  } else if (emulator && emulator.id === "razor1911") {
+    hint =
+      "This Razor1911 release is a fully patched crack with no Steam API layer — the watcher can't read it, and a Goldberg switch cannot add achievement tracking.";
   } else if (emulator && emulator.id !== "unknown" && !emulator.supported) {
     hint = `${status.override ? "Pinned" : "Detected"} the ${emulator.label} emulator${appidNote}, which the achievement watcher can't read — switch to Goldberg to track achievements.`;
   } else if (emulator && emulator.id === "unknown") {

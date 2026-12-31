@@ -101,6 +101,7 @@ per-game totals/unlocked/last-unlocked + playtime.
 
 ## Limits
 
+- Razor1911 patched releases (1911.dll tagged Razor1911 or Launcher_with_cracktro.exe) have no Steam API layer: detected as unsupported family and the Goldberg switch is blocked (RDR2 1491.50).
 - SmartSteamEmu (SSE) is detected (SmartSteamEmu.ini / SmartSteamEmu.dll) and named on the card as unsupported — its achievements.db/achprogress.db/stats.bin state is not parsed; the card offers a Goldberg switch instead.
 - SKIDROW `.dat` and SSE `stats.bin` state files are not parsed (listed as candidates only).
 - Achievements only match games whose folder is a launch-config target in the library (use **Link appid**
