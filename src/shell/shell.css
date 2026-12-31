@@ -12530,6 +12530,9 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
 @media (max-width: 520px) { .gb-override-pathrow { flex-wrap: wrap; } .gb-override-pathrow input[type="text"] { flex-basis: 100%; } }
 
 
+/* ==========================================================================
+   Detail -> Achievements tab polish (scoped to .ach-tab-surface + .ach-modal-backdrop)
+   ========================================================================== */
 .ach-tab-surface {
   --gda-ease: cubic-bezier(0.24, 1, 0.4, 1);
   --gda-t-fast: 175ms;
@@ -12554,7 +12557,8 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   gap: 8px 8px;
   margin: 0 0 8px;
 }
-.ach-tab-surface .gb-card .gb-head .card-title, .ach-tab-surface .gb-card > h2.card-title {
+.ach-tab-surface .gb-card .gb-head .card-title,
+.ach-tab-surface .gb-card > h2.card-title {
   margin: 0;
   font-size: 14px;
   font-weight: 650;
@@ -12631,7 +12635,11 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   font-weight: 600;
   box-shadow: none;
   cursor: pointer;
-  transition: background-color 130ms ease, border-color 130ms ease, color 130ms ease, transform 110ms ease;
+  transition:
+    background-color 130ms ease,
+    border-color 130ms ease,
+    color 130ms ease,
+    transform 110ms ease;
 }
 .ach-tab-surface .gb-card .btn-sm:not(.btn-primary) {
   border: 1px solid color-mix(in srgb, var(--text) 13%, transparent);
@@ -12659,7 +12667,8 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
 .ach-tab-surface .gb-card .btn-sm:active:not(:disabled) {
   transform: scale(0.98);
 }
-.ach-tab-surface .gb-card .btn-sm:disabled, .ach-tab-surface .gb-card .btn-sm.btn-primary:disabled {
+.ach-tab-surface .gb-card .btn-sm:disabled,
+.ach-tab-surface .gb-card .btn-sm.btn-primary:disabled {
   opacity: 1;
   cursor: not-allowed;
   background: color-mix(in srgb, var(--text) 5%, transparent);
@@ -12789,10 +12798,15 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   padding: 16px 20px;
   border: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
   border-radius: 16px;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 7%, var(--surface)) 0%, color-mix(in srgb, var(--surface) 94%, transparent) 60%);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent) 7%, var(--surface)) 0%,
+    color-mix(in srgb, var(--surface) 94%, transparent) 60%
+  );
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 5%, transparent);
 }
-.ach-tab-surface .ach-detail .gda-summary::before, .ach-tab-surface .ach-detail .gda-summary::after {
+.ach-tab-surface .ach-detail .gda-summary::before,
+.ach-tab-surface .ach-detail .gda-summary::after {
   content: none;
   display: none;
 }
@@ -12890,7 +12904,11 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   letter-spacing: 0;
   box-shadow: none;
   cursor: pointer;
-  transition: background-color 130ms ease, border-color 130ms ease, color 130ms ease, transform 110ms ease;
+  transition:
+    background-color 130ms ease,
+    border-color 130ms ease,
+    color 130ms ease,
+    transform 110ms ease;
 }
 .ach-tab-surface .ach-detail .gda-actions .btn:not(.btn-primary) {
   border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
@@ -12918,7 +12936,8 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
 .ach-tab-surface .ach-detail .gda-actions .btn:active:not(:disabled) {
   transform: scale(0.98);
 }
-.ach-tab-surface .ach-detail .gda-actions .btn:disabled, .ach-tab-surface .ach-detail .gda-actions .btn-primary:disabled {
+.ach-tab-surface .ach-detail .gda-actions .btn:disabled,
+.ach-tab-surface .ach-detail .gda-actions .btn-primary:disabled {
   opacity: 1;
   cursor: not-allowed;
   background: color-mix(in srgb, var(--text) 5%, transparent);
@@ -12950,7 +12969,11 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   width: 100%;
   height: 100%;
   transform-origin: 0 50%;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 78%, var(--text)), var(--accent));
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent) 78%, var(--text)),
+    var(--accent)
+  );
   box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 34%, transparent);
   transition: transform var(--gda-t-med) var(--gda-ease);
 }
@@ -13065,7 +13088,9 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
   pointer-events: none;
   z-index: 0;
-  transition: transform var(--gda-t-fast) var(--gda-ease), opacity 130ms ease;
+  transition:
+    transform var(--gda-t-fast) var(--gda-ease),
+    opacity 130ms ease;
 }
 .ach-tab-surface .ach-detail .ach-toolbar-note {
   margin: 0;
@@ -13105,7 +13130,9 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   background: color-mix(in srgb, var(--text) 4%, transparent);
   box-shadow: none;
   color: color-mix(in srgb, var(--text) 88%, transparent);
-  transition: background-color 120ms ease, border-color 120ms ease;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
 }
 .ach-tab-surface .gda-toolbar-sub .ach-hub-select .msp-select-btn:hover:not(:disabled) {
   background: color-mix(in srgb, var(--text) 7%, transparent);
@@ -13125,7 +13152,9 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   border: 1px solid color-mix(in srgb, var(--text) 11%, transparent);
   background: color-mix(in srgb, var(--bg) 40%, transparent);
   color: color-mix(in srgb, var(--text) 62%, transparent);
-  transition: border-color 130ms ease, background-color 130ms ease;
+  transition:
+    border-color 130ms ease,
+    background-color 130ms ease;
 }
 .ach-tab-surface .ach-detail .gda-search:focus-within {
   border-color: color-mix(in srgb, var(--accent) 60%, transparent);
@@ -13169,7 +13198,9 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   background: color-mix(in srgb, var(--text) 9%, transparent);
   color: color-mix(in srgb, var(--text) 80%, transparent);
   cursor: pointer;
-  transition: background-color 100ms ease, color 100ms ease;
+  transition:
+    background-color 100ms ease,
+    color 100ms ease;
 }
 .ach-tab-surface .gda-search-clear:hover {
   background: color-mix(in srgb, var(--text) 16%, transparent);
@@ -13192,7 +13223,9 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
   border-color: transparent;
 }
 .ach-tab-surface .gda-filter-reset:hover {
@@ -13259,7 +13292,9 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
 .ach-tab-surface .gda-group-chev {
   flex: none;
   color: color-mix(in srgb, var(--text) 56%, transparent);
-  transition: transform var(--gda-t-fast) var(--gda-ease), color 130ms ease;
+  transition:
+    transform var(--gda-t-fast) var(--gda-ease),
+    color 130ms ease;
 }
 .ach-tab-surface .gda-group-chev.is-collapsed {
   transform: rotate(-90deg);
@@ -13292,7 +13327,11 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   background: transparent;
   box-shadow: none;
   cursor: default;
-  transition: opacity var(--gda-t-fast) var(--gda-ease), transform var(--gda-t-fast) var(--gda-ease), background-color 90ms linear, border-color 90ms linear;
+  transition:
+    opacity var(--gda-t-fast) var(--gda-ease),
+    transform var(--gda-t-fast) var(--gda-ease),
+    background-color 90ms linear,
+    border-color 90ms linear;
 }
 .ach-tab-surface .ach-detail .ach-list .ach-row:first-child {
   border-top: 0;
@@ -13310,7 +13349,10 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   border-color: color-mix(in srgb, var(--text) 7%, transparent);
 }
 @starting-style {
-  .ach-tab-surface .ach-detail .ach-row { opacity: 0; transform: translateY(4px); }
+  .ach-tab-surface .ach-detail .ach-row {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 }
 .ach-tab-surface .ach-detail .ach-icon {
   width: 48px;
@@ -13512,11 +13554,14 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   opacity: 0.9;
   transition: opacity 120ms ease;
 }
-.ach-tab-surface .ach-detail .ach-row:hover .ach-row-actions, .ach-tab-surface .ach-detail .ach-row:focus-within .ach-row-actions {
+.ach-tab-surface .ach-detail .ach-row:hover .ach-row-actions,
+.ach-tab-surface .ach-detail .ach-row:focus-within .ach-row-actions {
   opacity: 1;
 }
 @media (hover: none) {
-  .ach-tab-surface .ach-detail .ach-row-actions { opacity: 1; }
+  .ach-tab-surface .ach-detail .ach-row-actions {
+    opacity: 1;
+  }
 }
 .ach-tab-surface .ach-detail .ach-iconbtn {
   width: 32px;
@@ -13529,7 +13574,11 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   background: transparent;
   box-shadow: none;
   cursor: pointer;
-  transition: background-color 110ms ease, color 110ms ease, border-color 110ms ease, transform 110ms ease;
+  transition:
+    background-color 110ms ease,
+    color 110ms ease,
+    border-color 110ms ease,
+    transform 110ms ease;
   color: color-mix(in srgb, var(--text) 76%, transparent);
 }
 .ach-tab-surface .ach-detail .ach-iconbtn:hover:not(:disabled) {
@@ -13624,7 +13673,8 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   text-align: left;
 }
 
-.ach-tab-surface button:focus-visible:not(.msp-select-btn), .ach-tab-surface [tabindex]:focus-visible {
+.ach-tab-surface button:focus-visible:not(.msp-select-btn),
+.ach-tab-surface [tabindex]:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--accent) 78%, transparent);
   outline-offset: 2px;
 }
@@ -13637,7 +13687,10 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   border-radius: 12px;
   border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
   background: color-mix(in srgb, var(--surface-2) 98%, var(--text) 2%);
-  box-shadow: 0 20px 44px -16px var(--sh-deep), 0 4px 14px color-mix(in srgb, var(--bg) 50%, transparent), inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent);
+  box-shadow:
+    0 20px 44px -16px var(--sh-deep),
+    0 4px 14px color-mix(in srgb, var(--bg) 50%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent);
   animation: gdaMenuIn 175ms cubic-bezier(0.24, 1, 0.4, 1) backwards;
   transform-origin: top left;
 }
@@ -13660,7 +13713,9 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   font-weight: 550;
   text-align: left;
   cursor: pointer;
-  transition: background-color 100ms ease, color 100ms ease;
+  transition:
+    background-color 100ms ease,
+    color 100ms ease;
 }
 .gd-menu.ach-menu button svg {
   flex: none;
@@ -13709,7 +13764,9 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   border-radius: 18px;
   border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
   background: var(--surface);
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--bg) 62%, transparent), inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent);
+  box-shadow:
+    0 8px 24px color-mix(in srgb, var(--bg) 62%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent);
   animation: gdaModalIn 230ms cubic-bezier(0.24, 1, 0.4, 1) backwards;
 }
 .ach-modal-backdrop .ach-modal .modal-head {
@@ -13739,7 +13796,10 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   background: transparent;
   color: color-mix(in srgb, var(--text) 70%, transparent);
   cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease, transform 120ms ease;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    transform 120ms ease;
 }
 .ach-modal-backdrop .ach-modal .icon-btn.ach-modal-close:hover {
   background: color-mix(in srgb, var(--text) 8%, transparent);
@@ -13793,7 +13853,9 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   font-family: inherit;
   line-height: inherit;
 }
-.ach-modal-backdrop .ach-modal .ach-form-body .field input, .ach-modal-backdrop .ach-modal .ach-form-body .field textarea, .ach-modal-backdrop .ach-modal .ach-form-body .field .msp-select-btn {
+.ach-modal-backdrop .ach-modal .ach-form-body .field input,
+.ach-modal-backdrop .ach-modal .ach-form-body .field textarea,
+.ach-modal-backdrop .ach-modal .ach-form-body .field .msp-select-btn {
   width: 100%;
   height: 38px;
   min-height: 38px;
@@ -13805,7 +13867,9 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   background: color-mix(in srgb, var(--text) 4%, transparent);
   border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
   box-shadow: none;
-  transition: border-color 130ms ease, background-color 130ms ease;
+  transition:
+    border-color 130ms ease,
+    background-color 130ms ease;
 }
 .ach-modal-backdrop .ach-modal .ach-form-body .field textarea {
   padding: 8px 12px;
@@ -13821,13 +13885,19 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   text-align: left;
   cursor: pointer;
 }
-.ach-modal-backdrop .ach-modal .ach-form-body .field input::placeholder, .ach-modal-backdrop .ach-modal .ach-form-body .field textarea::placeholder {
+.ach-modal-backdrop .ach-modal .ach-form-body .field input::placeholder,
+.ach-modal-backdrop .ach-modal .ach-form-body .field textarea::placeholder {
   color: color-mix(in srgb, var(--text) 54%, transparent);
 }
-.ach-modal-backdrop .ach-modal .ach-form-body .field input:hover, .ach-modal-backdrop .ach-modal .ach-form-body .field textarea:hover, .ach-modal-backdrop .ach-modal .ach-form-body .field .msp-select-btn:hover {
+.ach-modal-backdrop .ach-modal .ach-form-body .field input:hover,
+.ach-modal-backdrop .ach-modal .ach-form-body .field textarea:hover,
+.ach-modal-backdrop .ach-modal .ach-form-body .field .msp-select-btn:hover {
   border-color: color-mix(in srgb, var(--text) 24%, transparent);
 }
-.ach-modal-backdrop .ach-modal .ach-form-body .field input:focus, .ach-modal-backdrop .ach-modal .ach-form-body .field textarea:focus, .ach-modal-backdrop .ach-modal .ach-form-body .field input:focus-visible, .ach-modal-backdrop .ach-modal .ach-form-body .field textarea:focus-visible {
+.ach-modal-backdrop .ach-modal .ach-form-body .field input:focus,
+.ach-modal-backdrop .ach-modal .ach-form-body .field textarea:focus,
+.ach-modal-backdrop .ach-modal .ach-form-body .field input:focus-visible,
+.ach-modal-backdrop .ach-modal .ach-form-body .field textarea:focus-visible {
   outline: none;
   border-color: color-mix(in srgb, var(--accent) 62%, transparent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
@@ -13862,7 +13932,10 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   color: color-mix(in srgb, var(--text) 80%, transparent);
   text-align: left;
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
 }
 .ach-modal-backdrop .ach-modal .ach-flag:hover {
   background: color-mix(in srgb, var(--text) 6%, transparent);
@@ -13901,7 +13974,9 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   height: 11px;
   border-radius: 50%;
   background: color-mix(in srgb, var(--text) 88%, transparent);
-  transition: transform 175ms cubic-bezier(0.24, 1, 0.4, 1), background-color 140ms ease;
+  transition:
+    transform 175ms cubic-bezier(0.24, 1, 0.4, 1),
+    background-color 140ms ease;
 }
 .ach-modal-backdrop .ach-modal .ach-flag.on .ach-flag-dot {
   background: var(--accent);
@@ -13963,7 +14038,8 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   background: color-mix(in srgb, var(--accent) 90%, var(--text));
   filter: none;
 }
-.ach-modal-backdrop .ach-modal .ach-modal-foot .btn:disabled, .ach-modal-backdrop .ach-modal .ach-modal-foot .btn-primary:disabled {
+.ach-modal-backdrop .ach-modal .ach-modal-foot .btn:disabled,
+.ach-modal-backdrop .ach-modal .ach-modal-foot .btn-primary:disabled {
   opacity: 1;
   cursor: not-allowed;
   background: color-mix(in srgb, var(--text) 6%, transparent);
@@ -13981,12 +14057,18 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   place-items: center;
 }
 
-
 .ach-modal-backdrop .ach-modal .ach-form-body input[type="number"] {
   appearance: textfield;
   -moz-appearance: textfield;
 }
-.ach-modal-backdrop .ach-modal .ach-form-body input[type="number"]::-webkit-inner-spin-button, .ach-modal-backdrop .ach-modal .ach-form-body input[type="number"]::-webkit-outer-spin-button {
+.ach-modal-backdrop
+  .ach-modal
+  .ach-form-body
+  input[type="number"]::-webkit-inner-spin-button,
+.ach-modal-backdrop
+  .ach-modal
+  .ach-form-body
+  input[type="number"]::-webkit-outer-spin-button {
   -webkit-appearance: none;
   appearance: none;
   margin: 0;
@@ -14017,7 +14099,8 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   width: 0;
   height: 0;
 }
-.ach-modal-backdrop .ach-modal .ach-form-body .field input, .ach-modal-backdrop .ach-modal .ach-form-body .field .msp-select-btn {
+.ach-modal-backdrop .ach-modal .ach-form-body .field input,
+.ach-modal-backdrop .ach-modal .ach-form-body .field .msp-select-btn {
   height: 36px;
   min-height: 36px;
 }
@@ -14037,30 +14120,24 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   margin: 0 0 0 auto;
 }
 
-
 .ach-tab-surface .ach-detail .ach-iconbtn.ach-toggle-btn:disabled {
   border-color: color-mix(in srgb, var(--text) 8%, transparent);
   background: color-mix(in srgb, var(--text) 3%, transparent);
   color: color-mix(in srgb, var(--text) 32%, transparent);
 }
 
-
-.ach-tab-surface .ach-detail .gda-actions .btn.gda-manage-btn[aria-expanded="true"]:not(:disabled) {
+.ach-tab-surface
+  .ach-detail
+  .gda-actions
+  .btn.gda-manage-btn[aria-expanded="true"]:not(:disabled) {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   border-color: color-mix(in srgb, var(--accent) 40%, transparent);
   color: color-mix(in srgb, var(--accent) 94%, var(--text));
 }
 
-
-
-
-
-
-
 .ach-modal-backdrop .ach-modal .ach-form-body::-webkit-scrollbar-corner {
   background: transparent;
 }
-
 
 .ach-tab-surface .ach-detail .ach-rarity-chip::before {
   content: "";
@@ -14078,20 +14155,35 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
 .ach-tab-surface .ach-detail .ach-rarity-chip.tone-common::before {
   opacity: 0.4;
 }
-.ach-modal-backdrop .ach-modal .ach-form-body::-webkit-scrollbar-button:vertical:start:decrement, .ach-modal-backdrop .ach-modal .ach-form-body::-webkit-scrollbar-button:vertical:end:increment, .ach-modal-backdrop .ach-modal .ach-form-body::-webkit-scrollbar-button:vertical:start:increment, .ach-modal-backdrop .ach-modal .ach-form-body::-webkit-scrollbar-button:vertical:end:decrement {
+.ach-modal-backdrop
+  .ach-modal
+  .ach-form-body::-webkit-scrollbar-button:vertical:start:decrement,
+.ach-modal-backdrop
+  .ach-modal
+  .ach-form-body::-webkit-scrollbar-button:vertical:end:increment,
+.ach-modal-backdrop
+  .ach-modal
+  .ach-form-body::-webkit-scrollbar-button:vertical:start:increment,
+.ach-modal-backdrop
+  .ach-modal
+  .ach-form-body::-webkit-scrollbar-button:vertical:end:decrement {
   -webkit-appearance: none;
   display: none;
   width: 0;
   height: 0;
 }
 
-
-
-
 @media (max-width: 640px) {
-  .ach-modal-backdrop .ach-modal .ach-form-body .field { flex-basis: 100%; min-width: 0; }
-  .ach-modal-backdrop .ach-modal .ach-form-trio { grid-template-columns: minmax(0, 1fr); }
-  .ach-modal-backdrop .ach-modal .ach-form-trio .field { flex-basis: auto; }
+  .ach-modal-backdrop .ach-modal .ach-form-body .field {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+  .ach-modal-backdrop .ach-modal .ach-form-trio {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ach-modal-backdrop .ach-modal .ach-form-trio .field {
+    flex-basis: auto;
+  }
 }
 .gb-override-status-msg {
   margin: 4px 0 0;
@@ -14100,7 +14192,6 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   margin: 4px 0 0;
   color: color-mix(in srgb, var(--accent) 88%, var(--text));
 }
-
 
 .gd-panel.ach-tab-surface {
   container-type: inline-size;
@@ -14120,50 +14211,102 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
 
 @container (max-width: 880px) {
   .ach-tab-surface .ach-detail .ach-row {
-    grid-template-columns: 44px minmax(0, 1fr) auto; column-gap: 12px;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    column-gap: 12px;
   }
-  .ach-tab-surface .ach-detail .ach-icon { width: 44px; height: 44px; }
+  .ach-tab-surface .ach-detail .ach-icon {
+    width: 44px;
+    height: 44px;
+  }
   .ach-tab-surface .ach-detail .ach-row-side {
-    grid-column: 2 / 3; grid-row: 2; justify-content: flex-start; text-align: left; flex-wrap: wrap;
+    grid-column: 2 / 3;
+    grid-row: 2;
+    justify-content: flex-start;
+    text-align: left;
+    flex-wrap: wrap;
   }
   .ach-tab-surface .ach-detail .ach-row-actions {
-    grid-column: 3; grid-row: 1 / span 2; align-self: center; width: auto; flex: 0 0 auto;
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    align-self: center;
+    width: auto;
+    flex: 0 0 auto;
   }
 }
 
 /* ---- Keyframes (defined before reduced-motion overrides) ---- */
 @keyframes gdaReveal {
-  from { opacity: 0; transform: translateY(-4px); }
-  to { opacity: 1; transform: none; }
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 @keyframes gdaMenuIn {
-  from { opacity: 0; transform: scale(0.96); }
-  to { opacity: 1; transform: scale(1); }
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 @keyframes gdaModalIn {
-  from { opacity: 0; transform: translateY(8px) scale(0.97); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 @keyframes gdaFadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
-@keyframes gdaSpin { to { transform: rotate(360deg); } }
+@keyframes gdaSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 .gda-spin {
   animation: gdaSpin 900ms linear infinite;
 }
 
 /* ---- Responsive reflow ---- */
 @media (max-width: 940px) {
-  .ach-tab-surface .ach-detail .gda-toolbar-sub .gda-sort-select { margin-left: 0; }
-  .ach-tab-surface .ach-detail .gda-search { width: 100%; margin-left: 0; }
-  .ach-tab-surface .ach-detail .gda-search input { flex: 1 1 auto; width: auto; }
+  .ach-tab-surface .ach-detail .gda-toolbar-sub .gda-sort-select {
+    margin-left: 0;
+  }
+  .ach-tab-surface .ach-detail .gda-search {
+    width: 100%;
+    margin-left: 0;
+  }
+  .ach-tab-surface .ach-detail .gda-search input {
+    flex: 1 1 auto;
+    width: auto;
+  }
 }
 
 @media (max-width: 640px) {
-  .ach-modal-backdrop .ach-modal .ach-form-flags { grid-template-columns: 1fr; }
-  .ach-modal-backdrop .ach-modal .ach-modal-foot-hint { flex-basis: 100%; }
-  .ach-modal-backdrop .ach-modal .ach-modal-foot-btns { margin-left: auto; }
+  .ach-modal-backdrop .ach-modal .ach-form-flags {
+    grid-template-columns: 1fr;
+  }
+  .ach-modal-backdrop .ach-modal .ach-modal-foot-hint {
+    flex-basis: 100%;
+  }
+  .ach-modal-backdrop .ach-modal .ach-modal-foot-btns {
+    margin-left: auto;
+  }
 }
 
 /* ---- Reduced motion (must follow keyframes + animation rules; never transform:none on positioned bits) ---- */
@@ -14176,15 +14319,39 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   .ach-tab-surface .gda-caret,
   .ach-tab-surface .gda-group-chev,
   .ach-tab-surface .gda-spin {
-    animation: none; transition: none;
+    animation: none;
+    transition: none;
   }
-  .gd-menu.ach-menu, .ach-modal-backdrop .ach-modal, .modal-backdrop.ach-modal-backdrop { animation: none; }
-  .ach-modal-backdrop .ach-modal .ach-flag-dot, .ach-modal-backdrop .ach-modal .ach-flag-dot::after { transition: none; }
+  .gd-menu.ach-menu,
+  .ach-modal-backdrop .ach-modal,
+  .modal-backdrop.ach-modal-backdrop {
+    animation: none;
+  }
+  .ach-modal-backdrop .ach-modal .ach-flag-dot,
+  .ach-modal-backdrop .ach-modal .ach-flag-dot::after {
+    transition: none;
+  }
 }
-html[data-reduce-motion="true"] .ach-tab-surface .ach-detail .ach-row, html[data-reduce-motion="true"] .ach-tab-surface .ach-detail .ach-bar-fill, html[data-reduce-motion="true"] .ach-tab-surface .ach-detail .ach-filter-ind, html[data-reduce-motion="true"] .ach-tab-surface .gb-card .gb-override-body, html[data-reduce-motion="true"] .ach-tab-surface .gb-card .gb-ov-chev, html[data-reduce-motion="true"] .ach-tab-surface .gda-caret, html[data-reduce-motion="true"] .ach-tab-surface .gda-group-chev, html[data-reduce-motion="true"] .ach-tab-surface .gda-spin, html[data-reduce-motion="true"] .gd-menu.ach-menu, html[data-reduce-motion="true"] .ach-modal-backdrop .ach-modal, html[data-reduce-motion="true"] .modal-backdrop.ach-modal-backdrop {
+html[data-reduce-motion="true"] .ach-tab-surface .ach-detail .ach-row,
+html[data-reduce-motion="true"] .ach-tab-surface .ach-detail .ach-bar-fill,
+html[data-reduce-motion="true"] .ach-tab-surface .ach-detail .ach-filter-ind,
+html[data-reduce-motion="true"] .ach-tab-surface .gb-card .gb-override-body,
+html[data-reduce-motion="true"] .ach-tab-surface .gb-card .gb-ov-chev,
+html[data-reduce-motion="true"] .ach-tab-surface .gda-caret,
+html[data-reduce-motion="true"] .ach-tab-surface .gda-group-chev,
+html[data-reduce-motion="true"] .ach-tab-surface .gda-spin,
+html[data-reduce-motion="true"] .gd-menu.ach-menu,
+html[data-reduce-motion="true"] .ach-modal-backdrop .ach-modal,
+html[data-reduce-motion="true"] .modal-backdrop.ach-modal-backdrop {
   animation: none;
   transition: none;
 }
-html[data-reduce-motion="true"] .ach-modal-backdrop .ach-modal .ach-flag-dot, html[data-reduce-motion="true"] .ach-modal-backdrop .ach-modal .ach-flag-dot::after {
+html[data-reduce-motion="true"] .ach-modal-backdrop .ach-modal .ach-flag-dot,
+html[data-reduce-motion="true"] .ach-modal-backdrop .ach-modal .ach-flag-dot::after {
   transition: none;
+}
+
+.ach-tab-surface .ach-detail:focus {
+  outline: none;
+  box-shadow: none;
 }

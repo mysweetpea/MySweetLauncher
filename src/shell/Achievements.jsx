@@ -1129,7 +1129,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
   const manageMenuRef = useRef(null);
   const rowMenuRef = useRef(null);
   const rowMenuTriggerRef = useRef(null);
-  const searchInputRef = useRef(null);
+  const sectionRootRef = useRef(null);
   const menuOpenedAtRef = useRef(0);
   const filtersRef = useRef(null);
   const [segInd, setSegInd] = useState({ x: 0, w: 0, ready: false });
@@ -1291,6 +1291,14 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
       window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", onScroll);
     };
+  }, [manageOpen]);
+
+  // after the menu mounts, measure its real size so above/below placement fits its actual item count
+  useLayoutEffect(() => {
+    if (!manageOpen || !manageMenuRef.current || !manageBtnRef.current) return;
+    const menuEl = manageMenuRef.current;
+    const next = menuPlacement(manageBtnRef.current.getBoundingClientRect(), menuEl.offsetWidth || 228, menuEl.offsetHeight || 120);
+    setManagePos(prev => (Math.abs(prev.x - next.x) > 0.5 || Math.abs(prev.y - next.y) > 0.5 ? next : prev));
   }, [manageOpen]);
 
   useLayoutEffect(() => {
@@ -1529,13 +1537,14 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     if (manageBtnRef.current) manageBtnRef.current.focus({ preventScroll: true });
     setManageOpen(false);
   };
-  const closeRowMenuAndRefocus = () => {
-    if (rowMenuTriggerRef.current) rowMenuTriggerRef.current.focus({ preventScroll: true });
+  const runRowMenuAction = async actionFn => {
+    const trigger = rowMenuTriggerRef.current;
     setMenu(null);
-  };
-  const closeRowMenuFocusSearch = () => {
-    setMenu(null);
-    if (searchInputRef.current) searchInputRef.current.focus({ preventScroll: true });
+    await actionFn();
+    // let React commit the refreshed detail before checking whether the row is still mounted
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    if (trigger && trigger.isConnected) trigger.focus({ preventScroll: true });
+    else if (sectionRootRef.current) sectionRootRef.current.focus({ preventScroll: true });
   };
   const manageToggle = () => {
     menuOpenedAtRef.current = performance.now();
@@ -1545,7 +1554,8 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     }
     const rect = manageBtnRef.current ? manageBtnRef.current.getBoundingClientRect() : null;
     if (rect) {
-      setManagePos(menuPlacement(rect, 228, 210));
+      const itemCount = (state.appid ? 2 : 0) + (state.retro ? 0 : 1) + 2;
+      setManagePos(menuPlacement(rect, 228, 18 + itemCount * 32));
     }
     setManageOpen(true);
   };
@@ -1751,7 +1761,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
   };
 
   return (
-    <div className="ach-detail" data-testid="ach-section">
+    <div ref={sectionRootRef} className="ach-detail" data-testid="ach-section" tabIndex={-1}>
       {error && (
         <p className="dl-error" data-testid="ach-detail-error">
           {error}
@@ -1894,7 +1904,6 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
               type="search"
               placeholder="Search achievements"
               aria-label="Search achievements"
-              ref={searchInputRef}
               data-testid="ach-search"
               value={query}
               onChange={event => setQuery(event.target.value)}
@@ -2113,10 +2122,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
               type="button"
               role="menuitem"
               disabled={items.findIndex(i => i.apiName === menu.item.apiName) <= 0}
-              onClick={() => {
-                move(menu.item, -1);
-                closeRowMenuAndRefocus();
-              }}
+              onClick={() => runRowMenuAction(() => move(menu.item, -1))}
             >
               <ArrowUp size={13} aria-hidden="true" /> Move up
             </button>
@@ -2124,20 +2130,14 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
               type="button"
               role="menuitem"
               disabled={items.findIndex(i => i.apiName === menu.item.apiName) >= items.length - 1}
-              onClick={() => {
-                move(menu.item, 1);
-                closeRowMenuAndRefocus();
-              }}
+              onClick={() => runRowMenuAction(() => move(menu.item, 1))}
             >
               <ArrowDown size={13} aria-hidden="true" /> Move down
             </button>
             <button
               type="button"
               role="menuitem"
-              onClick={() => {
-                toggleFiltered(menu.item);
-                closeRowMenuFocusSearch();
-              }}
+              onClick={() => runRowMenuAction(() => toggleFiltered(menu.item))}
             >
               {menu.item.filtered ? <Eye size={13} aria-hidden="true" /> : <EyeOff size={13} aria-hidden="true" />} {menu.item.filtered ? "Show in list" : "Hide from list"}
             </button>
@@ -2146,10 +2146,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
                 type="button"
                 role="menuitem"
                 className="danger"
-                onClick={() => {
-                  removeItem(menu.item);
-                  closeRowMenuFocusSearch();
-                }}
+                onClick={() => runRowMenuAction(() => removeItem(menu.item))}
               >
                 <Trash2 size={13} aria-hidden="true" /> Delete
               </button>
