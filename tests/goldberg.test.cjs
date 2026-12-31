@@ -595,3 +595,31 @@ test("goldberg recordBackup mixed target dirs: separate entries per directory ne
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test("goldberg legacy top-level filesDir manifest compatibility (manifestTargetDir + restore from root/files)", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-gb-legacyfd-"));
+  try {
+    const gameDir = path.join(dir, "Game");
+    const winDir = path.join(dir, "Steamv139", "Win64");
+    fs.mkdirSync(gameDir, { recursive: true });
+    fs.mkdirSync(winDir, { recursive: true });
+    const bridge = Buffer.from("LEGACY-FILES-DIR-BRIDGE");
+    fs.writeFileSync(path.join(winDir, "steam_api64.dll"), Buffer.from("MODIFIED-DLL"));
+    const root = goldberg.backupRoot(gameDir);
+    fs.mkdirSync(path.join(root, "files", "steam_settings"), { recursive: true });
+    fs.writeFileSync(path.join(root, "files", "steam_api64.dll"), bridge);
+    fs.writeFileSync(path.join(root, "manifest.json"), JSON.stringify({
+      version: 1,
+      gameId: "leg1",
+      filesDir: winDir,
+      files: [{ path: "steam_api64.dll", existed: true }, { path: "steam_settings/steam_appid.txt", existed: false }],
+    }));
+    assert.equal(goldberg.manifestTargetDir(goldberg.readBackupManifest(gameDir)), winDir);
+    goldberg.restoreBackup(gameDir);
+    assert.equal(fs.readFileSync(path.join(winDir, "steam_api64.dll")).equals(bridge), true, "legacy filesDir restored to winDir, not gameDir");
+    assert.equal(fs.existsSync(path.join(gameDir, "steam_api64.dll")), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

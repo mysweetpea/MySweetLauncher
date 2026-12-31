@@ -1052,12 +1052,10 @@ async function refresh(gameId, appid) {
         // schema-only sync: steam_appid.txt belongs to ColdClientLoader.ini and background refreshes
         // must not create or alter switch backup manifests. Standalone manifests may target a UE Steamworks folder.
         const mf = goldberg.readBackupManifest(dir);
-        const targetHint = mf && Array.isArray(mf.files)
-          ? mf.files.find(e => e && e.dir && e.path === "steam_settings/achievements.json")
-          : null;
+        const targetDir = goldberg.manifestTargetDir(mf);
         goldberg.writeSteamSettings({
           gameDir: path.dirname(exePath),
-          ...(targetHint ? { targetDir: targetHint.dir } : {}),
+          ...(targetDir ? { targetDir } : {}),
           appid: "",
           achievements: defs,
           update: true,

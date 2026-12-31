@@ -135,10 +135,24 @@ function readBackupManifest(gameDir) {
 }
 
 /** Remember the pre-Goldberg state of relPaths (once per path) before we write them. */
-function savedBackupPath(root, rel, filesDir, gameDir) {
+function savedBackupWritePath(root, rel, filesDir, gameDir) {
   if (filesDir === gameDir) return path.join(root, "files", rel);
   const tag = require("crypto").createHash("sha1").update(String(filesDir)).digest("hex").slice(0, 12);
   return path.join(root, "files-dirs", tag, rel);
+}
+
+function savedBackupReadPath(root, rel, filesDir, gameDir) {
+  const writePath = savedBackupWritePath(root, rel, filesDir, gameDir);
+  if (writePath !== path.join(root, "files", rel) && fs.existsSync(writePath)) return writePath;
+  const legacy = path.join(root, "files", rel);
+  return fs.existsSync(legacy) ? legacy : writePath;
+}
+
+/** Directory a standalone backup's schema/settings live in (reads per-entry dir and legacy top-level filesDir). */
+function manifestTargetDir(manifest) {
+  if (!manifest || !Array.isArray(manifest.files)) return "";
+  const withDir = manifest.files.find(e => e && (e.dir || manifest.filesDir));
+  return (withDir && (withDir.dir || manifest.filesDir)) || manifest.filesDir || "";
 }
 
 function recordBackup(gameDir, relPaths, extra = {}) {
@@ -151,14 +165,13 @@ function recordBackup(gameDir, relPaths, extra = {}) {
   };
   if (extra.previous && !manifest.previous) manifest.previous = extra.previous;
   if (extra.gameId && !manifest.gameId) manifest.gameId = extra.gameId;
-  const seen = new Set(manifest.files.map(item => item.path));
   let changed = false;
   if (extra.standaloneApi && !manifest.standaloneApi) {
     manifest.standaloneApi = true;
     changed = true;
   }
   const filesDir = extra.targetDir || gameDir;
-  const seenIn = new Set(manifest.files.map(item => `${item.dir || gameDir}\0${item.path}`));
+  const seenIn = new Set(manifest.files.map(item => `${item.dir || manifest.filesDir || gameDir}\0${item.path}`));
   for (const raw of relPaths) {
     const rel = safeRelPath(raw);
     const key = `${filesDir}\0${rel}`;
@@ -166,12 +179,11 @@ function recordBackup(gameDir, relPaths, extra = {}) {
     const target = path.join(filesDir, rel);
     const existed = fs.existsSync(target);
     if (existed) {
-      const saved = savedBackupPath(root, rel, filesDir, gameDir);
+      const saved = savedBackupWritePath(root, rel, filesDir, gameDir);
       fs.mkdirSync(path.dirname(saved), { recursive: true });
       fs.copyFileSync(target, saved);
     }
-    manifest.files.push(filesDir !== gameDir ? { path: rel, existed, dir: filesDir } : { path: rel, existed });
-    seen.add(rel);
+    manifest.files.push(filesDir !== gameDir || manifest.filesDir ? { path: rel, existed, dir: filesDir } : { path: rel, existed });
     seenIn.add(key);
     changed = true;
   }
@@ -420,9 +432,9 @@ function restoreBackup(gameDir) {
   for (const entry of manifest.files) {
     const rel = safeRelPath(entry && entry.path);
     if (!rel) continue;
-    const target = path.join((entry.dir || gameDir), rel);
+    const target = path.join(entry.dir || manifest.filesDir || gameDir, rel);
     if (entry.existed) {
-      const saved = savedBackupPath(root, rel, entry.dir || gameDir, gameDir);
+      const saved = savedBackupReadPath(root, rel, entry.dir || manifest.filesDir || gameDir, gameDir);
       if (fs.existsSync(saved)) {
         fs.mkdirSync(path.dirname(target), { recursive: true });
         fs.copyFileSync(saved, target);
@@ -434,8 +446,9 @@ function restoreBackup(gameDir) {
     }
   }
   const dirs = new Set([gameDir]);
+  if (manifest.filesDir) dirs.add(manifest.filesDir);
   for (const entry of manifest.files) {
-    if (entry && entry.dir) dirs.add(entry.dir);
+    if (entry && (entry.dir || manifest.filesDir)) dirs.add(entry.dir || manifest.filesDir);
   }
   for (const base of dirs) {
     try {
@@ -1221,6 +1234,7 @@ module.exports = {
   needsStandaloneSteamApi,
   resolveStandaloneSteamApiDir,
   steamApiPayloadDir,
+  manifestTargetDir,
   standaloneApiInstalled,
   installSteamApi,
   goldbergSchemaEntries,

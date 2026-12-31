@@ -407,7 +407,7 @@ async function prepare(_event, gameId) {
   try {
     const exeFullPath = path.join(t.exeDir, exeName);
     const resolvedInstallDir = goldberg.resolveStandaloneSteamApiDir(exeFullPath);
-    const steamTargetDir = (standaloneNow && goldberg.readBackupManifest(t.exeDir) && goldberg.readBackupManifest(t.exeDir).filesDir) || resolvedInstallDir;
+    const steamTargetDir = (standaloneNow && goldberg.manifestTargetDir(goldberg.readBackupManifest(t.exeDir))) || resolvedInstallDir;
     useStandaloneApi =
       standaloneNow ||
       (!loaderTarget &&
