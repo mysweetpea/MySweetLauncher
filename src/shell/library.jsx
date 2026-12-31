@@ -187,23 +187,9 @@ function contentScroller() {
 export function LibraryPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const openGame = id => {
-    const content = contentScroller();
-    gridReturn = { key: location.key, top: content ? content.scrollTop : 0 };
-    navigate(`/library/${id}`);
-  };
   const [games, setGames] = useState([]);
   const [lookups, setLookups] = useState(null);
   const [loaded, setLoaded] = useState(false);
-  // back from a detail route returns to the scroll offset this grid entry had
-  useEffect(() => {
-    if (!loaded || !gridReturn) return;
-    const saved = gridReturn;
-    gridReturn = null;
-    if (saved.key !== location.key) return;
-    const content = contentScroller();
-    if (content) content.scrollTop = saved.top;
-  }, [loaded, location.key]);
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -220,6 +206,24 @@ export function LibraryPage() {
   const [showHidden, setShowHidden] = useState(false);
   const [sort, setSort] = useState("name");
   const [dir, setDir] = useState("asc");
+  // list state that defines which rows the grid shows; an offset only makes sense when the list
+  // looks the same as when the game was opened (filters/sort/search reset when the page remounts)
+  const listSignature = () => JSON.stringify([search, statusId, platformId, genreId, tagId, showHidden, sort, dir]);
+  const openGame = id => {
+    const content = contentScroller();
+    gridReturn = { key: location.key, top: content ? content.scrollTop : 0, sig: listSignature() };
+    navigate(`/library/${id}`);
+  };
+  // back from a detail route returns to the scroll offset this grid entry had
+  useEffect(() => {
+    if (!loaded || !gridReturn) return;
+    const saved = gridReturn;
+    gridReturn = null;
+    if (saved.key !== location.key) return;
+    if (saved.sig !== listSignature()) return; // different list → start at the top
+    const content = contentScroller();
+    if (content) content.scrollTop = saved.top;
+  }, [loaded, location.key]);
   const [mindOpen, setMindOpen] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [verifyResult, setVerifyResult] = useState(null);

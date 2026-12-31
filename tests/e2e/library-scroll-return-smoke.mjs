@@ -76,6 +76,16 @@ async function settle(page) {
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
 
+/** Wait until a scroller's offset is back within a small tolerance of the expected value. */
+function waitForTop(page, scrollerSelector, expected) {
+  return page.waitForFunction(
+    ({ scrollerSelector, expected }) =>
+      Math.abs((document.querySelector(scrollerSelector)?.scrollTop || 0) - expected) <= 8,
+    { scrollerSelector, expected },
+    { timeout: 5000 }
+  );
+}
+
 async function main() {
   let app = null;
   let page = null;
@@ -125,11 +135,7 @@ async function main() {
     await page.locator('[data-testid="pnd-back"]').click();
     await page.waitForSelector(".hub-scroll .hub-tile", { timeout: 10000 });
     // the windowed grid's height estimate can settle a few px after the remount, so allow a small delta
-    await page.waitForFunction(
-      expected => Math.abs((document.querySelector(".hub-scroll")?.scrollTop || 0) - expected) <= 8,
-      clicked.top,
-      { timeout: 5000 }
-    );
+    await waitForTop(page, ".hub-scroll", clicked.top);
     const restored = await page.evaluate(() => document.querySelector(".hub-scroll").scrollTop);
     assert.ok(restored > 400, `back landed scrolled down (restored=${restored})`);
 
@@ -140,6 +146,7 @@ async function main() {
     await page.waitForSelector('[data-testid="library-page"] [data-testid="game-card"]', { timeout: 15000 });
     const classic = await page.evaluate(() => {
       const content = document.querySelector(".content");
+      if (!content) return 0;
       content.scrollTop = 600;
       return content.scrollTop;
     });
@@ -151,11 +158,18 @@ async function main() {
     await page.waitForSelector('[data-testid="game-detail"]', { timeout: 10000 });
     await page.locator('[data-testid="detail-back"]').click();
     await page.waitForSelector('[data-testid="library-page"] [data-testid="game-card"]', { timeout: 10000 });
-    await page.waitForFunction(
-      expected => Math.abs((document.querySelector(".content")?.scrollTop || 0) - expected) <= 8,
-      clickedCard.top,
-      { timeout: 5000 }
-    );
+    await waitForTop(page, ".content", clickedCard.top);
+
+    // a fresh visit to the classic grid (new history entry) starts at the top again
+    await page.evaluate(() => {
+      window.location.hash = "#/library";
+    });
+    await page.waitForSelector('[data-testid="pnl-page"]', { timeout: 10000 });
+    await page.evaluate(() => {
+      window.location.hash = "#/library/classic";
+    });
+    await page.waitForSelector('[data-testid="library-page"] [data-testid="game-card"]', { timeout: 15000 });
+    await page.waitForFunction(() => (document.querySelector(".content")?.scrollTop || 0) < 5, null, { timeout: 5000 });
 
     assert.deepEqual(pageErrors, [], "no renderer errors");
     console.log(`library scroll return smoke: PASS — back from ${clicked.name} scrollTop ${restored} (was ${clicked.top})`);

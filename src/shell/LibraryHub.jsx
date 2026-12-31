@@ -740,11 +740,16 @@ export default function LibraryHub({
     let rafId = 0;
     let cancelled = false;
     // a user wheel/touch/key while the retry is still settling wins over the restore
+    const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
+    const onKey = event => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (SCROLL_KEYS.has(event.key)) stop();
+    };
     const detach = () => {
       if (!scroller) return;
       scroller.removeEventListener("wheel", stop);
       scroller.removeEventListener("touchstart", stop);
-      window.removeEventListener("keydown", stop);
+      window.removeEventListener("keydown", onKey);
     };
     const stop = () => {
       cancelled = true;
@@ -757,10 +762,13 @@ export default function LibraryHub({
       if (restoreScrollTop > 0) {
         scroller.addEventListener("wheel", stop, { passive: true, once: true });
         scroller.addEventListener("touchstart", stop, { passive: true, once: true });
-        window.addEventListener("keydown", stop, { once: true });
+        window.addEventListener("keydown", onKey);
         let tries = 0;
         const apply = () => {
-          if (cancelled || scrollRef.current !== scroller) return;
+          if (cancelled || scrollRef.current !== scroller) {
+            onRestoreApplied?.();
+            return;
+          }
           scroller.scrollTop = restoreScrollTop;
           if (Math.abs(scroller.scrollTop - restoreScrollTop) > 2 && tries < 20) {
             tries += 1;

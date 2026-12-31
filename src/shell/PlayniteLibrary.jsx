@@ -93,23 +93,22 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
   const [storeQuery, setStoreQuery] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const hubScrollRef = useRef({ top: 0, section: "" });
-  const pendingRestoreRef = useRef(null); // null = none, number (incl. 0) = offset to restore
+  const [pendingRestore, setPendingRestore] = useState(null); // null = none, number (incl. 0) = offset
   const peekRef = useRef(null);
   // Remember how far down the hub was scrolled (LibraryHub reports its .hub-scroll offset) and
   // which inline tray was open, so closing a detail returns the user exactly where they were.
   // Close handlers call queueReturnRestore() before clearing selectedId; pending stays until
   // LibraryHub actually mounts (it may be waiting on data/refresh) and reports back applied.
   const queueReturnRestore = () => {
-    pendingRestoreRef.current =
-      section === "games" && hubScrollRef.current.section === section ? hubScrollRef.current.top : null;
+    setPendingRestore(section === "games" && hubScrollRef.current.section === section ? hubScrollRef.current.top : null);
   };
-  const restoring = pendingRestoreRef.current !== null;
-  const restoreScrollTop = pendingRestoreRef.current || 0;
+  const restoring = pendingRestore !== null;
+  const restoreScrollTop = pendingRestore || 0;
   useEffect(() => {
-    if (selectedId) pendingRestoreRef.current = null;
+    if (selectedId) setPendingRestore(null);
   }, [selectedId]);
   useEffect(() => {
-    pendingRestoreRef.current = null;
+    setPendingRestore(null);
     // a section entered fresh is at the top; old offsets must not leak into its detail returns
     hubScrollRef.current = { top: 0, section };
   }, [section]);
@@ -1082,7 +1081,7 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
               restoreScrollTop={restoreScrollTop}
               restoring={restoring}
               onRestoreApplied={() => {
-                pendingRestoreRef.current = null;
+                setPendingRestore(null);
               }}
               initialPeekKey={peekRef.current}
               onPeekChange={key => {
