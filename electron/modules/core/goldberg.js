@@ -26,7 +26,11 @@ const PAYLOAD_FILES = [
 
 /** Imported Playnite copy in <data>/goldberg first, else the bundled binaries/goldberg. */
 function payloadDir(dataDir, requiredLoader = "") {
-  const usable = dir => payloadStatus(dir).ready && (!requiredLoader || fs.existsSync(path.join(dir, requiredLoader)));
+  const requiredClient = requiredLoader === LOADER_X86 ? "steamclient.dll" : requiredLoader ? "steamclient64.dll" : "";
+  const usable = dir =>
+    payloadStatus(dir).ready &&
+    (!requiredLoader || fs.existsSync(path.join(dir, requiredLoader))) &&
+    (!requiredClient || fs.existsSync(path.join(dir, requiredClient)));
   const custom = path.join(dataDir, "goldberg");
   if (usable(custom)) return custom;
   const bundled = [
@@ -49,11 +53,11 @@ function exeMachine(exePath) {
     const fd = fs.openSync(exePath, "r");
     try {
       const head = Buffer.alloc(0x40);
-      fs.readSync(fd, head, 0, head.length, 0);
+      if (fs.readSync(fd, head, 0, head.length, 0) < 0x40) return 0;
       if (head.toString("ascii", 0, 2) !== "MZ") return 0;
       const peOff = head.readUInt32LE(0x3c);
       const pe = Buffer.alloc(6);
-      fs.readSync(fd, pe, 0, pe.length, peOff);
+      if (fs.readSync(fd, pe, 0, pe.length, peOff) < 6) return 0;
       if (pe.toString("ascii", 0, 4) !== "PE\0\0") return 0;
       return pe.readUInt16LE(4);
     } finally {
@@ -72,7 +76,8 @@ function loaderForExe(exePath) {
 }
 
 function isLoaderName(name) {
-  return LOADERS.includes(String(name || ""));
+  const lower = String(name || "").toLowerCase();
+  return LOADERS.some(loader => loader.toLowerCase() === lower);
 }
 
 // ------------------------------------------------------------ backup / restore
@@ -406,7 +411,7 @@ function discardRollback(snapshot) {
  * `rollback: true` the returned `rollback` snapshot stays alive so the caller can undo the
  * whole switch if a later step fails (call discardRollback on success).
  */
-function prepare({ payload, gameDir, exeName, args = "", appid = "", previous = null, gameId = "", rollback = false }) {
+function prepare({ payload, gameDir, exeName, args = "", appid = "", previous = null, gameId = "", rollback = false, loaderName: presetLoader = "" }) {
   const status = payloadStatus(payload);
   if (!status.ready) {
     throw new Error("Goldberg payload is not available — it ships with MySweetLauncher in binaries/goldberg");
@@ -415,9 +420,11 @@ function prepare({ payload, gameDir, exeName, args = "", appid = "", previous = 
   const name = validExeName(exeName);
   const exePath = path.join(gameDir, name);
   if (!fs.existsSync(exePath)) throw new Error(`Executable not found: ${name}`);
-  const loaderName = loaderForExe(exePath);
-  if (!fs.existsSync(path.join(payload, loaderName))) {
-    throw new Error(`Goldberg payload is missing ${loaderName} — it ships with MySweetLauncher in binaries/goldberg`);
+  const loaderName = isLoaderName(presetLoader) ? presetLoader : loaderForExe(exePath);
+  const clientDll = loaderName === LOADER_X86 ? "steamclient.dll" : "steamclient64.dll";
+  const missing = [loaderName, clientDll].filter(file => !fs.existsSync(path.join(payload, file)));
+  if (missing.length) {
+    throw new Error(`Goldberg payload is missing ${missing.join(", ")} — it ships with MySweetLauncher in binaries/goldberg`);
   }
   const files = [loaderName, ...PAYLOAD_FILES].filter(file => fs.existsSync(path.join(payload, file)));
   const swaps = tenokeDllSwaps(gameDir);

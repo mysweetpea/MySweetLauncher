@@ -511,7 +511,7 @@ export function GoldBergCard({ gameId, onChanged }) {
       "This release uses the FLT emulator, which doesn't record achievements. Switching to Goldberg runs the game through the Goldberg Steam emulator (no Steam client needed) so the achievement watcher can track unlocks.";
   } else if (emulator && emulator.id !== "unknown" && !emulator.supported) {
     // a blocker note already explains why this family cannot be switched — don't say it twice
-    hint = (status.blockers || []).length
+    hint = status.blockedFromSwitch
       ? ""
       : `${status.override ? "Pinned" : "Detected"} the ${emulator.label} emulator${appidNote}, which the achievement watcher can't read — switch to Goldberg to track achievements.`;
   } else if (emulator && emulator.id === "unknown") {

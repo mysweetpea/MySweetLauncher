@@ -43,10 +43,9 @@ function detectGame(t) {
 }
 
 /** Steam appid from any place the library already knows it (links, achieved meta, external entry, emulator files). */
-function steamAppidFor(db, game, t) {
+function steamAppidFor(db, game, detected) {
   const bound = achievements.resolveBoundAppid(db, game.id);
   if (bound) return bound;
-  const detected = detectGame(t);
   if (detected && detected.appid) return detected.appid;
   return "";
 }
@@ -61,13 +60,21 @@ function target(game) {
     };
   }
   // same resolution as buildPlan (expandHome + homedir-relative, game-level install_dir fallback)
-  const { workDir, exeDir } = require("./launch").resolveLaunchDirs(
+  const { workDir, exePath } = require("./launch").resolveLaunchDirs(
     { ...cfg, installDir: game.installDir || "" },
-    { homedir: os.homedir() }
+    { homedir: os.homedir(), requireExePath: true }
   );
+  const exeDir = exePath ? path.dirname(exePath) : "";
+  if (!exeDir) {
+    return {
+      ok: false,
+      reasonCode: "need-exe",
+      reason: "Set the game's launch executable to a Windows .exe first (Launch options).",
+    };
+  }
   const appDir = workDir && fs.existsSync(workDir) ? workDir : exeDir;
   const extraDirs = exeDir && exeDir !== appDir && isInsideDir(appDir, exeDir, { allowSame: false }) ? [exeDir] : [];
-  return { ok: true, cfg, exeDir, exeName: path.basename(cfg.executable), appDir, extraDirs };
+  return { ok: true, cfg, exeDir, exeName: path.basename(exePath), appDir, extraDirs };
 }
 
 function gameRunning(dir) {
@@ -83,7 +90,13 @@ function status(_event, gameId) {
   const game = library.getGame(db, gameId);
   if (!game) throw new Error("Game not found");
   const t = target(game);
-  const payload = goldberg.payloadStatus(goldberg.payloadDir(msp.xdgDataDir()));
+  let requiredLoader = "";
+  try {
+    if (t.ok) requiredLoader = goldberg.loaderForExe(path.join(t.exeDir, t.exeName));
+  } catch {
+    requiredLoader = ""; // prepare() reports the unsupported architecture with its own message
+  }
+  const payload = goldberg.payloadStatus(goldberg.payloadDir(msp.xdgDataDir(), requiredLoader));
   // Steam-library games (runner "steam" / steam:// target) are launched and tracked by Steam itself —
   // no emulator switch belongs on them. (A DRM-free Steam-build copy launched via a Proton .exe is not
   // exempt: that is exactly the case where Goldberg is useful.)
@@ -106,7 +119,7 @@ function status(_event, gameId) {
   // Manual override (user-picked family/appid/state file) wins; else Goldberg when our loader took
   // over, TENOKE while a TENOKE release still runs its own DLL, else whatever detectEmulator found.
   const override = achievements.readEmulatorOverride(db, gameId);
-  const expectedAppid = steamAppidFor(db, game, t);
+  const expectedAppid = steamAppidFor(db, game, detected);
   let emulator = null;
   if (override) {
     emulator = {
@@ -222,7 +235,7 @@ function prepare(_event, gameId) {
   if (gameRunning(t.exeDir)) {
     throw new Error("Close the game first — its files are in use while it is running.");
   }
-  const expectedAppid = steamAppidFor(db, game, t);
+  const expectedAppid = steamAppidFor(db, game, detectedNow);
   if (loaderTarget && goldberg.tenokeSwapped(t.exeDir)) {
     const detectedLoaderAppid = detectedNow && detectedNow.appid ? String(detectedNow.appid) : "";
     if (expectedAppid && detectedLoaderAppid && detectedLoaderAppid !== expectedAppid) {
@@ -277,6 +290,7 @@ function prepare(_event, gameId) {
     const requiredLoader = goldberg.loaderForExe(path.join(t.exeDir, exeName));
     result = goldberg.prepare({
       payload: goldberg.payloadDir(msp.xdgDataDir(), requiredLoader),
+      loaderName: requiredLoader,
       gameDir: t.exeDir,
       exeName,
       args: t.cfg.args || "",
@@ -366,7 +380,8 @@ function restore(_event, gameId) {
   const game = library.getGame(db, gameId);
   if (!game) throw new Error("Game not found");
   const cfg = game.launchConfig || {};
-  const exeDir = cfg.executable ? path.dirname(cfg.executable) : "";
+  const t = target(game);
+  const exeDir = t.ok ? t.exeDir : "";
   if (!exeDir) return { ok: false, message: "No launch executable set for this game." };
   if (gameRunning(exeDir)) {
     throw new Error("Close the game first — its files are in use while it is running.");
