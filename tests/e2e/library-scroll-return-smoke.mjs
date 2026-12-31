@@ -35,12 +35,20 @@ async function launch() {
     env,
     timeout: 90000,
   });
-  const page = await app.firstWindow({ timeout: 90000 });
-  page.on("pageerror", error => {
-    pageErrors.push(error.message);
-    console.log(`PAGEERROR: ${error.message}`);
-  });
-  return { app, page };
+  try {
+    const page = await app.firstWindow({ timeout: 90000 });
+    page.on("pageerror", error => {
+      pageErrors.push(error.message);
+      console.log(`PAGEERROR: ${error.message}`);
+    });
+    page.on("console", message => {
+      if (message.type() === "error") pageErrors.push(`console.error: ${message.text()}`);
+    });
+    return { app, page };
+  } catch (error) {
+    await app.close().catch(() => {});
+    throw error;
+  }
 }
 
 /** Click an item that is fully visible inside a scroller, so the browser doesn't scroll it into view. */

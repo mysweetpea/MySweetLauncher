@@ -737,9 +737,17 @@ export default function LibraryHub({
     const scroller = scrollRef.current;
     let rafId = 0;
     let cancelled = false;
+    // a user wheel/touch/key while the retry is still settling wins over the restore
+    const stop = () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+    };
     if (scroller) {
       scroller.scrollTop = restoreScrollTop || 0;
       if (restoreScrollTop > 0) {
+        scroller.addEventListener("wheel", stop, { passive: true });
+        scroller.addEventListener("touchstart", stop, { passive: true });
+        scroller.addEventListener("keydown", stop);
         let tries = 0;
         const apply = () => {
           if (cancelled || scrollRef.current !== scroller) return;
@@ -760,6 +768,11 @@ export default function LibraryHub({
     return () => {
       cancelled = true;
       cancelAnimationFrame(rafId);
+      if (scroller) {
+        scroller.removeEventListener("wheel", stop);
+        scroller.removeEventListener("touchstart", stop);
+        scroller.removeEventListener("keydown", stop);
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewKey]);
@@ -1420,6 +1433,8 @@ export default function LibraryHub({
       return undefined;
     }
     if (restoredPeekRef.current === peekKey) return undefined;
+    // revealed a different tray → the restored key is no longer "just restored"
+    restoredPeekRef.current = null;
     const raf = requestAnimationFrame(() => {
       const scroller = scrollRef.current;
       const panel = scroller?.querySelector(".hub-inline-view");

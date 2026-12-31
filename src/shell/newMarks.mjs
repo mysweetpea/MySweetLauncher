@@ -40,18 +40,20 @@ function write(state) {
   }
 }
 
+function normalizeIds(ids) {
+  return [...new Set((Array.isArray(ids) ? ids : [ids]).filter(id => typeof id === "string" && id))];
+}
+
 /** Fresh marks state with the given game ids stamped now (payload builder shared with tests). */
 export function newMarksPayload(ids, now = Date.now()) {
   const games = {};
-  for (const id of new Set((Array.isArray(ids) ? ids : [ids]).filter(id => typeof id === "string" && id))) {
-    games[id] = now;
-  }
+  for (const id of normalizeIds(ids)) games[id] = now;
   return { games, seen: {} };
 }
 
 /** Mark freshly added/imported game ids as new. */
 export function markNewGames(ids) {
-  const list = [...new Set((Array.isArray(ids) ? ids : [ids]).filter(id => typeof id === "string" && id))];
+  const list = normalizeIds(ids);
   if (!list.length) return;
   const state = readNewMarks();
   const now = Date.now();
