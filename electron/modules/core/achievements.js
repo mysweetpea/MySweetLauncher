@@ -729,7 +729,7 @@ function parseSovereignAchievements(text) {
     const num = Number(raw);
     const numeric = Number.isFinite(num);
     const earned = numeric ? num !== 0 : /^(true|yes|unlocked)$/i.test(raw);
-    const unlockTime = numeric ? normalizeUnlockTime(num) : 0;
+    const unlockTime = normalizeUnlockTime(num);
     out.push({ apiName, earned, unlockTime });
   }
   return out;
