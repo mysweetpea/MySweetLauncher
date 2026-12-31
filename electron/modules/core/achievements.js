@@ -46,6 +46,9 @@ const EMULATORS = {
   steam: { label: "Steam", supported: true },
   sovereign: { label: "SOVEREIGN", supported: true },
   sse: { label: "SmartSteamEmu", supported: false },
+  // Razor1911 releases come in two shapes: a fully patched crack with no Steam API layer (RDR2,
+  // unsupported below) and a Razor1911 Steam emulator DLL with ISteamUserStats + .1911 state (RDR1).
+  razor1911steam: { label: "Razor1911 Steam", supported: true },
   razor1911: { label: "Razor1911", supported: false },
   flt: { label: "FLT", supported: false },
   skidrow: { label: "SKIDROW", supported: false },
@@ -141,6 +144,7 @@ function stateFamilyFromPath(normPath) {
   if (/\/(?:steam\/)?empress\//.test(normPath)) return "empress";
   if (/\/onlinefix\//.test(normPath)) return "onlinefix";
   if (/\/steamdata\/user_stats\.ini$/.test(normPath)) return "tenoke";
+  if (/\/\.1911\/(?:achievement|stats)$/.test(normPath)) return "razor1911steam";
   return "";
 }
 
@@ -197,6 +201,17 @@ function inferEmulatorSource(targetPath) {
   const norm = resolved.replace(/\\/g, "/").toLowerCase();
   const base = path.basename(resolved).toLowerCase();
   if (stat.isDirectory()) {
+    if (base === ".1911") {
+      setFamily("razor1911steam");
+      for (const name of ["achievement", "stats"]) {
+        const candidate = path.join(resolved, name);
+        if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+          result.statePath = candidate;
+          break;
+        }
+      }
+      return result;
+    }
     if (base === "steam_settings") {
       setFamily("goldberg");
       const appid = goldbergSettingsAppid(resolved);
@@ -226,6 +241,13 @@ function inferEmulatorSource(targetPath) {
     const parsed = appidFromIni(parseIni(text));
     return parsed && parsed.appid ? parsed.appid : "";
   };
+  if (base === "steam_api64.dll" || base === "steam_api.dll") {
+    const head = fileHead(resolved, 2 * 1024 * 1024);
+    if (head.includes("/.1911") && head.includes("getHomePath") && head.includes("ISteamUserStats")) {
+      setFamily("razor1911steam");
+    }
+    return result;
+  }
   if (base === "steam_emu.ini") {
     setFamily(steamEmuFamily(readText()));
     result.appid = iniAppId(readText());
@@ -271,7 +293,7 @@ function inferEmulatorSource(targetPath) {
     setFamily(pathFamily);
     // Uplay saves are keyed by the Ubisoft product id, not a Steam appid
     if (pathFamily !== "uplay_r1" && pathFamily !== "uplay_r2") result.appid = nearestNumericFolder(resolved);
-    if (/\.(json|ini)$/i.test(base)) result.statePath = resolved;
+    if (/\.(json|ini)$/i.test(base) || (base === "achievement" && pathFamily === "razor1911steam")) result.statePath = resolved;
     return result;
   }
   if (base === "user.reg") {
@@ -578,6 +600,14 @@ function inspectEmulatorFile(full, lower, mark, ctx) {
   } else if (lower === "smartsteamemu.dll") {
     // marker only — the ini carries the appid (some setups ship the plugin alone)
     mark("sseDll", "", "sse");
+  } else if (lower === "steam_api64.dll" || lower === "steam_api.dll") {
+    // Razor1911 Steam emulator DLL (Red Dead Redemption 2010 re-release): implements
+    // ISteamUserStats and stores state under %APPDATA%/.1911/{achievement,stats}; the
+    // marker strings sit ~1.2 MiB in, past the generic head scan.
+    const head = fileHead(full, 2 * 1024 * 1024);
+    if (head.includes("/.1911") && head.includes("getHomePath") && head.includes("ISteamUserStats")) {
+      mark("razor1911steam", "", "razor1911steam");
+    }
   } else if (lower === "launcher_with_cracktro.exe" || lower === "1911.dll") {
     // Razor1911 releases (e.g. RDR2 1491.50) ship a tagged cracktro launcher + 1911.dll; the tag
     // sits past 512 KiB, so read a bounded head and require it (a bare file name proves nothing)
@@ -686,10 +716,10 @@ function probeUeSteamworks(appDir, mark, ctx) {
 /**
  * Detect which Steam emulator a game folder uses and which appid it claims.
  * Returns { appid, emulator } — one of "goldberg"|"rune"|"codex"|"onlinefix"|"empress"|"tenoke"|
- * "hoodlum"|"steam_emu"|"flt"|"sovereign"|"sse"|"razor1911"|"uplay_r2"|"uplay_r1"|"lumaplay"|"unknown" — or null.
+ * "hoodlum"|"steam_emu"|"flt"|"sovereign"|"sse"|"razor1911steam"|"razor1911"|"uplay_r2"|"uplay_r1"|"lumaplay"|"unknown" — or null.
  * Detection is order-independent: every marker is collected first, then the most specific family
  * wins (OnlineFix > Goldberg loader > Goldberg steam_settings > goldbergV38 > sovereign (SOVEREIGN.ini)
- * > sovereignDll > SmartSteamEmu > Razor1911 > TENOKE > RUNE > CODEX > EMPRESS > Hoodlum > generic
+ * > sovereignDll > SmartSteamEmu > Razor1911 Steam > Razor1911 > TENOKE > RUNE > CODEX > EMPRESS > Hoodlum > generic
  * steam_emu > FLT > LumaPlay > Uplay R2 > Uplay R1 > weak steam_appid.txt). UE Steamworks trees are probed for emulator markers
  * (Goldberg steam_settings / *.v38, RUNE *.rne + steam_emu.ini, …) only when the game itself has no
  * other emulator marker. extraDirs seed the same breadth-first scan (e.g. the exe folder when the
@@ -751,6 +781,7 @@ function detectEmulator(appDir, extraDirs = []) {
     ["sovereignDll", "sovereign"],
     ["sse", "sse"],
     ["sseDll", "sse"],
+    ["razor1911steam", "razor1911steam"],
     ["razor1911", "razor1911"],
     ["tenoke", "tenoke"],
     ["rune", "rune"],
@@ -908,6 +939,8 @@ function stateFiles({ prefix, home, appid, gameDir, exeDir, uplayDirs, emulator 
         // this game's achievements (uplayDirs); without that hint (direct callers/tests) take
         // whatever folders the prefix holds. Deliberately outside the appid guard: a Ubisoft-only
         // folder has no Steam appid to match.
+        // Razor1911's Steam emulator keeps one appid-less profile per prefix at %APPDATA%/.1911.
+        if (emulator === "razor1911steam") add(path.join(appdata, ".1911", "achievement"), "razor1911steam");
         const uplayRoots = ["Goldberg UplayEmu Saves", "R1 UplayEmu Saves"];
         const uplayKinds = ["uplay_r2", "uplay_r1"];
         uplayRoots.forEach((rootName, index) => {
@@ -1152,10 +1185,26 @@ function parseLumaPlayRegistry(text) {
   return out;
 }
 
+/** Razor1911 Steam emulator state: one "<api_name> <earned 0|1> <unix seconds>" per line. */
+function parseRazor1911Achievements(text) {
+  const out = [];
+  for (const rawLine of String(text || "").split(/\r?\n/)) {
+    const line = rawLine.replace(/^\uFEFF/, "").trim();
+    if (!line || line.startsWith("#") || line.startsWith(";")) continue;
+    const match = /^(\S+)\s+(\d+)\s+(\d+)$/.exec(line);
+    if (!match) continue;
+    const unlockTime = normalizeUnlockTime(match[3]);
+    const earned = Number(match[2]) !== 0 || unlockTime > 0;
+    out.push({ apiName: match[1], earned, unlockTime: earned ? unlockTime : 0 });
+  }
+  return out;
+}
+
 /** Parse any supported emulator state file. Returns [{apiName, earned, unlockTime}]. */
 function parseStateFile(filePath) {
   const text = fs.readFileSync(filePath, "utf8");
   const lower = filePath.toLowerCase();
+  if (path.basename(lower) === "achievement" || /\/\.1911\/achievement$/.test(lower)) return parseRazor1911Achievements(text);
   if (lower.endsWith("user.reg")) return parseLumaPlayRegistry(text);
   if (path.basename(lower) === "sovereign.ini") return parseSovereignAchievements(text);
   if (lower.endsWith("user_stats.ini")) return parseTenokeStats(text);

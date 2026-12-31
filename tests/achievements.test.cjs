@@ -1101,3 +1101,56 @@ test("inferEmulatorSource fills family/appid/state file from emulator files, fol
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("Razor1911 Steam emulator (RDR1): detection, state path, parser and picker inference", () => {
+  const root = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "msp-razor-steam-"));
+  try {
+    const game = path.join(root, "Red Dead Redemption");
+    fs.mkdirSync(game, { recursive: true });
+    // small stand-in for the 1.8 MB emulator DLL: markers are what detection reads
+    fs.writeFileSync(
+      path.join(game, "steam_api64.dll"),
+      "MZ... /.1911 ... getHomePath ... ISteamUserStats ... StoreStats ... achievements"
+    );
+    const detected = ach.detectEmulator(game);
+    assert.deepEqual(detected, { appid: "", emulator: "razor1911steam" });
+    assert.equal(ach.emulatorInfo("razor1911steam").supported, true);
+    assert.equal(ach.emulatorFamilyOptions().some(item => item.id === "razor1911steam"), true);
+    const goldberg = require("../electron/modules/core/goldberg.js");
+    assert.equal(goldberg.emulatorBlocker("razor1911steam"), null);
+    const inferredDll = ach.inferEmulatorSource(path.join(game, "steam_api64.dll"));
+    assert.equal(inferredDll.emulator, "razor1911steam");
+    assert.equal(ach.inferEmulatorSource(game).emulator, "razor1911steam");
+
+    // state file: "%APPDATA%/.1911/achievement", lines "<name> <earned 0|1> <unix time>"
+    const roaming = path.join(root, "pfx", "drive_c", "users", "steamuser", "AppData", "Roaming");
+    const stateDir = path.join(roaming, ".1911");
+    fs.mkdirSync(stateDir, { recursive: true });
+    const stateFile = path.join(stateDir, "achievement");
+    fs.writeFileSync(
+      stateFile,
+      "\uFEFFACH_NO_WITNESS 1 1730000000\r\nACH_FORGOTTEN 0 0\nACH_TIME_ONLY 0 1730000060\nbroken line\n"
+    );
+    const inferredState = ach.inferEmulatorSource(stateFile);
+    assert.equal(inferredState.emulator, "razor1911steam");
+    assert.equal(inferredState.statePath, fs.realpathSync(stateFile));
+    const inferredDir = ach.inferEmulatorSource(stateDir);
+    assert.equal(inferredDir.emulator, "razor1911steam");
+    assert.equal(inferredDir.statePath, fs.realpathSync(stateFile));
+    const parsed = ach.parseStateFile(stateFile);
+    assert.deepEqual(parsed, [
+      { apiName: "ACH_NO_WITNESS", earned: true, unlockTime: 1730000000 },
+      { apiName: "ACH_FORGOTTEN", earned: false, unlockTime: 0 },
+      { apiName: "ACH_TIME_ONLY", earned: true, unlockTime: 1730000060 },
+    ]);
+    const files = ach.stateFiles({ prefix: path.join(root, "pfx"), appid: "2668510", emulator: "razor1911steam" });
+    const hit = files.find(file => file.kind === "razor1911steam" && path.basename(file.path) === "achievement");
+    assert.ok(hit, "stateFiles lists %APPDATA%/.1911/achievement for a Razor1911 Steam emulator");
+    assert.equal(fs.realpathSync(hit.path), fs.realpathSync(stateFile));
+    // the family is opt-in for prefixes: other emulator families do not read .1911
+    const other = ach.stateFiles({ prefix: path.join(root, "pfx"), appid: "2668510", emulator: "rune" });
+    assert.equal(other.some(file => file.kind === "razor1911steam"), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

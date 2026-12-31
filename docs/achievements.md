@@ -102,6 +102,7 @@ per-game totals/unlocked/last-unlocked + playtime.
 ## Limits
 
 - Razor1911 patched releases (1911.dll tagged Razor1911 or Launcher_with_cracktro.exe) have no Steam API layer: detected as unsupported family and the Goldberg switch is blocked (RDR2 1491.50).
+- Razor1911 **Steam emulator** DLLs (steam_api64.dll/steam_api.dll containing `/.1911` + `getHomePath` + `ISteamUserStats`, e.g. Red Dead Redemption 2668510) are a separate supported family `razor1911steam` ("Razor1911 Steam"): readable, overridable, no Goldberg blocker. State is `%APPDATA%/.1911/achievement` (one `"<api_name> <earned 0|1> <unix_time>"` line per achievement; `stats` is ignored); `stateFiles` lists it per prefix user when the effective emulator is `razor1911steam`, and `parseStateFile`/`parseRazor1911Achievements` parse it (first int is earned, second is unlock time). Detection checks the 2 MiB head of steam_api DLLs because the markers sit ~1.2 MiB in. The browse picker and `inferEmulatorSource` recognize the DLL, the game folder and `.1911/achievement` / the `.1911` folder.
 - SmartSteamEmu (SSE) is detected (SmartSteamEmu.ini / SmartSteamEmu.dll) and named on the card as unsupported — its achievements.db/achprogress.db/stats.bin state is not parsed; the card offers a Goldberg switch instead.
 - SKIDROW `.dat` and SSE `stats.bin` state files are not parsed (listed as candidates only).
 - Achievements only match games whose folder is a launch-config target in the library (use **Link appid**
