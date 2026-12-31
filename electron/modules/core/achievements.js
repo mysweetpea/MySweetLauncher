@@ -366,10 +366,12 @@ function detectEmulator(appDir, extraDirs = []) {
   // an appid is still probed (the UE tree supplies the appid; mark() backfills it).
   const otherMarkers = Object.keys(found).some(key => key !== "goldbergSettings");
   if (!otherMarkers && (!found.goldbergSettings || !found.goldbergSettings.appid)) {
-    try {
-      probeUeSteamworks(appDir, mark);
-    } catch {
-      // a odd filesystem layout never breaks detection
+    for (const root of [appDir, ...(extraDirs || [])]) {
+      try {
+        if (probeUeSteamworks(root, mark)) break;
+      } catch {
+        // a odd filesystem layout never breaks detection
+      }
     }
   }
   const order = [

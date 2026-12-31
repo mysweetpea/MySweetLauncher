@@ -119,11 +119,6 @@ function normalizeSteamUri(raw) {
 }
 
 /**
- * File facts for the "how to run" target check (path as typed → resolved, exists, is a file, runs).
- * Relative paths resolve the same way buildLaunchPlan resolves them: against `cwd` (the install dir),
- * else the home folder — never the Electron process cwd.
- */
-/**
  * Resolve a launch config's working dir and executable the way buildLaunchPlan does
  * (expandHome → resolve against homedir). With requireExePath the result is only a real file path:
  * shell command lines (command runner) are skipped and a bare file name needs a working dir —
@@ -136,12 +131,17 @@ function resolveLaunchDirs(config = {}, { homedir = os.homedir(), requireExePath
   let exePath = "";
   if (exeRaw) {
     const hasDir = /[\\/]/.test(exeRaw);
-    const resolvable = exeRaw && (hasDir || /\.exe$/i.test(exeRaw)) && (workDir || hasDir) && config.runner !== "command";
-    if (!requireExePath || resolvable) exePath = path.resolve(workDir || homedir, exeRaw);
+    const resolvable = !requireExePath || ((hasDir || /\.exe$/i.test(exeRaw)) && (workDir || hasDir) && config.runner !== "command");
+    if (resolvable) exePath = path.resolve(workDir || homedir, exeRaw);
   }
   return { workDir, exePath, exeDir: exePath ? path.dirname(exePath) : "" };
 }
 
+/**
+ * File facts for the "how to run" target check (path as typed → resolved, exists, is a file, runs).
+ * Relative paths resolve the same way buildLaunchPlan resolves them: against `cwd` (the install dir),
+ * else the home folder — never the Electron process cwd.
+ */
 function probeTarget(file, { homedir = os.homedir(), cwd = "" } = {}) {
   const raw = typeof file === "string" ? file.trim() : "";
   if (!raw) return { path: "", exists: false, isFile: false, executable: false };

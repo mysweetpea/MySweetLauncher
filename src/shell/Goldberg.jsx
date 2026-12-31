@@ -162,7 +162,7 @@ export function GoldBergCard({ gameId, onChanged }) {
         Goldberg has a list to record against.
       </p>
     ) : null;
-  const blockedFromSwitch = ubisoftEmu || onlineFix || blockers.some(item => item.code === "sovereign");
+  const blockedFromSwitch = Boolean(status.blockedFromSwitch);
   const cautionNote =
     supportedSwitch && !blockedFromSwitch ? (
       <p className="muted-text gb-note" data-testid="goldberg-caution">

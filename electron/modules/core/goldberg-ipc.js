@@ -127,9 +127,16 @@ function status(_event, gameId) {
   } catch {
     definitions = 0;
   }
+  // renderer gate for the switch: any policy blocker (Ubisoft / SOVEREIGN) or OnlineFix (needs its
+  // own DLL for online play) — one source of truth instead of a renderer-side family list
+  const blockedFromSwitch = Boolean(
+    policy.blockers.some(item => item.code === "uplay" || item.code === "sovereign") ||
+      (emulator && emulator.id === "onlinefix")
+  );
   return {
     ready: true,
     payload: payload.ready,
+    blockedFromSwitch,
     installed: goldberg.loaderInstalled(t.exeDir),
     usingLoader,
     tenokePending,
