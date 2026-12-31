@@ -179,11 +179,16 @@ function SelectFilter({ testId, label, value, onChange, options }) {
 // history entry comes back (browser Back), so a fresh visit to the library starts at the top
 let gridReturn = null;
 
+/** The shell's main scroll container (Layout .content). */
+function contentScroller() {
+  return document.querySelector(".content");
+}
+
 export function LibraryPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const openGame = id => {
-    const content = document.querySelector(".content");
+    const content = contentScroller();
     gridReturn = { key: location.key, top: content ? content.scrollTop : 0 };
     navigate(`/library/${id}`);
   };
@@ -196,7 +201,7 @@ export function LibraryPage() {
     const saved = gridReturn;
     gridReturn = null;
     if (saved.key !== location.key) return;
-    const content = document.querySelector(".content");
+    const content = contentScroller();
     if (content) content.scrollTop = saved.top;
   }, [loaded, location.key]);
   const [error, setError] = useState("");

@@ -100,6 +100,11 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
   // which inline tray was open, so closing a detail returns the user exactly where they were.
   // The render that closes a detail still sees the open game in prevSelectedRef → pending offset;
   // pending stays until LibraryHub actually mounts (it may be waiting on data/refresh).
+  // NOTE: this derivation intentionally writes refs during render. The closing render must compute
+  // the offset in the same commit that remounts LibraryHub; the writes are idempotent, and the
+  // effect below only clears prevSelectedRef after commit, so a discarded render leaves the
+  // previous (still correct) pending value behind. Do not move this into an effect — that runs
+  // after LibraryHub has already mounted with restoreScrollTop 0.
   if (selectedId) {
     pendingRestoreRef.current = 0;
   } else if (

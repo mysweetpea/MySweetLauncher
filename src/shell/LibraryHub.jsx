@@ -749,7 +749,6 @@ export default function LibraryHub({
         scroller.addEventListener("wheel", stop, { passive: true, once: true });
         scroller.addEventListener("touchstart", stop, { passive: true, once: true });
         scroller.addEventListener("keydown", stop, { once: true });
-        onRestoreApplied?.();
         let tries = 0;
         const apply = () => {
           if (cancelled || scrollRef.current !== scroller) return;
@@ -757,16 +756,22 @@ export default function LibraryHub({
           if (Math.abs(scroller.scrollTop - restoreScrollTop) > 2 && tries < 20) {
             tries += 1;
             rafId = requestAnimationFrame(apply);
+            return;
           }
+          // only clear the parent's pending offset once the restore stuck (or ran out of retries)
+          if (!cancelled) onRestoreApplied?.();
         };
         apply();
       }
     }
     setShowTop(false);
-    setLocalFilter("all");
-    onStoreFilterChange?.("all");
-    setLocalStoreQuery("");
-    onStoreQueryChange?.("");
+    // restoring after a detail keeps the store filter/query the user had (the offset belongs to it)
+    if (!restoreScrollTop) {
+      setLocalFilter("all");
+      onStoreFilterChange?.("all");
+      setLocalStoreQuery("");
+      onStoreQueryChange?.("");
+    }
     return () => {
       cancelled = true;
       cancelAnimationFrame(rafId);
