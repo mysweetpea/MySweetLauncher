@@ -1219,6 +1219,19 @@ test("achievements: SKIDROW (steam_32.dll + steam_api.ini [GameSettings]) detect
     fs.writeFileSync(path.join(rld, "orbit_api.ini"), "[Orbit]\nGameId = 420\n[Settings]\nUserName = AnkerGames\n");
     assert.deepEqual(ach.detectEmulator(rld), { appid: "", emulator: "uplay_orbit" });
 
+    // 2b) an unrelated Hoodlum/DARKSiDERS steam_api.ini in a subfolder cannot clobber skidrow metadata
+    const toolDir = path.join(game, "extra-tool");
+    fs.mkdirSync(toolDir, { recursive: true });
+    fs.writeFileSync(path.join(toolDir, "steam_api.ini"), "[GameSettings]\nAppId=999\nUserName=VALVE\n");
+    fs.writeFileSync(path.join(plugs, "steam_api.ini"), iniText.replace("UserName=STEAMRIP", "UserName=CustomUser"));
+    const detWithTool = ach.detectEmulator(game, [plugs]);
+    assert.equal(detWithTool.emulator, "skidrow");
+    assert.equal(detWithTool.skidrow.userName, "CustomUser");
+    assert.equal(detWithTool.skidrow.configDir, plugs);
+
+    fs.writeFileSync(path.join(plugs, "steam_api.ini"), iniText);
+    detMain.skidrow = ach.detectEmulator(game, [plugs]).skidrow;
+
     // 3) stateFiles finds achiev.ini under <Documents>/<UserName>/<appid>/SteamEmu/UserStats/achiev.ini,
     //    including when Documents is a symlink to a host directory (real Wine behavior)
     const pfx = path.join(dir, "pfx");

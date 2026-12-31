@@ -671,25 +671,24 @@ function inspectEmulatorFile(full, lower, mark, ctx) {
     // SKIDROW's steam_api.ini has [GameSettings] + UserDataFolder. Hoodlum/DARKSiDERS also use
     // [GameSettings], so without UserDataFolder (or steam_32.dll) never claim skidrow here.
     const info = skidrowConfigInfo(full);
-    if (info) {
-      ctx.skidrow = {
+    if (info && info.appid && info.hasUserDataFolder) {
+      mark("skidrow", info.appid, "skidrow", {
         userName: info.userName,
         dataMode: info.dataMode || "mydocs",
         configDir: path.dirname(full),
-      };
-      if (info.appid && info.hasUserDataFolder) mark("skidrow", info.appid, "skidrow");
+      });
     }
   } else if (lower === "steam_32.dll") {
     // SKIDROW PepeLePew emulator core DLL ("SteamEmulator"); sibling steam_api.ini carries AppId.
     try {
       if (fs.statSync(full).size <= 8 * 1024 * 1024 && fileHead(full, 4 * 1024 * 1024).toLowerCase().includes("steamemulator")) {
-        const info = skidrowConfigInfo(path.join(path.dirname(full), "steam_api.ini"));
-        ctx.skidrow = {
+        const dir = path.dirname(full);
+        const info = skidrowConfigInfo(path.join(dir, "steam_api.ini"));
+        mark("skidrow", info ? info.appid : "", "skidrow", {
           userName: info ? info.userName : "STEAMRIP",
           dataMode: info && info.dataMode ? info.dataMode : "mydocs",
-          configDir: path.dirname(full),
-        };
-        mark("skidrow", info ? info.appid : "", "skidrow");
+          configDir: dir,
+        });
       }
     } catch {
       // unreadable DLL — not a detection
@@ -813,8 +812,8 @@ function detectEmulator(appDir, extraDirs = []) {
   if (!appDir) return null;
   const ctx = { weakAppid: "" };
   const found = {};
-  const mark = (key, appid, emulator) => {
-    if (!found[key]) found[key] = { appid: appid || "", emulator };
+  const mark = (key, appid, emulator, extra) => {
+    if (!found[key]) found[key] = { appid: appid || "", emulator, ...(extra || {}) };
     else if (!found[key].appid && appid) found[key].appid = appid;
   };
   const queue = [{ dir: appDir, depth: 0 }];
@@ -883,9 +882,9 @@ function detectEmulator(appDir, extraDirs = []) {
   for (const [key, emulator] of order) {
     if (!found[key]) continue;
     if (emulator === "skidrow") {
-      const sk = ctx.skidrow || { userName: "STEAMRIP", dataMode: "mydocs", configDir: "" };
+      const sk = found[key];
       return {
-        appid: found[key].appid || ctx.weakAppid || "",
+        appid: sk.appid || ctx.weakAppid || "",
         emulator,
         skidrow: {
           userName: safeSkidrowUserName(sk.userName),
