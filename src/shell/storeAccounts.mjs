@@ -16,7 +16,7 @@ export const STORE_ACCOUNT_ROWS = [
 
 export const STORE_IMPORT_OPTIONS_KEY = "mspStoreImportOptions";
 export const STORE_AUTO_REFRESH_KEY = "mspStoreAutoRefresh";
-const AUTO_REFRESH_STAMP = "mspStoreAutoRefreshAt";
+const AUTO_REFRESH_STAMP = "mspStoreAutoRefreshLocalDate";
 
 const storeApi = () => (typeof window !== "undefined" ? window.electron?.storeAccounts : null);
 
@@ -108,21 +108,20 @@ export function summarizeImport(summary) {
   return parts.length ? `Library updated: ${parts.join(" · ")}.` : "Your library is already up to date.";
 }
 
+/** Local calendar date (YYYY-MM-DD): the auto-refresh day follows the user's clock, not UTC. */
+function localDate() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
 /**
- * Once a day on startup (setting mspStoreAutoRefresh): refresh every connected account and
- * re-import its owned library. Returns { refreshed, errors } (0 refreshed = nothing to do);
- * one failing store never blocks the next.
+ * Refresh every connected account from its store (network) and fold its owned library in.
+ * One failing store never blocks the next. Never gated by the daily stamp — used by the
+ * library Refresh button and by the once-a-day startup pass.
  */
-export async function autoRefreshStoreAccounts(settings) {
-  if (settings && settings[STORE_AUTO_REFRESH_KEY] === false) return { refreshed: 0, errors: [] };
-  const today = new Date().toISOString().slice(0, 10);
-  let last = "";
-  try {
-    last = localStorage.getItem(AUTO_REFRESH_STAMP) || "";
-  } catch {
-    // private mode / storage blocked — still refresh, just never stamp the date
-  }
-  if (last === today) return { refreshed: 0, errors: [] };
+export async function refreshConnectedStoreAccounts() {
   const state = await storeAccountsState();
   const connected = (state.accounts || []).filter(account => account.connected);
   if (!connected.length) return { refreshed: 0, errors: [] };
@@ -136,13 +135,31 @@ export async function autoRefreshStoreAccounts(settings) {
       errors.push(`${account.store}: ${(error && error.message) || String(error)}`);
     }
   }
+  return { refreshed, errors };
+}
+
+/**
+ * Once a day on startup (setting mspStoreAutoRefresh): refresh every connected account and
+ * re-import its owned library. Returns { refreshed, errors } (0 refreshed = nothing to do).
+ */
+export async function autoRefreshStoreAccounts(settings) {
+  if (settings && settings[STORE_AUTO_REFRESH_KEY] === false) return { refreshed: 0, errors: [] };
+  const today = localDate();
+  let last = "";
+  try {
+    last = localStorage.getItem(AUTO_REFRESH_STAMP) || "";
+  } catch {
+    // private mode / storage blocked — still refresh, just never stamp the date
+  }
+  if (last === today) return { refreshed: 0, errors: [] };
+  const result = await refreshConnectedStoreAccounts();
   // Offline start (nothing refreshed) retries on the next launch instead of waiting a day
-  if (refreshed > 0) {
+  if (result.refreshed > 0) {
     try {
       localStorage.setItem(AUTO_REFRESH_STAMP, today);
     } catch {
       // ignore
     }
   }
-  return { refreshed, errors };
+  return result;
 }

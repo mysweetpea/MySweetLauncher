@@ -7,7 +7,7 @@
 import { integrationEnd, integrationStart, integrationUpdate } from "./integration.mjs";
 import { runMetadataEnrichment, waitForMetadataIdle } from "./enrich.mjs";
 import { markNewGames } from "./newMarks.mjs";
-import { importStoreOwned, storeOwnedChanged } from "./storeAccounts.mjs";
+import { importStoreOwned, refreshConnectedStoreAccounts, storeOwnedChanged } from "./storeAccounts.mjs";
 
 export const GAME_LAUNCHERS = [
   { id: "steam", name: "Steam", hint: "Installed Steam games" },
@@ -275,10 +275,20 @@ async function runRefresh({
       if (outcome && outcome.error) fail(`launcher import (${id})`, outcome.error);
       if (outcome && (Number(outcome.imported) > 0 || Number(outcome.linked) > 0)) launcherChanged = true;
     }
-    // Store accounts: fold the vault's owned library in again (the owned list is cached in the
-    // vault, so this is local — an entry deleted from the library comes back like Playnite's
-    // refresh, and purchases from the last sync land without pressing Refresh in the Stores card).
+    // Store accounts: actually refresh each connected account from its store first (new purchases
+    // only exist in the vault after a network refresh), then fold the vault's owned library in
+    // again so entries deleted from the library come back like Playnite's refresh.
     try {
+      integrationUpdate("library-refresh", { detail: "Refreshing store accounts…", done: 0 });
+      const synced = await withAbort(refreshConnectedStoreAccounts(), signal);
+      if (synced === ABORTED) {
+        result.aborted = true;
+        return result;
+      }
+      result.storeAccounts = synced || null;
+      for (const line of synced && Array.isArray(synced.errors) ? synced.errors : []) {
+        fail("store accounts", new Error(line));
+      }
       const owned = await withAbort(importStoreOwned(""), signal);
       if (owned === ABORTED) {
         result.aborted = true;
