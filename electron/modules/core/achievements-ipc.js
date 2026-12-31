@@ -934,18 +934,19 @@ function resolveAppid(db, gameId) {
     }
   }
   let appid = entry ? entry.appid : (emulatorOverride && emulatorOverride.appid) || override || "";
-  let emulator = entry ? entry.emulator : emulatorOverride ? emulatorOverride.emulator : "";
+  const pinnedFamily = emulatorOverride ? emulatorOverride.emulator : "";
+  let emulator = entry ? entry.emulator : pinnedFamily;
   if (!appid && metaAppid) {
     appid = metaAppid;
-    emulator = "linked";
+    emulator = pinnedFamily || "linked";
   }
   if (!appid && external) {
     appid = external;
-    emulator = "steam";
+    emulator = pinnedFamily || "steam";
   }
   if (!appid && linkAppid) {
     appid = linkAppid;
-    emulator = "steam";
+    emulator = pinnedFamily || "steam";
   }
   // Classify where the appid came from: only explicit bindings may drive store metadata;
   // "detected" means the watcher read steam_appid.txt/ini out of the executable's folder.
@@ -1004,8 +1005,8 @@ async function refresh(gameId, appid) {
       try {
         ach.writeEmulatorOverride(db, gameId, { emulator: emulatorOverride.emulator, statePath: emulatorOverride.statePath });
       } catch {
-        // the pinned state file moved — drop the whole override so the stale appid pin cannot win
-        ach.writeEmulatorOverride(db, gameId, null);
+        // the pinned state file moved — drop the appid/statePath pins but keep the family
+        ach.writeEmulatorOverride(db, gameId, { emulator: emulatorOverride.emulator });
       }
     }
     ach.setAchievementMeta(db, gameId, { provider: "steam", sourceId: clean, excluded: false });

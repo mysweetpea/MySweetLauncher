@@ -325,9 +325,16 @@ function prepare(_event, gameId) {
     }
     throw error;
   }
-  // any pinned family/state file would shadow the Goldberg config just installed; safe to fail
+  // any pinned family/state file would shadow the Goldberg config just installed; safe to fail.
+  // A pinned appid that made this install correct becomes the standard appid binding first.
   if (overrideNow) {
     try {
+      if (overrideNow.appid) {
+        db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(
+          `achievement_appid:${gameId}`,
+          overrideNow.appid
+        );
+      }
       achievements.writeEmulatorOverride(db, gameId, null);
     } catch {
       // leave it — the user can clear it from the card
@@ -423,10 +430,12 @@ async function setOverride(_event, gameId, override) {
   const saved = achievements.writeEmulatorOverride(db, gameId, override || null);
   if (saved && saved.appid) {
     // rebuild the plan first so refresh() resolves the pinned appid, then fetch its schema now
-    // (otherwise the watcher defers state parsing for the 5 minute fallback window)
+    // (otherwise the watcher defers state parsing for the 5 minute fallback window). refresh()
+    // ends with its own forced tick, so the trailing kick only covers the failure path.
     kickWatcher();
     try {
       await require("./achievements-ipc").refresh(gameId);
+      return status(null, gameId);
     } catch {
       // offline or no schema — the watcher falls back on its own
     }

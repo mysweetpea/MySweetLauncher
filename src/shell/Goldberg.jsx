@@ -61,13 +61,14 @@ export function GoldBergCard({ gameId, onChanged }) {
     setOvError("");
   };
 
-  const saveOverride = async () => {
+  const saveOverride = async explicitPayload => {
+    const fromForm = explicitPayload === undefined;
     if (!api()?.setOverride) {
       setOvError("Saving an emulator override is not supported by this build.");
       return;
     }
     const appid = ovAppid.trim();
-    if (ovEmulator && appid && !/^[0-9]+$/.test(appid)) {
+    if (fromForm && ovEmulator && appid && !/^[0-9]+$/.test(appid)) {
       setOvError("App id must be a number (or leave it empty).");
       return;
     }
@@ -75,7 +76,7 @@ export function GoldBergCard({ gameId, onChanged }) {
     setOvError("");
     setOvMessage("");
     try {
-      const payload = ovEmulator ? { emulator: ovEmulator, appid, statePath: ovPath } : null;
+      const payload = fromForm ? (ovEmulator ? { emulator: ovEmulator, appid, statePath: ovPath } : null) : explicitPayload;
       const next = await api().setOverride(gameId, payload);
       if (gameIdRef.current !== gameId) return; // a different game was opened while the IPC ran
       if (next && next.ready !== undefined) setStatus(next);
@@ -327,7 +328,7 @@ export function GoldBergCard({ gameId, onChanged }) {
             className="btn btn-sm"
             data-testid="gb-override-save"
             disabled={ovBusy || busy || restoring || (!ovEmulator && !status.override)}
-            onClick={saveOverride}
+            onClick={() => saveOverride()}
           >
             {ovButtonLabel}
           </button>
@@ -397,16 +398,15 @@ export function GoldBergCard({ gameId, onChanged }) {
               A pinned {emulator.label} override is active, but this game runs through the Goldberg loader — clear it so
               the watcher reads Goldberg&apos;s saves.
             </p>
+            {ovError && <div className="form-error" data-testid="gb-override-error">{ovError}</div>}
+            {ovMessage && <p className="muted-text gb-note" data-testid="gb-override-message">{ovMessage}</p>}
             <div className="gb-actions">
               <button
                 type="button"
                 className="btn btn-sm"
                 data-testid="gb-override-clear"
                 disabled={ovBusy || busy || restoring}
-                onClick={() => {
-                  setOvEmulator("");
-                  saveOverride();
-                }}
+                onClick={() => saveOverride(null)}
               >
                 {ovBusy ? "Clearing…" : "Clear override"}
               </button>
