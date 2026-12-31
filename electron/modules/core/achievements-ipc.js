@@ -1050,8 +1050,16 @@ async function refresh(gameId, appid) {
           .prepare("SELECT api_name, name, description, hidden FROM achievements WHERE game_id = ? ORDER BY sort_order, id")
           .all(gameId);
         // schema-only sync: steam_appid.txt belongs to ColdClientLoader.ini and background refreshes
-        // must not create or alter switch backup manifests
-        goldberg.writeSteamSettings({ gameDir: path.dirname(exePath), appid: "", achievements: defs, update: true, backup: false });
+        // must not create or alter switch backup manifests. Standalone manifests may target a UE Steamworks folder.
+        const mf = goldberg.readBackupManifest(dir);
+        goldberg.writeSteamSettings({
+          gameDir: path.dirname(exePath),
+          ...(mf && mf.filesDir ? { targetDir: mf.filesDir } : {}),
+          appid: "",
+          achievements: defs,
+          update: true,
+          backup: false,
+        });
       }
     }
   } catch {

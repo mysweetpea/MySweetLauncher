@@ -183,8 +183,13 @@ function status(_event, gameId) {
   const backup = goldberg.backupOwnedBy(manifest, gameId);
   const foreignBackup = Boolean(manifest && !backup);
   const standaloneApi = standaloneManifest && backup;
+  const steamInstallDir = goldberg.resolveStandaloneSteamApiDir(path.join(t.exeDir, t.exeName));
   const needsStandaloneApi =
-    !usingLoader && !standaloneApi && goldberg.needsStandaloneSteamApi(t.exeDir, path.join(t.exeDir, t.exeName));
+    !usingLoader &&
+    !standaloneApi &&
+    (goldberg.needsStandaloneSteamApi(t.exeDir, path.join(t.exeDir, t.exeName)) ||
+      (steamInstallDir !== t.exeDir &&
+        fs.existsSync(path.join(steamInstallDir, goldberg.steamApiFileForExe(path.join(t.exeDir, t.exeName))))));
   const noSteamAchievements = noSteamAchievementsOnSteam(db, gameId, expectedAppid, usingLoader);
   const policy = goldberg.preparePolicy({
     payloadReady: payload.ready,
@@ -396,10 +401,20 @@ async function prepare(_event, gameId) {
   let seeded = null;
   let preserved = null;
   try {
-    useStandaloneApi = standaloneNow || (!loaderTarget && goldberg.needsStandaloneSteamApi(t.exeDir, path.join(t.exeDir, exeName)));
+    const exeFullPath = path.join(t.exeDir, exeName);
+    const resolvedInstallDir = goldberg.resolveStandaloneSteamApiDir(exeFullPath);
+    const steamTargetDir = (standaloneNow && goldberg.readBackupManifest(t.exeDir) && goldberg.readBackupManifest(t.exeDir).filesDir) || resolvedInstallDir;
+    useStandaloneApi =
+      standaloneNow ||
+      (!loaderTarget &&
+        !tenokePendingNow &&
+        (goldberg.needsStandaloneSteamApi(t.exeDir, exeFullPath) ||
+          (steamTargetDir !== t.exeDir &&
+            fs.existsSync(path.join(steamTargetDir, goldberg.steamApiFileForExe(exeFullPath))))));
     if (useStandaloneApi) {
       result = goldberg.installSteamApi({
         gameDir: t.exeDir,
+        installDir: steamTargetDir,
         exeName,
         appid,
         gameId,
@@ -421,7 +436,13 @@ async function prepare(_event, gameId) {
         previous,
       });
     }
-    goldberg.writeSteamSettings({ gameDir: t.exeDir, appid, achievements: goldbergDefs, update: true });
+    goldberg.writeSteamSettings({
+      gameDir: t.exeDir,
+      ...(useStandaloneApi && steamTargetDir !== t.exeDir ? { targetDir: steamTargetDir } : {}),
+      appid,
+      achievements: goldbergDefs,
+      update: true,
+    });
     // keep the previous emulator's SteamID so saves keyed by account id (God of War, …) still load
     const prefix = t.cfg.prefix || activeOwnPrefixRoot({
       prefixesDir: path.join(msp.xdgDataDir(), "prefixes"),
@@ -435,7 +456,11 @@ async function prepare(_event, gameId) {
       seeded = null;
     }
     try {
-      preserved = goldberg.preserveIdentity({ gameDir: t.exeDir, prefix });
+      preserved = goldberg.preserveIdentity({
+        gameDir: t.exeDir,
+        ...(useStandaloneApi && steamTargetDir !== t.exeDir ? { targetDir: steamTargetDir } : {}),
+        prefix,
+      });
     } catch {
       preserved = null;
     }
@@ -482,7 +507,8 @@ async function prepare(_event, gameId) {
     if (standaloneNow) {
       message = `Goldberg's steam_api is already installed next to ${exeName}; synced steam_appid.txt to ${appid}, refreshed achievement definitions and steam_interfaces.txt. The game still launches through ${exeName} and achievements are tracked.`;
     } else {
-      message = `Installed Goldberg's ${goldberg.steamApiFileForExe(path.join(t.exeDir, exeName))} next to ${exeName} (this build had no Steam API DLL for the loader to hook). The game still launches through ${exeName} and achievements are tracked.${preservedNote} Original files were backed up, so you can switch back from this card.`;
+      const where = result.installDir && result.installDir !== t.exeDir ? `in ${result.installDir}` : `next to ${exeName}`;
+      message = `Installed Goldberg's ${goldberg.steamApiFileForExe(path.join(t.exeDir, exeName))} ${where} so the game loads Goldberg's Steam API instead of its missing or non-Steam bridge DLL. The game still launches through ${exeName} and achievements are tracked.${preservedNote} Original files were backed up, so you can switch back from this card.`;
     }
   } else {
     message = `Goldberg loader installed in ${t.exeDir} — the game now launches through ${path.basename(result.loader)} and achievements are tracked.${preservedNote}${result.swapped && result.swapped.length ? " Replaced the release's emulator DLL with the original Steam API DLL (backed up)." : ""}${

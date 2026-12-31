@@ -587,6 +587,79 @@ async function main() {
       fs.rmSync(gooseDir, { recursive: true, force: true });
     }
 
+    // UE Galaxy-bridge IPC path (Ancestors class): replace bridge in UE Steamworks dir, Active card, Restore bridge
+    const ueOuter = path.join(workDir, "ue-bridge-wrapper");
+    const ueExeDir = path.join(ueOuter, "InnerRoot", "GameProj", "Binaries", "Win64");
+    const ueWinDir = path.join(ueOuter, "InnerRoot", "Engine", "Binaries", "ThirdParty", "Steamworks", "Steamv139", "Win64");
+    fs.mkdirSync(ueExeDir, { recursive: true });
+    fs.mkdirSync(ueWinDir, { recursive: true });
+    fs.writeFileSync(path.join(ueWinDir, "Galaxy64.dll"), "GALAXY_SDK");
+    const ueBridge = Buffer.from("ORIGINAL_BRIDGE_DLL");
+    fs.writeFileSync(path.join(ueWinDir, "steam_api64.dll"), ueBridge);
+    const uePe = Buffer.alloc(512);
+    uePe.write("MZ", 0, "ascii");
+    uePe.writeUInt32LE(0x80, 0x3c);
+    uePe.write("PE\0\0", 0x80, "binary");
+    uePe.writeUInt16LE(0x8664, 0x84);
+    const ueExe = path.join(ueExeDir, "Game-Win64-Shipping.exe");
+    fs.writeFileSync(ueExe, uePe);
+    const ueGame = await page.evaluate(({ dir, exe }) =>
+      window.electron.msp.library.create({
+        name: "UE Bridge Fixture",
+        installDir: dir,
+        links: [{ kind: "store", url: "https://store.steampowered.com/app/536270", label: "Steam" }],
+        launchConfig: { runner: "proton", executable: exe, args: "", workingDir: dir, env: {} },
+      }), { dir: ueOuter, exe: ueExe });
+    const ueId = ueGame.id || ueGame.gameId || ueGame;
+    try {
+      await app.evaluate(({ app }, { id }) => {
+        const path = process.getBuiltinModule("path");
+        const root = path.basename(app.getAppPath()) === "electron" ? path.dirname(app.getAppPath()) : app.getAppPath();
+        const req = process.getBuiltinModule("module").createRequire(path.join(root, "package.json"));
+        const reqCore = name => req(path.join(root, "electron", "modules", "core", name));
+        const msp = reqCore("msp.js");
+        reqCore("achievements.js").upsertDefinitions(msp.getDb(), id, [{ apiName: "Ach_01_Save_The_Kid", name: "A Real Hero", description: "", hidden: 0 }], "steam");
+        msp.getDb().prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+          .run(`achievement_schema:${id}`, JSON.stringify({ state: "ready", appid: "536270", since: 0, at: new Date().toISOString(), attempts: 0, nextAt: 0, reason: "" }));
+      }, { id: ueId });
+
+      const ueBefore = await page.evaluate(id => window.electron.msp.goldberg.status(id), ueId);
+      assert.equal(ueBefore.active, false);
+      assert.equal(ueBefore.needsStandaloneApi, true);
+
+      const uePrep = await page.evaluate(id => window.electron.msp.goldberg.prepare(id), ueId);
+      assert.equal(uePrep.ok, true);
+      assert.equal(uePrep.standaloneApi, true);
+      assert.equal(fs.readFileSync(path.join(ueWinDir, "steam_api64.dll")).equals(ueBridge), false, "bridge in UE Steamworks dir replaced");
+      assert.equal(fs.existsSync(path.join(ueExeDir, "steam_api64.dll")), false, "no DLL placed beside exe");
+      assert.equal(fs.readFileSync(path.join(ueWinDir, "steam_settings", "steam_appid.txt"), "utf8").trim(), "536270");
+
+      const ueAfter = await page.evaluate(id => window.electron.msp.goldberg.status(id), ueId);
+      assert.equal(ueAfter.standaloneApi, true);
+      assert.equal(ueAfter.active, true, "card shows Active Goldberg after bridge replacement");
+      assert.equal(ueAfter.expectedAppid, "536270");
+
+      const ueRest = await page.evaluate(id => window.electron.msp.goldberg.restore(id), ueId);
+      assert.equal(ueRest.ok, true);
+      assert.equal(fs.readFileSync(path.join(ueWinDir, "steam_api64.dll")).equals(ueBridge), true, "Restore puts original bridge back");
+      assert.deepEqual(fs.readdirSync(ueWinDir).sort(), ["Galaxy64.dll", "steam_api64.dll"]);
+    } finally {
+      try {
+        await app.evaluate(({ app }, { id }) => {
+          const path = process.getBuiltinModule("path");
+          const root = path.basename(app.getAppPath()) === "electron" ? path.dirname(app.getAppPath()) : app.getAppPath();
+          const req = process.getBuiltinModule("module").createRequire(path.join(root, "package.json"));
+          const reqCore = name => req(path.join(root, "electron", "modules", "core", name));
+          const msp = reqCore("msp.js");
+          reqCore("library.js").deleteGame(msp.getDb(), id);
+          msp.getDb().prepare("DELETE FROM kv WHERE key LIKE ?").run(`%${id}%`);
+        }, { id: ueId });
+      } catch (cleanupErr) {
+        console.warn("ue bridge fixture cleanup warning:", cleanupErr && cleanupErr.message);
+      }
+      fs.rmSync(ueOuter, { recursive: true, force: true });
+    }
+
     // uplay_orbit (Far Cry 4 class): named Ubisoft card, no switch, manual checklist jump
     const orbitIni = path.join(hkInstallDir, "orbit_api.ini");
     fs.writeFileSync(orbitIni, "[Orbit]\nGameId = 420\n[Settings]\nUserName = Tester\n");

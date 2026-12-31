@@ -151,10 +151,15 @@ function recordBackup(gameDir, relPaths, extra = {}) {
     manifest.standaloneApi = true;
     changed = true;
   }
+  const filesDir = manifest.filesDir || extra.targetDir || gameDir;
+  if (extra.targetDir && filesDir !== gameDir && !manifest.filesDir) {
+    manifest.filesDir = filesDir;
+    changed = true;
+  }
   for (const raw of relPaths) {
     const rel = safeRelPath(raw);
     if (!rel || seen.has(rel)) continue;
-    const target = path.join(gameDir, rel);
+    const target = path.join(filesDir, rel);
     const existed = fs.existsSync(target);
     if (existed) {
       const saved = path.join(root, "files", rel);
@@ -405,12 +410,13 @@ function restoreBackup(gameDir) {
   const manifest = readBackupManifest(gameDir);
   if (!manifest) return null;
   const root = backupRoot(gameDir);
+  const filesDir = manifest.filesDir || gameDir;
   let restored = 0;
   let removed = 0;
   for (const entry of manifest.files) {
     const rel = safeRelPath(entry && entry.path);
     if (!rel) continue;
-    const target = path.join(gameDir, rel);
+    const target = path.join(filesDir, rel);
     if (entry.existed) {
       const saved = path.join(root, "files", rel);
       if (fs.existsSync(saved)) {
@@ -424,7 +430,7 @@ function restoreBackup(gameDir) {
     }
   }
   try {
-    const steamSettings = path.join(gameDir, "steam_settings");
+    const steamSettings = path.join(filesDir, "steam_settings");
     if (fs.existsSync(steamSettings) && fs.readdirSync(steamSettings).length === 0) fs.rmdirSync(steamSettings);
   } catch {
     // ignore
@@ -472,13 +478,14 @@ function validExeName(name) {
 }
 
 /** Snapshot of the exact files a prepare call is about to touch (temp dir outside the game folder). */
-function makeRollbackSnapshot(gameDir, relPaths) {
+function makeRollbackSnapshot(gameDir, relPaths, targetDir) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-goldberg-rollback-"));
+  const base = targetDir || gameDir;
   const entries = [];
   relPaths.forEach((raw, index) => {
     const rel = safeRelPath(raw);
     if (!rel) return;
-    const target = path.join(gameDir, rel);
+    const target = path.join(base, rel);
     let stat = null;
     try {
       stat = fs.statSync(target);
@@ -492,19 +499,20 @@ function makeRollbackSnapshot(gameDir, relPaths) {
       entries.push({ path: rel, existed: Boolean(stat), saved: "" });
     }
   });
-  fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ gameDir, entries }));
-  return { gameDir, dir, entries };
+  fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ gameDir, filesDir: base, entries }));
+  return { gameDir, filesDir: base, dir, entries };
 }
 
 /** Put every file touched by prepare back exactly as it was (or delete files prepare created). */
 function rollbackPrepare(snapshot) {
   if (!snapshot || !snapshot.dir) return null;
+  const base = snapshot.filesDir || snapshot.gameDir;
   let restored = 0;
   let removed = 0;
   for (const entry of snapshot.entries || []) {
     const rel = safeRelPath(entry.path);
     if (!rel) continue;
-    const target = path.join(snapshot.gameDir, rel);
+    const target = path.join(base, rel);
     if (entry.existed) {
       if (!entry.saved) continue; // directory or unreadable pre-state: leave it alone
       const saved = path.join(snapshot.dir, entry.saved);
@@ -634,6 +642,38 @@ function needsStandaloneSteamApi(gameDir, exePath) {
 }
 
 /**
+ * Where a UE Windows build loads steam_api(64).dll from: UE4 OnlineSubsystemSteam builds
+ * <EngineDir>/Binaries/ThirdParty/Steamworks/Steamv<ver>/Win(64)/steam_api(64).dll via GetDllHandle,
+ * so a non-emu DLL there (e.g. GOG's Galaxy bridge steam_api64.dll) is NOT bypassed by a DLL beside the exe.
+ * Falls back to the exe folder when no UE Steamworks folder with steam_api(64).dll exists.
+ */
+function resolveStandaloneSteamApiDir(exePath) {
+  const dir = path.dirname(exePath);
+  const dllName = steamApiFileForExe(exePath);
+  const archDir = dllName === "steam_api64.dll" ? "Win64" : "Win32";
+  let cur = dir;
+  for (let up = 0; up < 6; up++) {
+    const sw = path.join(cur, "Engine", "Binaries", "ThirdParty", "Steamworks");
+    if (fs.existsSync(sw)) {
+      let versions = [];
+      try {
+        versions = fs.readdirSync(sw).sort().reverse();
+      } catch {
+        versions = [];
+      }
+      for (const ver of versions) {
+        const candidate = path.join(sw, ver, archDir);
+        if (fs.existsSync(path.join(candidate, dllName))) return candidate;
+      }
+    }
+    const parent = path.dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+  return dir;
+}
+
+/**
  * True once this card installed GSE's regular steam_api(64).dll directly. Recognizes both current
  * manifests (`standaloneApi: true`) and pre-marker manifests that recorded steam_api(64).dll in
  * `files` without `ColdClientLoader.ini` (ColdClientLoader installs always record that ini).
@@ -665,13 +705,15 @@ function steamApiPayloadDir() {
  * steam_api(64).dll normally and writes GSE Saves/<appid>/achievements.json.
  * Rollback/backup contract matches prepare() (originals backed up once; rollback removes new files).
  */
-function installSteamApi({ gameDir, exeName, appid, gameId = "", rollback = false, previous = null }) {
+function installSteamApi({ gameDir, exeName, appid, gameId = "", rollback = false, previous = null, installDir = "" }) {
   if (!fs.existsSync(gameDir)) throw new Error("Game folder not found");
   const cleanAppid = String(appid || "").trim();
   if (!/^\d+$/.test(cleanAppid)) throw new Error("A numeric Steam appid is required to install Goldberg steam_api.");
   const name = validExeName(exeName);
   const exePath = path.join(gameDir, name);
   if (!fs.existsSync(exePath)) throw new Error(`Executable not found: ${name}`);
+  const outDir = installDir || gameDir;
+  fs.mkdirSync(outDir, { recursive: true });
   const payload = steamApiPayloadDir();
   const dllName = steamApiFileForExe(exePath);
   const src = path.join(payload, dllName);
@@ -694,14 +736,14 @@ function installSteamApi({ gameDir, exeName, appid, gameId = "", rollback = fals
     "steam_settings/achievements.json",
     "steam_settings/steam_interfaces.txt",
   ];
-  const snapshot = makeRollbackSnapshot(gameDir, touched);
+  const snapshot = makeRollbackSnapshot(gameDir, touched, outDir);
   const hadManifest = Boolean(existing);
   try {
-    recordBackup(gameDir, touched, { previous, gameId, standaloneApi: true });
-    fs.copyFileSync(src, path.join(gameDir, dllName));
-    fs.mkdirSync(path.join(gameDir, "steam_settings"), { recursive: true });
-    fs.copyFileSync(interfacesSrc, path.join(gameDir, "steam_settings", "steam_interfaces.txt"));
-    const out = { loader: null, exePath, copied: [dllName], backupDir: backupRoot(gameDir), swapped: [], standaloneApi: true };
+    recordBackup(gameDir, touched, { previous, gameId, standaloneApi: true, targetDir: outDir });
+    fs.copyFileSync(src, path.join(outDir, dllName));
+    fs.mkdirSync(path.join(outDir, "steam_settings"), { recursive: true });
+    fs.copyFileSync(interfacesSrc, path.join(outDir, "steam_settings", "steam_interfaces.txt"));
+    const out = { loader: null, exePath, installDir: outDir, copied: [dllName], backupDir: backupRoot(gameDir), swapped: [], standaloneApi: true };
     if (rollback) out.rollback = snapshot;
     else discardRollback(snapshot);
     return out;
@@ -759,8 +801,9 @@ function goldbergSchemaEntries(items) {
   }));
 }
 
-function writeSteamSettings({ gameDir, appid = "", achievements = [], update = false, backup = true }) {
-  const dir = path.join(gameDir, "steam_settings");
+function writeSteamSettings({ gameDir, targetDir = "", appid = "", achievements = [], update = false, backup = true }) {
+  const filesDir = targetDir || gameDir;
+  const dir = path.join(filesDir, "steam_settings");
   const written = [];
   const writeItem = (rel, content) => {
     const file = path.join(dir, path.basename(rel));
@@ -771,7 +814,7 @@ function writeSteamSettings({ gameDir, appid = "", achievements = [], update = f
     } catch {
       // fall through to write
     }
-    if (backup) recordBackup(gameDir, [rel]);
+    if (backup) recordBackup(gameDir, [rel], { targetDir: filesDir });
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(file, content);
     written.push(file);
@@ -1046,7 +1089,7 @@ function upsertUserConfig(file, { steamId, accountName }) {
  * Carry the previous emulator's SteamID into Goldberg's configs so the game keeps finding its
  * existing saves after switching emulators. Returns the identity used (or null).
  */
-function preserveIdentity({ gameDir, prefix, home } = {}) {
+function preserveIdentity({ gameDir, targetDir = "", prefix, home } = {}) {
   if (!prefix) return null;
   const previous = readExistingIdentity({ gameDir, prefix });
   let identity = previous;
@@ -1070,8 +1113,9 @@ function preserveIdentity({ gameDir, prefix, home } = {}) {
     ),
   ];
   if (gameDir) {
-    recordBackup(gameDir, ["steam_settings/configs.user.ini"]);
-    written.push(upsertUserConfig(path.join(gameDir, "steam_settings", "configs.user.ini"), identity));
+    const filesDir = targetDir || gameDir;
+    recordBackup(gameDir, ["steam_settings/configs.user.ini"], { targetDir: filesDir });
+    written.push(upsertUserConfig(path.join(filesDir, "steam_settings", "configs.user.ini"), identity));
   }
   return { ...identity, from, written };
 }
@@ -1161,6 +1205,7 @@ module.exports = {
   writeSteamSettings,
   steamApiFileForExe,
   needsStandaloneSteamApi,
+  resolveStandaloneSteamApiDir,
   steamApiPayloadDir,
   standaloneApiInstalled,
   installSteamApi,

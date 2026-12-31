@@ -497,3 +497,59 @@ test("goldberg steam-api standalone install: Steamless games without steam_api64
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test("goldberg steam-api UE bridge replacement: installDir targetDir + manifest filesDir backup/restore", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-gb-uebridge-"));
+  const makePe = (p, machine) => {
+    const b = Buffer.alloc(512);
+    b.write("MZ", 0, "ascii");
+    b.writeUInt32LE(0x80, 0x3c);
+    b.write("PE\0\0", 0x80, "binary");
+    b.writeUInt16LE(machine, 0x84);
+    fs.writeFileSync(p, b);
+  };
+  try {
+    const outer = path.join(dir, "GameWrapper");
+    const inner = path.join(outer, "ProjectRoot");
+    const exeDir = path.join(inner, "Project", "Binaries", "Win64");
+    const winDir = path.join(inner, "Engine", "Binaries", "ThirdParty", "Steamworks", "Steamv139", "Win64");
+    fs.mkdirSync(exeDir, { recursive: true });
+    fs.mkdirSync(winDir, { recursive: true });
+    fs.writeFileSync(path.join(winDir, "Galaxy64.dll"), "FAKE-GALAXY-SDK");
+    const bridge = Buffer.from("ORIGINAL-GALAXY-BRIDGE-DLL-BYTES");
+    fs.writeFileSync(path.join(winDir, "steam_api64.dll"), bridge);
+    const exePath = path.join(exeDir, "Game-Win64-Shipping.exe");
+    makePe(exePath, 0x8664);
+
+    assert.equal(goldberg.resolveStandaloneSteamApiDir(exePath), winDir);
+
+    // Replace bridge DLL in winDir while keeping manifest at exeDir
+    const res = goldberg.installSteamApi({ gameDir: exeDir, installDir: winDir, exeName: "Game-Win64-Shipping.exe", appid: "536270", gameId: "u1", rollback: true, previous: { executable: exePath } });
+    assert.equal(res.installDir, winDir);
+    assert.equal(fs.readFileSync(path.join(winDir, "steam_api64.dll")).equals(bridge), false);
+    assert.equal(fs.existsSync(path.join(exeDir, "steam_api64.dll")), false, "no stray DLL beside exe");
+    assert.equal(fs.existsSync(path.join(winDir, "steam_settings", "steam_interfaces.txt")), true);
+    goldberg.writeSteamSettings({ gameDir: exeDir, targetDir: winDir, appid: "536270", achievements: [{ api_name: "Ach_01" }], update: true });
+    assert.ok(fs.existsSync(path.join(winDir, "steam_settings", "achievements.json")));
+    assert.equal(fs.existsSync(path.join(exeDir, "steam_settings", "achievements.json")), false, "no stray steam_settings beside exe");
+
+    goldberg.preserveIdentity({ gameDir: exeDir, targetDir: winDir, prefix: path.join(dir, "pfx-nonexistent-identity") });
+    // rollback restores exact bridge into winDir (filesDir)
+    goldberg.rollbackPrepare(res.rollback);
+    assert.equal(fs.readFileSync(path.join(winDir, "steam_api64.dll")).equals(bridge), true);
+
+    // fresh install (no rollback snapshot) then Restore also restores bridge and removes steam_settings
+    goldberg.installSteamApi({ gameDir: exeDir, installDir: winDir, exeName: "Game-Win64-Shipping.exe", appid: "536270", gameId: "u1" });
+    goldberg.writeSteamSettings({ gameDir: exeDir, targetDir: winDir, appid: "536270", achievements: [{ api_name: "Ach_01" }], update: true });
+    assert.equal(goldberg.readBackupManifest(exeDir).filesDir, winDir);
+    assert.equal(goldberg.standaloneApiInstalled(exeDir), true);
+    goldberg.restoreBackup(exeDir);
+    assert.equal(fs.readFileSync(path.join(winDir, "steam_api64.dll")).equals(bridge), true, "original bridge DLL restored byte-identically");
+    assert.deepEqual(fs.readdirSync(winDir).sort(), ["Galaxy64.dll", "steam_api64.dll"]);
+    assert.equal(fs.existsSync(path.join(exeDir, "steam_api64.dll")), false);
+    assert.equal(goldberg.standaloneApiInstalled(exeDir), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

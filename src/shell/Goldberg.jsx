@@ -218,7 +218,7 @@ export function GoldBergCard({ gameId, onChanged }) {
         : `Update ColdClientLoader.ini so Goldberg reads this game's achievements (appid ${status.expectedAppid})?`;
     } else if (status.needsStandaloneApi) {
       confirmText =
-        "Install Goldberg's steam_api DLL directly into this game folder? This build has no Steam API DLL for the loader to hook. The game will keep launching normally with Goldberg's steam_api beside it and track achievements. Original files are backed up so you can switch back from this card.";
+        "Install Goldberg's steam_api DLL directly for this game? This build's Steam API layer has no emulator for the Goldberg loader to hook. Goldberg's steam_api will go where the game loads it from, so the game keeps launching normally and tracks achievements. Original files are backed up so you can switch back from this card.";
     }
     if (!window.confirm(confirmText)) return;
     setBusy(true);
