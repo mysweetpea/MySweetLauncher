@@ -109,7 +109,10 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
   useEffect(() => {
     if (selectedId) setPendingRestore(null);
   }, [selectedId]);
+  const prevSectionRef = useRef(section);
   useEffect(() => {
+    if (prevSectionRef.current === section) return; // mount: keep the viewKey LibraryHub just reported
+    prevSectionRef.current = section;
     setPendingRestore(null);
     // a section entered fresh is at the top; old offsets must not leak into its detail returns
     hubScrollRef.current = { top: 0, section };

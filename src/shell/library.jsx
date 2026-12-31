@@ -235,7 +235,11 @@ export function LibraryPage() {
   // state and layout settings match what they were when the game was opened; a mismatch drops
   // the pending offset so it cannot resurface on a later matching list.
   useEffect(() => {
-    if (!loaded || !presetsReady || !settingsReady || !gridReturn || gridReturn.key !== location.key) return;
+    if (!loaded || !presetsReady || !settingsReady || !gridReturn) return;
+    if (gridReturn.key !== location.key) {
+      gridReturn = null; // a different history entry → the saved offset is stale
+      return;
+    }
     const saved = gridReturn;
     gridReturn = null;
     if (saved.sig !== listSig) return; // different list → the return starts at the top
