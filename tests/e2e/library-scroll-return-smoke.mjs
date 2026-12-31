@@ -27,8 +27,10 @@ const env = {
 delete env.ELECTRON_RUN_AS_NODE;
 
 const pageErrors = [];
+let launchCount = 0;
 
 async function launch() {
+  launchCount += 1;
   const app = await electron.launch({
     args: [path.join(root, "electron/app.js"), "--no-sandbox"],
     cwd: root,
@@ -38,11 +40,11 @@ async function launch() {
   try {
     const page = await app.firstWindow({ timeout: 90000 });
     page.on("pageerror", error => {
-      pageErrors.push(error.message);
+      pageErrors.push(`launch ${launchCount} pageerror: ${error.message}`);
       console.log(`PAGEERROR: ${error.message}`);
     });
     page.on("console", message => {
-      if (message.type() === "error") pageErrors.push(`console.error: ${message.text()}`);
+      if (message.type() === "error") pageErrors.push(`launch ${launchCount} console.error: ${message.text()}`);
     });
     return { app, page };
   } catch (error) {
@@ -113,16 +115,16 @@ async function main() {
     await page.fill('[data-testid="pnl-search"]', "Scroll Game");
     await page.waitForFunction(() => document.querySelectorAll(".hub-tile").length > 6, null, { timeout: 30000 });
     // the windowed grid grows its scroll height over a couple of frames — keep nudging until it sticks
-    await page.waitForFunction(
-      () => {
+    for (let attempt = 0; attempt < 150; attempt += 1) {
+      const top = await page.evaluate(() => {
         const scroller = document.querySelector(".hub-scroll");
-        if (!scroller) return false;
+        if (!scroller) return 0;
         if (scroller.scrollTop < 400) scroller.scrollTop = 900;
-        return scroller.scrollTop > 400;
-      },
-      null,
-      { timeout: 15000 }
-    );
+        return scroller.scrollTop;
+      });
+      if (top > 400) break;
+      await page.waitForTimeout(100);
+    }
     const scrolled = await page.evaluate(() => document.querySelector(".hub-scroll").scrollTop);
     assert.ok(scrolled > 400, `hub is scrollable enough to test (scrolled=${scrolled})`);
     await settle(page);
@@ -169,7 +171,11 @@ async function main() {
       window.location.hash = "#/library/classic";
     });
     await page.waitForSelector('[data-testid="library-page"] [data-testid="game-card"]', { timeout: 15000 });
-    await page.waitForFunction(() => (document.querySelector(".content")?.scrollTop || 0) < 5, null, { timeout: 5000 });
+    // the restore effect waits on loaded + presets + settings, so give it a beat to (not) fire
+    await settle(page);
+    await page.waitForTimeout(300);
+    const freshTop = await page.evaluate(() => document.querySelector(".content")?.scrollTop || 0);
+    assert.ok(freshTop < 5, `a fresh visit to the classic grid starts at the top (got ${freshTop})`);
 
     assert.deepEqual(pageErrors, [], "no renderer errors");
     console.log(`library scroll return smoke: PASS — back from ${clicked.name} scrollTop ${restored} (was ${clicked.top})`);

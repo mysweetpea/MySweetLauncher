@@ -242,14 +242,21 @@ export function LibraryPage() {
     const content = contentScroller();
     if (!content) return;
     let tries = 0;
+    let rafId = 0;
+    let cancelled = false;
     const apply = () => {
+      if (cancelled) return;
       content.scrollTop = saved.top;
       if (Math.abs(content.scrollTop - saved.top) > 8 && tries < 10) {
         tries += 1;
-        requestAnimationFrame(apply);
+        rafId = requestAnimationFrame(apply);
       }
     };
     apply();
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+    };
   }, [loaded, presetsReady, settingsReady, location.key, listSig]);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [displayOpen, setDisplayOpen] = useState(false);
