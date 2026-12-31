@@ -171,17 +171,20 @@ function status(_event, gameId) {
   const appidMismatch = !overrideResolvesMismatch && Boolean(expectedAppid && detectedAppid && expectedAppid !== detectedAppid);
   const emulatorFamilies = achievements.emulatorFamilyOptions();
   // the switch gate follows the effective family (same inputs prepare() passes to switchGateFamily)
+  const manifest = goldberg.readBackupManifest(t.exeDir);
+  const standaloneManifest = goldberg.standaloneApiInstalled(t.exeDir);
   const gateFamily = goldberg.switchGateFamily({
-    loaderActive: usingLoader,
+    loaderActive: usingLoader || (standaloneManifest && goldberg.backupOwnedBy(manifest, gameId)),
     overrideEmulator: override && override.emulator,
     detectedEmulator: detected && detected.emulator,
   });
   const crack =
     detected && (detected.emulator === "flt" || detected.emulator === "tenoke") ? detected.emulator.toUpperCase() : "";
-  const manifest = goldberg.readBackupManifest(t.exeDir);
   const backup = goldberg.backupOwnedBy(manifest, gameId);
   const foreignBackup = Boolean(manifest && !backup);
-  const standaloneApi = goldberg.standaloneApiInstalled(t.exeDir) && backup;
+  const standaloneApi = standaloneManifest && backup;
+  const needsStandaloneApi =
+    !usingLoader && !standaloneApi && goldberg.needsStandaloneSteamApi(t.exeDir, path.join(t.exeDir, t.exeName));
   const noSteamAchievements = noSteamAchievementsOnSteam(db, gameId, expectedAppid, usingLoader);
   const policy = goldberg.preparePolicy({
     payloadReady: payload.ready,
@@ -189,6 +192,7 @@ function status(_event, gameId) {
     emulatorId: gateFamily,
     usingLoader,
     standaloneApi,
+    needsStandaloneApi,
     tenokePending,
     appidMismatch,
     foreignBackup,
@@ -269,8 +273,10 @@ async function prepare(_event, gameId) {
   };
   const tenokePendingNow = loaderTarget && !goldberg.tenokeSwapped(t.exeDir);
   const usingLoaderNow = loaderTarget && !tenokePendingNow;
+  const standaloneNow =
+    goldberg.standaloneApiInstalled(t.exeDir) && goldberg.backupOwnedBy(goldberg.readBackupManifest(t.exeDir), gameId);
   const gateFamilyNow = goldberg.switchGateFamily({
-    loaderActive: usingLoaderNow,
+    loaderActive: usingLoaderNow || standaloneNow,
     overrideEmulator: overrideNow && overrideNow.emulator,
     detectedEmulator: detectedNow && detectedNow.emulator,
   });
@@ -280,7 +286,6 @@ async function prepare(_event, gameId) {
   else if (tenokePendingNow) effectiveId = "tenoke";
   const effectiveInfo = effectiveId ? achievements.emulatorInfo(effectiveId) : null;
   const expectedForGate = steamAppidFor(db, game, detectedNow);
-  const standaloneNow = goldberg.standaloneApiInstalled(t.exeDir) && goldberg.backupOwnedBy(goldberg.readBackupManifest(t.exeDir), gameId);
   const switchBlocks = goldberg.switchBlockers({
     family: gateFamilyNow,
     active: Boolean(effectiveInfo && effectiveInfo.supported),
@@ -392,17 +397,7 @@ async function prepare(_event, gameId) {
   let preserved = null;
   try {
     useStandaloneApi = standaloneNow || (!loaderTarget && goldberg.needsStandaloneSteamApi(t.exeDir, path.join(t.exeDir, exeName)));
-    if (standaloneNow) {
-      // Already installed via this card: re-sync steam_appid.txt + schema only, never stack ColdClientLoader.
-      result = {
-        loader: null,
-        copied: [],
-        backupDir: goldberg.backupRoot(t.exeDir),
-        swapped: [],
-        standaloneApi: true,
-        rollback: null,
-      };
-    } else if (useStandaloneApi) {
+    if (useStandaloneApi) {
       result = goldberg.installSteamApi({
         gameDir: t.exeDir,
         exeName,
@@ -482,13 +477,16 @@ async function prepare(_event, gameId) {
       ? " Goldberg uses your Steam account's ID so Steam-keyed saves line up."
       : " Existing Steam ID carried over so saves keep loading."
     : "";
-  const message = useStandaloneApi
-    ? standaloneNow
-      ? `Goldberg's steam_api is already installed next to ${exeName}; synced steam_appid.txt to ${appid} and refreshed achievement definitions. The game still launches through ${exeName} and achievements are tracked.`
-      : `Installed Goldberg's ${goldberg.steamApiFileForExe(path.join(t.exeDir, exeName))} next to ${exeName} (this build had no Steam API DLL for the loader to hook). The game still launches through ${exeName} and achievements are tracked.${preservedNote} Original files were backed up, so you can switch back from this card.`
-    : `Goldberg loader installed in ${t.exeDir} — the game now launches through ${path.basename(result.loader)} and achievements are tracked.${preservedNote}${result.swapped && result.swapped.length ? " Replaced the release's emulator DLL with the original Steam API DLL (backed up)." : ""}${
-      seeded && seeded.seeded ? ` Carried ${seeded.seeded} existing TENOKE achievement${seeded.seeded === 1 ? "" : "s"} over.` : ""
-    } Original files were backed up, so you can switch back from this card.`;
+  let standaloneMessage = "";
+  if (standaloneNow) {
+    standaloneMessage = `Goldberg's steam_api is already installed next to ${exeName}; synced steam_appid.txt to ${appid}, refreshed achievement definitions and steam_interfaces.txt. The game still launches through ${exeName} and achievements are tracked.`;
+  } else {
+    standaloneMessage = `Installed Goldberg's ${goldberg.steamApiFileForExe(path.join(t.exeDir, exeName))} next to ${exeName} (this build had no Steam API DLL for the loader to hook). The game still launches through ${exeName} and achievements are tracked.${preservedNote} Original files were backed up, so you can switch back from this card.`;
+  }
+  const loaderMessage = `Goldberg loader installed in ${t.exeDir} — the game now launches through ${path.basename(result.loader)} and achievements are tracked.${preservedNote}${result.swapped && result.swapped.length ? " Replaced the release's emulator DLL with the original Steam API DLL (backed up)." : ""}${
+    seeded && seeded.seeded ? ` Carried ${seeded.seeded} existing TENOKE achievement${seeded.seeded === 1 ? "" : "s"} over.` : ""
+  } Original files were backed up, so you can switch back from this card.`;
+  const message = useStandaloneApi ? standaloneMessage : loaderMessage;
   return {
     ok: true,
     loader: result.loader || t.cfg.executable,

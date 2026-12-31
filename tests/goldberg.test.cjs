@@ -459,6 +459,31 @@ test("goldberg steam-api standalone install: Steamless games without steam_api64
     assert.equal(goldberg.standaloneApiInstalled(gameDir), false);
     assert.equal(fs.existsSync(exePath), true);
 
+    // legacy manifest (no standaloneApi flag, files has steam_api64.dll, no ColdClientLoader.ini) recognized
+    const legDir = path.join(dir, "legacy");
+    fs.mkdirSync(legDir);
+    fs.writeFileSync(path.join(legDir, "Game.exe"), "MZ");
+    goldberg.installSteamApi({ gameDir: legDir, exeName: "Game.exe", appid: "555", gameId: "g9" });
+    const mfPath = path.join(goldberg.backupRoot(legDir), "manifest.json");
+    const mf = JSON.parse(fs.readFileSync(mfPath, "utf8"));
+    delete mf.standaloneApi;
+    fs.writeFileSync(mfPath, JSON.stringify(mf, null, 2));
+    assert.equal(goldberg.standaloneApiInstalled(legDir), true, "legacy standalone manifest recognized");
+    // reinstalling/repairing upgrades manifest flag on disk even when no new files added
+    goldberg.installSteamApi({ gameDir: legDir, exeName: "Game.exe", appid: "556", gameId: "g9" });
+    assert.equal(JSON.parse(fs.readFileSync(mfPath, "utf8")).standaloneApi, true);
+    // a loader manifest never mistaken for standalone
+    const ldDir = path.join(dir, "loader-man");
+    fs.mkdirSync(ldDir);
+    fs.writeFileSync(path.join(ldDir, "Game.exe"), "MZ");
+    fs.writeFileSync(path.join(ldDir, "ColdClientLoader.ini"), "[SteamClient]\n");
+    goldberg.installSteamApi({ gameDir: ldDir, exeName: "Game.exe", appid: "557" });
+    const lm = JSON.parse(fs.readFileSync(path.join(goldberg.backupRoot(ldDir), "manifest.json"), "utf8"));
+    lm.files.push({ path: "ColdClientLoader.ini", existed: true });
+    lm.standaloneApi = false;
+    fs.writeFileSync(path.join(goldberg.backupRoot(ldDir), "manifest.json"), JSON.stringify(lm));
+    assert.equal(goldberg.standaloneApiInstalled(ldDir), false);
+
     // x86 target gets steam_api.dll
     const x86Dir = path.join(dir, "x86game");
     fs.mkdirSync(x86Dir);

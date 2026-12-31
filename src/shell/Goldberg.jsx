@@ -210,10 +210,16 @@ export function GoldBergCard({ gameId, onChanged }) {
   }
 
   const prepare = async () => {
-    const confirmText =
-      status.mode === "repair"
-        ? `Update ColdClientLoader.ini so Goldberg reads this game's achievements (appid ${status.expectedAppid})?`
-        : "Switch this game to the Goldberg Steam emulator?\n\nIt copies the Goldberg loader (plus steamclient / overlay DLLs) into the game folder, replaces any existing steam emulator DLLs there, and changes this game's launch executable to the loader. Original files are backed up so you can restore them from this card.";
+    let confirmText =
+      "Switch this game to the Goldberg Steam emulator?\n\nIt copies the Goldberg loader (plus steamclient / overlay DLLs) into the game folder, replaces any existing steam emulator DLLs there, and changes this game's launch executable to the loader. Original files are backed up so you can restore them from this card.";
+    if (status.mode === "repair") {
+      confirmText = status.standaloneApi
+        ? `Update Goldberg's steam_appid.txt to appid ${status.expectedAppid} and refresh its achievement definitions?`
+        : `Update ColdClientLoader.ini so Goldberg reads this game's achievements (appid ${status.expectedAppid})?`;
+    } else if (status.needsStandaloneApi) {
+      confirmText =
+        "Install Goldberg's steam_api DLL directly into this game folder? This build has no Steam API DLL for the loader to hook. The game will keep launching normally with Goldberg's steam_api beside it and track achievements. Original files are backed up so you can switch back from this card.";
+    }
     if (!window.confirm(confirmText)) return;
     setBusy(true);
     setMessage("");

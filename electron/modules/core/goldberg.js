@@ -145,9 +145,12 @@ function recordBackup(gameDir, relPaths, extra = {}) {
   };
   if (extra.previous && !manifest.previous) manifest.previous = extra.previous;
   if (extra.gameId && !manifest.gameId) manifest.gameId = extra.gameId;
-  if (extra.standaloneApi) manifest.standaloneApi = true;
   const seen = new Set(manifest.files.map(item => item.path));
   let changed = false;
+  if (extra.standaloneApi && !manifest.standaloneApi) {
+    manifest.standaloneApi = true;
+    changed = true;
+  }
   for (const raw of relPaths) {
     const rel = safeRelPath(raw);
     if (!rel || seen.has(rel)) continue;
@@ -630,10 +633,18 @@ function needsStandaloneSteamApi(gameDir, exePath) {
   return !fs.existsSync(path.join(gameDir, steamApiFileForExe(exePath)));
 }
 
-/** True once this card installed GSE's regular steam_api(64).dll directly (manifest marker). */
+/**
+ * True once this card installed GSE's regular steam_api(64).dll directly. Recognizes both current
+ * manifests (`standaloneApi: true`) and pre-marker manifests that recorded steam_api(64).dll in
+ * `files` without `ColdClientLoader.ini` (ColdClientLoader installs always record that ini).
+ */
 function standaloneApiInstalled(gameDir) {
   const manifest = readBackupManifest(gameDir);
-  return Boolean(manifest && manifest.standaloneApi === true);
+  if (!manifest) return false;
+  if (manifest.standaloneApi === true) return true;
+  const files = Array.isArray(manifest.files) ? manifest.files.map(f => f && f.path) : [];
+  const hasApi = files.some(rel => rel === "steam_api.dll" || rel === "steam_api64.dll");
+  return hasApi && !files.includes("ColdClientLoader.ini");
 }
 
 /** Bundled regular GSE steam_api(64).dll folder (binaries/goldberg/steam-api or packaged goldberg/steam-api). */
