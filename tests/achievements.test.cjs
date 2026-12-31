@@ -816,9 +816,24 @@ test("achievements: emulator override round-trips through kv and validates its f
     assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "steam" }), /Unknown or unsupported/);
     assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "rune", appid: "abc" }), /App id must be a number/);
     // the pinned appid also becomes the shared explicit binding; clearing the pin removes it again
+    const kvSet = (key, value) => db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
+    const kvHas = key => Boolean(db.prepare("SELECT value FROM kv WHERE key = ?").get(key));
+    kvSet("achievement_meta:clock", "1");
+    kvSet("achievement_attempt:clock", "1");
     const bound = ach.writeEmulatorOverride(db, gid, { emulator: "rune", appid: "668580" });
     assert.equal(bound.appid, "668580");
     assert.equal(ach.resolveBoundAppid(db, gid), "668580");
+    // a new appid resets the schema fetch clock (meta/attempt), the same appid keeps it
+    kvSet("achievement_meta:clock", "1");
+    kvSet("achievement_attempt:clock", "1");
+    ach.writeEmulatorOverride(db, gid, { emulator: "rune", appid: "668580" });
+    assert.equal(kvHas("achievement_meta:clock"), true);
+    assert.equal(kvHas("achievement_attempt:clock"), true);
+    kvSet(`achievement_attempt:${gid}`, "1");
+    kvSet(`achievement_meta:${gid}`, "1");
+    ach.writeEmulatorOverride(db, gid, { emulator: "rune", appid: "999" });
+    assert.equal(kvHas(`achievement_meta:${gid}`), false);
+    assert.equal(kvHas(`achievement_attempt:${gid}`), false);
     ach.writeEmulatorOverride(db, gid, null);
     assert.equal(ach.resolveBoundAppid(db, gid), "");
     // internal callers can keep a moved state path without re-validating it

@@ -187,6 +187,23 @@ function prepare(_event, gameId) {
   // emulator's config files, so the family guard only applies to a fresh switch.
   const loaderTarget = path.basename(t.cfg.executable) === goldberg.LOADER;
   const overrideNow = achievements.readEmulatorOverride(db, gameId);
+  const clearPinnedOverride = () => {
+    if (!overrideNow) return;
+    try {
+      achievements.writeEmulatorOverride(db, gameId, null);
+      require("./achievements-ipc").invalidatePlan();
+    } catch {
+      // leave it — the user can clear it from the card
+    }
+    if (overrideNow.appid) {
+      try {
+        // after the clear, so dropping the override cannot delete the binding we are carrying over
+        require("./achievements-ipc").setAppidOverride(gameId, overrideNow.appid);
+      } catch {
+        // best effort — the pinned appid still wins via the override until it is cleared
+      }
+    }
+  };
   const familyBlocker = goldberg.switchRefusal({
     loaderActive: loaderTarget && goldberg.tenokeSwapped(t.exeDir),
     overrideEmulator: overrideNow && overrideNow.emulator,
@@ -213,6 +230,7 @@ function prepare(_event, gameId) {
         );
       }
       goldberg.setLoaderAppId(t.exeDir, expectedAppid);
+      clearPinnedOverride();
       kickWatcher();
       return {
         ok: true,
@@ -315,22 +333,7 @@ function prepare(_event, gameId) {
   }
   // any pinned family/state file would shadow the Goldberg config just installed; safe to fail.
   // A pinned appid that made this install correct becomes the standard appid binding first.
-  if (overrideNow) {
-    try {
-      achievements.writeEmulatorOverride(db, gameId, null);
-      require("./achievements-ipc").invalidatePlan();
-    } catch {
-      // leave it — the user can clear it from the card
-    }
-    if (overrideNow.appid) {
-      try {
-        // after the clear, so dropping the override cannot delete the binding we are carrying over
-        require("./achievements-ipc").setAppidOverride(gameId, overrideNow.appid);
-      } catch {
-        // best effort — the pinned appid still wins via the override until it is cleared
-      }
-    }
-  }
+  clearPinnedOverride();
   // let the achievement watcher pick the game up right away (goldberg appid + prefix state files)
   kickWatcher();
   return {
@@ -430,7 +433,7 @@ async function setOverride(_event, gameId, override) {
   if (saved && saved.appid) {
     try {
       // fetch the pinned appid's schema now; otherwise the watcher defers state parsing 5 minutes
-      await watcher.refresh(gameId);
+      await watcher.refresh(gameId, saved.appid);
       refreshed = true;
     } catch {
       // offline or no schema — the watcher falls back on its own

@@ -94,7 +94,7 @@ export function GoldBergCard({ gameId, onChanged }) {
       const next = await api().setOverride(gameId, payload);
       if (gameIdRef.current !== gameId) return; // a different game was opened while the IPC ran
       ownSaveKeyRef.current = JSON.stringify((next && next.override) || null);
-      if (next && next.ready !== undefined) setStatus(next);
+      if (next) setStatus(next);
       setOvMessage(payload ? "Override saved — the watcher re-reads this game." : "Override cleared — back to automatic detection.");
       if (onChanged) onChanged();
     } catch (e) {
@@ -290,7 +290,7 @@ export function GoldBergCard({ gameId, onChanged }) {
       {body}
       {ovError && <div className="form-error" data-testid="gb-override-error">{ovError}</div>}
       {ovMessage && <p className="muted-text gb-note" data-testid="gb-override-message">{ovMessage}</p>}
-      <div className="gb-actions">{actions}</div>
+      {actions && <div className="gb-actions">{actions}</div>}
     </div>
   );
   const overrideFields = (
