@@ -92,33 +92,21 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
   // Store-scoped search: like the filter it lives here so selection / keyboard only touch what is shown.
   const [storeQuery, setStoreQuery] = useState("");
   const [selectedId, setSelectedId] = useState("");
-  const pageRef = useRef(null);
   const hubScrollRef = useRef({ top: 0, section: "" });
   const hubSectionRef = useRef(section);
   hubSectionRef.current = section;
   const prevSelectedRef = useRef("");
-  // Remember how far down the hub was scrolled (LibraryHub reports its .hub-scroll offset) so
-  // closing a detail returns the user there: the detail unmounts the hub, so the offset is lost.
+  const peekRef = useRef(null);
+  // Remember how far down the hub was scrolled (LibraryHub reports its .hub-scroll offset) and
+  // which inline tray was open, so closing a detail returns the user exactly where they were.
+  // The render that closes a detail still sees the open id in prevSelectedRef → restore props.
+  let restoreScrollTop = 0;
+  if (!selectedId && prevSelectedRef.current && hubScrollRef.current.section === section) {
+    restoreScrollTop = hubScrollRef.current.top;
+  }
   useEffect(() => {
-    const prev = prevSelectedRef.current;
     prevSelectedRef.current = selectedId;
-    if (!prev || selectedId) return;
-    if (hubScrollRef.current.section !== section) return; // section switch starts at the top
-    const scroller = pageRef.current?.querySelector(".hub-scroll");
-    if (!scroller) return;
-    // the windowed grid's height settles over a few frames, so a single assignment can clamp to 0
-    const top = hubScrollRef.current.top;
-    let tries = 0;
-    const apply = () => {
-      if (pageRef.current?.querySelector(".hub-scroll") !== scroller) return;
-      scroller.scrollTop = top;
-      if (Math.abs(scroller.scrollTop - top) > 2 && tries < 20) {
-        tries += 1;
-        requestAnimationFrame(apply);
-      }
-    };
-    apply();
-  }, [selectedId, section]);
+  }, [selectedId]);
   const [selection, setSelection] = useState(() => new Set());
   const [anchorId, setAnchorId] = useState("");
   const [focusMode, setFocusMode] = useState(false);
@@ -180,6 +168,7 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
     setTip(null);
     setStoreFilter("all");
     setStoreQuery("");
+    peekRef.current = null;
   }
   useEffect(() => () => refreshAbortRef.current?.abort(), []);
   useEffect(() => {
@@ -874,7 +863,6 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
 
   return (
     <article
-      ref={pageRef}
       className={"pnl-page sec-" + section + (selectedId ? " with-detail" : "") + (focusMode ? " focused" : "") + (marquee ? " is-selecting" : "")}
       data-testid="pnl-page"
       onMouseDown={onPageMouseDown}
@@ -1077,6 +1065,11 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
               onStoreQueryChange={setStoreQuery}
               onScrollTop={top => {
                 hubScrollRef.current = { top, section: hubSectionRef.current };
+              }}
+              restoreScrollTop={restoreScrollTop}
+              initialPeekKey={peekRef.current}
+              onPeekChange={key => {
+                peekRef.current = key;
               }}
             />
           )}

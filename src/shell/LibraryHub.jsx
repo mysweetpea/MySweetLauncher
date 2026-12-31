@@ -693,6 +693,9 @@ export default function LibraryHub({
   storeQuery = "",
   onStoreQueryChange,
   onScrollTop,
+  restoreScrollTop = 0,
+  initialPeekKey = null,
+  onPeekChange,
 }) {
   const [modal, setModal] = useState(null);
   const [storeDialog, setStoreDialog] = useState(null);
@@ -727,9 +730,26 @@ export default function LibraryHub({
   const ql = q.toLowerCase();
   const viewKey = ql ? `search:${ql}` : view ? `${view.kind}:${view.id || view.key}` : "hub";
 
-  // a new view starts at the top — the hub may have been scrolled far down
+  // a new view starts at the top — unless the user is coming back from a game detail, in which
+  // case restoreScrollTop puts them back where they were (the windowed grid settles over a few
+  // frames, so a single assignment can clamp to 0 → retry until it sticks)
   useEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    const scroller = scrollRef.current;
+    if (scroller) {
+      scroller.scrollTop = restoreScrollTop || 0;
+      if (restoreScrollTop > 0) {
+        let tries = 0;
+        const apply = () => {
+          if (scrollRef.current !== scroller) return;
+          scroller.scrollTop = restoreScrollTop;
+          if (Math.abs(scroller.scrollTop - restoreScrollTop) > 2 && tries < 20) {
+            tries += 1;
+            requestAnimationFrame(apply);
+          }
+        };
+        apply();
+      }
+    }
     setShowTop(false);
     setLocalFilter("all");
     onStoreFilterChange?.("all");
@@ -800,8 +820,23 @@ export default function LibraryHub({
       : Math.max(COLLECTION_CYCLE_MIN_SEC, Number(collectionCycleSec) || COLLECTION_CYCLE_DEFAULT_SEC) * 1000;
   const hasSavedOrder = key => Array.isArray(gameOrder[key]) && gameOrder[key].length > 0;
   // Left-click a collection card: expand its games inline under the row; right-click opens it.
-  const [peekKey, setPeekKey] = useState(null);
-  const togglePeek = key => setPeekKey(prev => (prev === key ? null : key));
+  const [peekKey, setPeekKey] = useState(() => initialPeekKey || null);
+  const togglePeek = key => {
+    setPeekKey(prev => (prev === key ? null : key));
+    if (!key) return;
+    // looking inside the inline tray counts as opening that collection for its "N new" badge
+    if (key.startsWith("smart:")) {
+      const smart = smartViews.find(item => item.id === key.slice("smart:".length));
+      if (smart) markCollectionSeen(key, smart.games.map(game => game.id));
+    } else if (key !== "all") {
+      const found = collectionByKey(hub, key);
+      if (found) markCollectionSeen(key, found.games.map(game => game.id));
+    }
+  };
+  useEffect(() => {
+    onPeekChange?.(peekKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [peekKey]);
   // Right-click target (collection card key -> the same view object the full page uses).
   let inlineTarget = null;
   if (peekKey && peekKey.startsWith("smart:")) {

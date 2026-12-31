@@ -183,9 +183,23 @@ async function main() {
       "right-click hint sits in the card's top-right corner"
     );
 
+    // viewing a collection inline (LMB) clears its "N new" badge just like opening it (RMB)
+    await page.evaluate(
+      ids => {
+        const games = {};
+        for (const id of ids) games[id] = Date.now();
+        localStorage.setItem("msp:newMarks:v1", JSON.stringify({ games, seen: {} }));
+        window.dispatchEvent(new Event("msp:new-marks"));
+      },
+      [installedId, ownedId]
+    );
+    await page.waitForSelector('[data-testid="hub-col-store:Steam-new"]', { timeout: 5000 });
+    assert.match(await page.textContent('[data-testid="hub-col-store:Steam-new"]'), /2 new/);
+
     // LMB expands the collection's game tiles inline under the store row, without navigating.
     await storeCard.click();
     await page.waitForSelector('[data-testid="hub-inline-view"]', { timeout: 5000 });
+    await page.waitForSelector('[data-testid="hub-col-store:Steam-new"]', { state: "detached", timeout: 3000 });
     assert.equal(
       await storeCard.evaluate(el => getComputedStyle(el.querySelector(".card-rmb")).display),
       "none",
