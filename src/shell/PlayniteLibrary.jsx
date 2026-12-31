@@ -28,7 +28,7 @@ import Select from "./Select.jsx";
 import { YearPicker } from "./YearPicker.jsx";
 import LibraryHub from "./LibraryHub.jsx";
 import { COVER_ZOOM, HUB_ZOOM, RECOMP_ZOOM, clampZoom } from "./libraryZoom.mjs";
-import { COLLECTION_ORDER_EVENT, orderGames, readCollectionOrder, smartOrderScope } from "./hubOrder.mjs";
+import { COLLECTION_ORDER_EVENT, hubViewKey, orderGames, readCollectionOrder, smartOrderScope } from "./hubOrder.mjs";
 import { artworkUrl, byPlaytime, collectionByKey, deriveHub, filterGames, normalizeSmartMatch, smartGames, smartPool, smartRulesText } from "./smartCollections.mjs";
 import { customStoreKeyExists } from "./customStores.mjs";
 import { isFormTarget } from "../utils/dom.js";
@@ -100,8 +100,7 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
   // Close handlers call queueReturnRestore() before clearing selectedId; pending stays until
   // LibraryHub actually mounts (it may be waiting on data/refresh) and reports back applied.
   const queueReturnRestore = () => {
-    const q = query.trim().toLowerCase();
-    const viewKey = q ? `search:${q}` : view ? `${view.kind}:${view.id || view.key}` : "hub";
+    const viewKey = hubViewKey(query, view);
     const saved = hubScrollRef.current;
     setPendingRestore(section === "games" && saved.section === section && saved.viewKey === viewKey ? saved.top : null);
   };

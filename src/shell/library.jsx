@@ -214,26 +214,26 @@ export function LibraryPage() {
   const allPreset = presets.find(isAllPreset);
   const [presetId, setPresetId] = useState("");
   const [categoryId, setCategoryId] = useState("");
+  const [presetsReady, setPresetsReady] = useState(false);
   // list state that defines which rows the grid shows; an offset only makes sense when the list
   // looks the same as when the game was opened (filters/sort/search reset when the page remounts)
-  const listSignature = () =>
-    JSON.stringify([search, statusId, platformId, genreId, tagId, showHidden, sort, dir, categoryId, presetId]);
+  const listSig = JSON.stringify([search, statusId, platformId, genreId, tagId, showHidden, sort, dir, categoryId, presetId]);
   const openGame = id => {
     const content = contentScroller();
-    gridReturn = { key: location.key, top: content ? content.scrollTop : 0, sig: listSignature() };
+    gridReturn = { key: location.key, top: content ? content.scrollTop : 0, sig: listSig };
     navigate(`/library/${id}`);
   };
   // Back from a detail route returns to the scroll offset this grid entry had, once the list
-  // state (incl. async preset sort init) matches what it was when the game was opened.
+  // state (incl. the async preset sort init) matches what it was when the game was opened; a
+  // mismatch drops the pending offset so it cannot resurface on a later matching list.
   useEffect(() => {
-    if (!loaded || !gridReturn || gridReturn.key !== location.key) return;
-    if (gridReturn.sig !== listSignature()) return; // different list → wait/start at the top
+    if (!loaded || !presetsReady || !gridReturn || gridReturn.key !== location.key) return;
     const saved = gridReturn;
     gridReturn = null;
+    if (saved.sig !== listSig) return; // different list → the return starts at the top
     const content = contentScroller();
     if (content) content.scrollTop = saved.top;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded, location.key, search, statusId, platformId, genreId, tagId, showHidden, sort, dir, categoryId, presetId]);
+  }, [loaded, presetsReady, location.key, listSig]);
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState(() => new Set());
   const [bulkMsg, setBulkMsg] = useState("");
@@ -298,7 +298,8 @@ export function LibraryPage() {
           setDir(all.dir === "desc" ? "desc" : "asc");
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setPresetsReady(true));
   }, []);
 
   const activeFacetCount = [platformId, genreId, tagId, categoryId, showHidden ? "hidden" : ""].filter(Boolean).length;

@@ -30,7 +30,7 @@ import { LIBRARY_CHANGED_EVENT } from "./launchers.mjs";
 import { CategoryIcon } from "./categoryIcons.jsx";
 import { StoreLogo } from "./wizardIcons.jsx";
 import { MODES } from "./categories.mjs";
-import { COLLECTION_ORDER_EVENT, PINNED_TOP_ROW, moveRow, orderCards, orderGames, readCardOrder, readCollectionOrder, readRowOrder, smartOrderScope, writeCardOrder, writeCollectionOrder, writeRowOrder } from "./hubOrder.mjs";
+import { COLLECTION_ORDER_EVENT, PINNED_TOP_ROW, hubViewKey, moveRow, orderCards, orderGames, readCardOrder, readCollectionOrder, readRowOrder, smartOrderScope, writeCardOrder, writeCollectionOrder, writeRowOrder } from "./hubOrder.mjs";
 import { formatPlaytime, playtimeLabel } from "./playtimeFormat.mjs";
 import { statusPeriod } from "./statuses.mjs";
 import {
@@ -730,14 +730,16 @@ export default function LibraryHub({
   }, []);
   const q = query.trim();
   const ql = q.toLowerCase();
-  const viewKey = ql ? `search:${ql}` : view ? `${view.kind}:${view.id || view.key}` : "hub";
+  const viewKey = hubViewKey(query, view);
   // the view this hub instance mounted with — a restore only belongs to that view, never to a
   // later view change (e.g. a card clicked while the retry loop is still settling)
   const mountViewRef = useRef(viewKey);
 
   // a new view starts at the top — unless the user is coming back from a game detail, in which
-  // case restoreScrollTop puts them back where they were (the windowed grid settles over a few
-  // frames, so a single assignment can clamp to 0 → retry until it sticks)
+  // case restoring/restoreScrollTop (set by the parent in the same commit that mounts this hub)
+  // puts them back where they were. Mount-only contract: these props are read for the view the hub
+  // mounted with; a later viewKey change is always treated as a fresh view. The windowed grid
+  // settles over a few frames, so a single assignment can clamp to 0 → retry until it sticks.
   useEffect(() => {
     const scroller = scrollRef.current;
     const isRestoreView = restoring && viewKey === mountViewRef.current;
@@ -806,6 +808,12 @@ export default function LibraryHub({
       // top instead of inheriting the old hub position
       if (isRestoreView) onRestoreApplied?.();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewKey]);
+
+  // report the mounted view + offset even when nothing scrolled (offset 0 fires no scroll event)
+  useEffect(() => {
+    onScrollTop?.(scrollRef.current ? scrollRef.current.scrollTop : 0, viewKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewKey]);
 

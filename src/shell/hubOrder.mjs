@@ -144,3 +144,11 @@ export const orderGames = (games, saved) => orderBy(games, saved, game => game.i
 
 /** Order scope for a smart collection view — LibraryHub writes it, PlayniteLibrary reads it. */
 export const smartOrderScope = id => `smart:${id}`;
+
+/** Hub view key for a query/view pair: search:<q>, <kind>:<id|key>, or "hub". Shared by
+ *  LibraryHub and PlayniteLibrary's scroll-return bookkeeping. */
+export function hubViewKey(query, view) {
+  const q = String(query || "").trim().toLowerCase();
+  if (q) return `search:${q}`;
+  return view ? `${view.kind}:${view.id || view.key}` : "hub";
+}
