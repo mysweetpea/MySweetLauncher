@@ -770,7 +770,7 @@ test("achievements: detectEmulator finds SOVEREIGN and parseStateFile reads its 
         "; [2.6] Area of Expertise :: Complete any Gear Challenge category.\nAchievement_01=1\n" +
         "Achievement_02=1700000000\n"
     );
-    fs.writeFileSync(path.join(dir, "steam_appid.txt"), "1285190\n");
+    // no steam_appid.txt: the appid must come from [Game] AppID in the ini
     assert.deepEqual(ach.detectEmulator(dir), { appid: "1285190", emulator: "sovereign" });
     assert.deepEqual(ach.parseStateFile(path.join(dir, "SOVEREIGN.ini")), [
       { apiName: "Achievement_00", earned: false, unlockTime: 0 },
@@ -782,6 +782,8 @@ test("achievements: detectEmulator finds SOVEREIGN and parseStateFile reads its 
     // the emulator DLL alone still identifies the family when the ini is gone
     fs.rmSync(path.join(dir, "SOVEREIGN.ini"));
     fs.writeFileSync(path.join(dir, "SOVEREIGN64.dll"), "MZ");
+    assert.deepEqual(ach.detectEmulator(dir), { appid: "", emulator: "sovereign" });
+    fs.writeFileSync(path.join(dir, "steam_appid.txt"), "1285190\n");
     assert.deepEqual(ach.detectEmulator(dir), { appid: "1285190", emulator: "sovereign" });
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
