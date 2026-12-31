@@ -342,10 +342,18 @@ function buildPlan() {
     }
     // the launch working dir can be the game root while the emulator files live beside the exe;
     // a weak steam_appid.txt alone yields emulator "unknown", which the exe dir may still improve
-    if ((!detected || detected.emulator === "unknown") && exeDir && exeDir !== appDir && fs.existsSync(exeDir)) {
+    if (
+      (!detected || detected.emulator === "unknown") &&
+      exeDir &&
+      path.resolve(exeDir) !== path.resolve(appDir) &&
+      fs.existsSync(exeDir)
+    ) {
       try {
         const exeDetected = ach.detectEmulator(exeDir);
-        if (exeDetected && (exeDetected.emulator !== "unknown" || !detected)) detected = exeDetected;
+        if (exeDetected && (exeDetected.emulator !== "unknown" || !detected)) {
+          const fallbackAppid = detected && detected.appid ? detected.appid : "";
+          detected = { appid: exeDetected.appid || fallbackAppid, emulator: exeDetected.emulator };
+        }
       } catch {
         // keep the working-dir result
       }
