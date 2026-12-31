@@ -208,11 +208,11 @@ export async function refreshLibrary(options = {}) {
       verified: null,
       launchers: {},
       stores: null,
-      storeAccounts: null,
       sized: 0,
       enriched: null,
       metadataPending: false,
       errors: [],
+      warnings: [],
       aborted: false,
       busy: true,
     };
@@ -238,11 +238,11 @@ async function runRefresh({
     verified: null,
     launchers: {},
     stores: null,
-    storeAccounts: null,
     sized: 0,
     enriched: null,
     metadataPending: false,
     errors: [],
+    warnings: [],
     aborted: false,
   };
   const fail = (where, error) => {
@@ -287,15 +287,14 @@ async function runRefresh({
         result.aborted = true;
         return result;
       }
-      result.storeAccounts = { refreshed: synced.refreshed };
       for (const line of synced && Array.isArray(synced.errors) ? synced.errors : []) {
         fail("store accounts", new Error(line));
       }
+      for (const line of synced && Array.isArray(synced.warnings) ? synced.warnings : []) {
+        result.warnings.push(line);
+      }
       const owned = (synced && synced.owned) || null;
       result.stores = owned;
-      for (const line of owned && Array.isArray(owned.errors) ? owned.errors : []) {
-        fail("store accounts", new Error(line));
-      }
       if (storeOwnedChanged(owned)) launcherChanged = true;
     } catch (error) {
       fail("store accounts", error);

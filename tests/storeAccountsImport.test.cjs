@@ -57,8 +57,14 @@ test("owned games import into their Store category with installed / not-installe
     detectInstalled: store => (store === "steam" ? new Set(["620"]) : new Set()),
   });
   assert.equal(summary.imported, 4);
-  assert.equal(summary.importedIds.length, 4, "imported ids ride the summary for the new-game marks");
   assert.equal(summary.errors.length, 0);
+  assert.equal(new Set(summary.importedIds).size, 4, "imported ids are unique");
+  const byId = new Map(library.listGames(db).map(game => [game.id, game.name]));
+  assert.deepEqual(
+    summary.importedIds.map(id => byId.get(id)).sort(),
+    ["Alan Wake 2", "Half-Life 3", "Portal 2", "Team Fortress 2"],
+    "imported ids resolve to the newly created games"
+  );
 
   const portal = library.listGames(db).find(game => game.name === "Portal 2");
   assert.ok(portal, "Portal 2 is in the library");

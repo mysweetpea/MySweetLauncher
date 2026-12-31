@@ -233,7 +233,10 @@ export default function Layout() {
         // one startup pass: refresh connected accounts when today's refresh has not run yet,
         // otherwise just fold the cached vault (restores deleted owned entries); both fold once
         const startupStoreWork = autoRefreshStoreAccounts(settings)
-          .then(result => surfaceProblems("Store accounts sync failed", result && result.errors))
+          .then(result => {
+            surfaceProblems("Store accounts sync failed", result && result.errors);
+            surfaceProblems("Store catalog checks incomplete", result && result.warnings);
+          })
           .catch(error => {
             if (!disposed) setLibraryNotice(`Store accounts sync failed — ${(error && error.message) || String(error)}`);
           });

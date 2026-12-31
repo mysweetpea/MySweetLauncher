@@ -103,7 +103,8 @@ test("store warnings and newly imported ids reach the caller and the new-marks s
   globalThis.__warnEpic = true;
   const result = await mod.refreshConnectedStoreAccounts();
   globalThis.__warnEpic = false;
-  assert.ok(result.errors.some(line => line === "epic: Warning: 1 Epic catalog lookup failed."));
+  assert.ok(result.warnings.some(line => line === "epic: Warning: 1 Epic catalog lookup failed."));
+  assert.equal(result.errors.length, 0);
   assert.equal(result.refreshed, 2);
 
   const importApi = globalThis.window.electron.msp.storeAccountsImport;

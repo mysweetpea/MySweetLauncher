@@ -54,7 +54,8 @@ test("epic sync fetches catalog metadata with bounded concurrency, caches titles
   });
   const token = { accessToken: "t", refreshToken: "r", expiresAt: Date.now() + 3600_000, accountId: "acct", displayName: "Me" };
   const previous = [{ store: "epic", id: "ns8:cat8:App8", name: "Known Eight" }];
-  const first = await prov.syncLibrary("epic", session, token, undefined, async () => {}, previous);
+  prov.resetEpicCatalogCache();
+  const first = await prov.syncLibrary("epic", session, token, undefined, async () => {}, previous, { retryBaseMs: 1 });
   assert.equal(first.games.length, 40, "previous entry kept for the one failed lookup");
   assert.ok(first.games.some(g => g.name === "Known Eight"));
   assert.ok(first.games.some(g => g.name === "Game cat7"), "transient 500 retried and succeeded");
@@ -66,7 +67,7 @@ test("epic sync fetches catalog metadata with bounded concurrency, caches titles
   assert.ok(calls.every(u => !u.includes("includeDLCDetails")));
 
   // second sync: successes come from the in-memory cache (only the uncached persistent failure retries)
-  const second = await prov.syncLibrary("epic", session, token, undefined, async () => {}, previous);
+  const second = await prov.syncLibrary("epic", session, token, undefined, async () => {}, previous, { retryBaseMs: 1 });
   assert.equal(second.games.length, 40);
   const catalogSecond = calls.filter(u => u.includes("catalog-public-service")).length - catalogFirst;
   assert.equal(catalogSecond, 3, "only the uncached failed id is re-fetched (3 attempts)");

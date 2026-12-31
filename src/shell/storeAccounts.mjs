@@ -113,6 +113,18 @@ export function summarizeImport(summary) {
   return parts.length ? `Library updated: ${parts.join(" · ")}.` : "Your library is already up to date.";
 }
 
+/** Fold the cached vault once; collect thrown and summary errors into `errors`. */
+async function foldOwned(errors) {
+  let owned = null;
+  try {
+    owned = await importStoreOwned("");
+    for (const line of owned && Array.isArray(owned.errors) ? owned.errors : []) errors.push(String(line));
+  } catch (error) {
+    errors.push((error && error.message) || String(error));
+  }
+  return owned;
+}
+
 /** Local calendar date (YYYY-MM-DD): the auto-refresh day follows the user's clock, not UTC. */
 function localDate() {
   const now = new Date();
@@ -128,7 +140,7 @@ function localDate() {
  */
 export async function refreshConnectedStoreAccounts(signal) {
   const state = await storeAccountsState();
-  const connected = (state.accounts || []).filter(account => account.connected);
+  const connected = (state.accounts || []).filter(account => account.connected && !account.busy);
   const api = storeApi();
   const cancelAll = () => {
     for (const account of connected) {
@@ -146,7 +158,8 @@ export async function refreshConnectedStoreAccounts(signal) {
   }
   let refreshed = 0;
   const errors = [];
-  let aborted = false;
+  const warnings = [];
+  let aborted = Boolean(signal && signal.aborted);
   try {
     for (const account of connected) {
       if (signal && signal.aborted) {
@@ -157,7 +170,7 @@ export async function refreshConnectedStoreAccounts(signal) {
         const data = unwrap(await api.refresh(account.store), "Could not refresh the store account");
         // partial Epic catalog failures come back as per-account warnings (not thrown)
         for (const row of Array.isArray(data && data.accounts) ? data.accounts : []) {
-          if (row && row.store === account.store && row.error) errors.push(`${row.store}: ${row.error}`);
+          if (row && row.store === account.store && row.error) warnings.push(`${row.store}: ${row.error}`);
         }
         refreshed++;
       } catch (error) {
@@ -172,16 +185,8 @@ export async function refreshConnectedStoreAccounts(signal) {
     if (signal) signal.removeEventListener("abort", cancelAll);
   }
   // one owned fold for all stores (and the vault-only restore when nothing is connected)
-  let owned = null;
-  if (!aborted) {
-    try {
-      owned = await importStoreOwned("");
-      for (const line of owned && Array.isArray(owned.errors) ? owned.errors : []) errors.push(String(line));
-    } catch (error) {
-      errors.push((error && error.message) || String(error));
-    }
-  }
-  return { refreshed, errors, owned, aborted };
+  const owned = aborted ? null : await foldOwned(errors);
+  return { refreshed, errors, warnings, owned, aborted };
 }
 
 /**
@@ -211,12 +216,6 @@ export async function autoRefreshStoreAccounts(settings) {
   }
   // already refreshed today (or auto-refresh off): still fold the cached vault once for restore
   const errors = [];
-  let owned = null;
-  try {
-    owned = await importStoreOwned("");
-    for (const line of owned && Array.isArray(owned.errors) ? owned.errors : []) errors.push(String(line));
-  } catch (error) {
-    errors.push((error && error.message) || String(error));
-  }
-  return { refreshed: 0, errors, owned, aborted: false };
+  const owned = await foldOwned(errors);
+  return { refreshed: 0, errors, warnings: [], owned, aborted: false };
 }

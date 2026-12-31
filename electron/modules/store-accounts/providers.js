@@ -95,6 +95,10 @@ function steamIdentity(cookies) {
   return null;
 }
 
+function storeError(message, flags = {}) {
+  return Object.assign(new Error(message), flags);
+}
+
 // Bounded response bodies and no redirects prevent credentials following a redirect
 // to another origin. Errors never include URLs, response bodies, cookies or tokens.
 async function request(fetcher, raw, options = {}, signal) {
@@ -106,7 +110,7 @@ async function request(fetcher, raw, options = {}, signal) {
     url.password ||
     !API_HOSTS.has(url.hostname)
   )
-    throw new Error("Invalid store endpoint");
+    throw storeError("Invalid store endpoint", { fatal: true });
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal?.addEventListener("abort", abort, { once: true });
@@ -119,13 +123,14 @@ async function request(fetcher, raw, options = {}, signal) {
       signal: controller.signal,
     });
     if (response.status === 401 || response.status === 403)
-      throw new Error(
-        "Your store session expired or access was denied. Reconnect your account."
+      throw storeError(
+        "Your store session expired or access was denied. Reconnect your account.",
+        { reauth: true }
       );
     if (response.status === 429)
-      throw new Error("The store is limiting requests. Try again later.");
+      throw storeError("The store is limiting requests. Try again later.", { retryable: true });
     if (!response.ok)
-      throw new Error("The store could not complete the request. Try again later.");
+      throw storeError("The store could not complete the request. Try again later.", { retryable: true });
     const reader = response.body.getReader();
     const chunks = [];
     let size = 0;
@@ -134,7 +139,7 @@ async function request(fetcher, raw, options = {}, signal) {
         const { value, done } = await reader.read();
         if (done) break;
         size += value.byteLength;
-        if (size > 12 * 1024 * 1024) throw new Error("The store response was too large.");
+        if (size > 12 * 1024 * 1024) throw storeError("The store response was too large.", { fatal: true });
         chunks.push(Buffer.from(value));
       }
     } finally {
@@ -143,18 +148,12 @@ async function request(fetcher, raw, options = {}, signal) {
     try {
       return JSON.parse(Buffer.concat(chunks).toString("utf8"));
     } catch {
-      throw new Error(
-        "The store returned an unexpected response. Reconnect your account."
-      );
+      throw storeError("The store returned an unexpected response. Reconnect your account.", { fatal: true });
     }
   } catch (error) {
-    if (error.message?.startsWith("The store") || error.message?.startsWith("Your store"))
-      throw error;
-    throw new Error(
-      signal?.aborted
-        ? "Account operation cancelled."
-        : "Could not reach the store. Check your connection and try again."
-    );
+    if (error.retryable || error.reauth || error.fatal) throw error;
+    if (signal?.aborted) throw storeError("Account operation cancelled.", { aborted: true });
+    throw storeError("Could not reach the store. Check your connection and try again.", { retryable: true });
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", abort);
@@ -290,8 +289,10 @@ async function steamWishlist(json, identity) {
 // Catalog lookups are the expensive part of an Epic sync (one request per library item). Keep the
 // trimmed metadata in memory for this app run so refreshes only fetch newly added items.
 const epicCatalogCache = new Map();
-const epicCatalogInFlight = new Map();
 const EPIC_CATALOG_CACHE_MAX = 5000;
+function resetEpicCatalogCache() {
+  epicCatalogCache.clear();
+}
 
 function cacheEpicInfo(key, info) {
   if (epicCatalogCache.has(key)) epicCatalogCache.delete(key);
@@ -324,20 +325,24 @@ function sleepAbortable(ms, signal) {
 /** Bounded-concurrency runner: runs at most `limit` workers over items, abort-aware. */
 async function pool(items, limit, worker, signal) {
   let index = 0;
-  let stopped = false;
+  let failure = null;
   const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (index < items.length && !stopped) {
-      if (signal?.aborted) return;
+    while (index < items.length && !failure) {
+      if (signal?.aborted) {
+        failure = failure || storeError("Account operation cancelled.", { aborted: true });
+        break;
+      }
       const item = items[index++];
       try {
         await worker(item);
       } catch (error) {
-        stopped = true;
-        throw error;
+        if (!failure) failure = error;
+        break;
       }
     }
   });
   await Promise.all(runners);
+  if (failure) throw failure;
 }
 
 async function syncLibrary(
@@ -346,8 +351,11 @@ async function syncLibrary(
   credential,
   signal,
   saveCredential = () => {},
-  previousGames = []
+  previousGames = [],
+  options = {}
 ) {
+  const retryBaseMs = Number.isFinite(options.retryBaseMs) ? options.retryBaseMs : 800;
+  const epicCatalogInFlight = new Map();
   const fetcher = session.fetch.bind(session);
   const json = (url, options) => request(fetcher, url, options, signal);
   if (store === "steam") {
@@ -480,9 +488,8 @@ async function syncLibrary(
           return info;
         } catch (error) {
           lastError = error;
-          const retryable = /limiting requests|Could not reach the store|could not complete the request/.test(error.message || "");
-          if (!retryable || attempt === 2) break;
-          await sleepAbortable(800 * (attempt + 1), signal);
+          if (!error.retryable || attempt === 2) break;
+          await sleepAbortable(retryBaseMs * (attempt + 1), signal);
         }
       }
       throw lastError;
@@ -494,17 +501,17 @@ async function syncLibrary(
     try {
       candidate.info = await fetchInfo(candidate.namespace, candidate.catalogId);
     } catch (error) {
-      if (signal?.aborted) throw error;
+      if (signal?.aborted || error.aborted) throw error;
       // auth/contract failures must abort the sync so the user reconnects, not become warnings
-      if (/expired or access was denied|unexpected response|reconnect/i.test(error.message || "")) throw error;
+      if (error.reauth || error.fatal) throw error;
       candidate.error = error;
     }
   }, signal);
   let warnings = [];
   let failedLookups = 0;
   for (const candidate of candidates) {
-    if (candidate.error) {
-      // keep the previously synced title when a catalog lookup flakes; only brand-new failures drop
+    // a lookup error or an empty bundle keeps the previously synced title; only brand-new misses drop
+    if (candidate.error || !candidate.info) {
       const previous = prevById.get(candidate.id);
       if (previous) games.push(previous);
       failedLookups++;
@@ -542,4 +549,5 @@ module.exports = {
   syncLibrary,
   gameUrl,
   isEpicGame,
+  resetEpicCatalogCache,
 };

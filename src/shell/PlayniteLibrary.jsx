@@ -961,6 +961,9 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
                     if (result && Array.isArray(result.errors) && result.errors.length) {
                       setRefreshError(result.errors.map(cleanError).join(" · "));
                     }
+                    if (result && Array.isArray(result.warnings) && result.warnings.length) {
+                      setRefreshNotice(result.warnings.join(" · "));
+                    }
                   } catch (e) {
                     if (!controller.signal.aborted) setRefreshError(cleanError(e));
                   } finally {
