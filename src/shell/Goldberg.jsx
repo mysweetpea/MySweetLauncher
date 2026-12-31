@@ -422,7 +422,7 @@ export function GoldBergCard({ gameId, onChanged }) {
           renderOverridePanel({
             description: status.override
               ? `A pinned ${(emulator && emulator.label) || status.override.emulator} override is active, but this game runs through the Goldberg loader — clear it so the watcher reads Goldberg's saves.`
-              : "Override cleared.",
+              : "This game launches through the Goldberg emulator, so no emulator override is needed here.",
             body: null,
             actions: status.override ? (
               <button

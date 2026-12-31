@@ -99,7 +99,7 @@ function status(_event, gameId) {
   if (override) {
     emulator = {
       ...achievements.emulatorInfo(override.emulator),
-      appid: expectedAppid,
+      appid: override.appid || (detected && detected.appid ? detected.appid : ""),
     };
   } else if (usingLoader) {
     emulator = { ...achievements.emulatorInfo("goldberg"), appid: detected && detected.appid ? detected.appid : "" };
@@ -318,6 +318,7 @@ function prepare(_event, gameId) {
   if (overrideNow) {
     try {
       achievements.writeEmulatorOverride(db, gameId, null);
+      require("./achievements-ipc").invalidatePlan();
     } catch {
       // leave it — the user can clear it from the card
     }

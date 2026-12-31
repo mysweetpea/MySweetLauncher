@@ -58,12 +58,26 @@ function emulatorInfo(id) {
 const EMULATOR_OVERRIDE_PREFIX = "emulator_override:";
 const APPID_BINDING_PREFIX = "achievement_appid:";
 
+function appidBindingKey(gameId) {
+  return `${APPID_BINDING_PREFIX}${gameId}`;
+}
+
+/** kv keys of the schema fetch clock (last success / last attempt) for a game. */
+function appidFetchClockKeys(gameId) {
+  return [`achievement_meta:${gameId}`, `achievement_attempt:${gameId}`];
+}
+
+/** Forget the old appid's fetch clock so refreshStale()/gate() treat the binding as unfetched. */
+function resetAppidFetchClock(db, gameId) {
+  for (const key of appidFetchClockKeys(gameId)) db.prepare("DELETE FROM kv WHERE key = ?").run(key);
+}
+
 /**
  * Explicit Steam appid binding for a game: achievement_appid kv → Steam meta → imported external
  * id → Steam store/community link. One resolver for the Goldberg card and the watcher.
  */
 function resolveBoundAppid(db, gameId) {
-  const kvRow = db.prepare("SELECT value FROM kv WHERE key = ?").get(`${APPID_BINDING_PREFIX}${gameId}`);
+  const kvRow = db.prepare("SELECT value FROM kv WHERE key = ?").get(appidBindingKey(gameId));
   if (kvRow && /^[0-9]+$/.test(String(kvRow.value || "").trim())) return String(kvRow.value).trim();
   const meta = getAchievementMeta(db, gameId);
   if (meta.provider === "steam" && /^[0-9]+$/.test(String(meta.sourceId || ""))) return String(meta.sourceId);
@@ -129,19 +143,21 @@ function readEmulatorOverride(db, gameId) {
 /** Save (or clear, when override is null/empty) a game's manual emulator override; returns the stored shape. */
 function writeEmulatorOverride(db, gameId, override, { homedir = os.homedir(), checkStatePath = true } = {}) {
   const key = `${EMULATOR_OVERRIDE_PREFIX}${gameId}`;
-  const bindingKey = `${APPID_BINDING_PREFIX}${gameId}`;
+  const bindingKey = appidBindingKey(gameId);
   const previous = readEmulatorOverride(db, gameId);
   const dropStaleBinding = () => {
     if (!previous || !previous.appid) return;
     const row = db.prepare("SELECT value FROM kv WHERE key = ?").get(bindingKey);
     if (row && String(row.value || "").trim() === previous.appid) db.prepare("DELETE FROM kv WHERE key = ?").run(bindingKey);
   };
-  if (!override || !override.emulator) {
+  if (override === null || override === undefined) {
     db.prepare("DELETE FROM kv WHERE key = ?").run(key);
     dropStaleBinding();
     return null;
   }
-  const emulator = String(override.emulator).toLowerCase();
+  if (typeof override !== "object" || Array.isArray(override)) throw new Error("Invalid emulator override payload.");
+  const emulator = String(override.emulator || "").trim().toLowerCase();
+  if (!emulator) throw new Error("Emulator family is required.");
   if (!isOverridableEmulator(emulator)) throw new Error("Unknown or unsupported emulator family.");
   const data = { emulator };
   const appid = String(override.appid || "").trim();
@@ -175,10 +191,7 @@ function writeEmulatorOverride(db, gameId, override, { homedir = os.homedir(), c
       data.appid
     );
     const changed = !previous || previous.appid !== data.appid;
-    if (changed) {
-      db.prepare("DELETE FROM kv WHERE key = ?").run(`achievement_meta:${gameId}`);
-      db.prepare("DELETE FROM kv WHERE key = ?").run(`achievement_attempt:${gameId}`);
-    }
+    if (changed) resetAppidFetchClock(db, gameId);
   } else {
     dropStaleBinding();
   }
@@ -1938,6 +1951,9 @@ module.exports = {
   readEmulatorOverride,
   writeEmulatorOverride,
   resolveBoundAppid,
+  appidBindingKey,
+  appidFetchClockKeys,
+  resetAppidFetchClock,
   EMULATORS,
   stateFiles,
   uplaySaveDirs,

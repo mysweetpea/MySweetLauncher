@@ -162,6 +162,9 @@ function switchGateFamily({ loaderActive = false, overrideEmulator = "", detecte
 
 /** Blocker refusing a switch for the effective family (see switchGateFamily), or null. */
 function switchRefusal(options = {}) {
+  if (options && ("emulatorId" in options || "loaderTarget" in options)) {
+    throw new Error("switchRefusal() takes { loaderActive, overrideEmulator, detectedEmulator }");
+  }
   return emulatorBlocker(switchGateFamily(options));
 }
 

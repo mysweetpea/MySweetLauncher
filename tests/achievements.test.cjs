@@ -808,6 +808,9 @@ test("achievements: emulator override round-trips through kv and validates its f
     assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "rune", statePath: path.join(root, "missing.ini") }), /State file not found/);
     assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "rune", statePath: root }), /not a file/);
     assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "rune", statePath: "relative/state.ini" }), /must be absolute/);
+    assert.throws(() => ach.writeEmulatorOverride(db, gid, {}), /Emulator family is required/);
+    assert.throws(() => ach.writeEmulatorOverride(db, gid, { appid: "123" }), /Emulator family is required/);
+    assert.throws(() => ach.writeEmulatorOverride(db, gid, []), /Invalid emulator override payload/);
     assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "not-a-family" }), /Unknown or unsupported/);
     assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "flt" }), /Unknown or unsupported/);
     assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "steam" }), /Unknown or unsupported/);

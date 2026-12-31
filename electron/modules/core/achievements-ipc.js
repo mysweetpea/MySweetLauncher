@@ -58,19 +58,24 @@ function kvDelete(key) {
 const schemaKv = { get: kvGet, set: kvSet, remove: kvDelete };
 
 function appidOverrideKey(gameId) {
-  return `achievement_appid:${gameId}`;
+  return ach.appidBindingKey(gameId);
 }
 
 /** Explicit appid binding (the "Link appid" flow and the Goldberg switch sharing one key). */
 function setAppidOverride(gameId, appid) {
-  const clean = String(appid);
+  const clean = String(appid).trim();
+  if (!/^[0-9]+$/.test(clean)) throw new Error("Steam appid must be a number");
   kvSet(appidOverrideKey(gameId), clean);
-  // same reset refresh(gameId, appid) does when the binding changes, so the schema gate and the
-  // auto-refresh clock follow the new appid instead of the old one
+  const db = msp.getDb();
+  // a stale appid pin would outrank the new binding in buildPlan()/resolveAppid()
+  const pinned = ach.readEmulatorOverride(db, gameId);
+  if (pinned && pinned.appid && pinned.appid !== clean) {
+    ach.writeEmulatorOverride(db, gameId, { emulator: pinned.emulator, statePath: pinned.statePath }, { checkStatePath: false });
+  }
+  // the schema gate and the auto-refresh clock must follow the new appid, not the old one
   const prev = schemaState.readSchemaState(schemaKv, gameId);
   if (!prev || String(prev.appid || "") !== clean) {
-    kvDelete(`achievement_meta:${gameId}`);
-    kvDelete(`achievement_attempt:${gameId}`);
+    ach.resetAppidFetchClock(db, gameId);
     schemaState.markPending(schemaKv, gameId, { appid: clean });
   }
 }
@@ -943,20 +948,13 @@ function resolveAppid(db, gameId) {
       break;
     }
   }
-  let appid = entry ? entry.appid : (emulatorOverride && emulatorOverride.appid) || override || "";
   const pinnedFamily = emulatorOverride ? emulatorOverride.emulator : "";
+  const boundAppid = ach.resolveBoundAppid(db, gameId);
+  let appid = entry ? entry.appid : (emulatorOverride && emulatorOverride.appid) || boundAppid;
   let emulator = entry ? entry.emulator : pinnedFamily;
-  if (!appid && metaAppid) {
-    appid = metaAppid;
-    emulator = pinnedFamily || "linked";
-  }
-  if (!appid && external) {
-    appid = external;
-    emulator = pinnedFamily || "steam";
-  }
-  if (!appid && linkAppid) {
-    appid = linkAppid;
-    emulator = pinnedFamily || "steam";
+  if (appid && !entry) {
+    if (metaAppid && appid === metaAppid) emulator = pinnedFamily || "linked";
+    else if ((external && appid === external) || (linkAppid && appid === linkAppid)) emulator = pinnedFamily || "steam";
   }
   // Classify where the appid came from: only explicit bindings may drive store metadata;
   // "detected" means the watcher read steam_appid.txt/ini out of the executable's folder.
@@ -1007,20 +1005,8 @@ async function refresh(gameId, appid) {
   }
   if (appid !== undefined && appid !== null && String(appid).trim() !== "") {
     const clean = String(appid).trim();
-    if (!/^[0-9]+$/.test(clean)) throw new Error("Steam appid must be a number");
-    const prevState = schemaState.readSchemaState(schemaKv, gameId);
     setAppidOverride(gameId, clean);
-    const emulatorOverride = ach.readEmulatorOverride(db, gameId);
-    if (emulatorOverride && emulatorOverride.appid && emulatorOverride.appid !== clean) {
-      // drop the conflicting appid pin but keep the family and state file (even if the file moved)
-      ach.writeEmulatorOverride(db, gameId, { emulator: emulatorOverride.emulator, statePath: emulatorOverride.statePath }, { checkStatePath: false });
-    }
     ach.setAchievementMeta(db, gameId, { provider: "steam", sourceId: clean, excluded: false });
-    if (!prevState || String(prevState.appid || "") !== clean) {
-      kvDelete(`achievement_meta:${gameId}`);
-      kvDelete(`achievement_attempt:${gameId}`);
-      schemaState.markPending(schemaKv, gameId, { appid: clean });
-    }
     planAt = 0; // rebuild plan with the override
   }
   const detail = gameDetail(gameId);

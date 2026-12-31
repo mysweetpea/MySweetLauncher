@@ -65,6 +65,7 @@ test("goldberg: preparePolicy reports blockers and the repair/finish modes", () 
   assert.equal(goldberg.switchRefusal({ overrideEmulator: "uplay_r2" }).code, "uplay");
   assert.equal(goldberg.switchRefusal({ detectedEmulator: "sovereign", loaderActive: true }), null);
   assert.equal(goldberg.switchRefusal({ detectedEmulator: "rune" }), null);
+  assert.throws(() => goldberg.switchRefusal({ emulatorId: "sovereign" }), /switchGateFamily/);
 
   const foreign = goldberg.preparePolicy({ payloadReady: true, appid: "1234", foreignBackup: true });
   assert.equal(foreign.canPrepare, false);
