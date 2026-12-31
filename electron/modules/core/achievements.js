@@ -207,8 +207,9 @@ function inferEmulatorSource(targetPath) {
         setFamily(detected.emulator);
         if (detected.appid) result.appid = detected.appid;
       }
-      if (!result.appid) result.appid = nearestNumericFolder(resolved);
       if (!result.emulator) setFamily(stateFamilyFromPath(`${norm}/`));
+      const steamKeyed = result.emulator !== "uplay_r1" && result.emulator !== "uplay_r2" && result.emulator !== "lumaplay";
+      if (!result.appid && steamKeyed) result.appid = nearestNumericFolder(resolved);
     }
     const stateFile = findStateCandidate(resolved);
     if (stateFile) result.statePath = stateFile;
@@ -253,6 +254,12 @@ function inferEmulatorSource(targetPath) {
     result.statePath = resolved;
     return result;
   }
+  if (base === "onlinefix.ini") {
+    const parsed = appidFromIni(parseIni(readText()));
+    setFamily("onlinefix");
+    result.appid = parsed && parsed.appid ? parsed.appid : "";
+    return result;
+  }
   if (EMU_CONFIG_LOWER.has(base)) {
     const parsed = appidFromIni(parseIni(readText()));
     setFamily(emulatorConfigFamily(base, parsed, readText()));
@@ -262,7 +269,8 @@ function inferEmulatorSource(targetPath) {
   const pathFamily = stateFamilyFromPath(norm);
   if (pathFamily) {
     setFamily(pathFamily);
-    result.appid = nearestNumericFolder(resolved);
+    // Uplay saves are keyed by the Ubisoft product id, not a Steam appid
+    if (pathFamily !== "uplay_r1" && pathFamily !== "uplay_r2") result.appid = nearestNumericFolder(resolved);
     if (/\.(json|ini)$/i.test(base)) result.statePath = resolved;
     return result;
   }
@@ -518,10 +526,6 @@ function markIniFamily(file, key, family, mark) {
   }
 }
 
-/**
- * Inspect one file entry inside a scanned directory and record any emulator marker it carries.
- * Shared by the breadth-first scan and the UE Steamworks probe (files in the same module folder).
- */
 /** Family for a shared emulator config file (hlm.ini → Hoodlum, OnlineFix RealAppId, steam_emu banner). */
 function emulatorConfigFamily(lower, parsed, text) {
   let family = "steam_emu";
@@ -531,6 +535,10 @@ function emulatorConfigFamily(lower, parsed, text) {
   return family;
 }
 
+/**
+ * Inspect one file entry inside a scanned directory and record any emulator marker it carries.
+ * Shared by the breadth-first scan and the UE Steamworks probe (files in the same module folder).
+ */
 function inspectEmulatorFile(full, lower, mark, ctx) {
   if (lower === "steam_appid.txt" && !ctx.weakAppid) {
     try {

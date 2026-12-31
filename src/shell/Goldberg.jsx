@@ -39,7 +39,7 @@ export function GoldBergCard({ gameId, onChanged }) {
       setStatus(s);
       setError("");
     } catch (e) {
-      if (gameIdRef.current === requested) setError(e.message || String(e));
+      if (gameIdRef.current === requested) setError(errText(e));
     }
   }, [gameId]);
 
@@ -141,11 +141,11 @@ export function GoldBergCard({ gameId, onChanged }) {
       if (family) found.push(family.label);
       if (inferred.appid) found.push(`app id ${inferred.appid}`);
       if (inferred.statePath) found.push("state file");
-      setOvMessage(
-        family
-          ? `Recognized ${found.join(", ")} from the selection — review and Save override.`
-          : `Selected${found.length ? ` (${found.join(", ")})` : ""}${res.path ? ` ${res.path}` : ""}. Pick the emulator family, then Save override.`
-      );
+      const hint = family
+        ? `Recognized ${found.join(", ")} from the selection`
+        : `Selected${found.length ? ` (${found.join(", ")})` : ""}${res.path ? ` ${res.path}` : ""}`;
+      const next = family || ovEmulator ? "review and Save override." : "Pick the emulator family, then Save override.";
+      setOvMessage(`${hint} — ${next}`);
     } catch (e) {
       if (gameIdRef.current === gameId) setOvError(errText(e));
     } finally {
@@ -191,7 +191,7 @@ export function GoldBergCard({ gameId, onChanged }) {
       if (r && r.status) setUplayInfo(r.status);
       else await loadUplay();
     } catch (e) {
-      setUplayError(e.message || String(e));
+      setUplayError(errText(e));
     } finally {
       setUplayBusy(false);
     }
@@ -224,7 +224,7 @@ export function GoldBergCard({ gameId, onChanged }) {
       await refresh();
       if (onChanged) onChanged();
     } catch (e) {
-      setError(e.message || String(e));
+      setError(errText(e));
     } finally {
       setBusy(false);
     }
@@ -251,7 +251,7 @@ export function GoldBergCard({ gameId, onChanged }) {
       await refresh();
       if (onChanged) onChanged();
     } catch (e) {
-      setError(e.message || String(e));
+      setError(errText(e));
     } finally {
       setRestoring(false);
     }
