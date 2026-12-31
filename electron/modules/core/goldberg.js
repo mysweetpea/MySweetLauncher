@@ -285,13 +285,22 @@ function detectGogBuild(appDir, exeDir, exeName = "") {
   }
   if (!found) return "";
   const base = String(exeName || "").replace(/\.exe$/i, "");
-  const candidates = dirs.map(dir => path.join(dir, "Galaxy.dll"));
+  const dllNames = new Set(["galaxy.dll", "galaxy64.dll"]);
+  const searchDirs = [...dirs];
   if (base) {
     for (const dir of dirs) {
-      candidates.push(path.join(dir, `${base}_Data`, "Plugins", "Galaxy.dll"));
+      searchDirs.push(path.join(dir, `${base}_Data`, "Plugins"));
+      searchDirs.push(path.join(dir, `${base}_Data`, "Plugins", "x86_64"));
     }
   }
-  return candidates.some(file => fs.existsSync(file)) ? "galaxy" : "offline";
+  const hasGalaxyDll = dir => {
+    try {
+      return fs.readdirSync(dir).some(name => dllNames.has(name.toLowerCase()));
+    } catch {
+      return false;
+    }
+  };
+  return searchDirs.some(hasGalaxyDll) ? "galaxy" : "offline";
 }
 
 /**
