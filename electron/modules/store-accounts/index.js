@@ -53,7 +53,7 @@ function createAccountManager({ vault, makeSession, authenticate, openExternal, 
         lastSync: new Date().toISOString(), cookies: store === "epic" ? [] : cookies,
         credential: result.credential || credential || null });
       if (Array.isArray(result.warnings) && result.warnings.length) {
-        errors.set(store, result.warnings.join("; "));
+        errors.set(store, `Warning: ${result.warnings.join("; ")}`);
       }
     } catch (error) {
       if (!controller.signal.aborted) errors.set(store, error.message);

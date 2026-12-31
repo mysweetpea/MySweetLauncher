@@ -16,8 +16,25 @@ globalThis.window = {
       state: async () => ({ success: true, data: { accounts: [{ store: "epic", connected: true }, { store: "gog", connected: true }] } }),
       refresh: async store => {
         calls.push(`refresh:${store}`);
+        if (store === "epic" && globalThis.__hangEpic) {
+          return new Promise((_, reject) => {
+            globalThis.__rejectEpic = reject;
+          });
+        }
         if (store === "gog" && globalThis.__failGog) return { success: false, error: "GOG session expired" };
-        return { success: true, data: { games: 1 } };
+        if (store === "epic" && globalThis.__warnEpic) {
+          return { success: true, data: { accounts: [{ store: "epic", error: "Warning: 1 Epic catalog lookup failed." }] } };
+        }
+        return { success: true, data: { accounts: [] } };
+      },
+      cancel: async store => {
+        calls.push(`cancel:${store}`);
+        if (store === "epic" && globalThis.__rejectEpic) {
+          const reject = globalThis.__rejectEpic;
+          globalThis.__rejectEpic = null;
+          reject(new Error("Account operation cancelled."));
+        }
+        return { success: true, data: {} };
       },
     },
     msp: {
@@ -46,8 +63,10 @@ test("auto refresh follows the local date and ignores the legacy UTC stamp", asy
   assert.match(store.get(stampKey) || "", /^\d{4}-\d{2}-\d{2}$/);
   const second = await mod.autoRefreshStoreAccounts({});
   assert.equal(second.refreshed, 0, "second start on the same local day skips");
+  calls.length = 0;
   const off = await mod.autoRefreshStoreAccounts({ mspStoreAutoRefresh: false });
   assert.equal(off.refreshed, 0);
+  assert.deepEqual(calls, ["import:"], "auto-refresh off still folds the vault once for restore");
 });
 
 test("manual refresh forces a network sync even when the daily stamp is set and reports per-store errors", async () => {
@@ -60,4 +79,39 @@ test("manual refresh forces a network sync even when the daily stamp is set and 
   assert.deepEqual(result.errors, ["gog: GOG session expired"]);
   assert.deepEqual(calls, ["refresh:epic", "refresh:gog", "import:"]);
   globalThis.__failGog = false;
+});
+
+test("aborting a manual refresh cancels the store jobs and skips the owned fold", async () => {
+  store.clear();
+  calls.length = 0;
+  globalThis.__hangEpic = true;
+  const controller = new AbortController();
+  const pending = mod.refreshConnectedStoreAccounts(controller.signal);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  controller.abort();
+  const result = await pending;
+  globalThis.__hangEpic = false;
+  assert.equal(result.aborted, true);
+  assert.equal(result.refreshed, 0);
+  assert.deepEqual(calls, ["refresh:epic", "cancel:epic", "cancel:gog"]);
+  assert.ok(!calls.includes("import:"), "no fold after abort");
+});
+
+test("store warnings and newly imported ids reach the caller and the new-marks store", async () => {
+  store.clear();
+  calls.length = 0;
+  globalThis.__warnEpic = true;
+  const result = await mod.refreshConnectedStoreAccounts();
+  globalThis.__warnEpic = false;
+  assert.ok(result.errors.some(line => line === "epic: Warning: 1 Epic catalog lookup failed."));
+  assert.equal(result.refreshed, 2);
+
+  const importApi = globalThis.window.electron.msp.storeAccountsImport;
+  const original = importApi.run;
+  importApi.run = async () => ({ success: true, data: { imported: 1, importedIds: ["g-new"], errors: [] } });
+  store.delete("msp:newMarks:v1");
+  await mod.importStoreOwned("");
+  importApi.run = original;
+  const marks = JSON.parse(store.get("msp:newMarks:v1") || "null");
+  assert.ok(marks && marks.games["g-new"], "imported games are marked new for the hub pill");
 });

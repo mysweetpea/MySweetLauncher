@@ -7,6 +7,7 @@
  * wishlist merges into the local mspWishlist setting.
  */
 import { LIBRARY_CHANGED_EVENT } from "./launchers.mjs";
+import { markNewGames } from "./newMarks.mjs";
 
 export const STORE_ACCOUNT_ROWS = [
   { store: "steam", label: "Steam" },
@@ -65,6 +66,10 @@ export async function importStoreOwned(store = "") {
   const api = window.electron?.msp?.storeAccountsImport;
   if (!api || typeof api.run !== "function") return null;
   const summary = unwrap(await api.run(store || ""), "Could not import the owned library");
+  // store-account additions get the hub's "N new" pill just like wizard / folder / launcher imports
+  if (summary && Array.isArray(summary.importedIds) && summary.importedIds.length) {
+    markNewGames(summary.importedIds);
+  }
   // playtime / wishlist change app state too — the library and Discover reload on this event
   if (storeOwnedChanged(summary)) {
     window.dispatchEvent(new Event(LIBRARY_CHANGED_EVENT));
@@ -149,7 +154,11 @@ export async function refreshConnectedStoreAccounts(signal) {
         break;
       }
       try {
-        unwrap(await api.refresh(account.store), "Could not refresh the store account");
+        const data = unwrap(await api.refresh(account.store), "Could not refresh the store account");
+        // partial Epic catalog failures come back as per-account warnings (not thrown)
+        for (const row of Array.isArray(data && data.accounts) ? data.accounts : []) {
+          if (row && row.store === account.store && row.error) errors.push(`${row.store}: ${row.error}`);
+        }
         refreshed++;
       } catch (error) {
         if (signal && signal.aborted) {
@@ -167,6 +176,7 @@ export async function refreshConnectedStoreAccounts(signal) {
   if (!aborted) {
     try {
       owned = await importStoreOwned("");
+      for (const line of owned && Array.isArray(owned.errors) ? owned.errors : []) errors.push(String(line));
     } catch (error) {
       errors.push((error && error.message) || String(error));
     }
@@ -179,7 +189,7 @@ export async function refreshConnectedStoreAccounts(signal) {
  * re-import its owned library. Returns { refreshed, errors } (0 refreshed = nothing to do).
  */
 export async function autoRefreshStoreAccounts(settings) {
-  if (settings && settings[STORE_AUTO_REFRESH_KEY] === false) return { refreshed: 0, errors: [] };
+  const enabled = !(settings && settings[STORE_AUTO_REFRESH_KEY] === false);
   const today = localDate();
   let last = "";
   try {
@@ -187,15 +197,26 @@ export async function autoRefreshStoreAccounts(settings) {
   } catch {
     // private mode / storage blocked — still refresh, just never stamp the date
   }
-  if (last === today) return { refreshed: 0, errors: [] };
-  const result = await refreshConnectedStoreAccounts();
-  // Offline start (nothing refreshed) retries on the next launch instead of waiting a day
-  if (result.refreshed > 0) {
-    try {
-      localStorage.setItem(AUTO_REFRESH_STAMP, today);
-    } catch {
-      // ignore
+  if (enabled && last !== today) {
+    const result = await refreshConnectedStoreAccounts();
+    // Offline start (nothing refreshed) retries on the next launch instead of waiting a day
+    if (result.refreshed > 0) {
+      try {
+        localStorage.setItem(AUTO_REFRESH_STAMP, today);
+      } catch {
+        // ignore
+      }
     }
+    return result;
   }
-  return result;
+  // already refreshed today (or auto-refresh off): still fold the cached vault once for restore
+  const errors = [];
+  let owned = null;
+  try {
+    owned = await importStoreOwned("");
+    for (const line of owned && Array.isArray(owned.errors) ? owned.errors : []) errors.push(String(line));
+  } catch (error) {
+    errors.push((error && error.message) || String(error));
+  }
+  return { refreshed: 0, errors, owned, aborted: false };
 }

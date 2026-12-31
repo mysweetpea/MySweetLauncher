@@ -208,6 +208,7 @@ export async function refreshLibrary(options = {}) {
       verified: null,
       launchers: {},
       stores: null,
+      storeAccounts: null,
       sized: 0,
       enriched: null,
       metadataPending: false,
@@ -237,6 +238,7 @@ async function runRefresh({
     verified: null,
     launchers: {},
     stores: null,
+    storeAccounts: null,
     sized: 0,
     enriched: null,
     metadataPending: false,
@@ -258,7 +260,7 @@ async function runRefresh({
     label: "Refreshing library",
     detail: "Scanning game launchers…",
     done: 0,
-    total: 4,
+    total: 5,
   });
   try {
     try {
@@ -279,13 +281,13 @@ async function runRefresh({
     // only exist in the vault after a network refresh), then fold the vault's owned library in
     // again so entries deleted from the library come back like Playnite's refresh.
     try {
-      integrationUpdate("library-refresh", { detail: "Refreshing store accounts…", done: 0 });
+      integrationUpdate("library-refresh", { detail: "Refreshing store accounts…", done: 1 });
       const synced = await withAbort(refreshConnectedStoreAccounts(signal), signal);
       if (synced === ABORTED || (synced && synced.aborted)) {
         result.aborted = true;
         return result;
       }
-      result.storeAccounts = synced ? { refreshed: synced.refreshed } : null;
+      result.storeAccounts = { refreshed: synced.refreshed };
       for (const line of synced && Array.isArray(synced.errors) ? synced.errors : []) {
         fail("store accounts", new Error(line));
       }
@@ -302,7 +304,7 @@ async function runRefresh({
       result.aborted = true;
       return result;
     }
-    integrationUpdate("library-refresh", { detail: "Checking installed games…", done: 1 });
+    integrationUpdate("library-refresh", { detail: "Checking installed games…", done: 2 });
     if (lib && typeof lib.verifyInstall === "function") {
       try {
         const verified = await withAbort(lib.verifyInstall(), signal);
@@ -320,7 +322,7 @@ async function runRefresh({
       result.aborted = true;
       return result;
     }
-    integrationUpdate("library-refresh", { detail: "Measuring game sizes…", done: 2 });
+    integrationUpdate("library-refresh", { detail: "Measuring game sizes…", done: 3 });
     if (lib && typeof lib.measureSizes === "function") {
       try {
         const sized = await withAbort(lib.measureSizes({ force: true }), signal);
@@ -338,7 +340,7 @@ async function runRefresh({
       result.aborted = true;
       return result;
     }
-    integrationUpdate("library-refresh", { detail: "Refreshing metadata and artwork…", done: 3 });
+    integrationUpdate("library-refresh", { detail: "Refreshing metadata and artwork…", done: 4 });
     try {
       let enriched = await withAbort(metadataPass({ onChange }), signal);
       if (enriched === ABORTED) {
@@ -406,7 +408,7 @@ async function runRefresh({
     } else if (result.metadataPending) {
       detail = "Library refreshed; metadata is still running";
     }
-    integrationUpdate("library-refresh", { detail, done: 4 });
+    integrationUpdate("library-refresh", { detail, done: 5 });
     return result;
   } finally {
     integrationEnd("library-refresh");

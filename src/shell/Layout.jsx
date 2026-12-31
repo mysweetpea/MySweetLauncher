@@ -24,7 +24,7 @@ import {
   syncGameLaunchers,
   trackBackgroundWork,
 } from "./launchers.mjs";
-import { autoRefreshStoreAccounts, importStoreOwned } from "./storeAccounts.mjs";
+import { autoRefreshStoreAccounts } from "./storeAccounts.mjs";
 import { ENRICH_BATCH_LIMIT, auditSteamLinks, runMetadataEnrichment } from "./enrich.mjs";
 import { subscribeIntegration } from "./integration.mjs";
 import { PluginRuntime } from "./Plugins.jsx";
@@ -230,12 +230,10 @@ export default function Layout() {
         // Connected store accounts: re-fold the vault's owned library on every start (local, no
         // network) so a deleted entry that the account still owns comes back — Playnite re-imports
         // on library update the same way. Once a day this also re-fetches the account itself.
-        const startupStoreWork = importStoreOwned("")
-          .then(result => {
-            surfaceProblems("Store library restore failed", result && result.errors);
-            return autoRefreshStoreAccounts(settings);
-          })
-          .then(result => surfaceProblems("Daily store refresh failed", result && result.errors))
+        // one startup pass: refresh connected accounts when today's refresh has not run yet,
+        // otherwise just fold the cached vault (restores deleted owned entries); both fold once
+        const startupStoreWork = autoRefreshStoreAccounts(settings)
+          .then(result => surfaceProblems("Store accounts sync failed", result && result.errors))
           .catch(error => {
             if (!disposed) setLibraryNotice(`Store accounts sync failed — ${(error && error.message) || String(error)}`);
           });

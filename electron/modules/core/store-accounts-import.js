@@ -123,6 +123,7 @@ async function importFromAccounts({ db, library, importer, accounts, options, se
     achievementsUnlocked: 0,
     wishlistAdded: 0,
     wishlist: null,
+    importedIds: [],
     errors: [],
   };
   const detect = detectInstalled || (store => installedExternalIds(store, importer));
@@ -192,6 +193,7 @@ async function importFromAccounts({ db, library, importer, accounts, options, se
       summary.linked += Number(result.linked) || 0;
       summary.existing += Number(result.existing) || 0;
       summary.achievementsUnlocked += Number(result.achievementsUnlocked) || 0;
+      if (Array.isArray(result.importedIds)) summary.importedIds.push(...result.importedIds);
     }
     if (options.wishlist && account.store === "steam" && (account.wishlist || []).length) {
       const merged = mergeWishlist(account.wishlist, settings);

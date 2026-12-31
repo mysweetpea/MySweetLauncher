@@ -57,6 +57,7 @@ test("owned games import into their Store category with installed / not-installe
     detectInstalled: store => (store === "steam" ? new Set(["620"]) : new Set()),
   });
   assert.equal(summary.imported, 4);
+  assert.equal(summary.importedIds.length, 4, "imported ids ride the summary for the new-game marks");
   assert.equal(summary.errors.length, 0);
 
   const portal = library.listGames(db).find(game => game.name === "Portal 2");

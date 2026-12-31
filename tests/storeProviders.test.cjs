@@ -34,6 +34,7 @@ test("epic sync fetches catalog metadata with bounded concurrency, caches titles
   }));
   let active = 0;
   let maxActive = 0;
+  const attempts = new Map();
   const { session, calls } = epicSession(records, async url => {
     active++;
     maxActive = Math.max(maxActive, active);
@@ -41,27 +42,32 @@ test("epic sync fetches catalog metadata with bounded concurrency, caches titles
     active--;
     const id = new URL(url).searchParams.get("id");
     assert.ok(!url.includes("includeDLCDetails"), "lightweight catalog request");
-    if (id === "cat7") return new Response("nope", { status: 500 });
+    const count = (attempts.get(id) || 0) + 1;
+    attempts.set(id, count);
+    // cat7: one transient 500 then succeeds; cat8: persistent 500 → previous entry + warning
+    if (id === "cat7" && count === 1) return new Response("nope", { status: 500 });
+    if (id === "cat8") return new Response("nope", { status: 500 });
     return new Response(
       JSON.stringify({ [id]: { title: `Game ${id}`, categories: [{ path: "games" }], mainGameItem: null } }),
       { status: 200 }
     );
   });
   const token = { accessToken: "t", refreshToken: "r", expiresAt: Date.now() + 3600_000, accountId: "acct", displayName: "Me" };
-  const previous = [{ store: "epic", id: "ns7:cat7:App7", name: "Known Seven" }];
+  const previous = [{ store: "epic", id: "ns8:cat8:App8", name: "Known Eight" }];
   const first = await prov.syncLibrary("epic", session, token, undefined, async () => {}, previous);
   assert.equal(first.games.length, 40, "previous entry kept for the one failed lookup");
-  assert.ok(first.games.some(g => g.name === "Known Seven"));
-  assert.equal(first.warnings.length, 1);
+  assert.ok(first.games.some(g => g.name === "Known Eight"));
+  assert.ok(first.games.some(g => g.name === "Game cat7"), "transient 500 retried and succeeded");
+  assert.equal(first.warnings.length, 1, "only the persistent failure warns");
   assert.ok(maxActive > 1 && maxActive <= 6, `bounded concurrency (saw ${maxActive})`);
   const catalogFirst = calls.filter(u => u.includes("catalog-public-service")).length;
-  assert.equal(catalogFirst, 40);
+  assert.equal(catalogFirst, 43, "38 others + 2 for cat7 + 3 attempts for cat8");
   // no DLC details in request URL
   assert.ok(calls.every(u => !u.includes("includeDLCDetails")));
 
-  // second sync: all catalog lookups come from the in-memory cache (only cat7 retried)
+  // second sync: successes come from the in-memory cache (only the uncached persistent failure retries)
   const second = await prov.syncLibrary("epic", session, token, undefined, async () => {}, previous);
   assert.equal(second.games.length, 40);
   const catalogSecond = calls.filter(u => u.includes("catalog-public-service")).length - catalogFirst;
-  assert.equal(catalogSecond, 1, "only the previously failed catalog id is re-fetched");
+  assert.equal(catalogSecond, 3, "only the uncached failed id is re-fetched (3 attempts)");
 });
