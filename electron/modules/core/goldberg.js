@@ -154,6 +154,11 @@ function emulatorBlocker(emulatorId) {
   return Object.prototype.hasOwnProperty.call(EMULATOR_BLOCKERS, emulatorId) ? EMULATOR_BLOCKERS[emulatorId] : null;
 }
 
+/** Blocker refusing a switch for the detected family; an existing loader target only repairs its appid. */
+function switchRefusal({ loaderTarget = false, emulatorId = "" } = {}) {
+  return loaderTarget ? null : emulatorBlocker(emulatorId);
+}
+
 /**
  * What the emulator card may offer for a game: "install" (nothing trackable), "finish-tenoke",
  * "repair" (Goldberg loader with the wrong AppId in its ini) or "already". Blockers carry the
@@ -788,6 +793,7 @@ function loaderInstalled(gameDir) {
 
 module.exports = {
   emulatorBlocker,
+  switchRefusal,
   LOADER,
   PAYLOAD_FILES,
   BACKUP_DIR,

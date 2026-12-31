@@ -121,8 +121,9 @@ function normalizeSteamUri(raw) {
 /**
  * Resolve a launch config's working dir and executable the way buildLaunchPlan does
  * (expandHome → resolve against homedir). With requireExePath the result is only a real file path:
- * shell command lines (command runner) are skipped and a bare file name needs a working dir —
- * never the home folder.
+ * shell command lines (command runner) are skipped and a bare file name needs a working dir — it
+ * never resolves against the home folder. A relative path that carries a directory part still
+ * resolves against the home folder, like buildLaunchPlan.
  */
 function resolveLaunchDirs(config = {}, { homedir = os.homedir(), requireExePath = false } = {}) {
   const workInput = expandHome(String(config.workingDir || config.installDir || ""), homedir);
@@ -131,7 +132,7 @@ function resolveLaunchDirs(config = {}, { homedir = os.homedir(), requireExePath
   let exePath = "";
   if (exeRaw) {
     const hasDir = /[\\/]/.test(exeRaw);
-    const resolvable = !requireExePath || ((hasDir || /\.exe$/i.test(exeRaw)) && (workDir || hasDir) && config.runner !== "command");
+    const resolvable = !requireExePath || ((workDir || hasDir) && config.runner !== "command");
     if (resolvable) exePath = path.resolve(workDir || homedir, exeRaw);
   }
   return { workDir, exePath, exeDir: exePath ? path.dirname(exePath) : "" };

@@ -8,6 +8,29 @@ const { openDatabase } = require("../electron/modules/core/msp-db.js");
 const library = require("../electron/modules/core/library.js");
 const launch = require("../electron/modules/core/launch.js");
 
+test("launch: resolveLaunchDirs resolves work dir and exe, strict mode skips commands and bare names", () => {
+  const home = "/home/player";
+  const plain = launch.resolveLaunchDirs({ executable: "~/Games/Game.exe", workingDir: "~/Games" }, { homedir: home });
+  assert.deepEqual(plain, { workDir: "/home/player/Games", exePath: "/home/player/Games/Game.exe", exeDir: "/home/player/Games" });
+  // installDir fills in when workingDir is empty; a relative exe resolves against it
+  const viaInstall = launch.resolveLaunchDirs({ executable: "bin/run.sh", installDir: "/opt/game" }, { homedir: home, requireExePath: true });
+  assert.equal(viaInstall.exePath, "/opt/game/bin/run.sh");
+  assert.equal(viaInstall.exeDir, "/opt/game/bin");
+  // strict mode: a bare file name needs a working dir and never falls back to the home folder
+  assert.equal(launch.resolveLaunchDirs({ executable: "Game.exe" }, { homedir: home, requireExePath: true }).exePath, "");
+  assert.equal(launch.resolveLaunchDirs({ executable: "Game.exe" }, { homedir: home }).exePath, "/home/player/Game.exe");
+  assert.equal(
+    launch.resolveLaunchDirs({ executable: "Game.exe", workingDir: "/games/x" }, { homedir: home, requireExePath: true }).exePath,
+    "/games/x/Game.exe"
+  );
+  // strict mode: a command-runner shell line is never a path
+  assert.equal(
+    launch.resolveLaunchDirs({ executable: "xdg-open", workingDir: "/games/x", runner: "command" }, { homedir: home, requireExePath: true }).exePath,
+    ""
+  );
+  assert.equal(launch.resolveLaunchDirs({}, { homedir: home }).exePath, "");
+});
+
 function tmpDir(t, prefix) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

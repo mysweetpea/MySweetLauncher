@@ -55,6 +55,12 @@ test("goldberg: preparePolicy reports blockers and the repair/finish modes", () 
   const onlinefix = goldberg.preparePolicy({ payloadReady: true, appid: "1234", emulatorId: "onlinefix" });
   assert.equal(onlinefix.canPrepare, false);
   assert.deepEqual(onlinefix.blockers.map(item => item.code), ["onlinefix"]);
+  // the prepare() guard: refuse a fresh switch over a tracking emulator, allow appid repair on a loader target
+  assert.equal(goldberg.switchRefusal({ emulatorId: "sovereign" }).code, "sovereign");
+  assert.equal(goldberg.switchRefusal({ emulatorId: "onlinefix" }).code, "onlinefix");
+  assert.equal(goldberg.switchRefusal({ emulatorId: "uplay_r2" }).code, "uplay");
+  assert.equal(goldberg.switchRefusal({ emulatorId: "sovereign", loaderTarget: true }), null);
+  assert.equal(goldberg.switchRefusal({ emulatorId: "rune" }), null);
 
   const foreign = goldberg.preparePolicy({ payloadReady: true, appid: "1234", foreignBackup: true });
   assert.equal(foreign.canPrepare, false);
