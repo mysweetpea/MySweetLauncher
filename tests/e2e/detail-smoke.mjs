@@ -470,24 +470,28 @@ async function main() {
   await page.waitForSelector('[data-testid="gb-override"]', { timeout: 8000 });
   assert.match(await text('[data-testid="gb-override"]'), /Emulator override/);
   const stateBefore = await text('[data-testid="goldberg-state"]');
-  await pickSelect(page, "gb-override-select", "RUNE");
-  await page.locator('[data-testid="gb-override-save"]').click();
-  await page.waitForFunction(
-    () => /Active · RUNE/.test(document.querySelector('[data-testid="goldberg-state"]')?.textContent || ""),
-    null,
-    { timeout: 8000 }
-  );
-  const storedOverride = await page.evaluate(id => window.electron.msp.goldberg.status(id).then(s => s.override), hk.id);
-  assert.equal(storedOverride?.emulator, "rune", "pinned override persists through the main process");
-  await pickSelect(page, "gb-override-select", "Auto (detected)");
-  await page.locator('[data-testid="gb-override-save"]').click();
-  await page.waitForFunction(
-    expected => (document.querySelector('[data-testid="goldberg-state"]')?.textContent || "").includes(expected),
-    stateBefore,
-    { timeout: 8000 }
-  );
-  const clearedOverride = await page.evaluate(id => window.electron.msp.goldberg.status(id).then(s => s.override), hk.id);
-  assert.equal(clearedOverride, null, "clearing the override persists");
+  const overrideOf = id => page.evaluate(gid => window.electron.msp.goldberg.status(gid).then(s => s.override), id);
+  try {
+    await pickSelect(page, "gb-override-select", "RUNE");
+    await page.locator('[data-testid="gb-override-save"]').click();
+    await page.waitForFunction(
+      () => /Active · RUNE/.test(document.querySelector('[data-testid="goldberg-state"]')?.textContent || ""),
+      null,
+      { timeout: 8000 }
+    );
+    assert.equal((await overrideOf(hk.id))?.emulator, "rune", "pinned override persists through the main process");
+    await pickSelect(page, "gb-override-select", "Auto (detected)");
+    await page.locator('[data-testid="gb-override-save"]').click();
+    await page.waitForFunction(
+      expected => (document.querySelector('[data-testid="goldberg-state"]')?.textContent || "").includes(expected),
+      stateBefore,
+      { timeout: 8000 }
+    );
+    assert.equal(await overrideOf(hk.id), null, "clearing the override persists");
+  } finally {
+    // never leave the fixture pinned if an assertion above fails
+    await page.evaluate(id => window.electron.msp.goldberg.setOverride(id, null), hk.id);
+  }
   await page.waitForFunction(() => /appid 367520/.test(document.querySelector('[data-testid="ach-count"]')?.textContent || ""), null, { timeout: 8000 });
 
   // regression: Select filters inside the detail pane must not bubble a click-outside into the

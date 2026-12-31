@@ -132,7 +132,7 @@ function awaitingOfficialSchema(db, entry) {
     if (meta && meta.excluded) return false;
     const decision = schemaState.gate(schemaKv, {
       gameId: entry.gameId,
-      appid: entry.appid || entry.expectedAppid,
+      appid: entry.appid,
       hasOfficialSchema: hasSteamSchema(db, entry.gameId),
       envDisabled: autoRefreshEnvDisabled(),
       metaAt: kvGet(`achievement_meta:${entry.gameId}`) || "",
@@ -1001,6 +1001,10 @@ async function refresh(gameId, appid) {
     if (!/^[0-9]+$/.test(clean)) throw new Error("Steam appid must be a number");
     const prevState = schemaState.readSchemaState(schemaKv, gameId);
     kvSet(appidOverrideKey(gameId), clean);
+    const emulatorOverride = ach.readEmulatorOverride(db, gameId);
+    if (emulatorOverride && emulatorOverride.appid && emulatorOverride.appid !== clean) {
+      ach.writeEmulatorOverride(db, gameId, { emulator: emulatorOverride.emulator, statePath: emulatorOverride.statePath });
+    }
     ach.setAchievementMeta(db, gameId, { provider: "steam", sourceId: clean, excluded: false });
     if (!prevState || String(prevState.appid || "") !== clean) {
       kvDelete(`achievement_meta:${gameId}`);

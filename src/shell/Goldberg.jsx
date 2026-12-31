@@ -33,6 +33,11 @@ export function GoldBergCard({ gameId, onChanged }) {
   }, [gameId]);
 
   useEffect(() => {
+    // a new gameId: drop the previous game's status/form so nothing is saved against the wrong game
+    setStatus(null);
+    setOvEmulator("");
+    setOvAppid("");
+    setOvPath("");
     refresh();
   }, [refresh]);
 
@@ -78,7 +83,7 @@ export function GoldBergCard({ gameId, onChanged }) {
       setOvMessage(payload ? "Override saved — the watcher re-reads this game." : "Override cleared — back to automatic detection.");
       if (onChanged) onChanged();
     } catch (e) {
-      setOvError(e.message || String(e));
+      if (gameIdRef.current === gameId) setOvError(e.message || String(e));
     } finally {
       setOvBusy(false);
     }
@@ -256,6 +261,9 @@ export function GoldBergCard({ gameId, onChanged }) {
     </>
   );
   const emulatorFamilies = (status.emulatorFamilies || []).filter(item => item && item.id);
+  let ovButtonLabel = "Clear override";
+  if (ovBusy) ovButtonLabel = "Saving…";
+  else if (ovEmulator) ovButtonLabel = "Save override";
   const overrideBox =
     emulatorFamilies.length ? (
       <div className="gb-override" data-testid="gb-override">
@@ -272,7 +280,8 @@ export function GoldBergCard({ gameId, onChanged }) {
             onChange={event => {
               const value = event.target.value;
               setOvEmulator(value);
-              if (!value) {
+              // appid/state file are family-specific — clear them when the family changes
+              if (value !== ovEmulator) {
                 setOvAppid("");
                 setOvPath("");
               }
@@ -317,7 +326,7 @@ export function GoldBergCard({ gameId, onChanged }) {
             disabled={ovBusy || (!ovEmulator && !status.override)}
             onClick={saveOverride}
           >
-            {ovBusy ? "Saving…" : ovEmulator ? "Save override" : "Clear override"}
+            {ovButtonLabel}
           </button>
         </div>
       </div>

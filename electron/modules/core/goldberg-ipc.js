@@ -12,6 +12,10 @@ const achievements = require("./achievements");
 const uplay = require("./uplay");
 const { activeOwnPrefixRoot } = require("./prefixPaths");
 
+function kickWatcher() {
+    kickWatcher();
+}
+
 function readFileSafe(file) {
   try {
     return fs.readFileSync(file, "utf8");
@@ -114,7 +118,7 @@ function status(_event, gameId) {
   const active = Boolean(emulator && emulator.supported);
   const expectedAppid = steamAppidFor(db, game, t.exeDir);
   const detectedAppid = emulator && emulator.appid ? String(emulator.appid) : detected && detected.appid ? String(detected.appid) : "";
-  const appidMismatch = !(override && override.appid) && Boolean(expectedAppid && detectedAppid && expectedAppid !== detectedAppid);
+  const appidMismatch = Boolean(expectedAppid && detectedAppid && expectedAppid !== detectedAppid);
   const emulatorFamilies = achievements.emulatorFamilyOptions();
   // the switch gate follows the effective family (same inputs prepare() passes to switchGateFamily)
   const gateFamily = goldberg.switchGateFamily({
@@ -190,7 +194,7 @@ function prepare(_event, gameId) {
   const loaderTarget = path.basename(t.cfg.executable) === goldberg.LOADER;
   const overrideNow = achievements.readEmulatorOverride(db, gameId);
   const gateFamily = goldberg.switchGateFamily({
-    loaderActive: loaderTarget,
+    loaderActive: loaderTarget && goldberg.tenokeSwapped(t.exeDir),
     overrideEmulator: overrideNow && overrideNow.emulator,
     detectedEmulator: detectedNow && detectedNow.emulator,
   });
@@ -216,11 +220,7 @@ function prepare(_event, gameId) {
         );
       }
       goldberg.setLoaderAppId(t.exeDir, expectedAppid);
-      try {
-        require("./achievements-ipc").tick({ force: true });
-      } catch {
-        // watcher picks the ini change up on its next plan rebuild
-      }
+        kickWatcher();
       return {
         ok: true,
         repaired: true,
@@ -301,6 +301,8 @@ function prepare(_event, gameId) {
       },
     }, { automatic: true, overrideFields: ["launchConfig"] });
     goldberg.discardRollback(result.rollback);
+    // a pinned family/state file would shadow the Goldberg config installed above
+    if (overrideNow && overrideNow.emulator !== "goldberg") achievements.writeEmulatorOverride(db, gameId, null);
   } catch (error) {
     // Undo the exact files prepare touched (even when an older backup existed), then drop a backup
     // manifest created by this run so the folder matches the untouched launch config again.
@@ -372,11 +374,7 @@ function restore(_event, gameId) {
     if (prev.workingDir !== undefined && prev.workingDir !== null) next.workingDir = prev.workingDir;
   }
   library.updateGame(db, gameId, { launchConfig: next }, { automatic: true, overrideFields: ["launchConfig"] });
-  try {
-    require("./achievements-ipc").tick({ force: true });
-  } catch {
-    // watcher not running — plan rebuilds within 60 s
-  }
+    kickWatcher();
   return { ok: true, restored: result.restored, removed: result.removed, message: "Original emulator files restored." };
 }
 
@@ -403,11 +401,7 @@ function uplayStatus(_event, gameId) {
 function uplayEnable(_event, gameId) {
   const { gameDir, definitions } = uplayTarget(gameId);
   const result = uplay.enable({ gameDir, definitions });
-  try {
-    require("./achievements-ipc").tick({ force: true });
-  } catch {
-    // watcher not running — the plan rebuilds within 60 s
-  }
+    kickWatcher();
   return { ...result, status: uplay.status({ gameDir, definitions }) };
 }
 
@@ -416,12 +410,11 @@ function setOverride(_event, gameId, override) {
   const db = msp.getDb();
   const game = library.getGame(db, gameId);
   if (!game) throw new Error("Game not found");
-  achievements.writeEmulatorOverride(db, gameId, override);
-  try {
-    require("./achievements-ipc").tick({ force: true });
-  } catch {
-    // watcher not running — the plan rebuilds within 60 s
+  if (override !== null && override !== undefined && typeof override !== "object") {
+    throw new Error("Invalid emulator override payload.");
   }
+  achievements.writeEmulatorOverride(db, gameId, override || null);
+    kickWatcher();
   return status(null, gameId);
 }
 

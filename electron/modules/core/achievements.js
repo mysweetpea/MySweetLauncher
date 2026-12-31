@@ -120,6 +120,7 @@ function writeEmulatorOverride(db, gameId, override, { homedir = os.homedir() } 
   const rawPath = typeof override.statePath === "string" ? override.statePath.trim() : "";
   if (rawPath) {
     const expanded = rawPath.startsWith("~/") ? path.join(homedir, rawPath.slice(2)) : rawPath;
+    if (!path.isAbsolute(expanded)) throw new Error("State file path must be absolute (or start with ~/).");
     const statePath = path.resolve(expanded);
     let stat = null;
     try {
@@ -127,7 +128,8 @@ function writeEmulatorOverride(db, gameId, override, { homedir = os.homedir() } 
     } catch {
       stat = null;
     }
-    if (!stat || !stat.isFile()) throw new Error(`State file not found: ${statePath}`);
+    if (!stat) throw new Error(`State file not found: ${statePath}`);
+    if (!stat.isFile()) throw new Error(`State path is not a file: ${statePath}`);
     data.statePath = statePath;
   }
   db.prepare(
@@ -401,7 +403,10 @@ function probeUeSteamworks(appDir, mark, ctx) {
           hasSteamApi || entries.some(entry => entry.isFile() && /^steam_api(64)?\.(rne|v38)$/i.test(entry.name));
         if (hasSteamModule) {
           for (const entry of entries) {
-            if (entry.isFile()) inspectEmulatorFile(path.join(archDir, entry.name), entry.name.toLowerCase(), markHit, ctx);
+            // steam_appid.txt is a Valve dev file, not an emulator marker — skip it here so a plain
+            // Steam install doesn't turn into "Unknown emulator" with a blocking appid mismatch
+            if (!entry.isFile() || entry.name.toLowerCase() === "steam_appid.txt") continue;
+            inspectEmulatorFile(path.join(archDir, entry.name), entry.name.toLowerCase(), markHit, ctx);
           }
         }
       }
