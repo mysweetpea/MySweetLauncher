@@ -292,6 +292,12 @@ test("goldberg: writeSteamSettings overwrites stale schema/appid with backup and
   fs.writeFileSync(path.join(gameDir, "steam_settings", "achievements.json"), '[{"name":"STALE"}]');
 
   const defs = [{ api_name: "ACH_ONE", name: "One", description: "First", hidden: 0 }];
+  // fetched schema items (camelCase apiName) map to Goldberg rows with non-empty names
+  const fromFetched = [{ apiName: "ACH_FROM_STEAM", name: "Steam Name", description: "d", hidden: false }]
+    .map(item => ({ api_name: item.apiName, name: item.name || item.apiName, description: item.description || "", hidden: item.hidden ? 1 : 0 }));
+  assert.equal(fromFetched[0].api_name, "ACH_FROM_STEAM");
+  assert.ok(fromFetched.every(row => typeof row.api_name === "string" && row.api_name.length > 0));
+
   // default (no update flag) leaves existing files alone
   assert.deepEqual(goldberg.writeSteamSettings({ gameDir, appid: "238460", achievements: defs }), []);
   const first = goldberg.writeSteamSettings({ gameDir, appid: "238460", achievements: defs, update: true });

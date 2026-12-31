@@ -364,9 +364,10 @@ async function prepare(_event, gameId) {
     achievements.upsertDefinitions(db, gameId, parsed.achievements, "steam");
     schemaState.recordSuccess(dbKv(db), gameId, { appid: String(appid), empty: false });
     try { require("./achievements-ipc").invalidatePlan(); } catch { /* watcher not running */ }
+    // parseSteamSchemaHtml items are camelCase ({ apiName, name, description, hidden })
     goldbergDefs = parsed.achievements.map(item => ({
-      api_name: item.api_name,
-      name: item.name || item.api_name,
+      api_name: item.apiName,
+      name: item.name || item.apiName,
       description: item.description || "",
       hidden: item.hidden ? 1 : 0,
     }));
@@ -374,6 +375,11 @@ async function prepare(_event, gameId) {
     goldbergDefs = db
       .prepare("SELECT api_name, name, description, hidden FROM achievements WHERE game_id = ? AND origin = 'steam' ORDER BY sort_order, id")
       .all(gameId);
+    if (!goldbergDefs.length) {
+      throw new Error(
+        `No cached Steam achievement definitions for appid ${appid} — refresh its Steam achievements first. Nothing was changed in the game folder.`
+      );
+    }
   }
   // network fetch above could have taken seconds while the user launched the game: recheck before writing
   if (gameRunning(t.exeDir)) {
