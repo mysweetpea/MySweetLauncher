@@ -660,7 +660,7 @@ async function main() {
       fs.rmSync(ueOuter, { recursive: true, force: true });
     }
 
-    // GDK Game Pass IPC refusal (Palworld class): card says Game Pass (GDK) build, switch refused in backend too
+    // GDK Game Pass (Palworld class): card shows Game Pass (GDK) title with no switch, backend prepare refuses too
     const gdkDir = path.join(workDir, "gdk-pal");
     const gdkBin = path.join(gdkDir, "Pal", "Binaries", "WinGDK");
     fs.mkdirSync(gdkBin, { recursive: true });
@@ -683,6 +683,20 @@ async function main() {
       assert.equal(gdkSt.blockedFromSwitch, true);
       assert.equal(gdkSt.canPrepare, false);
 
+      // navigate from hk detail back to library and open GDK fixture's Achievements tab
+      if (await page.locator('[data-testid="pnd-back"]').count()) await page.locator('[data-testid="pnd-back"]').click();
+      await page.waitForSelector('[data-testid="pnl-search"]', { timeout: 8000 });
+      await page.locator('[data-testid="pnl-search"]').fill("GDK Palworld Fixture");
+      await page.waitForSelector(`[data-testid="pnl-tile-${gdkId}"]`, { timeout: 8000 });
+      await page.locator(`[data-testid="pnl-tile-${gdkId}"]`).click();
+      await page.waitForSelector('[data-testid="pnd-tab-achievements"]', { timeout: 10000 });
+      await page.locator('[data-testid="pnd-tab-achievements"]').click();
+      await page.waitForSelector('[data-testid="gd-ach-panel"] [data-testid="goldberg-card"]', { timeout: 8000 });
+      assert.match(await text('[data-testid="goldberg-card"] h2'), /Game Pass \(GDK\) build/, "card title labels GDK Game Pass build");
+      assert.match(await text('[data-testid="goldberg-state"]'), /Not active/);
+      assert.match(await text('[data-testid="goldberg-blocker"]'), /Xbox Game Pass/);
+      assert.equal(await page.locator('[data-testid="goldberg-prepare"]').count(), 0, "GDK card offers no Goldberg switch button");
+
       let gdkRejected = null;
       try {
         await page.evaluate(id => window.electron.msp.goldberg.prepare(id), gdkId);
@@ -695,7 +709,7 @@ async function main() {
 
     } finally {
       try {
-        await app.evaluate(({ app }, { id }) => {
+        const hkNameNow = await app.evaluate(({ app }, { id, hkId }) => {
           const path = process.getBuiltinModule("path");
           const root = path.basename(app.getAppPath()) === "electron" ? path.dirname(app.getAppPath()) : app.getAppPath();
           const req = process.getBuiltinModule("module").createRequire(path.join(root, "package.json"));
@@ -703,7 +717,19 @@ async function main() {
           const msp = reqCore("msp.js");
           reqCore("library.js").deleteGame(msp.getDb(), id);
           msp.getDb().prepare("DELETE FROM kv WHERE key LIKE ?").run(`%${id}%`);
-        }, { id: gdkId });
+          const hkRow = reqCore("library.js").getGame(msp.getDb(), hkId);
+          return (hkRow && hkRow.name) || "";
+        }, { id: gdkId, hkId: hk.id });
+        fs.rmSync(gdkDir, { recursive: true, force: true });
+        // return UI to hk's detail on Achievements tab (search hk's current name so windowed grid renders it)
+        if (await page.locator('[data-testid="pnd-back"]').count()) await page.locator('[data-testid="pnd-back"]').click();
+        await page.waitForSelector('[data-testid="pnl-search"]', { timeout: 8000 });
+        await page.locator('[data-testid="pnl-search"]').fill(hkNameNow || "");
+        await page.waitForSelector(`[data-testid="pnl-tile-${hk.id}"]`, { timeout: 8000 });
+        await page.locator(`[data-testid="pnl-tile-${hk.id}"]`).click();
+        await page.waitForSelector('[data-testid="pnd-tab-achievements"]', { timeout: 10000 });
+        await page.locator('[data-testid="pnd-tab-achievements"]').click();
+        await page.waitForSelector('[data-testid="gd-ach-panel"] [data-testid="goldberg-card"]', { timeout: 8000 });
       } catch (cleanupErr) {
         console.warn("gdk fixture cleanup warning:", cleanupErr && cleanupErr.message);
       }

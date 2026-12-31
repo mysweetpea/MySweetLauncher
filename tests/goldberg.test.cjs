@@ -670,6 +670,18 @@ test("goldberg GDK online-fix Game Pass build: detected as GDK (not Steam online
     fs.writeFileSync(path.join(steamDir, "OnlineFix.ini"), "[Main]\nRealAppId=1623730\nAppId=1623730\n");
     assert.equal(goldberg.isGDKOnlineFixBuild(path.join(dir, "SteamGame"), steamDir), false);
 
+    // lowercase filenames, quoted ProductId, lowercase microsoftgame.config (non-WinGDK folder path)
+    const lcBin = path.join(dir, "lower-app", "Binaries", "CustomArch");
+    fs.mkdirSync(lcBin, { recursive: true });
+    fs.writeFileSync(path.join(dir, "lower-app", "microsoftgame.config"), "<Game/>");
+    fs.writeFileSync(path.join(lcBin, "onlinefix64.dll"), "MZ");
+    fs.writeFileSync(path.join(lcBin, "onlinefix.ini"), '[Main]\nProductId="9NKV34XDW014"\n');
+    assert.equal(goldberg.isGDKOnlineFixBuild(path.join(dir, "lower-app"), lcBin), true);
+
+    // quoted numeric RealAppId must still exclude from GDK detection
+    fs.writeFileSync(path.join(lcBin, "onlinefix.ini"), '[Main]\nProductId="9NKV34XDW014"\nRealAppId="1623730"\n');
+    assert.equal(goldberg.isGDKOnlineFixBuild(path.join(dir, "lower-app"), lcBin), false);
+
     // switch policy refuses fresh GDK switch, blocks UI, and emits clear blocker
     const blocks = goldberg.switchBlockers({ gdkOnlineFix: true });
     assert.equal(blocks.length, 1);

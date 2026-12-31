@@ -382,28 +382,42 @@ function detectGogBuild(appDir, exeDir, exeName = "") {
  */
 function isGDKOnlineFixBuild(appDir, exeDir) {
   if (!exeDir) return false;
+  const findCI = (dir, lowerName) => {
+    try {
+      const hit = fs.readdirSync(dir).find(n => n.toLowerCase() === lowerName);
+      return hit ? path.join(dir, hit) : "";
+    } catch {
+      return "";
+    }
+  };
   let ini = "";
-  try {
-    ini = fs.readFileSync(path.join(exeDir, "OnlineFix.ini"), "utf8");
-  } catch {
-    return false;
+  for (const dir of [...new Set([exeDir, appDir].filter(Boolean))]) {
+    const iniPath = findCI(dir, "onlinefix.ini");
+    if (iniPath && findCI(dir, "onlinefix64.dll")) {
+      try {
+        ini = fs.readFileSync(iniPath, "utf8");
+      } catch {
+        ini = "";
+      }
+      if (ini) break;
+    }
   }
-  if (!ini || !fs.existsSync(path.join(exeDir, "OnlineFix64.dll"))) return false;
-  if (/^\s*(?:RealAppId|AppId)\s*=\s*\d+/im.test(ini)) return false;
-  const pid = (/^\s*ProductId\s*=\s*([A-Za-z0-9]{10,16})\s*$/im.exec(ini) || [])[1] || "";
+  if (!ini) return false;
+  if (/^\s*(?:RealAppId|AppId)\s*=\s*["']?\d+["']?\s*$/im.test(ini)) return false;
+  const pid = (/^\s*ProductId\s*=\s*["']?([A-Za-z0-9]{10,16})["']?\s*$/im.exec(ini) || [])[1] || "";
   if (!pid || !/[A-Za-z]/.test(pid)) return false;
 
   const inWinGDK = path.resolve(exeDir).split(/[\\/]/).some(seg => seg.toLowerCase() === "wingdk");
   if (inWinGDK) return true;
   let cur = path.resolve(exeDir);
   for (let i = 0; i < 5; i++) {
-    if (fs.existsSync(path.join(cur, "MicrosoftGame.config"))) return true;
+    if (findCI(cur, "microsoftgame.config")) return true;
     const parent = path.dirname(cur);
     if (parent === cur) break;
     cur = parent;
   }
   const root = appDir ? path.resolve(appDir) : "";
-  return Boolean(root && fs.existsSync(path.join(root, "MicrosoftGame.config")));
+  return Boolean(root && findCI(root, "microsoftgame.config"));
 }
 
 /**
