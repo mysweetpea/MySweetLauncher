@@ -184,6 +184,7 @@ function status(_event, gameId) {
   const foreignBackup = Boolean(manifest && !backup);
   const standaloneApi = standaloneManifest && backup;
   const noSteamAchievements = noSteamAchievementsOnSteam(db, gameId, expectedAppid, usingLoader);
+  const gdkOnlineFix = goldberg.isGDKOnlineFixBuild(t.appDir || t.exeDir, t.exeDir);
   const policy = goldberg.preparePolicy({
     payloadReady: payload.ready,
     appid: expectedAppid,
@@ -196,6 +197,7 @@ function status(_event, gameId) {
     active,
     emulatorLabel: emulator ? emulator.label : "",
     noSteamAchievements,
+    gdkOnlineFix,
   });
   const loaderTargetCfg = goldberg.isLoaderName(path.basename(String(t.cfg.executable || "")));
   const steamInstallDir = goldberg.resolveStandaloneSteamApiDir(path.join(t.exeDir, t.exeName));
@@ -205,6 +207,7 @@ function status(_event, gameId) {
     !tenokePending &&
     policy.mode === "install" &&
     !standaloneApi &&
+    !gdkOnlineFix &&
     (goldberg.needsStandaloneSteamApi(t.exeDir, path.join(t.exeDir, t.exeName)) ||
       (steamInstallDir !== t.exeDir &&
         fs.existsSync(path.join(steamInstallDir, goldberg.steamApiFileForExe(path.join(t.exeDir, t.exeName))))));
@@ -227,6 +230,7 @@ function status(_event, gameId) {
     emulatorFamilies,
     blockedFromSwitch,
     noSteamAchievements,
+    gdkOnlineFix,
     installed: goldberg.loaderInstalled(t.exeDir),
     usingLoader,
     standaloneApi,
@@ -303,6 +307,7 @@ async function prepare(_event, gameId) {
     emulatorLabel: effectiveInfo ? effectiveInfo.label : "",
     noSteamAchievements: noSteamAchievementsOnSteam(db, gameId, expectedForGate, usingLoaderNow),
     standaloneApi: standaloneNow,
+    gdkOnlineFix: goldberg.isGDKOnlineFixBuild(t.appDir || t.exeDir, t.exeDir),
   });
   if (switchBlocks.length) throw new Error(switchBlocks[0].message);
   if (gameRunning(t.exeDir)) {

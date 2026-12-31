@@ -364,3 +364,10 @@ Consequences for the Goldberg switch on these builds:
 - Tests: `tests/schemaState.test.cjs` (pending → ready/empty, failure backoff/fallback, appid
   reset, env bypass, legacy meta, ready-schema failure); unit 1104 / 1103 pass / 1 skipped;
   achievements-smoke PASS.
+
+
+### Game Pass (WinGDK) OnlineFix builds (Palworld) — not a Steam crack
+
+Game Pass builds (`.../Binaries/WinGDK/<Game>-WinGDK-Shipping.exe`, `MicrosoftGame.config`, `appxmanifest.xml`) cracked by online-fix.me's GDK patch carry an `OnlineFix.ini` with a Microsoft Store `ProductId` (12-char alphanumeric, e.g. Palworld `9NKV34XDW014`) rather than Steam's numeric `RealAppId`, plus `OnlineFix64.dll` and `dlllist.txt`. `detectEmulator` returns `null` deliberately (our `onlinefix` family requires numeric `RealAppId` and reads `Documents/OnlineFix/<SteamAppId>/Stats/Achievements.ini`, which this GDK crack never writes). Game binaries are WinGDK/Game Pass builds using `OnlineSubsystemGDK` / `XblAchievements` (`xsapi.dll`) and/or `EOS_Achievements` — zero Steamworks achievement calls (`OnlineSubsystemSteam` and `steam_api64` absent from Palworld's exe), so Goldberg switching cannot produce Steam achievements on this binary.
+
+`goldberg.isGDKOnlineFixBuild(appDir, exeDir)` detects that pattern and `switchBlockers` emits `gdk-onlinefix-build` (honored by `preparePolicy.canPrepare`, card blocker note with no switch button and card title `Game Pass (GDK) build`, and backend `prepare` refusal). Tracking Steam achievements for the same title requires its Steam `Win64` build.

@@ -307,8 +307,16 @@ function switchBlockers({
   emulatorLabel = "",
   noSteamAchievements = false,
   standaloneApi = false,
+  gdkOnlineFix = false,
 } = {}) {
   const blockers = [];
+  if (gdkOnlineFix && !usingLoader && !standaloneApi) {
+    blockers.push({
+      code: "gdk-onlinefix-build",
+      message:
+        "This is the Xbox Game Pass (WinGDK) build with online-fix.me's multiplayer crack. Its achievements use Xbox Live (and EOS) rather than Steamworks, and this crack writes no Steam achievement files, so a Steam emulator like Goldberg cannot record them on this copy. A Steam Win64 build of the game is needed to track its Steam achievements.",
+    });
+  }
   if (noSteamAchievements && !usingLoader && !standaloneApi) {
     blockers.push({
       code: "no-steam-achievements",
@@ -367,6 +375,38 @@ function detectGogBuild(appDir, exeDir, exeName = "") {
 }
 
 /**
+ * Xbox Game Pass (WinGDK) build cracked with online-fix.me's GDK multiplayer patch:
+ * OnlineFix.ini carries a Microsoft Store ProductId (12-char alphanumeric like 9NKV34XDW014) instead
+ * of Steam's numeric RealAppId, plus OnlineFix64.dll + WinGDK exe folder / MicrosoftGame.config.
+ * This crack hooks GDK/Xbox Live & EOS for multiplayer, not Steamworks achievements.
+ */
+function isGDKOnlineFixBuild(appDir, exeDir) {
+  if (!exeDir) return false;
+  let ini = "";
+  try {
+    ini = fs.readFileSync(path.join(exeDir, "OnlineFix.ini"), "utf8");
+  } catch {
+    return false;
+  }
+  if (!ini || !fs.existsSync(path.join(exeDir, "OnlineFix64.dll"))) return false;
+  if (/^\s*(?:RealAppId|AppId)\s*=\s*\d+/im.test(ini)) return false;
+  const pid = (/^\s*ProductId\s*=\s*([A-Za-z0-9]{10,16})\s*$/im.exec(ini) || [])[1] || "";
+  if (!pid || !/[A-Za-z]/.test(pid)) return false;
+
+  const inWinGDK = path.resolve(exeDir).split(/[\\/]/).some(seg => seg.toLowerCase() === "wingdk");
+  if (inWinGDK) return true;
+  let cur = path.resolve(exeDir);
+  for (let i = 0; i < 5; i++) {
+    if (fs.existsSync(path.join(cur, "MicrosoftGame.config"))) return true;
+    const parent = path.dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+  const root = appDir ? path.resolve(appDir) : "";
+  return Boolean(root && fs.existsSync(path.join(root, "MicrosoftGame.config")));
+}
+
+/**
  * What the emulator card may offer for a game: "install" (nothing trackable), "finish-tenoke",
  * "repair" (Goldberg loader with the wrong AppId in its ini) or "already". Blockers carry the
  * reason the switch cannot run yet (payload missing, no Steam appid, Ubisoft or SOVEREIGN emulator).
@@ -383,6 +423,7 @@ function preparePolicy({
   active = false,
   emulatorLabel = "",
   noSteamAchievements = false,
+  gdkOnlineFix = false,
 } = {}) {
   const blockers = [];
   let mode = "install";
@@ -405,6 +446,7 @@ function preparePolicy({
     emulatorLabel,
     noSteamAchievements: mode === "repair" || mode === "already" ? false : noSteamAchievements,
     standaloneApi,
+    gdkOnlineFix,
   });
   blockers.push(...gateBlockers);
   if (!payloadReady && mode !== "repair" && mode !== "already") {
@@ -1242,6 +1284,7 @@ module.exports = {
   writeSteamSettings,
   steamApiFileForExe,
   needsStandaloneSteamApi,
+  isGDKOnlineFixBuild,
   resolveStandaloneSteamApiDir,
   steamApiPayloadDir,
   manifestTargetDir,

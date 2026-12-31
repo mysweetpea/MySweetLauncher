@@ -648,3 +648,37 @@ test("goldberg legacy top-level filesDir manifest compatibility (manifestTargetD
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test("goldberg GDK online-fix Game Pass build: detected as GDK (not Steam onlinefix) and switch refused", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-gb-gdk-"));
+  try {
+    const wingdk = path.join(dir, "Game", "Binaries", "WinGDK");
+    fs.mkdirSync(wingdk, { recursive: true });
+    fs.writeFileSync(path.join(dir, "Game", "MicrosoftGame.config"), "<Game/>");
+    fs.writeFileSync(path.join(wingdk, "Game-WinGDK-Shipping.exe"), "MZ");
+    fs.writeFileSync(path.join(wingdk, "OnlineFix64.dll"), "MZ-onlinefix");
+    fs.writeFileSync(path.join(wingdk, "OnlineFix.ini"), "[Main]\nProductId=9NKV34XDW014\n\n[Hashes]\n0=abcdef\n");
+    fs.writeFileSync(path.join(wingdk, "dlllist.txt"), "OnlineFix64.dll\n");
+
+    assert.equal(goldberg.isGDKOnlineFixBuild(path.join(dir, "Game"), wingdk), true);
+
+    // Steam OnlineFix (numeric RealAppId in Binaries/Win64) is NOT a GDK crack
+    const steamDir = path.join(dir, "SteamGame", "Binaries", "Win64");
+    fs.mkdirSync(steamDir, { recursive: true });
+    fs.writeFileSync(path.join(steamDir, "OnlineFix64.dll"), "MZ");
+    fs.writeFileSync(path.join(steamDir, "OnlineFix.ini"), "[Main]\nRealAppId=1623730\nAppId=1623730\n");
+    assert.equal(goldberg.isGDKOnlineFixBuild(path.join(dir, "SteamGame"), steamDir), false);
+
+    // switch policy refuses fresh GDK switch, blocks UI, and emits clear blocker
+    const blocks = goldberg.switchBlockers({ gdkOnlineFix: true });
+    assert.equal(blocks.length, 1);
+    assert.equal(blocks[0].code, "gdk-onlinefix-build");
+    assert.ok(/Xbox Game Pass/.test(blocks[0].message));
+    const pol = goldberg.preparePolicy({ payloadReady: true, appid: "1623730", gdkOnlineFix: true });
+    assert.equal(pol.canPrepare, false);
+    assert.ok(pol.switchBlockers.some(b => b.code === "gdk-onlinefix-build"));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -277,7 +277,9 @@ export function GoldBergCard({ gameId, onChanged }) {
   const ubisoftEmu = Boolean(
     uplayR2 || (status.emulator && (status.emulator.id === "uplay_r1" || status.emulator.id === "uplay_orbit"))
   );
-  const cardTitle = ubisoftEmu ? "Ubisoft Connect emulator" : "Steam emulator";
+  let cardTitle = "Steam emulator";
+  if (ubisoftEmu) cardTitle = "Ubisoft Connect emulator";
+  else if (status.gdkOnlineFix && !active) cardTitle = "Game Pass (GDK) build";
   const appidNote = emulator && emulator.appid ? ` (appid ${emulator.appid})` : "";
   const blockers = (status.blockers || []).filter(
     b =>

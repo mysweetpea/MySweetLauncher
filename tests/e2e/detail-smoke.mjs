@@ -660,6 +660,56 @@ async function main() {
       fs.rmSync(ueOuter, { recursive: true, force: true });
     }
 
+    // GDK Game Pass IPC refusal (Palworld class): card says Game Pass (GDK) build, switch refused in backend too
+    const gdkDir = path.join(workDir, "gdk-pal");
+    const gdkBin = path.join(gdkDir, "Pal", "Binaries", "WinGDK");
+    fs.mkdirSync(gdkBin, { recursive: true });
+    fs.writeFileSync(path.join(gdkDir, "MicrosoftGame.config"), "<Game/>");
+    fs.writeFileSync(path.join(gdkBin, "Palworld-WinGDK-Shipping.exe"), Buffer.alloc(512));
+    fs.writeFileSync(path.join(gdkBin, "OnlineFix64.dll"), "MZ");
+    fs.writeFileSync(path.join(gdkBin, "OnlineFix.ini"), "[Main]\nProductId=9NKV34XDW014\n");
+    const gdkGame = await page.evaluate(({ dir, exe }) =>
+      window.electron.msp.library.create({
+        name: "GDK Palworld Fixture",
+        installDir: dir,
+        links: [{ kind: "store", url: "https://store.steampowered.com/app/1623730", label: "Steam" }],
+        launchConfig: { runner: "proton", executable: exe, args: "", workingDir: dir, env: {} },
+      }), { dir: gdkDir, exe: path.join(gdkBin, "Palworld-WinGDK-Shipping.exe") });
+    const gdkId = gdkGame.id || gdkGame.gameId || gdkGame;
+    try {
+      const gdkSt = await page.evaluate(id => window.electron.msp.goldberg.status(id), gdkId);
+      assert.equal(gdkSt.gdkOnlineFix, true);
+      assert.equal(gdkSt.active, false);
+      assert.equal(gdkSt.blockedFromSwitch, true);
+      assert.equal(gdkSt.canPrepare, false);
+
+      let gdkRejected = null;
+      try {
+        await page.evaluate(id => window.electron.msp.goldberg.prepare(id), gdkId);
+      } catch (err) {
+        gdkRejected = String(err && (err.message || err));
+      }
+      assert.ok(gdkRejected && /Game Pass/.test(gdkRejected), `prepare refused GDK build: ${gdkRejected}`);
+      assert.equal(fs.existsSync(path.join(gdkBin, "steam_api64.dll")), false, "no Goldberg DLL written");
+      assert.equal(fs.existsSync(path.join(gdkBin, "_msp-goldberg-backup")), false, "no backup manifest created on refused GDK switch");
+
+    } finally {
+      try {
+        await app.evaluate(({ app }, { id }) => {
+          const path = process.getBuiltinModule("path");
+          const root = path.basename(app.getAppPath()) === "electron" ? path.dirname(app.getAppPath()) : app.getAppPath();
+          const req = process.getBuiltinModule("module").createRequire(path.join(root, "package.json"));
+          const reqCore = name => req(path.join(root, "electron", "modules", "core", name));
+          const msp = reqCore("msp.js");
+          reqCore("library.js").deleteGame(msp.getDb(), id);
+          msp.getDb().prepare("DELETE FROM kv WHERE key LIKE ?").run(`%${id}%`);
+        }, { id: gdkId });
+      } catch (cleanupErr) {
+        console.warn("gdk fixture cleanup warning:", cleanupErr && cleanupErr.message);
+      }
+      fs.rmSync(gdkDir, { recursive: true, force: true });
+    }
+
     // uplay_orbit (Far Cry 4 class): named Ubisoft card, no switch, manual checklist jump
     const orbitIni = path.join(hkInstallDir, "orbit_api.ini");
     fs.writeFileSync(orbitIni, "[Orbit]\nGameId = 420\n[Settings]\nUserName = Tester\n");
