@@ -285,6 +285,38 @@ function detectEmulator(appDir) {
       }
     }
   }
+  // UE games (Steamworks module) keep the emulator config under Engine/Binaries/ThirdParty/Steamworks/
+  // <version>/Win64/steam_settings — too deep for the BFS (depth 4) and often outside the exe dir
+  // (exe sits in <Game>/Binaries/Win64, the Engine tree is a sibling at the game root).
+  if (!found.goldbergSettings) {
+    const roots = [appDir];
+    let up = appDir;
+    for (let i = 0; i < 3; i += 1) {
+      const parent = path.dirname(up);
+      if (!parent || parent === up) break;
+      roots.push(parent);
+      up = parent;
+    }
+    for (const base of roots) {
+      const sw = path.join(base, "Engine", "Binaries", "ThirdParty", "Steamworks");
+      for (const ver of safeReaddir(sw)) {
+        if (!ver.isDirectory()) continue;
+        for (const arch of safeReaddir(path.join(sw, ver.name))) {
+          if (!arch.isDirectory() || arch.name.toLowerCase() !== "win64") continue;
+          const settings = path.join(sw, ver.name, arch.name, "steam_settings");
+          if (!fs.existsSync(settings)) continue;
+          let id = "";
+          try {
+            id = fs.readFileSync(path.join(settings, "steam_appid.txt"), "utf8").trim();
+          } catch {
+            // steam_settings without steam_appid.txt — still a Goldberg layout
+          }
+          mark("goldbergSettings", /^[0-9]+$/.test(id) && id !== SPACEWAR_APPID ? id : "", "goldberg");
+        }
+      }
+      if (found.goldbergSettings) break;
+    }
+  }
   const order = [
     ["onlinefix", "onlinefix"],
     ["goldbergLoader", "goldberg"],

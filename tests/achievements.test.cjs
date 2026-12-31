@@ -757,3 +757,20 @@ test("achievements: mergeSteamLocal skips the upsert when the local state is alr
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("achievements: detectEmulator finds the UE Steamworks steam_settings from the game root or the exe dir", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-ue-"));
+  try {
+    const game = path.join(root, "Mafia The Old Country");
+    const exeDir = path.join(game, "MafiaTheOldCountry", "Binaries", "Win64");
+    const sw = path.join(game, "Engine", "Binaries", "ThirdParty", "Steamworks", "Steamv157", "Win64");
+    fs.mkdirSync(exeDir, { recursive: true });
+    fs.mkdirSync(path.join(sw, "steam_settings"), { recursive: true });
+    fs.writeFileSync(path.join(sw, "steam_settings", "steam_appid.txt"), "1941540\n");
+    fs.writeFileSync(path.join(exeDir, "MafiaTheOldCountry.exe"), "MZ");
+    assert.deepEqual(ach.detectEmulator(game), { appid: "1941540", emulator: "goldberg" });
+    assert.deepEqual(ach.detectEmulator(exeDir), { appid: "1941540", emulator: "goldberg" });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
