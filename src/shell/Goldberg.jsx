@@ -22,14 +22,21 @@ export function GoldBergCard({ gameId, onChanged }) {
   const [ovError, setOvError] = useState("");
   const formLocked = ovBusy || busy || restoring;
 
+  const gameIdRef = useRef(gameId);
+  useEffect(() => {
+    gameIdRef.current = gameId;
+  }, [gameId]);
+
   const refresh = useCallback(async () => {
     if (!api()) return;
+    const requested = gameId;
     try {
-      const s = await api().status(gameId);
+      const s = await api().status(requested);
+      if (gameIdRef.current !== requested) return; // a different game was opened meanwhile
       setStatus(s);
       setError("");
     } catch (e) {
-      setError(e.message || String(e));
+      if (gameIdRef.current === requested) setError(e.message || String(e));
     }
   }, [gameId]);
 
@@ -52,10 +59,6 @@ export function GoldBergCard({ gameId, onChanged }) {
     setOvPath(status?.override?.statePath || "");
   }, [gameId, savedOverrideKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const gameIdRef = useRef(gameId);
-  useEffect(() => {
-    gameIdRef.current = gameId;
-  }, [gameId]);
   const editOverride = apply => {
     apply();
     setOvMessage("");
@@ -78,7 +81,7 @@ export function GoldBergCard({ gameId, onChanged }) {
     setOvMessage("");
     try {
       let payload = explicitPayload;
-      if (fromForm) payload = ovEmulator ? { emulator: ovEmulator, appid, statePath: ovPath } : null;
+      if (fromForm) payload = ovEmulator ? { emulator: ovEmulator, appid, statePath: ovPath.trim() } : null;
       const next = await api().setOverride(gameId, payload);
       if (gameIdRef.current !== gameId) return; // a different game was opened while the IPC ran
       if (next && next.ready !== undefined) setStatus(next);
@@ -283,50 +286,50 @@ export function GoldBergCard({ gameId, onChanged }) {
   const overrideFields = (
     <>
       <div className="gb-override-row">
-          <Select
-            value={ovEmulator}
-            disabled={formLocked}
-            data-testid="gb-override-select"
-            aria-label="Emulator family"
-            onChange={event => {
-              const value = event.target.value;
-              editOverride(() => {
-                setOvEmulator(value);
-                // appid/state file are family-specific — clear them when the family changes
-                if (value !== ovEmulator) {
-                  setOvAppid("");
-                  setOvPath("");
-                }
-              });
-            }}
-          >
-            <option value="">Auto (detected)</option>
-            {emulatorFamilies.map(item => (
-              <option key={item.id} value={item.id}>
-                {item.label}
-              </option>
-            ))}
-          </Select>
-          <input
-            type="text"
-            inputMode="numeric"
-            placeholder="App id (optional)"
-            aria-label="App id override"
-            data-testid="gb-override-appid"
-            value={ovAppid}
-            disabled={formLocked || !ovEmulator}
-            onChange={event => editOverride(() => setOvAppid(event.target.value))}
-          />
-        </div>
+        <Select
+          value={ovEmulator}
+          disabled={formLocked}
+          data-testid="gb-override-select"
+          aria-label="Emulator family"
+          onChange={event => {
+            const value = event.target.value;
+            editOverride(() => {
+              setOvEmulator(value);
+              // appid/state file are family-specific — clear them when the family changes
+              if (value !== ovEmulator) {
+                setOvAppid("");
+                setOvPath("");
+              }
+            });
+          }}
+        >
+          <option value="">Auto (detected)</option>
+          {emulatorFamilies.map(item => (
+            <option key={item.id} value={item.id}>
+              {item.label}
+            </option>
+          ))}
+        </Select>
         <input
           type="text"
-          placeholder="State file path (optional)"
-          aria-label="Emulator state file path"
-          data-testid="gb-override-path"
-          value={ovPath}
+          inputMode="numeric"
+          placeholder="App id (optional)"
+          aria-label="App id override"
+          data-testid="gb-override-appid"
+          value={ovAppid}
           disabled={formLocked || !ovEmulator}
-          onChange={event => editOverride(() => setOvPath(event.target.value))}
+          onChange={event => editOverride(() => setOvAppid(event.target.value))}
         />
+      </div>
+      <input
+        type="text"
+        placeholder="State file path (optional)"
+        aria-label="Emulator state file path"
+        data-testid="gb-override-path"
+        value={ovPath}
+        disabled={formLocked || !ovEmulator}
+        onChange={event => editOverride(() => setOvPath(event.target.value))}
+      />
     </>
   );
   const overrideSaveButton = (

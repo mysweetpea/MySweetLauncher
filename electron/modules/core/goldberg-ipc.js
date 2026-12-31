@@ -111,7 +111,7 @@ function status(_event, gameId) {
   if (override) {
     emulator = {
       ...achievements.emulatorInfo(override.emulator),
-      appid: override.appid || expectedAppid || (detected && detected.appid ? detected.appid : ""),
+      appid: expectedAppid,
     };
   } else if (usingLoader) {
     emulator = { ...achievements.emulatorInfo("goldberg"), appid: detected && detected.appid ? detected.appid : "" };
@@ -327,8 +327,14 @@ function prepare(_event, gameId) {
   // any pinned family/state file would shadow the Goldberg config just installed; safe to fail.
   // A pinned appid that made this install correct becomes the standard appid binding first.
   if (overrideNow) {
+    if (overrideNow.appid) {
+      try {
+        require("./achievements-ipc").setAppidOverride(gameId, overrideNow.appid);
+      } catch {
+        // best effort — the pinned appid still wins via the override until it is cleared
+      }
+    }
     try {
-      if (overrideNow.appid) require("./achievements-ipc").setAppidOverride(gameId, overrideNow.appid);
       achievements.writeEmulatorOverride(db, gameId, null);
     } catch {
       // leave it — the user can clear it from the card
@@ -423,12 +429,14 @@ async function setOverride(_event, gameId, override) {
   }
   const saved = achievements.writeEmulatorOverride(db, gameId, override || null);
   if (saved && saved.appid) {
-    // rebuild the plan first so refresh() resolves the pinned appid, then fetch its schema now
-    // (otherwise the watcher defers state parsing for the 5 minute fallback window). refresh()
-    // ends with its own forced tick, so the trailing kick only covers the failure path.
+    // drop the cached plan first so resolveAppid() resolves the pinned appid (a forced tick can be
+    // skipped while a scan is running), then fetch its schema now — otherwise the watcher defers
+    // state parsing for the 5 minute fallback window. refresh() ends with its own forced tick.
+    const watcher = require("./achievements-ipc");
+    watcher.invalidatePlan();
     kickWatcher();
     try {
-      await require("./achievements-ipc").refresh(gameId);
+      await watcher.refresh(gameId);
       return status(null, gameId);
     } catch {
       // offline or no schema — the watcher falls back on its own

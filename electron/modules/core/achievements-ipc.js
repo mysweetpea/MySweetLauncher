@@ -1270,7 +1270,13 @@ function registerHandlers() {
   app.on("will-quit", stopWatcher);
 }
 
+/** Drop the cached watcher plan so resolveAppid()/gameDetail() rebuild it with fresh kv state. */
+function invalidatePlan() {
+  planAt = 0;
+}
+
 module.exports = {
+  invalidatePlan,
   registerHandlers,
   tick,
   state,
