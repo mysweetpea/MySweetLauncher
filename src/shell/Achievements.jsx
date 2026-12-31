@@ -1,7 +1,7 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { ArrowDown, ArrowUp, Bell, Check, ChevronDown, ChevronRight, Download, ExternalLink, Eye, EyeOff, Image as ImageIcon, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Trash2, Trophy, Upload, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Bell, Check, ChevronDown, Download, ExternalLink, Eye, EyeOff, Image as ImageIcon, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Trash2, Trophy, Upload, X } from "lucide-react";
 import Select from "./Select.jsx";
 import SteamMatchDialog from "./SteamMatch.jsx";
 import { GameIcon } from "./GameIcon.jsx";
@@ -906,6 +906,9 @@ function modalForm(item) {
 function AchievementModal({ initial, saving, error, onSave, onClose }) {
   const editing = Boolean(initial);
   const [form, setForm] = useState(() => modalForm(initial));
+  let footHint = "Added to this game only";
+  if (!form.name.trim()) footHint = "Enter a name to save";
+  else if (editing) footHint = "Applies to this game only";
   const [tierTouched, setTierTouched] = useState(false);
   const nameRef = useRef(null);
 
@@ -1077,7 +1080,7 @@ function AchievementModal({ initial, saving, error, onSave, onClose }) {
             </p>
           )}
           <footer className="modal-foot ach-modal-foot">
-            <span className="ach-modal-foot-hint">{!form.name.trim() ? "Enter a name to save" : editing ? "Applies to this game only" : "Added to this game only"}</span>
+            <span className="ach-modal-foot-hint">{footHint}</span>
             <span className="ach-modal-foot-btns">
               <button type="button" className="btn" onClick={onClose}>
                 Cancel
@@ -1116,6 +1119,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
   const [manageOpen, setManageOpen] = useState(false);
   const [managePos, setManagePos] = useState({ x: 0, y: 0 });
   const manageBtnRef = useRef(null);
+  const manageMenuRef = useRef(null);
   const filtersRef = useRef(null);
   const [segInd, setSegInd] = useState({ x: 0, w: 0, ready: false });
   const [badShots, setBadShots] = useState({});
@@ -1185,12 +1189,13 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
   useEffect(() => {
     if (!manageOpen) return undefined;
     const onPointer = event => {
-      if (event.target.closest?.(".ach-manage-menu")) return;
+      const menuNode = manageMenuRef.current;
+      if (menuNode && menuNode.contains(event.target)) return;
       if (manageBtnRef.current && manageBtnRef.current.contains(event.target)) return;
       setManageOpen(false);
     };
     const onKey = event => {
-      const menuEl = document.querySelector('[data-testid="ach-manage-menu"]');
+      const menuEl = manageMenuRef.current;
       if (!menuEl) return;
       if (event.key === "Escape") {
         event.stopPropagation();
@@ -1198,24 +1203,30 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
         if (manageBtnRef.current) manageBtnRef.current.focus();
         return;
       }
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (event.key === "Tab") {
+        setManageOpen(false);
+        return;
+      }
+      const focusInMenu = menuEl.contains(document.activeElement) || document.activeElement === manageBtnRef.current;
+      if ((event.key === "ArrowDown" || event.key === "ArrowUp") && focusInMenu) {
         const opts = Array.from(menuEl.querySelectorAll("button:not(:disabled)"));
         if (!opts.length) return;
         event.preventDefault();
         event.stopPropagation();
         const idx = opts.indexOf(document.activeElement);
-        const next = event.key === "ArrowDown"
-          ? (idx + 1) % opts.length
-          : (idx <= 0 ? opts.length - 1 : idx - 1);
+        let next = 0;
+        if (event.key === "ArrowDown") next = (idx + 1) % opts.length;
+        else next = idx <= 0 ? opts.length - 1 : idx - 1;
         opts[next].focus();
       }
     };
     const onScroll = event => {
-      if (event.target && event.target.closest && event.target.closest(".ach-manage-menu")) return;
+      const menuNode = manageMenuRef.current;
+      if (menuNode && event.target && menuNode.contains(event.target)) return;
       setManageOpen(false);
     };
     const raf = requestAnimationFrame(() => {
-      const first = document.querySelector('[data-testid="ach-manage-menu"] button:not(:disabled)');
+      const first = manageMenuRef.current?.querySelector("button:not(:disabled)");
       if (first) first.focus();
     });
     window.addEventListener("pointerdown", onPointer, true);
@@ -1890,7 +1901,17 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
       )}
       {manageOpen &&
         createPortal(
-          <div className="ach-menu gd-menu ach-manage-menu" role="menu" aria-label="Achievement actions" data-testid="ach-manage-menu" style={{ left: managePos.x, top: managePos.y }}>
+          <div
+            ref={manageMenuRef}
+            className="ach-menu gd-menu ach-manage-menu"
+            role="menu"
+            aria-label="Achievement actions"
+            data-testid="ach-manage-menu"
+            style={{ left: managePos.x, top: managePos.y }}
+            onBlur={event => {
+              if (!event.currentTarget.contains(event.relatedTarget) && event.relatedTarget !== manageBtnRef.current) setManageOpen(false);
+            }}
+          >
             {state.appid && (
               <button
                 type="button"

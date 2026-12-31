@@ -1572,7 +1572,7 @@ export function LibraryDetailPage() {
             )}
           </div>
 
-          <div className="detail-section" data-testid="detail-achievements">
+          <div className="detail-section ach-tab-surface" data-testid="detail-achievements">
             <h2 className="detail-heading">Achievements</h2>
             <GameUpdates gameId={game.id} />
             <GoldBergCard gameId={game.id} />

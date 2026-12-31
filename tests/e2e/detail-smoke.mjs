@@ -13,6 +13,7 @@
  * process over the real network and Cloudflare blocks CI runners.
  */
 import assert from "node:assert/strict";
+import { LIBRARY_CHANGED_EVENT } from "../../src/shell/launchers.mjs";
 import fs from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
@@ -190,26 +191,35 @@ function startMock() {
 const errors = [];
 let appRef = null;
 
-async function openLibraryTile(page, gameId, searchText) {
-const sel = `[data-testid="pnl-tile-${gameId}"]`;
-let lastErr = null;
-for (let attempt = 0; attempt < 5; attempt += 1) {
-  if (await page.locator('[data-testid="pnd-back"]').count()) await page.locator('[data-testid="pnd-back"]').first().click();
-  await page.waitForSelector('[data-testid="pnl-search"]', { state: "visible", timeout: 8000 });
-  await page.locator('[data-testid="pnl-search"]').fill(searchText);
-  await page.evaluate(() => {
-    for (const node of document.querySelectorAll(".hub-scroll, .content")) node.scrollTop = 0;
-  });
-  try {
-    await page.waitForSelector(sel, { state: "attached", timeout: 3000 });
-    await page.locator(sel).first().click({ timeout: 5000 });
-    return;
-  } catch (err) {
-    lastErr = err;
-    await page.waitForTimeout(300);
-  }
+async function notifyLibraryChanged(page) {
+  // dispatch the shared event and yield two animation frames so React commits the reload trigger
+  await page.evaluate(type => new Promise(resolve => {
+    window.dispatchEvent(new Event(type));
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  }), LIBRARY_CHANGED_EVENT);
 }
-throw lastErr;
+
+async function openLibraryTile(page, gameId, searchText) {
+  const sel = `[data-testid="pnl-tile-${gameId}"]`;
+  let lastErr = null;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      await notifyLibraryChanged(page);
+      if (await page.locator('[data-testid="pnd-back"]').count()) await page.locator('[data-testid="pnd-back"]').first().click();
+      await page.waitForSelector('[data-testid="pnl-search"]', { state: "visible", timeout: 8000 });
+      await page.locator('[data-testid="pnl-search"]').fill(searchText);
+      await page.evaluate(() => {
+        for (const node of document.querySelectorAll(".hub-scroll, .content")) node.scrollTop = 0;
+      });
+      await page.waitForSelector(sel, { state: "attached", timeout: 4000 });
+      await page.locator(sel).first().click({ timeout: 5000 });
+      return;
+    } catch (err) {
+      lastErr = err;
+      await page.waitForTimeout(300);
+    }
+  }
+  throw lastErr;
 }
 
 async function main() {
@@ -288,13 +298,10 @@ async function main() {
   // ---------- open the detail from the Playnite library (tile click, not a deep link)
   // fixtures were created over IPC after the library view mounted (explorer() loads once on mount);
   // fire LIBRARY_CHANGED_EVENT so PlayniteLibrary re-reads them regardless of mount timing
-  await page.evaluate(() => window.dispatchEvent(new Event("msp:library-changed")));
-  await page.waitForTimeout(400);
+  await notifyLibraryChanged(page);
   await go("#/library");
   await page.waitForSelector('[data-testid="pnl-page"]', { timeout: 30000 });
-  await page.fill('[data-testid="pnl-search"]', "Hollow Knight");
-  await page.waitForTimeout(700);
-  await page.locator(".pnl-tile").first().click();
+  await openLibraryTile(page, hk.id, "Hollow Knight");
   await page.waitForSelector('[data-testid="pnd-pane"]', { timeout: 15000 });
   await page.waitForSelector(".gd-hero", { timeout: 15000 });
 
@@ -711,8 +718,7 @@ async function main() {
       }), { dir: gdkDir, exe: path.join(gdkBin, "Palworld-WinGDK-Shipping.exe") });
     const gdkId = gdkGame.id || gdkGame.gameId || gdkGame;
     // library.create over IPC does not emit LIBRARY_CHANGED_EVENT in the renderer; tell the open library to re-read
-    await page.evaluate(() => window.dispatchEvent(new Event("msp:library-changed")));
-    await page.waitForTimeout(400);
+    await notifyLibraryChanged(page);
     try {
       const gdkSt = await page.evaluate(id => window.electron.msp.goldberg.status(id), gdkId);
       assert.equal(gdkSt.gdkOnlineFix, true);
@@ -755,8 +761,7 @@ async function main() {
           return (hkRow && hkRow.name) || "";
         }, { id: gdkId, hkId: hk.id });
         fs.rmSync(gdkDir, { recursive: true, force: true });
-        await page.evaluate(() => window.dispatchEvent(new Event("msp:library-changed")));
-        await page.waitForTimeout(400);
+        await notifyLibraryChanged(page);
         // return UI to hk's detail on Achievements tab (search hk's current name so windowed grid renders it)
         if (await page.locator('[data-testid="pnd-back"]').count()) await page.locator('[data-testid="pnd-back"]').click();
         await openLibraryTile(page, hk.id, hkNameNow || "");
@@ -833,7 +838,15 @@ async function main() {
   await page.locator('[data-testid="ach-manage-btn"]').click();
   await page.waitForSelector('[data-testid="ach-manage-menu"]', { state: "visible", timeout: 4000 });
   await page.waitForFunction(() => document.activeElement?.closest?.('[data-testid="ach-manage-menu"]'), null, { timeout: 4000 });
+  const focusBeforeArrow = await page.evaluate(() => document.activeElement?.getAttribute("data-testid") || "");
   await page.keyboard.press("ArrowDown");
+  const focusAfterArrow = await page.evaluate(() => document.activeElement?.getAttribute("data-testid") || "");
+  assert.ok(focusAfterArrow && focusAfterArrow !== focusBeforeArrow, `ArrowDown moves focus inside Manage menu (${focusBeforeArrow} -> ${focusAfterArrow})`);
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.closest('[data-testid="ach-manage-menu"]') !== null),
+    true,
+    "ArrowDown focus stays inside Manage menu"
+  );
   assert.match(await text('[data-testid="ach-export-csv"]'), /Export CSV/);
   assert.equal(await page.locator('[data-testid="ach-import-csv"]').count(), 1, "Import CSV is in Manage menu");
   assert.equal(await page.locator('[data-testid="pnd-pane"]').count(), 1, "Manage menu keeps the detail pane open");
@@ -845,16 +858,21 @@ async function main() {
     "Escape from Manage menu returns focus to its trigger"
   );
 
-  const segX = () => page.evaluate(() => {
+  const segRectX = () => page.evaluate(() => {
     const el = document.querySelector('[data-testid="gd-ach-panel"] .ach-filter-ind');
-    const m = el ? getComputedStyle(el).transform : "";
-    return { inline: el?.style.transform || "", matrix: m };
+    return el ? el.getBoundingClientRect().x : 0;
   });
-  const segAllBefore = await segX();
+  const segAllX = await segRectX();
   await page.locator('[data-testid="ach-filter-unlocked"]').click();
-  await page.waitForTimeout(260);
-  const segUnlockedAfter = await segX();
-  assert.notEqual(segUnlockedAfter.inline, segAllBefore.inline, "sliding indicator moves for the selected segment");
+  await page.waitForFunction(prevX => {
+    const el = document.querySelector('[data-testid="gd-ach-panel"] .ach-filter-ind');
+    return el ? Math.abs(el.getBoundingClientRect().x - prevX) > 4 : false;
+  }, segAllX, { timeout: 4000 });
+  await page.locator('[data-testid="ach-filter-all"]').click();
+  await page.waitForFunction(prevX => {
+    const el = document.querySelector('[data-testid="gd-ach-panel"] .ach-filter-ind');
+    return el ? Math.abs(el.getBoundingClientRect().x - prevX) <= 2 : false;
+  }, segAllX, { timeout: 4000 });
 
   await page.locator('[data-testid="ach-search"]').fill("zzz-nothing-matches");
   await page.waitForSelector('[data-testid="ach-empty-filter"]', { state: "visible", timeout: 4000 });

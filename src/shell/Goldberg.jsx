@@ -363,26 +363,26 @@ export function GoldBergCard({ gameId, onChanged }) {
   let ovButtonLabel = "Save override";
   if (ovBusy) ovButtonLabel = isClearing ? "Clearing…" : "Saving…";
   else if (isClearing) ovButtonLabel = "Clear override";
+  const savedOverrideEmulator = status.override?.emulator || "";
   let ovSummary = "Auto (detected)";
-  if (ovEmulator) {
-    const fam = emulatorFamilies.find(item => item.id === ovEmulator);
-    ovSummary = fam ? fam.label : ovEmulator;
+  if (savedOverrideEmulator) {
+    const fam = emulatorFamilies.find(item => item.id === savedOverrideEmulator);
+    ovSummary = (fam ? fam.label : "") || savedOverrideEmulator;
   }
+  const overrideNeedsAppidNote = Boolean(status.overrideNeedsAppid && !status.usingLoader);
   const renderOverridePanel = ({ description, body, actions }) => {
-    // Override fields are advanced setup: keep them collapsed until asked for, so the
-    // card stays a compact status banner above the checklist.
-    const panelOpen = !body || ovOpen;
+    // Override fields are advanced setup: keep them collapsed until asked for, except when a
+    // saved override is missing its required app id so the explanation is never hidden.
+    const panelOpen = !body || ovOpen || overrideNeedsAppidNote;
     const inner = (
       <>
         <p className="muted-text gb-note">{description}</p>
         {body}
-        {status.overrideNeedsAppid && !status.usingLoader && (
-          <p className="muted-text gb-note" data-testid="gb-override-needs-appid">
-            Add an app id above: a pinned state file is only read once the game has one.
+        {overrideNeedsAppidNote && (
+          <p className="muted-text gb-note gb-override-warn" data-testid="gb-override-needs-appid">
+            Add an app id below: a pinned state file is only read once the game has one.
           </p>
         )}
-        {ovError && <div className="form-error" data-testid="gb-override-error">{ovError}</div>}
-        {ovMessage && <p className="muted-text gb-note" data-testid="gb-override-message">{ovMessage}</p>}
         {actions && <div className="gb-actions">{actions}</div>}
       </>
     );
@@ -405,6 +405,8 @@ export function GoldBergCard({ gameId, onChanged }) {
     return (
       <div className={"gb-override" + (panelOpen ? " is-open" : "")} data-testid="gb-override">
         {headEl}
+        {ovError && <div className="form-error gb-override-status-msg" data-testid="gb-override-error">{ovError}</div>}
+        {ovMessage && <p className="muted-text gb-note gb-override-status-msg" data-testid="gb-override-message">{ovMessage}</p>}
         {panelOpen && <div className="gb-override-body">{inner}</div>}
       </div>
     );
@@ -538,7 +540,7 @@ export function GoldBergCard({ gameId, onChanged }) {
         <div className="gb-head">
           <h2 className="card-title">Steam emulator</h2>
           <span className="gb-pill is-on" data-testid="goldberg-state">Active · Goldberg</span>
-          {(status.canPrepare || status.backup) && <div className="gb-actions gb-head-actions">{renderActionButtons(true)}</div>}
+          {actions}
         </div>
         <p className="muted-text" data-testid="goldberg-state-text">
           This game launches through the Goldberg Steam emulator ({status.exeName}). Achievements unlock into Goldberg's
