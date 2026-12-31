@@ -18,7 +18,7 @@ const msp = require("./msp");
 const ach = require("./achievements");
 const schemaState = require("./achievement-schema");
 const consoleAch = require("./consoleAchievements");
-const { activeOwnPrefixRoot, parsePrefixSets, isInsideDir } = require("./prefixPaths");
+const { activeOwnPrefixRoot, parsePrefixSets } = require("./prefixPaths");
 const { resolveLaunchDirs } = require("./launch");
 const overlay = require("./overlay-host");
 const toastIcons = require("./toast-icons");
@@ -347,7 +347,8 @@ function buildPlan() {
     if (!appDir || !fs.existsSync(appDir)) continue;
     // the launch working dir can be the game root while the emulator files live beside the exe;
     // seed the same scan with the exe folder (only when it sits inside the working dir)
-    const extraDirs = exeDir && isInsideDir(appDir, exeDir, { allowSame: false }) && fs.existsSync(exeDir) ? [exeDir] : [];
+    // always seed the exe folder too (same rule as the Goldberg card): the emulator can sit beside the exe
+    const extraDirs = exeDir && fs.existsSync(exeDir) && exeDir !== path.resolve(appDir) ? [exeDir] : [];
     let detected = null;
     try {
       detected = ach.detectEmulator(appDir, extraDirs);

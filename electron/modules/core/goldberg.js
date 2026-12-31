@@ -24,11 +24,12 @@ const PAYLOAD_FILES = [
   "GameOverlayRenderer.dll",
 ];
 
-/** Imported Playnite copy in <data>/goldberg first, else the bundled binaries/goldberg. */
+/** Client DLL a ColdClientLoader build loads: x86 → steamclient.dll, x64 → steamclient64.dll. */
 function clientDllFor(loader) {
   return loader === LOADER_X86 ? "steamclient.dll" : "steamclient64.dll";
 }
 
+/** Imported Playnite copy in <data>/goldberg first, else the bundled binaries/goldberg. */
 function payloadDir(dataDir, requiredLoader = "") {
   const usable = dir =>
     payloadStatus(dir).ready &&

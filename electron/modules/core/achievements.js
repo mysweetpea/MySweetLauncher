@@ -337,10 +337,7 @@ function parseTenokeStats(text) {
 
 // --------------------------------------------------------------- discovery
 
-/**
- * Inspect one file entry inside a scanned directory and record any emulator marker it carries.
- * Shared by the breadth-first scan and the UE Steamworks probe (files in the same module folder).
- */
+/** Read an emulator INI and record (key, appid) under `family`; an unreadable file still marks the family. */
 function markIniFamily(file, key, family, mark) {
   try {
     const parsed = appidFromIni(parseIni(fs.readFileSync(file, "utf8")));
@@ -349,6 +346,11 @@ function markIniFamily(file, key, family, mark) {
     mark(key, "", family);
   }
 }
+
+/**
+ * Inspect one file entry inside a scanned directory and record any emulator marker it carries.
+ * Shared by the breadth-first scan and the UE Steamworks probe (files in the same module folder).
+ */
 
 function inspectEmulatorFile(full, lower, mark, ctx) {
   if (lower === "steam_appid.txt" && !ctx.weakAppid) {
@@ -565,13 +567,13 @@ function detectEmulator(appDir, extraDirs = []) {
     ["sovereignDll", "sovereign"],
     ["sse", "sse"],
     ["sseDll", "sse"],
+    ["razor1911", "razor1911"],
     ["tenoke", "tenoke"],
     ["rune", "rune"],
     ["codex", "codex"],
     ["empress", "empress"],
     ["hoodlum", "hoodlum"],
     ["steam_emu", "steam_emu"],
-    ["razor1911", "razor1911"],
     ["flt", "flt"],
     ["lumaplay", "lumaplay"],
     ["uplay_r2", "uplay_r2"],

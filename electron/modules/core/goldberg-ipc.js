@@ -73,7 +73,8 @@ function target(game) {
     };
   }
   const appDir = workDir && fs.existsSync(workDir) ? workDir : exeDir;
-  const extraDirs = exeDir && exeDir !== appDir ? [exeDir] : [];
+  // seed the exe folder too (buildPlan does the same) — the emulator can sit beside the exe
+  const extraDirs = exeDir && fs.existsSync(exeDir) && exeDir !== path.resolve(appDir) ? [exeDir] : [];
   return { ok: true, cfg, exeDir, exeName: path.basename(exePath), appDir, extraDirs };
 }
 
@@ -91,10 +92,12 @@ function status(_event, gameId) {
   if (!game) throw new Error("Game not found");
   const t = target(game);
   let requiredLoader = "";
+  let archError = "";
   try {
     if (t.ok) requiredLoader = goldberg.loaderForExe(path.join(t.exeDir, t.exeName));
-  } catch {
-    requiredLoader = ""; // prepare() reports the unsupported architecture with its own message
+  } catch (error) {
+    // Goldberg ships no loader for this PE machine — report it instead of offering a switch that fails
+    archError = error && error.message ? error.message : String(error);
   }
   const payload = goldberg.payloadStatusFor(msp.xdgDataDir(), requiredLoader);
   // Steam-library games (runner "steam" / steam:// target) are launched and tracked by Steam itself —
@@ -111,6 +114,7 @@ function status(_event, gameId) {
     };
   }
   if (!t.ok) return { ready: false, reasonCode: t.reasonCode || "need-exe", reason: t.reason, payload: payload.ready };
+  if (archError) return { ready: false, reasonCode: "arch", reason: archError, payload: payload.ready };
   const loaderTarget = goldberg.isLoaderName(path.basename(t.cfg.executable));
   // A TENOKE release keeps its own steam_api emulator DLL: the loader alone isn't Goldberg until the swap ran
   const tenokePending = loaderTarget && !goldberg.tenokeSwapped(t.exeDir);
@@ -381,7 +385,7 @@ function restore(_event, gameId) {
   if (!game) throw new Error("Game not found");
   const cfg = game.launchConfig || {};
   const t = target(game);
-  const exeDir = t.ok ? t.exeDir : cfg.executable ? path.dirname(cfg.executable) : "";
+  const exeDir = t.ok ? t.exeDir : "";
   if (!exeDir) return { ok: false, message: "No launch executable set for this game." };
   if (gameRunning(exeDir)) {
     throw new Error("Close the game first — its files are in use while it is running.");
