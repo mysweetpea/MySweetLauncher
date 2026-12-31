@@ -382,22 +382,35 @@ async function prepare(_event, gameId) {
   }
   const hadBackup = goldberg.hasBackup(t.exeDir);
   let result;
+  let useStandaloneApi = false;
   let seeded = null;
   let preserved = null;
   try {
-    const requiredLoader = goldberg.loaderForExe(path.join(t.exeDir, exeName));
-    result = goldberg.prepare({
-      payload: goldberg.payloadDir(msp.xdgDataDir(), requiredLoader),
-      loaderName: requiredLoader,
-      gameDir: t.exeDir,
-      exeName,
-      args: t.cfg.args || "",
-      appid,
-      gameId,
-      rollback: true,
-      // recorded in the backup manifest so restore can put the launch config back
-      previous,
-    });
+    useStandaloneApi = !loaderTarget && goldberg.needsStandaloneSteamApi(t.exeDir, path.join(t.exeDir, exeName));
+    if (useStandaloneApi) {
+      result = goldberg.installSteamApi({
+        gameDir: t.exeDir,
+        exeName,
+        appid,
+        gameId,
+        rollback: true,
+        previous,
+      });
+    } else {
+      const requiredLoader = goldberg.loaderForExe(path.join(t.exeDir, exeName));
+      result = goldberg.prepare({
+        payload: goldberg.payloadDir(msp.xdgDataDir(), requiredLoader),
+        loaderName: requiredLoader,
+        gameDir: t.exeDir,
+        exeName,
+        args: t.cfg.args || "",
+        appid,
+        gameId,
+        rollback: true,
+        // recorded in the backup manifest so restore can put the launch config back
+        previous,
+      });
+    }
     goldberg.writeSteamSettings({ gameDir: t.exeDir, appid, achievements: goldbergDefs, update: true });
     // keep the previous emulator's SteamID so saves keyed by account id (God of War, …) still load
     const prefix = t.cfg.prefix || activeOwnPrefixRoot({
@@ -419,8 +432,8 @@ async function prepare(_event, gameId) {
     library.updateGame(db, gameId, {
       launchConfig: {
         ...t.cfg,
-        executable: result.loader,
-        args: "",
+        executable: useStandaloneApi ? t.cfg.executable : result.loader,
+        args: useStandaloneApi ? t.cfg.args || "" : "",
         workingDir: t.cfg.workingDir || t.exeDir,
       },
     }, { automatic: true, overrideFields: ["launchConfig"] });
@@ -449,24 +462,27 @@ async function prepare(_event, gameId) {
   clearPinnedOverride();
   // let the achievement watcher pick the game up right away (goldberg appid + prefix state files)
   kickWatcher();
+  const preservedNote = preserved
+    ? preserved.from === "steam"
+      ? " Goldberg uses your Steam account's ID so Steam-keyed saves line up."
+      : " Existing Steam ID carried over so saves keep loading."
+    : "";
+  const message = useStandaloneApi
+    ? `Installed Goldberg's ${goldberg.steamApiFileForExe(path.join(t.exeDir, exeName))} next to ${exeName} (this build had no Steam API DLL for the loader to hook). The game still launches through ${exeName} and achievements are tracked.${preservedNote} Original files were backed up, so you can switch back from this card.`
+    : `Goldberg loader installed in ${t.exeDir} — the game now launches through ${path.basename(result.loader)} and achievements are tracked.${preservedNote}${result.swapped && result.swapped.length ? " Replaced the release's emulator DLL with the original Steam API DLL (backed up)." : ""}${
+      seeded && seeded.seeded ? ` Carried ${seeded.seeded} existing TENOKE achievement${seeded.seeded === 1 ? "" : "s"} over.` : ""
+    } Original files were backed up, so you can switch back from this card.`;
   return {
     ok: true,
-    loader: result.loader,
+    loader: result.loader || t.cfg.executable,
+    standaloneApi: Boolean(useStandaloneApi),
     copied: result.copied.length,
     backupDir: result.backupDir,
     swapped: result.swapped || [],
     seededAchievements: seeded ? seeded.seeded : 0,
     preservedSteamId: preserved ? preserved.steamId : "",
     preservedFrom: preserved ? preserved.from : "",
-    message: `Goldberg loader installed in ${t.exeDir} — the game now launches through ${path.basename(result.loader)} and achievements are tracked.${
-      preserved
-        ? preserved.from === "steam"
-          ? " Goldberg uses your Steam account's ID so Steam-keyed saves line up."
-          : " Existing Steam ID carried over so saves keep loading."
-        : ""
-    }${result.swapped && result.swapped.length ? " Replaced the release's emulator DLL with the original Steam API DLL (backed up)." : ""}${
-      seeded && seeded.seeded ? ` Carried ${seeded.seeded} existing TENOKE achievement${seeded.seeded === 1 ? "" : "s"} over.` : ""
-    } Original files were backed up, so you can switch back from this card.`,
+    message,
   };
 }
 

@@ -5,6 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 
 const goldberg = require("../electron/modules/core/goldberg.js");
+const ach = require("../electron/modules/core/achievements.js");
 
 function tmp(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-gb2-"));
@@ -388,4 +389,74 @@ test("goldberg: detectGogBuild names GOG Galaxy vs GOG offline builds without bl
   const plain = path.join(dir, "plain");
   fs.mkdirSync(plain, { recursive: true });
   assert.equal(goldberg.detectGogBuild(plain, plain, "game.exe"), "");
+});
+
+
+test("goldberg steam-api standalone install: Steamless games without steam_api64.dll", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "msp-gb-steamapi-"));
+  const makePe = (p, machine) => {
+    const b = Buffer.alloc(512);
+    b.write("MZ", 0, "ascii");
+    b.writeUInt32LE(0x80, 0x3c);
+    b.write("PE\0\0", 0x80, "binary");
+    b.writeUInt16LE(machine, 0x84);
+    fs.writeFileSync(p, b);
+  };
+  try {
+    const gameDir = path.join(dir, "goose");
+    fs.mkdirSync(gameDir);
+    const exePath = path.join(gameDir, "Untitled.exe");
+    makePe(exePath, 0x8664);
+    assert.equal(goldberg.needsStandaloneSteamApi(gameDir, exePath), true);
+
+    const prev = { executable: exePath, args: "-windowed", workingDir: "" };
+    const res = goldberg.installSteamApi({ gameDir, exeName: "Untitled.exe", appid: "837470", gameId: "g1", rollback: true, previous: prev });
+    assert.equal(res.standaloneApi, true);
+    assert.equal(res.loader, null);
+    assert.equal(goldberg.needsStandaloneSteamApi(gameDir, exePath), false);
+    const dllInstalled = fs.readFileSync(path.join(gameDir, "steam_api64.dll"));
+    const dllBundled = fs.readFileSync(path.join(goldberg.steamApiPayloadDir(), "steam_api64.dll"));
+    assert.ok(dllInstalled.equals(dllBundled));
+
+    goldberg.writeSteamSettings({
+      gameDir,
+      appid: "837470",
+      achievements: [{ apiName: "GOOSE_1", name: "Goose 1", description: "d", hidden: false }],
+      update: true,
+    });
+    // detectEmulator sees steam_settings -> goldberg with the right appid -> card shows Active · Goldberg
+    const det = ach.detectEmulator(gameDir, []);
+    assert.equal(det && det.emulator, "goldberg");
+    assert.equal(det.appid, "837470");
+    assert.equal(ach.emulatorInfo(det.emulator).supported, true);
+
+    // rollback of a failed run removes the newly created DLL
+    goldberg.rollbackPrepare(res.rollback);
+    assert.equal(fs.existsSync(path.join(gameDir, "steam_api64.dll")), false);
+    goldberg.restoreBackup(gameDir);
+    assert.equal(fs.existsSync(path.join(gameDir, "steam_api64.dll")), false);
+    assert.equal(goldberg.hasBackup(gameDir), false);
+    assert.equal(ach.detectEmulator(gameDir, []), null);
+
+    // fresh install then Restore removes steam_api64.dll (existed:false) and leaves Untitled.exe untouched
+    goldberg.installSteamApi({ gameDir, exeName: "Untitled.exe", appid: "837470", gameId: "g1", previous: prev });
+    goldberg.writeSteamSettings({ gameDir, appid: "837470", achievements: [{ api_name: "A" }], update: true });
+    assert.equal(fs.existsSync(path.join(gameDir, "steam_api64.dll")), true);
+    const restored = goldberg.restoreBackup(gameDir);
+    assert.ok(restored);
+    assert.equal(fs.existsSync(path.join(gameDir, "steam_api64.dll")), false);
+    assert.equal(fs.existsSync(exePath), true);
+
+    // x86 target gets steam_api.dll
+    const x86Dir = path.join(dir, "x86game");
+    fs.mkdirSync(x86Dir);
+    const x86Exe = path.join(x86Dir, "Game32.exe");
+    makePe(x86Exe, 0x14c);
+    assert.equal(goldberg.steamApiFileForExe(x86Exe), "steam_api.dll");
+    goldberg.installSteamApi({ gameDir: x86Dir, exeName: "Game32.exe", appid: "12345", gameId: "g2" });
+    assert.equal(fs.existsSync(path.join(x86Dir, "steam_api.dll")), true);
+    assert.equal(fs.existsSync(path.join(x86Dir, "steam_api64.dll")), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -610,6 +610,85 @@ function prepare({ payload, gameDir, exeName, args = "", appid = "", previous = 
   }
 }
 
+/** steam_api(64).dll filename matching the game executable's architecture. */
+function steamApiFileForExe(exePath) {
+  return exeMachine(exePath) === 0x14c ? "steam_api.dll" : "steam_api64.dll";
+}
+
+/**
+ * ColdClientLoader's steamclient mode hooks underneath Valve's steam_api(64).dll, so a Steamless
+ * build with no steam_api(64).dll beside its exe (e.g. Untitled Goose Game) cannot be hooked by the
+ * loader (LoadLibrary fails with ERROR_MOD_NOT_FOUND). Those builds get GSE's regular steam_api(64).dll
+ * installed directly next to the exe instead.
+ */
+function needsStandaloneSteamApi(gameDir, exePath) {
+  return !fs.existsSync(path.join(gameDir, steamApiFileForExe(exePath)));
+}
+
+/** Bundled regular GSE steam_api(64).dll folder (binaries/goldberg/steam-api or packaged goldberg/steam-api). */
+function steamApiPayloadDir() {
+  const bundled = [
+    typeof process !== "undefined" && process.resourcesPath ? path.join(process.resourcesPath, "goldberg", "steam-api") : "",
+    path.resolve(__dirname, "../../../binaries/goldberg/steam-api"),
+  ].filter(Boolean);
+  for (const dir of bundled) {
+    if (fs.existsSync(path.join(dir, "steam_api64.dll")) || fs.existsSync(path.join(dir, "steam_api.dll"))) return dir;
+  }
+  return bundled[bundled.length - 1] || path.resolve(__dirname, "../../../binaries/goldberg/steam-api");
+}
+
+/**
+ * Direct regular-Goldberg steam_api(64).dll install for Steamless games without a Steam API DLL.
+ * Does not touch launch config or install ColdClientLoader: the game exe keeps loading
+ * steam_api(64).dll normally and writes GSE Saves/<appid>/achievements.json.
+ * Rollback/backup contract matches prepare() (originals backed up once; rollback removes new files).
+ */
+function installSteamApi({ gameDir, exeName, appid, gameId = "", rollback = false, previous = null }) {
+  if (!fs.existsSync(gameDir)) throw new Error("Game folder not found");
+  const cleanAppid = String(appid || "").trim();
+  if (!/^\d+$/.test(cleanAppid)) throw new Error("A numeric Steam appid is required to install Goldberg steam_api.");
+  const name = validExeName(exeName);
+  const exePath = path.join(gameDir, name);
+  if (!fs.existsSync(exePath)) throw new Error(`Executable not found: ${name}`);
+  const payload = steamApiPayloadDir();
+  const dllName = steamApiFileForExe(exePath);
+  const src = path.join(payload, dllName);
+  if (!fs.existsSync(src)) {
+    throw new Error(`Goldberg steam-api payload is missing ${dllName} in ${payload}.`);
+  }
+  const existing = readBackupManifest(gameDir);
+  if (existing && existing.gameId && gameId && existing.gameId !== gameId) {
+    throw new Error(
+      "This game folder already has a Goldberg backup from another library entry — restore or clear it there first."
+    );
+  }
+  const touched = [dllName, "steam_settings/steam_appid.txt", "steam_settings/achievements.json"];
+  const snapshot = makeRollbackSnapshot(gameDir, touched);
+  const hadManifest = Boolean(existing);
+  try {
+    recordBackup(gameDir, touched, { previous, gameId });
+    fs.copyFileSync(src, path.join(gameDir, dllName));
+    const out = { loader: null, exePath, copied: [dllName], backupDir: backupRoot(gameDir), swapped: [], standaloneApi: true };
+    if (rollback) out.rollback = snapshot;
+    else discardRollback(snapshot);
+    return out;
+  } catch (error) {
+    try {
+      rollbackPrepare(snapshot);
+    } catch {
+      // best effort — surface the original failure
+    }
+    if (!hadManifest) {
+      try {
+        fs.rmSync(backupRoot(gameDir), { recursive: true, force: true });
+      } catch {
+        // best effort
+      }
+    }
+    throw error;
+  }
+}
+
 /** Point an installed ColdClientLoader.ini (and steam_settings/steam_appid.txt if present) at another appid. */
 function setLoaderAppId(gameDir, appid) {
   const clean = String(appid || "").trim();
@@ -1047,6 +1126,10 @@ module.exports = {
   loaderInstalled,
   validExeName,
   writeSteamSettings,
+  steamApiFileForExe,
+  needsStandaloneSteamApi,
+  steamApiPayloadDir,
+  installSteamApi,
   goldbergSchemaEntries,
   normalizeSteamId,
   readExistingIdentity,
