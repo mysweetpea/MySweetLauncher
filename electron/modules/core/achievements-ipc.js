@@ -409,6 +409,7 @@ function buildPlan() {
       statePath: override ? override.statePath : "",
       prefix,
       uplayDirs,
+      skidrow: emulator === "skidrow" && detected && detected.skidrow ? detected.skidrow : null,
     });
   }
   // Local console emulator trophies (RPCS3 / PS3): matched retro games are mirrored as hidden
@@ -623,6 +624,7 @@ function tick({ force = false } = {}) {
                 exeDir: entry.exeDir,
                 uplayDirs: entry.uplayDirs,
                 emulator: entry.emulator,
+                skidrow: entry.skidrow || null,
               });
         // a pinned state file needs a known appid: without one the schema gate is bypassed and
         // unknown api names would become ghost unlock rows

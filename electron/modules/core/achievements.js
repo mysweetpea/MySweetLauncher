@@ -147,6 +147,7 @@ function stateFamilyFromPath(normPath) {
   if (/\/onlinefix\//.test(normPath)) return "onlinefix";
   if (/\/steamdata\/user_stats\.ini$/.test(normPath)) return "tenoke";
   if (/\/\.1911\/achievement$/.test(normPath)) return "razor1911steam";
+  if (/\/steamemu\/(?:userstats\/(?:achiev\.ini)?)?$/.test(normPath)) return "skidrow";
   return "";
 }
 
@@ -162,6 +163,23 @@ function findStateCandidate(dir) {
   for (const wanted of ["achievements.json", "achievements.ini", "user_stats.ini", "SOVEREIGN.ini"]) {
     const hit = files.find(name => name.toLowerCase() === wanted.toLowerCase());
     if (hit) return path.join(dir, hit);
+  }
+  // SKIDROW keeps SteamEmu/UserStats/achiev.ini (distinct from RELOADED's RLD!/.../achiev.ini)
+  const baseDir = path.basename(dir).toLowerCase();
+  if (baseDir === "userstats" || baseDir === "steamemu") {
+    const direct = baseDir === "userstats"
+      ? files.find(name => name.toLowerCase() === "achiev.ini")
+      : "";
+    if (direct) return path.join(dir, direct);
+    const usSub = entries.find(entry => entry.isDirectory() && entry.name.toLowerCase() === "userstats");
+    if (usSub) {
+      try {
+        const hit = fs.readdirSync(path.join(dir, usSub.name)).find(name => name.toLowerCase() === "achiev.ini");
+        if (hit) return path.join(dir, usSub.name, hit);
+      } catch {
+        // unreadable UserStats folder
+      }
+    }
   }
   const stats = entries.find(entry => entry.isDirectory() && entry.name.toLowerCase() === "stats");
   if (stats) {
@@ -547,21 +565,34 @@ function parseTenokeStats(text) {
 /**
  * SKIDROW's steam_api.ini (PepeLePew SteamEmulator, steam_32.dll) has a [GameSettings] section with
  * AppId, UserName and UserDataFolder. Returns null for other steam_api.ini files (e.g. RELOADED's).
+ * Note: [GameSettings] alone is shared with Hoodlum/DARKSiDERS, so ini-only detection also requires
+ * UserDataFolder, and steam_32.dll (DLL marker) always identifies SKIDROW.
  */
 function skidrowConfigInfo(filePath) {
   try {
     const parsed = parseIni(fs.readFileSync(filePath, "utf8"));
     const gsKey = Object.keys(parsed).find(name => name.toLowerCase() === "gamesettings");
     if (!gsKey) return null;
-    const gs = parsed[gsKey];
-    const rawId = String(gs.AppId || gs.appid || "").trim();
+    const gsLower = Object.fromEntries(Object.entries(parsed[gsKey]).map(([k, v]) => [k.toLowerCase(), v]));
+    const rawId = String(gsLower.appid || "").trim();
     const stripped = rawId.replace(/^0+/, "");
     const appid = /^\d+$/.test(stripped) && stripped !== SPACEWAR_APPID ? stripped : "";
-    const gsLower = Object.fromEntries(Object.entries(gs).map(([k, v]) => [k.toLowerCase(), v]));
-    return { appid, userName: String(gsLower.username || "STEAMRIP").trim() || "STEAMRIP" };
+    return {
+      appid,
+      hasUserDataFolder: Object.prototype.hasOwnProperty.call(gsLower, "userdatafolder"),
+      userName: String(gsLower.username || "STEAMRIP").trim() || "STEAMRIP",
+      dataMode: String(gsLower.userdatafolder || "").trim(),
+    };
   } catch {
     return null;
   }
+}
+
+/** Safe single directory name (not '.', '..', or containing path separators). */
+function safeSkidrowUserName(value) {
+  const name = String(value || "").trim() || "STEAMRIP";
+  if (name === "." || name === ".." || /[\\/\u0000]/.test(name)) return "STEAMRIP";
+  return name;
 }
 
 function markIniFamily(file, key, family, mark) {
@@ -637,15 +668,27 @@ function inspectEmulatorFile(full, lower, mark, ctx) {
   } else if (lower === "flt.ini") {
     markIniFamily(full, "flt", "flt", mark);
   } else if (lower === "steam_api.ini") {
-    // SKIDROW (steam_32.dll / steam_api.dll proxy). Only [GameSettings] configs mark skidrow —
-    // RELOADED's steam_api.ini (Far Cry 4) never claims steam_emu or skidrow here.
+    // SKIDROW's steam_api.ini has [GameSettings] + UserDataFolder. Hoodlum/DARKSiDERS also use
+    // [GameSettings], so without UserDataFolder (or steam_32.dll) never claim skidrow here.
     const info = skidrowConfigInfo(full);
-    if (info) mark("skidrow", info.appid, "skidrow");
+    if (info) {
+      ctx.skidrow = {
+        userName: info.userName,
+        dataMode: info.dataMode || "mydocs",
+        configDir: path.dirname(full),
+      };
+      if (info.appid && info.hasUserDataFolder) mark("skidrow", info.appid, "skidrow");
+    }
   } else if (lower === "steam_32.dll") {
     // SKIDROW PepeLePew emulator core DLL ("SteamEmulator"); sibling steam_api.ini carries AppId.
     try {
       if (fs.statSync(full).size <= 8 * 1024 * 1024 && fileHead(full, 4 * 1024 * 1024).toLowerCase().includes("steamemulator")) {
         const info = skidrowConfigInfo(path.join(path.dirname(full), "steam_api.ini"));
+        ctx.skidrow = {
+          userName: info ? info.userName : "STEAMRIP",
+          dataMode: info && info.dataMode ? info.dataMode : "mydocs",
+          configDir: path.dirname(full),
+        };
         mark("skidrow", info ? info.appid : "", "skidrow");
       }
     } catch {
@@ -829,8 +872,8 @@ function detectEmulator(appDir, extraDirs = []) {
     ["codex", "codex"],
     ["empress", "empress"],
     ["hoodlum", "hoodlum"],
-    ["skidrow", "skidrow"],
     ["steam_emu", "steam_emu"],
+    ["skidrow", "skidrow"],
     ["flt", "flt"],
     ["lumaplay", "lumaplay"],
     ["uplay_r2", "uplay_r2"],
@@ -839,6 +882,18 @@ function detectEmulator(appDir, extraDirs = []) {
   ];
   for (const [key, emulator] of order) {
     if (!found[key]) continue;
+    if (emulator === "skidrow") {
+      const sk = ctx.skidrow || { userName: "STEAMRIP", dataMode: "mydocs", configDir: "" };
+      return {
+        appid: found[key].appid || ctx.weakAppid || "",
+        emulator,
+        skidrow: {
+          userName: safeSkidrowUserName(sk.userName),
+          dataMode: sk.dataMode || "mydocs",
+          configDir: sk.configDir || "",
+        },
+      };
+    }
     return { appid: found[key].appid || ctx.weakAppid || "", emulator };
   }
   if (ctx.weakAppid) return { appid: ctx.weakAppid, emulator: "unknown" };
@@ -962,8 +1017,9 @@ function uplaySaveDirs({ prefix, names, ids }) {
 }
 
 /** Candidate achievement state files for a game's prefix and native homedir. */
-function stateFiles({ prefix, home, appid, gameDir, exeDir, uplayDirs, emulator }) {
+function stateFiles({ prefix, home, appid, gameDir, exeDir, uplayDirs, emulator, skidrow = null }) {
   const id = String(appid || "");
+  const skDataMode = skidrow ? String(skidrow.dataMode || "mydocs").toLowerCase() : "mydocs";
   const files = [];
   const add = (filePath, kind) => files.push({ path: resolveStatePath(filePath), kind });
   if (prefix) {
@@ -997,22 +1053,13 @@ function stateFiles({ prefix, home, appid, gameDir, exeDir, uplayDirs, emulator 
         add(path.join(appdata, "EMPRESS", id, "remote", id, "achievements.json"), "empress");
         add(path.join(appdata, "Steam", "CODEX", id, "achievements.ini"), "codex");
         add(path.join(driveC, "users", user, "AppData", "Local", "SKIDROW", id, "achieve.dat"), "skidrow");
-        // SKIDROW (PepeLePew steam_32.dll) writes <Documents>/<UserName>/<appid>/SteamEmu/UserStats/achiev.ini.
-        // In Wine prefixes Documents is typically a symlink to the host's ~/Documents, which paths follow.
-        // Gated on emulator === "skidrow" so non-SKIDROW games sharing a prefix/Documents never read it.
-        if (emulator === "skidrow") {
-          const docsDir = path.join(driveC, "users", user, "Documents");
-          const userNames = new Set(["STEAMRIP"]);
-          for (const sub of safeReaddir(docsDir)) {
-            try {
-              if (fs.statSync(path.join(docsDir, sub.name)).isDirectory()) userNames.add(sub.name);
-            } catch {
-              // skip unreadable subdirectory
-            }
-          }
-          for (const name of userNames) {
-            add(path.join(docsDir, name, id, "SteamEmu", "UserStats", "achiev.ini"), "skidrow");
-          }
+        // SKIDROW (PepeLePew steam_32.dll) with UserDataFolder=MyDocuments writes
+        // <Documents>/<UserName>/<appid>/SteamEmu/UserStats/achiev.ini (Wine's Personal shell folder
+        // defaults to Documents and is usually a symlink to the host's ~/Documents). Only probe the
+        // configured UserName so stale profiles in Documents are never merged into this game.
+        if (emulator === "skidrow" && skDataMode !== ".") {
+          const userName = safeSkidrowUserName(skidrow && skidrow.userName);
+          add(path.join(driveC, "users", user, "Documents", userName, id, "SteamEmu", "UserStats", "achiev.ini"), "skidrow");
         }
       }
       if (!id) continue;
@@ -1033,6 +1080,27 @@ function stateFiles({ prefix, home, appid, gameDir, exeDir, uplayDirs, emulator 
     if (emulator === "lumaplay") {
       add(path.join(prefix, "user.reg"), "lumaplay");
       add(path.join(prefix, "pfx", "user.reg"), "lumaplay");
+    }
+  }
+  // SKIDROW UserDataFolder=. writes locally beside/near the config as SteamEmu/UserStats/achiev.ini
+  if (emulator === "skidrow" && skDataMode === ".") {
+    const localBases = new Set();
+    const configDir = skidrow && skidrow.configDir ? path.resolve(skidrow.configDir) : "";
+    if (configDir) {
+      localBases.add(configDir);
+      let cur = configDir;
+      for (let i = 0; i < 4; i++) {
+        const parent = path.dirname(cur);
+        if (parent === cur) break;
+        localBases.add(parent);
+        cur = parent;
+        if (gameDir && path.resolve(gameDir) === cur) break;
+      }
+    }
+    if (gameDir) localBases.add(path.resolve(gameDir));
+    if (exeDir) localBases.add(path.resolve(exeDir));
+    for (const base of localBases) {
+      add(path.join(base, "SteamEmu", "UserStats", "achiev.ini"), "skidrow");
     }
   }
   if (gameDir && id) {

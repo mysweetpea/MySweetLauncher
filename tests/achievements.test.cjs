@@ -1189,12 +1189,27 @@ test("achievements: SKIDROW (steam_32.dll + steam_api.ini [GameSettings]) detect
     fs.writeFileSync(path.join(plugs, "steam_api.dll"), Buffer.from("MZ proxy imports steam_32.dll", "latin1"));
     fs.writeFileSync(path.join(plugs, "steam_32.dll"), Buffer.from("MZ ... SteamEmulator ... achiev.ini ... UserDataFolder", "latin1"));
 
-    assert.deepEqual(ach.detectEmulator(game, [plugs]), { appid: "477160", emulator: "skidrow" });
-    // also detected from AppId stripped of leading zeros even without steam_32.dll
+    const detMain = ach.detectEmulator(game, [plugs]);
+    assert.equal(detMain.emulator, "skidrow");
+    assert.equal(detMain.appid, "477160");
+    assert.deepEqual(detMain.skidrow, { userName: "STEAMRIP", dataMode: "MyDocuments", configDir: plugs });
+    // also detected from AppId stripped of leading zeros (case-insensitive AppID key) without steam_32.dll
     const onlyIni = path.join(dir, "only-ini");
     fs.mkdirSync(onlyIni);
-    fs.writeFileSync(path.join(onlyIni, "steam_api.ini"), iniText);
-    assert.deepEqual(ach.detectEmulator(onlyIni), { appid: "477160", emulator: "skidrow" });
+    fs.writeFileSync(path.join(onlyIni, "steam_api.ini"), iniText.replace("AppId=", "AppID="));
+    assert.equal(ach.detectEmulator(onlyIni).emulator, "skidrow");
+    assert.equal(ach.detectEmulator(onlyIni).appid, "477160");
+    // Hoodlum/DARKSiDERS also use [GameSettings] — a config without UserDataFolder is NOT SKIDROW
+    const sharedIni = path.join(dir, "shared-ini");
+    fs.mkdirSync(sharedIni);
+    fs.writeFileSync(path.join(sharedIni, "steam_api.ini"), "[GameSettings]\nAppId=12345\nUserName=VALVE\n");
+    assert.notEqual((ach.detectEmulator(sharedIni) || {}).emulator, "skidrow");
+    // steam_emu.ini / hlm.ini alongside an ini-only steam_api.ini outrank skidrow
+    const mixed = path.join(dir, "mixed");
+    fs.mkdirSync(mixed);
+    fs.writeFileSync(path.join(mixed, "steam_api.ini"), iniText);
+    fs.writeFileSync(path.join(mixed, "hlm.ini"), "[Settings]\nAppId=777\n");
+    assert.equal(ach.detectEmulator(mixed).emulator, "hoodlum");
 
     // 2) RELOADED steam_api.ini (Far Cry 4 style — no [GameSettings], no steam_32.dll) must NOT claim skidrow
     const rld = path.join(dir, "rld");
@@ -1222,7 +1237,13 @@ test("achievements: SKIDROW (steam_32.dll + steam_api.ini [GameSettings]) detect
     const achPath = path.join(userStats, "achiev.ini");
     fs.writeFileSync(achPath, iniAchiev);
 
-    const skFiles = ach.stateFiles({ prefix: pfx, appid: "477160", gameDir: game, emulator: "skidrow" });
+    const skFiles = ach.stateFiles({
+      prefix: pfx,
+      appid: "477160",
+      gameDir: game,
+      emulator: "skidrow",
+      skidrow: detMain.skidrow,
+    });
     const hit = skFiles.find(f => f.kind === "skidrow" && f.path.endsWith("SteamEmu/UserStats/achiev.ini"));
     assert.ok(hit, "stateFiles includes SKIDROW SteamEmu/UserStats/achiev.ini");
     assert.ok(fs.existsSync(hit.path));
@@ -1235,6 +1256,52 @@ test("achievements: SKIDROW (steam_32.dll + steam_api.ini [GameSettings]) detect
     assert.deepEqual(byApi.Achievement000, { apiName: "Achievement000", earned: true, unlockTime: 1798749191 });
     assert.equal(byApi.Achievement001.earned, false);
     assert.equal(byApi.BogusTwo.earned, false);
+
+    // 4) profile isolation: only the configured UserName is read, never other profiles in Documents
+    const staleUs = path.join(hostDocs, "OldProfile", "477160", "SteamEmu", "UserStats");
+    fs.mkdirSync(staleUs, { recursive: true });
+    fs.writeFileSync(path.join(staleUs, "achiev.ini"), iniAchiev);
+    const profFiles = ach.stateFiles({
+      prefix: pfx,
+      appid: "477160",
+      emulator: "skidrow",
+      skidrow: { userName: "STEAMRIP", dataMode: "MyDocuments", configDir: plugs },
+    }).filter(f => f.path.endsWith("achiev.ini") && f.path.includes("SteamEmu"));
+    assert.equal(profFiles.length, 1);
+    assert.ok(profFiles[0].path.includes(`${path.sep}STEAMRIP${path.sep}`));
+    const badSeg = ach.stateFiles({
+      prefix: pfx,
+      appid: "477160",
+      emulator: "skidrow",
+      skidrow: { userName: "../escape", dataMode: "MyDocuments" },
+    }).filter(f => f.path.endsWith("achiev.ini") && f.path.includes("SteamEmu"));
+    assert.ok(badSeg.every(f => !f.path.includes("escape")));
+
+    // 5) UserDataFolder=. local layout: <dir>/SteamEmu/UserStats/achiev.ini up the tree from configDir
+    const localCfg = path.join(game, "Plugins");
+    const localState = path.join(game, "SteamEmu", "UserStats");
+    fs.mkdirSync(localCfg, { recursive: true });
+    fs.mkdirSync(localState, { recursive: true });
+    fs.writeFileSync(path.join(localState, "achiev.ini"), iniAchiev);
+    const localFiles = ach.stateFiles({
+      gameDir: game,
+      exeDir: game,
+      emulator: "skidrow",
+      skidrow: { userName: "STEAMRIP", dataMode: ".", configDir: localCfg },
+    });
+    assert.ok(localFiles.some(f => f.path === path.join(localState, "achiev.ini")));
+
+    // 6) manual override picker recognizes achiev.ini file, UserStats folder, and SteamEmu folder
+    const pickFile = ach.inferEmulatorSource(achPath);
+    assert.equal(pickFile.emulator, "skidrow");
+    assert.equal(pickFile.appid, "477160");
+    assert.equal(pickFile.statePath, fs.realpathSync(achPath));
+    const pickUserStats = ach.inferEmulatorSource(path.dirname(achPath));
+    assert.equal(pickUserStats.emulator, "skidrow");
+    assert.equal(pickUserStats.statePath, fs.realpathSync(achPath));
+    const pickSteamEmu = ach.inferEmulatorSource(path.dirname(path.dirname(achPath)));
+    assert.equal(pickSteamEmu.emulator, "skidrow");
+
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
