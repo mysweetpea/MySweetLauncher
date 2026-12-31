@@ -174,22 +174,22 @@ function parseTenokeStats(text) {
 // --------------------------------------------------------------- discovery
 
 /**
- * Detect which Steam emulator a game folder uses and which appid it claims.
- * Returns { appid, emulator: "goldberg"|"rune"|"codex"|"onlinefix"|"empress"|"tenoke"|"hoodlum"|"steam_emu"|"flt"|"unknown" }
- * or null. Detection is order-independent: every marker is collected first, then the most
- * specific family wins (OnlineFix > Goldberg loader > Goldberg steam_settings > TENOKE >
- * RUNE > CODEX > EMPRESS > Hoodlum > generic steam_emu > FLT > weak steam_appid.txt).
- */
-/**
  * UE games ship the Steamworks module as Engine/Binaries/ThirdParty/Steamworks/<version>/<Win64|Win32>
  * at the game root: too deep for the BFS above (depth 4) and outside the exe dir
  * (<Game>/<Project>/Binaries/Win64). The emulator lives beside steam_api64.dll there — Goldberg's
  * steam_settings folder, or the voices38 GSE build (steam_api64.v38) which ships without one.
- * Walks the app dir and up to 4 ancestors (covers any exe depth; cheap existsSync/readdir only).
+ * Walks the app dir and up to 4 ancestors (covers any exe depth; cheap existsSync/readdir only),
+ * stopping at the first level that yields a hit so a parent folder's Steamworks tree can never
+ * override the game's own. Returns true when something was marked.
  */
 function probeUeSteamworks(appDir, mark) {
   let base = appDir;
   for (let lift = 0; lift <= 4; lift += 1) {
+    let hit = false;
+    const markHit = (key, appid, emulator) => {
+      hit = true;
+      mark(key, appid, emulator);
+    };
     const sw = path.join(base, "Engine", "Binaries", "ThirdParty", "Steamworks");
     for (const ver of safeReaddir(sw)) {
       if (!ver.isDirectory()) continue;
@@ -206,18 +206,27 @@ function probeUeSteamworks(appDir, mark) {
           } catch {
             // steam_settings without steam_appid.txt — still a Goldberg layout
           }
-          mark("goldbergSettings", /^[0-9]+$/.test(id) && id !== SPACEWAR_APPID ? id : "", "goldberg");
+          markHit("goldbergSettings", /^[0-9]+$/.test(id) && id !== SPACEWAR_APPID ? id : "", "goldberg");
         } else if (entries.some(entry => entry.isFile() && /^steam_api(64)?\.v38$/i.test(entry.name))) {
-          mark("goldbergV38", "", "goldberg");
+          markHit("goldbergV38", "", "goldberg");
         }
       }
     }
+    if (hit) return true;
     const parent = path.dirname(base);
     if (!parent || parent === base) break;
     base = parent;
   }
+  return false;
 }
 
+/**
+ * Detect which Steam emulator a game folder uses and which appid it claims.
+ * Returns { appid, emulator: "goldberg"|"rune"|"codex"|"onlinefix"|"empress"|"tenoke"|"hoodlum"|"steam_emu"|"flt"|"unknown" }
+ * or null. Detection is order-independent: every marker is collected first, then the most
+ * specific family wins (OnlineFix > Goldberg loader > Goldberg steam_settings > goldbergV38 >
+ * TENOKE > RUNE > CODEX > EMPRESS > Hoodlum > generic steam_emu > FLT > weak steam_appid.txt).
+ */
 function detectEmulator(appDir) {
   if (!appDir) return null;
   let weakAppid = null;
@@ -323,7 +332,8 @@ function detectEmulator(appDir) {
       }
     }
   }
-  if (!found.goldbergSettings) {
+  // Also probe when the BFS found a steam_settings without an appid: the UE tree can supply it.
+  if (!found.goldbergSettings || !found.goldbergSettings.appid) {
     try {
       probeUeSteamworks(appDir, mark);
     } catch {

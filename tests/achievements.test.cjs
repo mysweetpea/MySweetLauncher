@@ -761,7 +761,7 @@ test("achievements: mergeSteamLocal skips the upsert when the local state is alr
 test("achievements: detectEmulator finds the UE Steamworks emulator from the game root or the exe dir", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-ue-"));
   try {
-    const ueGame = (name, { versions = ["Steamv157"], arch = "Win64", settings = true, appid = "1941540" } = {}) => {
+    const ueGame = (name, { versions = ["Steamv157"], settingsVersions = versions, arch = "Win64", appid = "1941540" } = {}) => {
       const game = path.join(root, name);
       const exeDir = path.join(game, name.replace(/ /g, ""), "Binaries", "Win64");
       fs.mkdirSync(exeDir, { recursive: true });
@@ -769,10 +769,10 @@ test("achievements: detectEmulator finds the UE Steamworks emulator from the gam
       for (const version of versions) {
         const dir = path.join(game, "Engine", "Binaries", "ThirdParty", "Steamworks", version, arch);
         fs.mkdirSync(dir, { recursive: true });
-        if (settings) {
+        if (settingsVersions.includes(version)) {
           fs.mkdirSync(path.join(dir, "steam_settings"), { recursive: true });
           if (appid !== null) fs.writeFileSync(path.join(dir, "steam_settings", "steam_appid.txt"), `${appid}\n`);
-        } else {
+        } else if (settingsVersions.length === 0 && version === versions[versions.length - 1]) {
           fs.writeFileSync(path.join(dir, "steam_api64.v38"), "MZ");
         }
       }
@@ -785,12 +785,17 @@ test("achievements: detectEmulator finds the UE Steamworks emulator from the gam
     assert.deepEqual(ach.detectEmulator(mafia.exeDir), { appid: "1941540", emulator: "goldberg" });
 
     // settings only in the second Steamworks version dir, Win32 arch, Spacewar appid ignored
-    const multi = ueGame("Multi Version", { versions: ["Steamv150", "Steamv157"], arch: "Win32", appid: "480" });
+    const multi = ueGame("Multi Version", { versions: ["Steamv150", "Steamv157"], settingsVersions: ["Steamv157"], arch: "Win32", appid: "480" });
     assert.deepEqual(ach.detectEmulator(multi.game), { appid: "", emulator: "goldberg" });
 
     // voices38 GSE build without steam_settings: steam_api64.v38 still identifies Goldberg
-    const v38 = ueGame("Voices V38", { settings: false });
+    const v38 = ueGame("Voices V38", { settingsVersions: [] });
     assert.deepEqual(ach.detectEmulator(v38.game), { appid: "", emulator: "goldberg" });
+
+    // a root steam_settings without an appid still gets its appid from the UE tree
+    const half = ueGame("Half Settings", { appid: "1941540" });
+    fs.mkdirSync(path.join(half.game, "steam_settings"), { recursive: true });
+    assert.deepEqual(ach.detectEmulator(half.game), { appid: "1941540", emulator: "goldberg" });
 
     // an Engine folder without a Steamworks tree is not a detection
     const noSw = path.join(root, "No Steamworks");
