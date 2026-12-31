@@ -373,16 +373,11 @@ export function GoldBergCard({ gameId, onChanged }) {
   const renderOverridePanel = ({ description, body, actions }) => {
     // Override fields are advanced setup: keep them collapsed until asked for, except when a
     // saved override is missing its required app id so the explanation is never hidden.
-    const panelOpen = !body || ovOpen || overrideNeedsAppidNote;
+    const panelOpen = !body || ovOpen;
     const inner = (
       <>
         <p className="muted-text gb-note">{description}</p>
         {body}
-        {overrideNeedsAppidNote && (
-          <p className="muted-text gb-note gb-override-warn" data-testid="gb-override-needs-appid">
-            Add an app id below: a pinned state file is only read once the game has one.
-          </p>
-        )}
         {actions && <div className="gb-actions">{actions}</div>}
       </>
     );
@@ -405,6 +400,11 @@ export function GoldBergCard({ gameId, onChanged }) {
     return (
       <div className={"gb-override" + (panelOpen ? " is-open" : "")} data-testid="gb-override">
         {headEl}
+        {overrideNeedsAppidNote && (
+          <p className="muted-text gb-note gb-override-warn" data-testid="gb-override-needs-appid">
+            Add an app id in Emulator override: a pinned state file is only read once the game has one.
+          </p>
+        )}
         {ovError && <div className="form-error gb-override-status-msg" data-testid="gb-override-error">{ovError}</div>}
         {ovMessage && <p className="muted-text gb-note gb-override-status-msg" data-testid="gb-override-message">{ovMessage}</p>}
         {panelOpen && <div className="gb-override-body">{inner}</div>}

@@ -1222,7 +1222,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     };
     const onScroll = event => {
       const menuNode = manageMenuRef.current;
-      if (menuNode && event.target && menuNode.contains(event.target)) return;
+      if (menuNode && event.target instanceof Node && menuNode.contains(event.target)) return;
       setManageOpen(false);
     };
     const raf = requestAnimationFrame(() => {

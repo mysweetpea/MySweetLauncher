@@ -205,9 +205,9 @@ async function openLibraryTile(page, gameId, searchText) {
   for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
       await notifyLibraryChanged(page);
-      if (await page.locator('[data-testid="pnd-back"]').count()) await page.locator('[data-testid="pnd-back"]').first().click();
+      if (await page.locator('[data-testid="pnd-back"]').count()) await page.locator('[data-testid="pnd-back"]').first().click({ timeout: 5000 });
       await page.waitForSelector('[data-testid="pnl-search"]', { state: "visible", timeout: 8000 });
-      await page.locator('[data-testid="pnl-search"]').fill(searchText);
+      await page.locator('[data-testid="pnl-search"]').fill(searchText, { timeout: 8000 });
       await page.evaluate(() => {
         for (const node of document.querySelectorAll(".hub-scroll, .content")) node.scrollTop = 0;
       });
@@ -857,6 +857,11 @@ async function main() {
     "ach-manage-btn",
     "Escape from Manage menu returns focus to its trigger"
   );
+
+  await page.locator('[data-testid="ach-manage-btn"]').click();
+  await page.waitForSelector('[data-testid="ach-manage-menu"]', { state: "visible", timeout: 4000 });
+  await page.evaluate(() => window.dispatchEvent(new Event("resize")));
+  await page.waitForFunction(() => !document.querySelector('[data-testid="ach-manage-menu"]'), null, { timeout: 4000 });
 
   const segRectX = () => page.evaluate(() => {
     const el = document.querySelector('[data-testid="gd-ach-panel"] .ach-filter-ind');

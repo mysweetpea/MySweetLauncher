@@ -13129,79 +13129,79 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
 
 /* ---- Add / Edit achievement modal (portalled) ---- */
 .modal-backdrop.ach-modal-backdrop { animation: gdaFadeIn 150ms ease-out backwards; }
-.modal.ach-modal {
+.ach-modal-backdrop .ach-modal {
   width: min(660px, 100%); max-height: min(860px, calc(100dvh - 48px)); border-radius: 18px;
   border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
   background: var(--surface);
   box-shadow: 0 8px 24px color-mix(in srgb, var(--bg) 62%, transparent), inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent);
   animation: gdaModalIn 230ms cubic-bezier(0.24, 1, 0.4, 1) backwards;
 }
-.modal.ach-modal .modal-head {
+.ach-modal-backdrop .ach-modal .modal-head {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 16px 20px 12px; margin: 0; border-bottom: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
 }
-.modal.ach-modal .modal-head h2 { margin: 0; font-size: 17px; font-weight: 680; letter-spacing: -0.015em; color: var(--text); }
-.modal.ach-modal .icon-btn.ach-modal-close {
+.ach-modal-backdrop .ach-modal .modal-head h2 { margin: 0; font-size: 17px; font-weight: 680; letter-spacing: -0.015em; color: var(--text); }
+.ach-modal-backdrop .ach-modal .icon-btn.ach-modal-close {
   width: 34px; height: 34px; display: grid; place-items: center; padding: 0;
   border: 1px solid transparent; border-radius: 10px; background: transparent;
   color: color-mix(in srgb, var(--text) 70%, transparent); cursor: pointer;
   transition: background-color 120ms ease, color 120ms ease, transform 120ms ease;
 }
-.modal.ach-modal .icon-btn.ach-modal-close:hover {
+.ach-modal-backdrop .ach-modal .icon-btn.ach-modal-close:hover {
   background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); transform: none;
 }
-.modal.ach-modal .icon-btn.ach-modal-close:active { transform: scale(0.94); }
-.modal.ach-modal .icon-btn.ach-modal-close:focus-visible {
+.ach-modal-backdrop .ach-modal .icon-btn.ach-modal-close:active { transform: scale(0.94); }
+.ach-modal-backdrop .ach-modal .icon-btn.ach-modal-close:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--accent) 75%, transparent); outline-offset: 2px;
 }
-.modal.ach-modal .ach-form-body {
+.ach-modal-backdrop .ach-modal .ach-form-body {
   display: flex; flex-wrap: wrap; align-content: flex-start; gap: 12px 12px; padding: 16px 20px 16px;
   overflow-y: auto; scrollbar-width: auto;
 }
-.modal.ach-modal .ach-form-body .field {
+.ach-modal-backdrop .ach-modal .ach-form-body .field {
   display: flex; flex-direction: column; gap: 8px; flex: 1 1 calc(50% - 7px); min-width: 0;
 }
-.modal.ach-modal .ach-form-body .field.field-wide { flex-basis: 100%; }
-.modal.ach-modal .ach-form-body .field > span { font-size: 12px; font-weight: 600; color: color-mix(in srgb, var(--text) 82%, transparent); }
-.modal.ach-modal .ach-field-opt { font-weight: 450; color: color-mix(in srgb, var(--text) 52%, transparent); }
-.ach-form-sec {
+.ach-modal-backdrop .ach-modal .ach-form-body .field.field-wide { flex-basis: 100%; }
+.ach-modal-backdrop .ach-modal .ach-form-body .field > span { font-size: 12px; font-weight: 600; color: color-mix(in srgb, var(--text) 82%, transparent); }
+.ach-modal-backdrop .ach-modal .ach-field-opt { font-weight: 450; color: color-mix(in srgb, var(--text) 52%, transparent); }
+.ach-modal-backdrop .ach-form-sec {
   flex: 1 1 100%; margin: 4px 0 -4px; padding-top: 12px;
   border-top: 1px solid color-mix(in srgb, var(--text) 13%, transparent);
   font-size: 13px; font-weight: 680; color: color-mix(in srgb, var(--text) 92%, transparent); letter-spacing: 0;
 }
-.modal.ach-modal .ach-form-body .field input,
-.modal.ach-modal .ach-form-body .field textarea,
-.modal.ach-modal .ach-form-body .field .msp-select-btn {
+.ach-modal-backdrop .ach-modal .ach-form-body .field input,
+.ach-modal-backdrop .ach-modal .ach-form-body .field textarea,
+.ach-modal-backdrop .ach-modal .ach-form-body .field .msp-select-btn {
   width: 100%; height: 38px; min-height: 38px; padding: 0 12px; border-radius: 10px;
   font-family: var(--font); font-size: 13px; color: var(--text);
   background: color-mix(in srgb, var(--text) 4%, transparent);
   border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
   box-shadow: none; transition: border-color 130ms ease, background-color 130ms ease;
 }
-.modal.ach-modal .ach-form-body .field textarea {
+.ach-modal-backdrop .ach-modal .ach-form-body .field textarea {
   height: auto; min-height: 52px; padding: 8px 12px; line-height: 1.45; resize: none;
 }
-.modal.ach-modal .ach-form-body .field .msp-select-btn { display: flex; align-items: center; justify-content: space-between; text-align: left; cursor: pointer; }
-.modal.ach-modal .ach-form-body .field input::placeholder,
-.modal.ach-modal .ach-form-body .field textarea::placeholder { color: color-mix(in srgb, var(--text) 42%, transparent); }
-.modal.ach-modal .ach-form-body .field input:hover,
-.modal.ach-modal .ach-form-body .field textarea:hover,
-.modal.ach-modal .ach-form-body .field .msp-select-btn:hover { border-color: color-mix(in srgb, var(--text) 24%, transparent); }
-.modal.ach-modal .ach-form-body .field input:focus,
-.modal.ach-modal .ach-form-body .field textarea:focus,
-.modal.ach-modal .ach-form-body .field input:focus-visible,
-.modal.ach-modal .ach-form-body .field textarea:focus-visible {
+.ach-modal-backdrop .ach-modal .ach-form-body .field .msp-select-btn { display: flex; align-items: center; justify-content: space-between; text-align: left; cursor: pointer; }
+.ach-modal-backdrop .ach-modal .ach-form-body .field input::placeholder,
+.ach-modal-backdrop .ach-modal .ach-form-body .field textarea::placeholder { color: color-mix(in srgb, var(--text) 42%, transparent); }
+.ach-modal-backdrop .ach-modal .ach-form-body .field input:hover,
+.ach-modal-backdrop .ach-modal .ach-form-body .field textarea:hover,
+.ach-modal-backdrop .ach-modal .ach-form-body .field .msp-select-btn:hover { border-color: color-mix(in srgb, var(--text) 24%, transparent); }
+.ach-modal-backdrop .ach-modal .ach-form-body .field input:focus,
+.ach-modal-backdrop .ach-modal .ach-form-body .field textarea:focus,
+.ach-modal-backdrop .ach-modal .ach-form-body .field input:focus-visible,
+.ach-modal-backdrop .ach-modal .ach-form-body .field textarea:focus-visible {
   outline: none; border-color: color-mix(in srgb, var(--accent) 62%, transparent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
 }
-.modal.ach-modal .ach-form-body .field .msp-select-btn:focus-visible {
+.ach-modal-backdrop .ach-modal .ach-form-body .field .msp-select-btn:focus-visible {
   outline: none; border-color: color-mix(in srgb, var(--accent) 62%, transparent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
 }
-.modal.ach-modal .ach-form-flags {
+.ach-modal-backdrop .ach-modal .ach-form-flags {
   flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
 }
-.modal.ach-modal .ach-flag {
+.ach-modal-backdrop .ach-modal .ach-flag {
   display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%;
   padding: 8px 12px; border-radius: 12px; font-size: 12.5px; font-weight: 550; line-height: 1.3;
   border: 1px solid color-mix(in srgb, var(--text) 11%, transparent);
@@ -13209,73 +13209,73 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   color: color-mix(in srgb, var(--text) 80%, transparent); text-align: left; cursor: pointer;
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
-.modal.ach-modal .ach-flag:hover { background: color-mix(in srgb, var(--text) 6%, transparent); border-color: color-mix(in srgb, var(--text) 22%, transparent); color: var(--text); }
-.modal.ach-modal .ach-flag:active { transform: none; }
-.modal.ach-modal .ach-flag.on {
+.ach-modal-backdrop .ach-modal .ach-flag:hover { background: color-mix(in srgb, var(--text) 6%, transparent); border-color: color-mix(in srgb, var(--text) 22%, transparent); color: var(--text); }
+.ach-modal-backdrop .ach-modal .ach-flag:active { transform: none; }
+.ach-modal-backdrop .ach-modal .ach-flag.on {
   border-color: color-mix(in srgb, var(--accent) 46%, transparent);
   background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--text);
 }
-.modal.ach-modal .ach-flag:focus-visible {
+.ach-modal-backdrop .ach-modal .ach-flag:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--accent) 75%, transparent); outline-offset: 2px;
 }
-.modal.ach-modal .ach-flag-dot {
+.ach-modal-backdrop .ach-modal .ach-flag-dot {
   position: relative; width: 26px; height: 15px; margin: 0; flex: none; border: 0; border-radius: 999px;
   background: color-mix(in srgb, var(--text) 18%, transparent); transition: background-color 140ms ease;
 }
-.modal.ach-modal .ach-flag-dot::after {
+.ach-modal-backdrop .ach-modal .ach-flag-dot::after {
   content: ""; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%;
   background: color-mix(in srgb, var(--text) 88%, transparent);
   transition: transform 175ms cubic-bezier(0.24, 1, 0.4, 1), background-color 140ms ease;
 }
-.modal.ach-modal .ach-flag.on .ach-flag-dot { background: var(--accent); border: 0; }
-.modal.ach-modal .ach-flag.on .ach-flag-dot::after { transform: translateX(11px); background: var(--accent-ink); }
-.modal.ach-modal .ach-modal-foot {
+.ach-modal-backdrop .ach-modal .ach-flag.on .ach-flag-dot { background: var(--accent); border: 0; }
+.ach-modal-backdrop .ach-modal .ach-flag.on .ach-flag-dot::after { transform: translateX(11px); background: var(--accent-ink); }
+.ach-modal-backdrop .ach-modal .ach-modal-foot {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px;
   margin: 0; padding: 12px 20px 16px; border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
 }
-.modal.ach-modal .ach-modal-foot-hint {
+.ach-modal-backdrop .ach-modal .ach-modal-foot-hint {
   margin-right: auto; font-size: 12px; color: color-mix(in srgb, var(--text) 68%, transparent);
 }
-.modal.ach-modal .ach-modal-foot-btns { display: inline-flex; align-items: center; gap: 8px; }
-.modal.ach-modal .ach-modal-foot .btn {
+.ach-modal-backdrop .ach-modal .ach-modal-foot-btns { display: inline-flex; align-items: center; gap: 8px; }
+.ach-modal-backdrop .ach-modal .ach-modal-foot .btn {
   height: 36px; margin: 0; padding: 0 16px; border-radius: 10px; font-size: 12.5px; font-weight: 600;
   display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
 }
-.modal.ach-modal .ach-modal-foot .btn:not(.btn-primary) {
+.ach-modal-backdrop .ach-modal .ach-modal-foot .btn:not(.btn-primary) {
   border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
   background: color-mix(in srgb, var(--text) 4%, transparent); color: color-mix(in srgb, var(--text) 86%, transparent);
 }
-.modal.ach-modal .ach-modal-foot .btn:not(.btn-primary):hover {
+.ach-modal-backdrop .ach-modal .ach-modal-foot .btn:not(.btn-primary):hover {
   background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text);
 }
-.modal.ach-modal .ach-modal-foot .btn-primary {
+.ach-modal-backdrop .ach-modal .ach-modal-foot .btn-primary {
   background: var(--accent); background-image: none; color: var(--accent-ink); border: 1px solid transparent; box-shadow: none;
 }
-.modal.ach-modal .ach-modal-foot .btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 90%, var(--text)); filter: none; }
-.modal.ach-modal .ach-modal-foot .btn:disabled,
-.modal.ach-modal .ach-modal-foot .btn-primary:disabled {
+.ach-modal-backdrop .ach-modal .ach-modal-foot .btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 90%, var(--text)); filter: none; }
+.ach-modal-backdrop .ach-modal .ach-modal-foot .btn:disabled,
+.ach-modal-backdrop .ach-modal .ach-modal-foot .btn-primary:disabled {
   opacity: 1; cursor: not-allowed; background: color-mix(in srgb, var(--text) 6%, transparent);
   background-image: none; border-color: color-mix(in srgb, var(--text) 9%, transparent);
   color: color-mix(in srgb, var(--text) 44%, transparent); box-shadow: none;
 }
-.modal.ach-modal .ach-modal-foot .btn:active:not(:disabled) { transform: scale(0.98); }
+.ach-modal-backdrop .ach-modal .ach-modal-foot .btn:active:not(:disabled) { transform: scale(0.98); }
 
 /* ---- Lightbox close ---- */
 .ach-shot-cap .ach-shot-close { display: grid; place-items: center; }
 
 
-.modal.ach-modal .ach-form-body input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
-.modal.ach-modal .ach-form-body input[type="number"]::-webkit-inner-spin-button,
-.modal.ach-modal .ach-form-body input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; appearance: none; margin: 0; }
-.modal.ach-modal .ach-form-body::-webkit-scrollbar { width: 8px; }
-.modal.ach-modal .ach-form-body::-webkit-scrollbar-track { background: transparent; }
-.modal.ach-modal .ach-form-body::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text) 18%, transparent); border-radius: 8px; }
-.modal.ach-modal .ach-form-body::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--text) 30%, transparent); }
-.modal.ach-modal .ach-form-body::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
-.modal.ach-modal .ach-form-body .field input,
-.modal.ach-modal .ach-form-body .field .msp-select-btn { height: 36px; min-height: 36px; }
-.modal.ach-modal .ach-form-body .field input::placeholder,
-.modal.ach-modal .ach-form-body .field textarea::placeholder { color: color-mix(in srgb, var(--text) 54%, transparent); }
+.ach-modal-backdrop .ach-modal .ach-form-body input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+.ach-modal-backdrop .ach-modal .ach-form-body input[type="number"]::-webkit-inner-spin-button,
+.ach-modal-backdrop .ach-modal .ach-form-body input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; appearance: none; margin: 0; }
+.ach-modal-backdrop .ach-modal .ach-form-body::-webkit-scrollbar { width: 8px; }
+.ach-modal-backdrop .ach-modal .ach-form-body::-webkit-scrollbar-track { background: transparent; }
+.ach-modal-backdrop .ach-modal .ach-form-body::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text) 18%, transparent); border-radius: 8px; }
+.ach-modal-backdrop .ach-modal .ach-form-body::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--text) 30%, transparent); }
+.ach-modal-backdrop .ach-modal .ach-form-body::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.ach-modal-backdrop .ach-modal .ach-form-body .field input,
+.ach-modal-backdrop .ach-modal .ach-form-body .field .msp-select-btn { height: 36px; min-height: 36px; }
+.ach-modal-backdrop .ach-modal .ach-form-body .field input::placeholder,
+.ach-modal-backdrop .ach-modal .ach-form-body .field textarea::placeholder { color: color-mix(in srgb, var(--text) 54%, transparent); }
 .ach-tab-surface .ach-detail .gda-actions .btn.gda-refresh-btn:not(:disabled) {
   background: color-mix(in srgb, var(--accent) 13%, transparent);
   border-color: color-mix(in srgb, var(--accent) 38%, transparent);
@@ -13315,23 +13315,23 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
 .gd-menu.ach-menu.ach-manage-menu { width: 228px; min-width: 228px; }
 
 .modal-backdrop.ach-modal-backdrop { align-items: center; justify-content: center; padding: 24px; }
-.modal.ach-modal .ach-form-body { gap: 8px 12px; padding: 16px 20px 20px; }
-.modal.ach-modal .ach-form-body .field { gap: 4px; }
-.ach-form-sec {
+.ach-modal-backdrop .ach-modal .ach-form-body { gap: 8px 12px; padding: 16px 20px 20px; }
+.ach-modal-backdrop .ach-modal .ach-form-body .field { gap: 4px; }
+.ach-modal-backdrop .ach-form-sec {
   flex: 1 1 100%; margin: 4px 0 -4px; padding-top: 8px;
   border-top: 1px solid color-mix(in srgb, var(--text) 13%, transparent);
   font-size: 13px; font-weight: 680; color: color-mix(in srgb, var(--text) 92%, transparent); letter-spacing: 0;
 }
-.modal.ach-modal .ach-form-body .field textarea { height: auto; min-height: 52px; padding: 8px 12px; line-height: 1.45; resize: vertical; }
-.modal.ach-modal .ach-form-body::-webkit-scrollbar { -webkit-appearance: none; width: 8px; height: 8px; }
-.modal.ach-modal .ach-form-body::-webkit-scrollbar-track { -webkit-appearance: none; background: transparent; border: 0; }
-.modal.ach-modal .ach-form-body::-webkit-scrollbar-thumb {
+.ach-modal-backdrop .ach-modal .ach-form-body .field textarea { height: auto; min-height: 52px; padding: 8px 12px; line-height: 1.45; resize: vertical; }
+.ach-modal-backdrop .ach-modal .ach-form-body::-webkit-scrollbar { -webkit-appearance: none; width: 8px; height: 8px; }
+.ach-modal-backdrop .ach-modal .ach-form-body::-webkit-scrollbar-track { -webkit-appearance: none; background: transparent; border: 0; }
+.ach-modal-backdrop .ach-modal .ach-form-body::-webkit-scrollbar-thumb {
   -webkit-appearance: none; background: color-mix(in srgb, var(--text) 22%, transparent);
   border-radius: 8px; border: 0; box-shadow: none;
 }
-.modal.ach-modal .ach-form-body::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--text) 32%, transparent); }
-.modal.ach-modal .ach-form-body::-webkit-scrollbar-button { -webkit-appearance: none; display: none; width: 0; height: 0; }
-.modal.ach-modal .ach-form-body::-webkit-scrollbar-corner { background: transparent; }
+.ach-modal-backdrop .ach-modal .ach-form-body::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--text) 32%, transparent); }
+.ach-modal-backdrop .ach-modal .ach-form-body::-webkit-scrollbar-button { -webkit-appearance: none; display: none; width: 0; height: 0; }
+.ach-modal-backdrop .ach-modal .ach-form-body::-webkit-scrollbar-corner { background: transparent; }
 
 
 .ach-tab-surface .ach-detail .ach-rarity-chip::before {
@@ -13339,32 +13339,32 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
 }
 .ach-tab-surface .ach-detail .ach-rarity-chip .ach-rarity-name { overflow: hidden; text-overflow: ellipsis; }
 .ach-tab-surface .ach-detail .ach-rarity-chip.tone-common::before { opacity: 0.4; }
-.modal.ach-modal .ach-form-body { padding-bottom: 24px; }
-.modal.ach-modal .ach-form-body::-webkit-scrollbar-button:vertical:start:decrement,
-.modal.ach-modal .ach-form-body::-webkit-scrollbar-button:vertical:end:increment,
-.modal.ach-modal .ach-form-body::-webkit-scrollbar-button:vertical:start:increment,
-.modal.ach-modal .ach-form-body::-webkit-scrollbar-button:vertical:end:decrement {
+.ach-modal-backdrop .ach-modal .ach-form-body { padding-bottom: 24px; }
+.ach-modal-backdrop .ach-modal .ach-form-body::-webkit-scrollbar-button:vertical:start:decrement,
+.ach-modal-backdrop .ach-modal .ach-form-body::-webkit-scrollbar-button:vertical:end:increment,
+.ach-modal-backdrop .ach-modal .ach-form-body::-webkit-scrollbar-button:vertical:start:increment,
+.ach-modal-backdrop .ach-modal .ach-form-body::-webkit-scrollbar-button:vertical:end:decrement {
   -webkit-appearance: none; display: none; width: 0; height: 0;
 }
 
 
-.modal.ach-modal { max-height: min(960px, calc(100dvh - 32px)); }
-.modal.ach-modal .modal-head { padding: 12px 20px; }
-.modal.ach-modal .ach-modal-foot { padding: 12px 20px; }
-.modal.ach-modal .ach-form-body { padding: 12px 20px 16px; }
-.modal.ach-modal .ach-form-body .field textarea { height: auto; min-height: 58px; }
-.ach-form-sec { margin: 0; padding-top: 8px; }
-.modal.ach-modal .ach-flag { padding: 8px 12px; }
+.ach-modal-backdrop .ach-modal { max-height: min(960px, calc(100dvh - 32px)); }
+.ach-modal-backdrop .ach-modal .modal-head { padding: 12px 20px; }
+.ach-modal-backdrop .ach-modal .ach-modal-foot { padding: 12px 20px; }
+.ach-modal-backdrop .ach-modal .ach-form-body { padding: 12px 20px 16px; }
+.ach-modal-backdrop .ach-modal .ach-form-body .field textarea { height: auto; min-height: 58px; }
+.ach-modal-backdrop .ach-form-sec { margin: 0; padding-top: 8px; }
+.ach-modal-backdrop .ach-modal .ach-flag { padding: 8px 12px; }
 
 
 @media (max-width: 640px) {
-  .modal.ach-modal .ach-form-body .field { flex-basis: 100%; min-width: 0; }
-  .modal.ach-modal .ach-form-trio { grid-template-columns: minmax(0, 1fr); }
-  .modal.ach-modal .ach-form-trio .field { flex-basis: auto; }
+  .ach-modal-backdrop .ach-modal .ach-form-body .field { flex-basis: 100%; min-width: 0; }
+  .ach-modal-backdrop .ach-modal .ach-form-trio { grid-template-columns: minmax(0, 1fr); }
+  .ach-modal-backdrop .ach-modal .ach-form-trio .field { flex-basis: auto; }
 }
-.modal.ach-modal .ach-form-body { gap: 8px 12px; }
+.ach-modal-backdrop .ach-modal .ach-form-body { gap: 8px 12px; }
 .gb-override-status-msg { margin: 4px 0 0; }
-.gb-override-warn { color: color-mix(in srgb, var(--accent) 88%, var(--text)); }
+.gb-override-warn { margin: 4px 0 0; color: color-mix(in srgb, var(--accent) 88%, var(--text)); }
 
 /* ---- Keyframes (defined before reduced-motion overrides) ---- */
 @keyframes gdaReveal {
@@ -13402,9 +13402,9 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   .ach-tab-surface .ach-detail .gda-search input { flex: 1 1 auto; width: auto; }
 }
 @media (max-width: 640px) {
-  .modal.ach-modal .ach-form-flags { grid-template-columns: 1fr; }
-  .modal.ach-modal .ach-modal-foot-hint { flex-basis: 100%; }
-  .modal.ach-modal .ach-modal-foot-btns { margin-left: auto; }
+  .ach-modal-backdrop .ach-modal .ach-form-flags { grid-template-columns: 1fr; }
+  .ach-modal-backdrop .ach-modal .ach-modal-foot-hint { flex-basis: 100%; }
+  .ach-modal-backdrop .ach-modal .ach-modal-foot-btns { margin-left: auto; }
 }
 
 /* ---- Reduced motion (must follow keyframes + animation rules; never transform:none on positioned bits) ---- */
@@ -13419,8 +13419,8 @@ html[data-reduce-motion="true"] .pt-sess-more { transition: none; }
   .ach-tab-surface .gda-spin {
     animation: none; transition: none;
   }
-  .gd-menu.ach-menu, .modal.ach-modal, .modal-backdrop.ach-modal-backdrop { animation: none; }
-  .modal.ach-modal .ach-flag-dot, .modal.ach-modal .ach-flag-dot::after { transition: none; }
+  .gd-menu.ach-menu, .ach-modal-backdrop .ach-modal, .modal-backdrop.ach-modal-backdrop { animation: none; }
+  .ach-modal-backdrop .ach-modal .ach-flag-dot, .ach-modal-backdrop .ach-modal .ach-flag-dot::after { transition: none; }
 }
 html[data-reduce-motion="true"] .ach-tab-surface .ach-detail .ach-row,
 html[data-reduce-motion="true"] .ach-tab-surface .ach-detail .ach-bar-fill,
@@ -13431,9 +13431,9 @@ html[data-reduce-motion="true"] .ach-tab-surface .gda-caret,
 html[data-reduce-motion="true"] .ach-tab-surface .gda-group-chev,
 html[data-reduce-motion="true"] .ach-tab-surface .gda-spin,
 html[data-reduce-motion="true"] .gd-menu.ach-menu,
-html[data-reduce-motion="true"] .modal.ach-modal,
+html[data-reduce-motion="true"] .ach-modal-backdrop .ach-modal,
 html[data-reduce-motion="true"] .modal-backdrop.ach-modal-backdrop {
   animation: none; transition: none;
 }
-html[data-reduce-motion="true"] .modal.ach-modal .ach-flag-dot,
-html[data-reduce-motion="true"] .modal.ach-modal .ach-flag-dot::after { transition: none; }
+html[data-reduce-motion="true"] .ach-modal-backdrop .ach-modal .ach-flag-dot,
+html[data-reduce-motion="true"] .ach-modal-backdrop .ach-modal .ach-flag-dot::after { transition: none; }

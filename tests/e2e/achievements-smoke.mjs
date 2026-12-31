@@ -109,11 +109,12 @@ async function overlayToastText(app, timeout = 25000, match = null) {
 async function focusMain(app) {
   await app.evaluate(async ({ BrowserWindow }) => {
     const main = BrowserWindow.getAllWindows().find(win => win.mspMainWindow);
-    if (!main || main.isDestroyed()) return;
+    if (!main || main.isDestroyed()) throw new Error("Main window not found in focusMain");
     main.show();
     main.focus();
     const start = Date.now();
     while (!main.isFocused() && Date.now() - start < 3000) await new Promise(resolve => setTimeout(resolve, 50));
+    if (!main.isFocused()) throw new Error("Main window did not become focused within 3s");
   });
 }
 
