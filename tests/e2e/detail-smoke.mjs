@@ -933,14 +933,47 @@ async function main() {
   await page.waitForFunction(() => !document.querySelector('[data-testid="ach-menu"]'), null, { timeout: 4000 });
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-testid")), "ach-menu-btn", "Escape from row menu returns focus to its trigger");
 
-  // non-destructive row menu action keeps focus inside the checklist (no drop to <body> during async IPC)
+  // non-destructive row menu action never lets focus drop to <body> during async IPC
   await page.locator('[data-testid="ach-row"] [data-testid="ach-menu-btn"]').first().click();
   await page.waitForSelector('[data-testid="ach-menu"]', { state: "visible", timeout: 4000 });
+  await page.evaluate(() => {
+    window.__focusSawBody = false;
+    window.__focusWatchStop = false;
+    const tick = () => {
+      if (!document.activeElement || document.activeElement === document.body) window.__focusSawBody = true;
+      if (!window.__focusWatchStop) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
   await page.locator('[data-testid="ach-menu"] button', { hasText: "Move down" }).click();
+  await page.waitForTimeout(500);
+  await page.evaluate(() => { window.__focusWatchStop = true; });
+  assert.equal(await page.evaluate(() => window.__focusSawBody), false, "focus never drops to <body> during Move down action");
+
+  // hiding a row unmounts it -> focus moves to the adjacent surviving row's More button
+  const firstRowBeforeHide = (await text('[data-testid="ach-row-name"]')).trim();
+  await page.locator('[data-testid="ach-row"] [data-testid="ach-menu-btn"]').first().click();
+  await page.waitForSelector('[data-testid="ach-menu"]', { state: "visible", timeout: 4000 });
+  await page.locator('[data-testid="ach-menu"] button', { hasText: "Hide from list" }).click();
   await page.waitForFunction(() => {
     const a = document.activeElement;
-    return Boolean(a && a !== document.body && a.closest('[data-testid="ach-section"]'));
+    return document.querySelectorAll('[data-testid="ach-row"]').length === 1 && a && a.getAttribute("data-testid") === "ach-menu-btn";
   }, null, { timeout: 6000 });
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-testid")), "ach-menu-btn", "after Hide removes row, focus lands on surviving row's More button");
+
+  // restore fixture to its two visible rows so later assertions keep their expected counts
+  await page.locator('[data-testid="ach-filter-filtered"]').click();
+  await page.waitForSelector('[data-testid="ach-row"]', { state: "visible" });
+  await page.waitForFunction(n => document.querySelectorAll('[data-testid="ach-row"]').length === 2, null, { timeout: 4000 });
+  const hiddenRowLoc = page.locator('[data-testid="ach-row"]', { hasText: firstRowBeforeHide });
+  await hiddenRowLoc.locator('[data-testid="ach-menu-btn"]').click();
+  await page.waitForSelector('[data-testid="ach-menu"]', { state: "visible", timeout: 4000 });
+  await page.locator('[data-testid="ach-menu"] button', { hasText: "Show in list" }).click();
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="ach-row"]').length === 2, null, { timeout: 4000 });
+  if (await page.locator('[data-testid="ach-filter-reset"]').count()) {
+    await page.locator('[data-testid="ach-filter-reset"]').click();
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="ach-row"]').length === 2, null, { timeout: 4000 });
+  }
 
   // reviews tab
   await page.locator('[data-testid="pnd-tab-reviews"]').click();

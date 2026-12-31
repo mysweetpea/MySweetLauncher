@@ -1545,13 +1545,14 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     const req = ++focusReqRef.current;
     const trigger = rowMenuTriggerRef.current;
     // capture adjacent row menu buttons before the row can unmount (focus stays right where the row was)
-    const rowNode = trigger ? trigger.closest('[data-testid="ach-row"]') : null;
     const siblingBtns = [];
-    if (rowNode) {
-      const nextBtn = rowNode.nextElementSibling ? rowNode.nextElementSibling.querySelector('[data-testid="ach-menu-btn"]') : null;
-      const prevBtn = rowNode.previousElementSibling ? rowNode.previousElementSibling.querySelector('[data-testid="ach-menu-btn"]') : null;
-      if (nextBtn) siblingBtns.push(nextBtn);
-      if (prevBtn) siblingBtns.push(prevBtn);
+    if (trigger && sectionRootRef.current) {
+      const allBtns = Array.from(sectionRootRef.current.querySelectorAll(".ach-menu-btn"));
+      const pos = allBtns.indexOf(trigger);
+      if (pos >= 0) {
+        if (allBtns[pos + 1]) siblingBtns.push(allBtns[pos + 1]);
+        if (allBtns[pos - 1]) siblingBtns.push(allBtns[pos - 1]);
+      }
     }
     if (trigger) trigger.focus({ preventScroll: true });
     setMenu(null);
@@ -1559,7 +1560,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     // cancel if a newer menu/game action happened or the user moved focus somewhere else meanwhile
     if (focusReqRef.current !== req) return;
-    if (document.querySelector('[data-testid="ach-menu"], [data-testid="ach-manage-menu"], [data-testid="ach-modal"]')) return;
+    if (document.querySelector('.ach-menu, .modal-backdrop')) return;
     if (document.activeElement && document.activeElement !== document.body && document.activeElement !== trigger) return;
     let target = null;
     if (trigger && trigger.isConnected) {
@@ -1778,7 +1779,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
           </button>
           <button
             type="button"
-            className="ach-iconbtn"
+            className="ach-iconbtn ach-menu-btn"
             aria-label="More actions"
             title="More actions"
             data-testid="ach-menu-btn"
