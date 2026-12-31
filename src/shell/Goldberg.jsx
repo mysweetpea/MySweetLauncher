@@ -39,6 +39,8 @@ export function GoldBergCard({ gameId, onChanged }) {
     setOvAppid("");
     setOvPath("");
     setOvBusy(false);
+    setOvMessage("");
+    setOvError("");
     refresh();
   }, [refresh]);
 
@@ -48,17 +50,13 @@ export function GoldBergCard({ gameId, onChanged }) {
     setOvAppid(status?.override?.appid || "");
     setOvPath(status?.override?.statePath || "");
   }, [gameId, savedOverrideKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    setOvMessage("");
-    setOvError("");
-  }, [gameId]);
 
   const gameIdRef = useRef(gameId);
   useEffect(() => {
     gameIdRef.current = gameId;
   }, [gameId]);
-  const editOverride = (setter, value) => {
-    setter(value);
+  const editOverride = apply => {
+    apply();
     setOvMessage("");
     setOvError("");
   };
@@ -244,7 +242,7 @@ export function GoldBergCard({ gameId, onChanged }) {
           type="button"
           className="btn btn-sm"
           data-testid="goldberg-prepare"
-          disabled={busy || restoring}
+          disabled={busy || restoring || ovBusy}
           onClick={prepare}
         >
           {prepareLabel}
@@ -255,7 +253,7 @@ export function GoldBergCard({ gameId, onChanged }) {
           type="button"
           className="btn btn-sm"
           data-testid="goldberg-restore"
-          disabled={busy || restoring}
+          disabled={busy || restoring || ovBusy}
           onClick={restore}
         >
           {restoring ? "Restoring…" : "Restore original emulator"}
@@ -279,19 +277,19 @@ export function GoldBergCard({ gameId, onChanged }) {
         <div className="gb-override-row">
           <Select
             value={ovEmulator}
-            disabled={ovBusy}
+            disabled={ovBusy || busy || restoring}
             data-testid="gb-override-select"
             aria-label="Emulator family"
             onChange={event => {
               const value = event.target.value;
-              setOvEmulator(value);
-              // appid/state file are family-specific — clear them when the family changes
-              if (value !== ovEmulator) {
-                setOvAppid("");
-                setOvPath("");
-              }
-              setOvMessage("");
-              setOvError("");
+              editOverride(() => {
+                setOvEmulator(value);
+                // appid/state file are family-specific — clear them when the family changes
+                if (value !== ovEmulator) {
+                  setOvAppid("");
+                  setOvPath("");
+                }
+              });
             }}
           >
             <option value="">Auto (detected)</option>
@@ -308,8 +306,8 @@ export function GoldBergCard({ gameId, onChanged }) {
             aria-label="App id override"
             data-testid="gb-override-appid"
             value={ovAppid}
-            disabled={ovBusy || !ovEmulator}
-            onChange={event => editOverride(setOvAppid, event.target.value)}
+            disabled={ovBusy || busy || restoring || !ovEmulator}
+            onChange={event => editOverride(() => setOvAppid(event.target.value))}
           />
         </div>
         <input
@@ -318,8 +316,8 @@ export function GoldBergCard({ gameId, onChanged }) {
           aria-label="Emulator state file path"
           data-testid="gb-override-path"
           value={ovPath}
-          disabled={ovBusy || !ovEmulator}
-          onChange={event => editOverride(setOvPath, event.target.value)}
+          disabled={ovBusy || busy || restoring || !ovEmulator}
+          onChange={event => editOverride(() => setOvPath(event.target.value))}
         />
         {ovError && <div className="form-error" data-testid="gb-override-error">{ovError}</div>}
         {ovMessage && <p className="muted-text gb-note" data-testid="gb-override-message">{ovMessage}</p>}
@@ -328,7 +326,7 @@ export function GoldBergCard({ gameId, onChanged }) {
             type="button"
             className="btn btn-sm"
             data-testid="gb-override-save"
-            disabled={ovBusy || (!ovEmulator && !status.override)}
+            disabled={ovBusy || busy || restoring || (!ovEmulator && !status.override)}
             onClick={saveOverride}
           >
             {ovButtonLabel}
@@ -392,6 +390,29 @@ export function GoldBergCard({ gameId, onChanged }) {
         )}
         {defsNote}
         {blockerNote}
+        {status.override && (
+          <div className="gb-override" data-testid="gb-override">
+            <p className="gb-override-title">Emulator override</p>
+            <p className="muted-text gb-note">
+              A pinned {emulator.label} override is active, but this game runs through the Goldberg loader — clear it so
+              the watcher reads Goldberg&apos;s saves.
+            </p>
+            <div className="gb-actions">
+              <button
+                type="button"
+                className="btn btn-sm"
+                data-testid="gb-override-clear"
+                disabled={ovBusy || busy || restoring}
+                onClick={() => {
+                  setOvEmulator("");
+                  saveOverride();
+                }}
+              >
+                {ovBusy ? "Clearing…" : "Clear override"}
+              </button>
+            </div>
+          </div>
+        )}
         {alerts}
         {(status.canPrepare || status.backup) && <div className="gb-actions">{renderActionButtons(true)}</div>}
       </div>

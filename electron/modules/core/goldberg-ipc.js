@@ -106,11 +106,12 @@ function status(_event, gameId) {
   // Manual override (user-picked family/appid/state file) wins; else Goldberg when our loader took
   // over, TENOKE while a TENOKE release still runs its own DLL, else whatever detectEmulator found.
   const override = achievements.readEmulatorOverride(db, gameId);
+  const expectedAppid = steamAppidFor(db, game, t.exeDir);
   let emulator = null;
   if (override) {
     emulator = {
       ...achievements.emulatorInfo(override.emulator),
-      appid: override.appid || (detected && detected.appid ? detected.appid : ""),
+      appid: override.appid || expectedAppid || (detected && detected.appid ? detected.appid : ""),
     };
   } else if (usingLoader) {
     emulator = { ...achievements.emulatorInfo("goldberg"), appid: detected && detected.appid ? detected.appid : "" };
@@ -120,7 +121,6 @@ function status(_event, gameId) {
     emulator = { ...achievements.emulatorInfo(detected.emulator), appid: detected.appid || "" };
   }
   const active = Boolean(emulator && emulator.supported);
-  const expectedAppid = steamAppidFor(db, game, t.exeDir);
   const detectedAppid = emulator && emulator.appid ? String(emulator.appid) : detected && detected.appid ? String(detected.appid) : "";
   // buildPlan exempts any pinned override from the detection mismatch, so the card says the same
   const appidMismatch = !override && Boolean(expectedAppid && detectedAppid && expectedAppid !== detectedAppid);
@@ -422,7 +422,9 @@ async function setOverride(_event, gameId, override) {
   }
   const saved = achievements.writeEmulatorOverride(db, gameId, override || null);
   if (saved && saved.appid) {
-    // fetch the schema for the pinned appid now, else the watcher defers state parsing 5 minutes
+    // rebuild the plan first so refresh() resolves the pinned appid, then fetch its schema now
+    // (otherwise the watcher defers state parsing for the 5 minute fallback window)
+    kickWatcher();
     try {
       await require("./achievements-ipc").refresh(gameId);
     } catch {

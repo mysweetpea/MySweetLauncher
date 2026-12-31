@@ -616,7 +616,7 @@ function tick({ force = false } = {}) {
                 uplayDirs: entry.uplayDirs,
                 emulator: entry.emulator,
               });
-        if (entry.statePath && !entry.retro && !entry.emulatorMismatch && !deferUntilSchema) {
+        if (entry.statePath && !deferUntilSchema) {
           stateFiles.push({ path: path.resolve(entry.statePath), kind: entry.emulator });
         }
         for (const file of stateFiles) {
