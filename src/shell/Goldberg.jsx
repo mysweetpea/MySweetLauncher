@@ -285,11 +285,6 @@ export function GoldBergCard({ gameId, onChanged }) {
             through TENOKE. Finish the switch if you want Goldberg.
           </p>
         )}
-        {sovereign && (
-          <p className="muted-text gb-note" data-testid="goldberg-sovereign-note">
-            SOVEREIGN already records achievements for this release — it is left as is.
-          </p>
-        )}
         {onlineFix && (
           <p className="muted-text gb-note" data-testid="goldberg-onlinefix-note">
             OnlineFix already records achievements and needs Steam running for its online features — it is left as is.
