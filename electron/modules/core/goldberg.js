@@ -430,7 +430,16 @@ function restoreBackup(gameDir) {
     if (!rel) continue;
     const target = path.join(entry.dir || manifest.filesDir || gameDir, rel);
     if (entry.existed) {
-      const saved = entry.saved ? path.join(root, entry.saved) : path.join(root, "files", rel);
+      const entryDir = entry.dir || manifest.filesDir || gameDir;
+      const legacyHashed =
+        entryDir !== gameDir
+          ? path.join(root, "files-dirs", require("crypto").createHash("sha1").update(String(entryDir)).digest("hex").slice(0, 12), rel)
+          : "";
+      const saved = entry.saved
+        ? path.join(root, entry.saved)
+        : legacyHashed && fs.existsSync(legacyHashed)
+          ? legacyHashed
+          : path.join(root, "files", rel);
       if (fs.existsSync(saved)) {
         fs.mkdirSync(path.dirname(target), { recursive: true });
         fs.copyFileSync(saved, target);

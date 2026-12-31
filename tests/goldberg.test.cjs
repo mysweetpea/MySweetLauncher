@@ -616,12 +616,14 @@ test("goldberg legacy top-level filesDir manifest compatibility (manifestTargetD
       files: [{ path: "steam_api64.dll", existed: true }, { path: "steam_settings/steam_appid.txt", existed: false }],
     }));
     assert.equal(goldberg.manifestTargetDir(goldberg.readBackupManifest(gameDir)), winDir);
-    // also append a gameDir entry before Restore (OCR collision regression): must not clobber legacy root/files copy
+    // also append a gameDir entry with its own pre-existing DLL before Restore: must not clobber legacy root/files copy
+    const exeOrig = Buffer.from("ORIGINAL-EXE-DIR-DLL");
+    fs.writeFileSync(path.join(gameDir, "steam_api64.dll"), exeOrig);
     goldberg.recordBackup(gameDir, ["steam_api64.dll"], { targetDir: gameDir });
-    fs.writeFileSync(path.join(gameDir, "steam_api64.dll"), Buffer.from("NEW-EXE-DIR-OVERWRITE"));
+    fs.writeFileSync(path.join(gameDir, "steam_api64.dll"), Buffer.from("MODIFIED-EXE-DIR-OVERWRITE"));
     goldberg.restoreBackup(gameDir);
     assert.equal(fs.readFileSync(path.join(winDir, "steam_api64.dll")).equals(bridge), true, "legacy filesDir restored to winDir, not gameDir");
-    assert.equal(fs.existsSync(path.join(gameDir, "steam_api64.dll")), false, "existed:false gameDir entry removed on restore");
+    assert.equal(fs.readFileSync(path.join(gameDir, "steam_api64.dll")).equals(exeOrig), true, "gameDir entry restored to its own original DLL");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
