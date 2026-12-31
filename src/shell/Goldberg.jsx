@@ -271,17 +271,42 @@ export function GoldBergCard({ gameId, onChanged }) {
   const ubisoftEmu = Boolean(
     uplayR2 || (status.emulator && (status.emulator.id === "uplay_r1" || status.emulator.id === "uplay_orbit"))
   );
-  const supportedSwitch = Boolean(
-    active && !status.usingLoader && !status.tenokePending && emulator && emulator.id && emulator.id !== "goldberg"
-  );
   const cardTitle = ubisoftEmu ? "Ubisoft Connect emulator" : "Steam emulator";
   const appidNote = emulator && emulator.appid ? ` (appid ${emulator.appid})` : "";
   const blockers = (status.blockers || []).filter(
-    b => Boolean(b) && !(status.blockedFromSwitch && (b.code === "payload" || b.code === "appid"))
+    b =>
+      Boolean(b) &&
+      !(status.blockedFromSwitch && (b.code === "payload" || b.code === "appid")) &&
+      !(active && b.code === "active-trackable")
   );
   const blockerNote = blockers.length ? (
     <p className="muted-text gb-note" data-testid="goldberg-blocker">{blockers.map(item => item.message).join(" ")}</p>
   ) : null;
+  const manualHelp =
+    emulator && emulator.id === "uplay_orbit" ? (
+      <div className="gb-manual" data-testid="goldberg-manual-help">
+        <p className="muted-text gb-note">
+          Track this one manually: click the check button on any earned achievement below (titled Mark unlocked).
+          It updates progress, scores and toasts right away.
+        </p>
+        <button
+          type="button"
+          className="btn btn-sm"
+          data-testid="goldberg-manual-jump"
+          onClick={() => {
+            const section = document.querySelector('[data-testid="ach-section"]');
+            if (!section) return;
+            const toggle = section.querySelector('[data-testid="ach-toggle"]');
+            const targetEl = toggle || section;
+            if (!toggle) section.setAttribute("tabindex", "-1");
+            targetEl.scrollIntoView({ block: "center" });
+            targetEl.focus({ preventScroll: true });
+          }}
+        >
+          Jump to achievement checklist
+        </button>
+      </div>
+    ) : null;
   const defsNote =
     status.definitions === 0 ? (
       <p className="muted-text gb-note" data-testid="goldberg-no-defs">
@@ -290,17 +315,10 @@ export function GoldBergCard({ gameId, onChanged }) {
       </p>
     ) : null;
   const blockedFromSwitch = Boolean(status.blockedFromSwitch);
-  const cautionNote =
-    supportedSwitch && !blockedFromSwitch ? (
-      <p className="muted-text gb-note" data-testid="goldberg-caution">
-        This release is already tracked through {emulator.label}; switching to Goldberg is optional.
-      </p>
-    ) : null;
   let prepareLabel = "Use Goldberg emulator";
   if (busy) prepareLabel = status.mode === "repair" ? "Fixing…" : "Installing…";
   else if (status.mode === "repair") prepareLabel = "Fix appid";
   else if (status.tenokePending) prepareLabel = "Finish Goldberg switch";
-  else if (supportedSwitch) prepareLabel = "Switch to Goldberg anyway";
   const canSwitch = !blockedFromSwitch;
   const renderActionButtons = allowPrepare => (
     <>
@@ -543,7 +561,6 @@ export function GoldBergCard({ gameId, onChanged }) {
             through TENOKE. Finish the switch if you want Goldberg.
           </p>
         )}
-        {cautionNote}
         {defsNote}
         {blockerNote}
         {status.backup && (
@@ -618,6 +635,7 @@ export function GoldBergCard({ gameId, onChanged }) {
       )}
       {defsNote}
       {blockerNote}
+      {manualHelp}
       {status.backup && (
         <p className="muted-text gb-note" data-testid="goldberg-backup-note">
           A Goldberg backup already exists in <code>_msp-goldberg-backup</code>; restoring it first is safe.

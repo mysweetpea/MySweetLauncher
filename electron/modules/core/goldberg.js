@@ -266,6 +266,42 @@ function switchRefusal(options = {}) {
 }
 
 /**
+ * Switch-specific blockers (everything except payload/appid prerequisites) for a fresh
+ * Goldberg switch. Shared by status() policy and prepare() so button and backend agree:
+ * a game with no Steam achievements on Steam, a refusing family (Ubisoft, OnlineFix,
+ * SOVEREIGN, non-recording cracks), or an already-active trackable Steam emulator.
+ * TENOKE is excluded from active-trackable because its native DLL fails on Proton and
+ * still offers its Finish Goldberg switch.
+ */
+function switchBlockers({
+  family = "",
+  active = false,
+  usingLoader = false,
+  tenokePending = false,
+  emulatorLabel = "",
+  noSteamAchievements = false,
+} = {}) {
+  const blockers = [];
+  if (noSteamAchievements && !usingLoader) {
+    blockers.push({
+      code: "no-steam-achievements",
+      message:
+        "This game has no Steam achievements on Steam, so a Steam emulator has nothing to record and switching to Goldberg cannot add achievements.",
+    });
+  }
+  const familyBlocker = emulatorBlocker(family);
+  if (familyBlocker) blockers.push(familyBlocker);
+  else if (active && !usingLoader && !tenokePending && family !== "tenoke") {
+    const label = String(emulatorLabel || "The detected emulator").trim() || "The detected emulator";
+    blockers.push({
+      code: "active-trackable",
+      message: `${label} is already active and records achievements to files the watcher reads, so switching to Goldberg is not needed.`,
+    });
+  }
+  return blockers;
+}
+
+/**
  * GOG offline installer build ("galaxy" when Galaxy.dll ships, else "offline" wrapper) or "".
  * Only describes a card with no detected Steam emulator — never blocks the switch, because
  * some GOG builds also include a working Steam client achievement mode.
@@ -316,6 +352,9 @@ function preparePolicy({
   tenokePending = false,
   appidMismatch = false,
   foreignBackup = false,
+  active = false,
+  emulatorLabel = "",
+  noSteamAchievements = false,
 } = {}) {
   const blockers = [];
   let mode = "install";
@@ -329,8 +368,15 @@ function preparePolicy({
         "This game folder already has a Goldberg backup from another library entry — restore or clear it there first.",
     });
   }
-  const familyBlocker = emulatorBlocker(emulatorId);
-  if (familyBlocker) blockers.push(familyBlocker);
+  const gateBlockers = switchBlockers({
+    family: emulatorId,
+    active,
+    usingLoader,
+    tenokePending,
+    emulatorLabel,
+    noSteamAchievements: mode === "repair" || mode === "already" ? false : noSteamAchievements,
+  });
+  blockers.push(...gateBlockers);
   if (!payloadReady && mode !== "repair" && mode !== "already") {
     blockers.push({
       code: "payload",
@@ -344,7 +390,7 @@ function preparePolicy({
         "No Steam appid for this game yet — link it on Steam (Edit game → Find on Steam), then switch again.",
     });
   }
-  return { mode, canPrepare: mode !== "already" && blockers.length === 0, blockers };
+  return { mode, canPrepare: mode !== "already" && blockers.length === 0, blockers, switchBlockers: gateBlockers };
 }
 
 /** Undo prepare: restore overwritten files, delete files Goldberg created, remove the backup folder. */
@@ -582,18 +628,27 @@ function setLoaderAppId(gameDir, appid) {
  * next to the loader so the emulator knows the achievement list (and our watcher
  * can pick the game up by appid). Existing files from the game are left alone.
  */
-function writeSteamSettings({ gameDir, appid = "", achievements = [] }) {
+function writeSteamSettings({ gameDir, appid = "", achievements = [], update = false }) {
   const dir = path.join(gameDir, "steam_settings");
   const written = [];
-  const idFile = path.join(dir, "steam_appid.txt");
-  if (appid && /^[0-9]+$/.test(String(appid)) && !fs.existsSync(idFile)) {
-    recordBackup(gameDir, ["steam_settings/steam_appid.txt"]);
+  const writeItem = (rel, content) => {
+    const file = path.join(dir, path.basename(rel));
+    const exists = fs.existsSync(file);
+    if (exists && !update) return;
+    try {
+      if (exists && fs.readFileSync(file, "utf8") === content) return;
+    } catch {
+      // fall through to write
+    }
+    recordBackup(gameDir, [rel]);
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(idFile, `${appid}\n`);
-    written.push(idFile);
+    fs.writeFileSync(file, content);
+    written.push(file);
+  };
+  if (appid && /^[0-9]+$/.test(String(appid))) {
+    writeItem("steam_settings/steam_appid.txt", `${appid}\n`);
   }
-  const schemaFile = path.join(dir, "achievements.json");
-  if (achievements.length && !fs.existsSync(schemaFile)) {
+  if (achievements.length) {
     const schema = achievements.map(item => ({
       name: item.api_name,
       displayName: item.name || item.api_name,
@@ -602,10 +657,7 @@ function writeSteamSettings({ gameDir, appid = "", achievements = [] }) {
       icon: "",
       icongray: "",
     }));
-    recordBackup(gameDir, ["steam_settings/achievements.json"]);
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(schemaFile, JSON.stringify(schema, null, 2));
-    written.push(schemaFile);
+    writeItem("steam_settings/achievements.json", JSON.stringify(schema, null, 2));
   }
   return written;
 }
@@ -957,6 +1009,7 @@ module.exports = {
   emulatorBlocker,
   detectGogBuild,
   switchRefusal,
+  switchBlockers,
   switchGateFamily,
   LOADER,
   LOADER_X86,

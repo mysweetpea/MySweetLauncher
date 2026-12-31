@@ -1028,6 +1028,30 @@ async function refresh(gameId, appid) {
   schemaState.recordSuccess(schemaKv, gameId, { appid: schemaAppid, empty: parsed.achievements.length === 0 });
   kvSet(`achievement_meta:${gameId}`, new Date().toISOString());
   kvDelete(`achievement_attempt:${gameId}`);
+  try {
+    const goldberg = require("./goldberg");
+    const gameRow = require("./library").getGame(db, gameId);
+    const cfg = gameRow && gameRow.launchConfig;
+    if (
+      cfg &&
+      parsed.achievements.length &&
+      goldberg.isLoaderName(path.basename(String(cfg.executable || ""))) &&
+      cfg.runner !== "steam"
+    ) {
+      const { exePath } = require("./launch").resolveLaunchDirs(
+        { ...cfg, installDir: gameRow.installDir || "" },
+        { homedir: os.homedir(), requireExePath: true }
+      );
+      if (exePath) {
+        const defs = db
+          .prepare("SELECT api_name, name, description, hidden FROM achievements WHERE game_id = ? ORDER BY sort_order, id")
+          .all(gameId);
+        goldberg.writeSteamSettings({ gameDir: path.dirname(exePath), appid: schemaAppid, achievements: defs, update: true });
+      }
+    }
+  } catch {
+    // best effort — schema refresh itself already succeeded
+  }
   await warmGameIconsBounded(db, gameId);
   tick({ force: true });
   return gameDetail(gameId);

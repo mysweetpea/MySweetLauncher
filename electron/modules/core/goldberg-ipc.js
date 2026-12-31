@@ -14,6 +14,30 @@ const os = require("os");
 const { activeOwnPrefixRoot } = require("./prefixPaths");
 const launch = require("./launch");
 
+const schemaState = require("./achievement-schema");
+
+function sameAppid(a, b) {
+  const na = String(a || "").replace(/^0+/, "");
+  const nb = String(b || "").replace(/^0+/, "");
+  return Boolean(na && nb && na === nb);
+}
+
+/** Verified-empty Steam schema for this game/appid (schema gate "empty" state), not merely unfetched. */
+function noSteamAchievementsOnSteam(db, gameId, appid, usingLoader) {
+  if (usingLoader) return false;
+  const state = schemaState.readSchemaState(
+    {
+      get: key => {
+        const row = db.prepare("SELECT value FROM kv WHERE key = ?").get(key);
+        return row ? row.value : null;
+      },
+    },
+    gameId
+  );
+  if (!state || state.state !== "empty") return false;
+  return !state.appid || !appid || sameAppid(state.appid, appid);
+}
+
 function kickWatcher() {
   try {
     require("./achievements-ipc").tick({ force: true });
@@ -153,6 +177,7 @@ function status(_event, gameId) {
   const manifest = goldberg.readBackupManifest(t.exeDir);
   const backup = goldberg.backupOwnedBy(manifest, gameId);
   const foreignBackup = Boolean(manifest && !backup);
+  const noSteamAchievements = noSteamAchievementsOnSteam(db, gameId, expectedAppid, usingLoader);
   const policy = goldberg.preparePolicy({
     payloadReady: payload.ready,
     appid: expectedAppid,
@@ -161,6 +186,9 @@ function status(_event, gameId) {
     tenokePending,
     appidMismatch,
     foreignBackup,
+    active,
+    emulatorLabel: emulator ? emulator.label : "",
+    noSteamAchievements,
   });
   let definitions = 0;
   try {
@@ -170,7 +198,7 @@ function status(_event, gameId) {
   }
   // renderer gate for the switch: any family the shared blocker table refuses (Ubisoft, SOVEREIGN,
   // OnlineFix) — one source of truth instead of a renderer-side family list
-  const blockedFromSwitch = Boolean(gateFamily && goldberg.emulatorBlocker(gateFamily));
+  const blockedFromSwitch = policy.switchBlockers.length > 0;
   return {
     ready: true,
     payload: payload.ready,
@@ -180,6 +208,7 @@ function status(_event, gameId) {
     overrideNeedsAppid: Boolean(override && override.statePath && !expectedAppid && !(detected && detected.appid)),
     emulatorFamilies,
     blockedFromSwitch,
+    noSteamAchievements,
     installed: goldberg.loaderInstalled(t.exeDir),
     usingLoader,
     tenokePending,
@@ -201,7 +230,7 @@ function status(_event, gameId) {
   };
 }
 
-function prepare(_event, gameId) {
+async function prepare(_event, gameId) {
   const db = msp.getDb();
   const game = library.getGame(db, gameId);
   if (!game) throw new Error("Game not found");
@@ -231,12 +260,31 @@ function prepare(_event, gameId) {
       }
     }
   };
-  const familyBlocker = goldberg.switchRefusal({
-    loaderActive: loaderTarget && goldberg.tenokeSwapped(t.exeDir),
+  const tenokePendingNow = loaderTarget && !goldberg.tenokeSwapped(t.exeDir);
+  const usingLoaderNow = loaderTarget && !tenokePendingNow;
+  const gateFamilyNow = goldberg.switchGateFamily({
+    loaderActive: usingLoaderNow,
     overrideEmulator: overrideNow && overrideNow.emulator,
     detectedEmulator: detectedNow && detectedNow.emulator,
   });
-  if (familyBlocker) throw new Error(familyBlocker.message);
+  const effectiveId = overrideNow
+    ? overrideNow.emulator
+    : usingLoaderNow
+      ? "goldberg"
+      : tenokePendingNow
+        ? "tenoke"
+        : (detectedNow && detectedNow.emulator) || "";
+  const effectiveInfo = effectiveId ? achievements.emulatorInfo(effectiveId) : null;
+  const expectedForGate = steamAppidFor(db, game, detectedNow);
+  const switchBlocks = goldberg.switchBlockers({
+    family: gateFamilyNow,
+    active: Boolean(effectiveInfo && effectiveInfo.supported),
+    usingLoader: usingLoaderNow,
+    tenokePending: tenokePendingNow,
+    emulatorLabel: effectiveInfo ? effectiveInfo.label : "",
+    noSteamAchievements: noSteamAchievementsOnSteam(db, gameId, expectedForGate, usingLoaderNow),
+  });
+  if (switchBlocks.length) throw new Error(switchBlocks[0].message);
   if (gameRunning(t.exeDir)) {
     throw new Error("Close the game first — its files are in use while it is running.");
   }
@@ -287,6 +335,28 @@ function prepare(_event, gameId) {
       "No Steam appid for this game yet — link it on Steam (Edit game → Find on Steam) so Goldberg knows which achievements to track, then switch again."
     );
   }
+  // A Goldberg switch only records what its schema knows: fetch official Steam definitions
+  // BEFORE touching any game files when they aren't loaded yet, and abort cleanly on 0 / error.
+  const hasSteamDefs = Boolean(
+    db.prepare("SELECT 1 FROM achievements WHERE game_id = ? AND origin = 'steam' LIMIT 1").get(gameId)
+  );
+  if (!hasSteamDefs) {
+    try {
+      await require("./achievements-ipc").refresh(gameId, appid);
+    } catch (error) {
+      throw new Error(
+        `Could not fetch Steam's achievement list for appid ${appid} before switching (${error.message || error}). Nothing was changed in the game folder.`
+      );
+    }
+    const officialCount = db
+      .prepare("SELECT COUNT(*) AS n FROM achievements WHERE game_id = ? AND origin = 'steam'")
+      .get(gameId).n || 0;
+    if (!officialCount) {
+      throw new Error(
+        `This game has no Steam achievements on Steam (appid ${appid}), so switching to Goldberg cannot track achievements. Nothing was changed in the game folder.`
+      );
+    }
+  }
   const hadBackup = goldberg.hasBackup(t.exeDir);
   let result;
   let seeded = null;
@@ -308,7 +378,7 @@ function prepare(_event, gameId) {
     const defs = db
       .prepare("SELECT api_name, name, description, hidden FROM achievements WHERE game_id = ? ORDER BY sort_order, id")
       .all(gameId);
-    goldberg.writeSteamSettings({ gameDir: t.exeDir, appid, achievements: defs });
+    goldberg.writeSteamSettings({ gameDir: t.exeDir, appid, achievements: defs, update: true });
     // keep the previous emulator's SteamID so saves keyed by account id (God of War, …) still load
     const prefix = t.cfg.prefix || activeOwnPrefixRoot({
       prefixesDir: path.join(msp.xdgDataDir(), "prefixes"),

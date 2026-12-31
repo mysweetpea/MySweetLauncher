@@ -127,6 +127,32 @@ test("goldberg: preparePolicy reports blockers and the repair/finish modes", () 
   assert.equal(goldberg.switchRefusal({ overrideEmulator: "uplay_r2" }).code, "uplay");
   assert.equal(goldberg.switchRefusal({ detectedEmulator: "sovereign", loaderActive: true }), null);
   assert.equal(goldberg.switchRefusal({ detectedEmulator: "rune" }), null);
+
+  // shared switchBlockers: active trackable steam emu refuses unless TENOKE or already on loader
+  const activeRune = goldberg.switchBlockers({ family: "rune", active: true, usingLoader: false, emulatorLabel: "RUNE" });
+  assert.deepEqual(activeRune.map(b => b.code), ["active-trackable"]);
+  assert.match(activeRune[0].message, /RUNE/);
+  assert.deepEqual(goldberg.switchBlockers({ family: "rune", active: true, usingLoader: true }), []);
+  assert.deepEqual(goldberg.switchBlockers({ family: "tenoke", active: true, usingLoader: false, tenokePending: true }), []);
+  const noAch = goldberg.switchBlockers({ family: "", active: false, noSteamAchievements: true });
+  assert.deepEqual(noAch.map(b => b.code), ["no-steam-achievements"]);
+  const noAchPolicy = goldberg.preparePolicy({
+    payloadReady: true,
+    appid: "17390",
+    noSteamAchievements: true,
+    active: false,
+  });
+  assert.equal(noAchPolicy.canPrepare, false);
+  assert.deepEqual(noAchPolicy.switchBlockers.map(b => b.code), ["no-steam-achievements"]);
+  const activeRunePolicy = goldberg.preparePolicy({
+    payloadReady: true,
+    appid: "1771300",
+    emulatorId: "rune",
+    active: true,
+    emulatorLabel: "RUNE",
+  });
+  assert.equal(activeRunePolicy.canPrepare, false);
+  assert.deepEqual(activeRunePolicy.switchBlockers.map(b => b.code), ["active-trackable"]);
   assert.throws(() => goldberg.switchRefusal({ emulatorId: "sovereign" }), /switchGateFamily\/switchRefusal take/);
 
   const foreign = goldberg.preparePolicy({ payloadReady: true, appid: "1234", foreignBackup: true });
@@ -254,6 +280,31 @@ test("goldberg: rollback snapshot undoes a completed prepare (with an older back
   assert.equal(fs.readFileSync(path.join(gameDir, "steamclient64.dll"), "utf8"), "old-emulator");
   assert.equal(fs.existsSync(goldberg.backupRoot(gameDir)), true, "older backup manifest preserved");
   assert.equal(fs.existsSync(out.rollback.dir), false, "rollback temp dir cleaned");
+});
+
+test("goldberg: writeSteamSettings overwrites stale schema/appid with backup and is idempotent", t => {
+  const dir = tmp(t);
+  const gameDir = path.join(dir, "game");
+  fs.mkdirSync(path.join(gameDir, "steam_settings"), { recursive: true });
+  fs.writeFileSync(path.join(gameDir, "steam_settings", "steam_appid.txt"), "480\n");
+  fs.writeFileSync(path.join(gameDir, "steam_settings", "achievements.json"), '[{"name":"STALE"}]');
+
+  const defs = [{ api_name: "ACH_ONE", name: "One", description: "First", hidden: 0 }];
+  // default (no update flag) leaves existing files alone
+  assert.deepEqual(goldberg.writeSteamSettings({ gameDir, appid: "238460", achievements: defs }), []);
+  const first = goldberg.writeSteamSettings({ gameDir, appid: "238460", achievements: defs, update: true });
+  assert.equal(first.length, 2);
+  assert.equal(fs.readFileSync(path.join(gameDir, "steam_settings", "steam_appid.txt"), "utf8"), "238460\n");
+  assert.equal(JSON.parse(fs.readFileSync(path.join(gameDir, "steam_settings", "achievements.json"), "utf8"))[0].name, "ACH_ONE");
+
+  // second identical run writes nothing
+  assert.deepEqual(goldberg.writeSteamSettings({ gameDir, appid: "238460", achievements: defs, update: true }), []);
+
+  // restoring brings back the pre-switch stale files, proving they were backed up once
+  const restored = goldberg.restoreBackup(gameDir);
+  assert.ok(restored);
+  assert.equal(fs.readFileSync(path.join(gameDir, "steam_settings", "steam_appid.txt"), "utf8"), "480\n");
+  assert.equal(fs.readFileSync(path.join(gameDir, "steam_settings", "achievements.json"), "utf8"), '[{"name":"STALE"}]');
 });
 
 test("goldberg: setLoaderAppId rewrites ColdClientLoader.ini and steam_appid.txt", t => {

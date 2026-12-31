@@ -480,6 +480,11 @@ async function main() {
       { timeout: 8000 }
     );
     assert.equal((await overrideOf(hk.id))?.emulator, "rune", "pinned override persists through the main process");
+    assert.equal(
+      await page.locator('[data-testid="goldberg-prepare"]').count(),
+      0,
+      "an active trackable emulator never offers a switch to Goldberg"
+    );
     await pickSelect(page, "gb-override-select", "Auto (detected)");
     await page.locator('[data-testid="gb-override-save"]').click();
     await page.waitForFunction(
@@ -488,6 +493,32 @@ async function main() {
       { timeout: 8000 }
     );
     assert.equal(await overrideOf(hk.id), null, "clearing the override persists");
+    // uplay_orbit (Far Cry 4 class): named Ubisoft card, no switch, manual checklist jump
+    const orbitIni = path.join(hkInstallDir, "orbit_api.ini");
+    fs.writeFileSync(orbitIni, "[Orbit]\nGameId = 420\n[Settings]\nUserName = Tester\n");
+    try {
+      await page.locator('[data-testid="pnd-back"]').click();
+      await page.waitForSelector(`[data-testid="pnl-tile-${hk.id}"]`, { timeout: 8000 });
+      await page.locator(`[data-testid="pnl-tile-${hk.id}"]`).click();
+      await page.waitForSelector('[data-testid="pnd-tab-achievements"]', { timeout: 10000 });
+      await page.locator('[data-testid="pnd-tab-achievements"]').click();
+      await page.waitForSelector('[data-testid="gd-ach-panel"] [data-testid="goldberg-manual-jump"]', { timeout: 8000 });
+      assert.match(await text('[data-testid="goldberg-card"] h2'), /Ubisoft Connect emulator/);
+      assert.match(await text('[data-testid="goldberg-card"]'), /orbit_api\.ini/);
+      assert.equal(await page.locator('[data-testid="goldberg-prepare"]').count(), 0, "Orbit card offers no Goldberg switch");
+      await page.locator('[data-testid="goldberg-manual-jump"]').click();
+      await page.waitForFunction(
+        () =>
+          document.activeElement &&
+          (document.activeElement.getAttribute("data-testid") === "ach-toggle" ||
+            document.activeElement.getAttribute("data-testid") === "ach-section"),
+        null,
+        { timeout: 4000 }
+      );
+      // return to library detail state expected below (appid count filter checks run on same tab)
+    } finally {
+      fs.rmSync(orbitIni, { force: true });
+    }
   } finally {
     // never leave the fixture pinned if an assertion above fails (a broken page must not mask the error)
     await page.evaluate(id => window.electron.msp.goldberg.setOverride(id, null), hk.id).catch(() => null);
