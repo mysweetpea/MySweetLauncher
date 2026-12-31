@@ -758,6 +758,36 @@ test("achievements: mergeSteamLocal skips the upsert when the local state is alr
   }
 });
 
+test("achievements: detectEmulator finds SOVEREIGN and parseStateFile reads its [Achievements] flags", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-sov-"));
+  try {
+    const dir = path.join(root, "Borderlands 4", "OakGame", "Binaries", "Win64");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "SOVEREIGN.ini"),
+      "[Game]\nAppID=1285190\n\n[SteamStub]\nEnabled=1\n\n[Profile]\nSteamID=76561197960287930\n\n[Achievements]\n" +
+        "; [82.3] Crimson Rising :: Reach player level 10.\nAchievement_00=0\n" +
+        "; [2.6] Area of Expertise :: Complete any Gear Challenge category.\nAchievement_01=1\n" +
+        "Achievement_02=1700000000\n"
+    );
+    fs.writeFileSync(path.join(dir, "steam_appid.txt"), "1285190\n");
+    assert.deepEqual(ach.detectEmulator(dir), { appid: "1285190", emulator: "sovereign" });
+    assert.deepEqual(ach.parseStateFile(path.join(dir, "SOVEREIGN.ini")), [
+      { apiName: "Achievement_00", earned: false, unlockTime: 0 },
+      { apiName: "Achievement_01", earned: true, unlockTime: 0 },
+      { apiName: "Achievement_02", earned: true, unlockTime: 1700000000 },
+    ]);
+    const files = ach.stateFiles({ prefix: "", home: "", appid: "1285190", gameDir: dir, uplayDirs: [], emulator: "sovereign" });
+    assert.ok(files.some(file => file.kind === "sovereign" && file.path.endsWith("SOVEREIGN.ini")));
+    // the emulator DLL alone still identifies the family when the ini is gone
+    fs.rmSync(path.join(dir, "SOVEREIGN.ini"));
+    fs.writeFileSync(path.join(dir, "SOVEREIGN64.dll"), "MZ");
+    assert.deepEqual(ach.detectEmulator(dir), { appid: "1285190", emulator: "sovereign" });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("achievements: detectEmulator finds the UE Steamworks emulator from the game root or the exe dir", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-ue-"));
   try {

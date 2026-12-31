@@ -42,6 +42,7 @@ const EMULATORS = {
   manual: { label: "Steam link", supported: true },
   linked: { label: "Steam link", supported: true },
   steam: { label: "Steam", supported: true },
+  sovereign: { label: "SOVEREIGN", supported: true },
   flt: { label: "FLT", supported: false },
   skidrow: { label: "SKIDROW", supported: false },
   unknown: { label: "Unknown emulator", supported: false },
@@ -306,6 +307,17 @@ function detectEmulator(appDir) {
         } catch {
           mark("flt", "", "flt");
         }
+      } else if (lower === "sovereign.ini") {
+        // SOVEREIGN (Rust Steam emulator): config + achievement flags in one INI; [Game] AppID
+        try {
+          const parsed = appidFromIni(parseIni(fs.readFileSync(full, "utf8")));
+          mark("sovereign", parsed ? parsed.appid : "", "sovereign");
+        } catch {
+          mark("sovereign", "", "sovereign");
+        }
+      } else if (lower === "sovereign64.dll" || lower === "sovereign.dll") {
+        // emulator DLL shipped beside winmm.dll (its loader proxy); marker when SOVEREIGN.ini is gone
+        mark("sovereignDll", "", "sovereign");
       } else if (lower === "upc_r2.ini" || lower === "uplay_r2.ini") {
         // Goldberg Uplay R2 emulator (Ubisoft Connect games): the Ubisoft app id comes from the
         // game at runtime (UPC_Init), so there is no appid to read out of the config
@@ -356,6 +368,8 @@ function detectEmulator(appDir) {
     ["goldbergLoader", "goldberg"],
     ["goldbergSettings", "goldberg"],
     ["goldbergV38", "goldberg"],
+    ["sovereign", "sovereign"],
+    ["sovereignDll", "sovereign"],
     ["tenoke", "tenoke"],
     ["rune", "rune"],
     ["codex", "codex"],
@@ -549,6 +563,8 @@ function stateFiles({ prefix, home, appid, gameDir, uplayDirs, emulator }) {
   if (gameDir && id) {
     // TENOKE keeps its achievement state next to the game (SteamData/user_stats.ini)
     add(path.join(gameDir, "SteamData", "user_stats.ini"), "tenoke");
+    // SOVEREIGN updates the [Achievements] flags in the ini that sits beside the exe
+    if (emulator === "sovereign") add(path.join(gameDir, "SOVEREIGN.ini"), "sovereign");
   }
   if (home && id) {
     add(path.join(home, ".config", "Goldberg SteamEmu Saves", id, "achievements.json"), "goldberg");
@@ -694,6 +710,32 @@ function parseAchievementIni(text) {
 }
 
 /**
+ * SOVEREIGN (Rust Steam emulator): the [Achievements] section of SOVEREIGN.ini maps each Steam
+ * api name (Achievement_NN — same names as the official schema) to 0 = locked; any other value
+ * is an unlock flag (1/true) or a unix timestamp. "; [rarity] Name :: Description" comments are
+ * documentation for the overlay, not state.
+ */
+function parseSovereignAchievements(text) {
+  const block = (/\[Achievements\]([\s\S]*?)(?:\r?\n\[|$)/i.exec(String(text || "")) || [])[1] || "";
+  const out = [];
+  for (const rawLine of block.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith(";") || line.startsWith("#")) continue;
+    const eq = line.indexOf("=");
+    if (eq < 1) continue;
+    const apiName = line.slice(0, eq).trim();
+    const raw = line.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
+    if (!raw) continue;
+    const num = Number(raw);
+    const numeric = Number.isFinite(num);
+    const earned = numeric ? num !== 0 : /^(true|yes|unlocked)$/i.test(raw);
+    const unlockTime = numeric && num > 946684800 ? normalizeUnlockTime(num) : 0;
+    out.push({ apiName, earned, unlockTime });
+  }
+  return out;
+}
+
+/**
  * Wine `user.reg` text → LumaPlay (Uplay R1) unlocks. LumaPlay stores one DWORD per achievement
  * under HKCU\Software\LumaPlay\<account>\<uplayId>\Achievements as "ACH_<id>"=dword:00000001.
  */
@@ -732,6 +774,7 @@ function parseStateFile(filePath) {
   const text = fs.readFileSync(filePath, "utf8");
   const lower = filePath.toLowerCase();
   if (lower.endsWith("user.reg")) return parseLumaPlayRegistry(text);
+  if (path.basename(lower) === "sovereign.ini") return parseSovereignAchievements(text);
   if (lower.endsWith("user_stats.ini")) return parseTenokeStats(text);
   if (lower.endsWith(".json")) return parseAchievementJson(text);
   if (lower.endsWith(".bin") && !/^[\s\uFEFF]*[[{]/.test(text)) return []; // SmartSteamEmu stats.bin is binary
