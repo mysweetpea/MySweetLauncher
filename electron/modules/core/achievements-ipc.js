@@ -1042,7 +1042,9 @@ async function refresh(gameId, appid) {
       const dir = exePath ? path.dirname(exePath) : "";
       if (
         dir &&
-        (goldberg.isLoaderName(path.basename(String(cfg.executable || ""))) || goldberg.hasBackup(dir))
+        (goldberg.isLoaderName(path.basename(String(cfg.executable || ""))) ||
+          (goldberg.standaloneApiInstalled(dir) &&
+            goldberg.backupOwnedBy(goldberg.readBackupManifest(dir), gameId)))
       ) {
         const defs = db
           .prepare("SELECT api_name, name, description, hidden FROM achievements WHERE game_id = ? ORDER BY sort_order, id")

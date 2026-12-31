@@ -145,6 +145,7 @@ function recordBackup(gameDir, relPaths, extra = {}) {
   };
   if (extra.previous && !manifest.previous) manifest.previous = extra.previous;
   if (extra.gameId && !manifest.gameId) manifest.gameId = extra.gameId;
+  if (extra.standaloneApi) manifest.standaloneApi = true;
   const seen = new Set(manifest.files.map(item => item.path));
   let changed = false;
   for (const raw of relPaths) {
@@ -279,9 +280,10 @@ function switchBlockers({
   tenokePending = false,
   emulatorLabel = "",
   noSteamAchievements = false,
+  standaloneApi = false,
 } = {}) {
   const blockers = [];
-  if (noSteamAchievements && !usingLoader) {
+  if (noSteamAchievements && !usingLoader && !standaloneApi) {
     blockers.push({
       code: "no-steam-achievements",
       message:
@@ -290,7 +292,7 @@ function switchBlockers({
   }
   const familyBlocker = emulatorBlocker(family);
   if (familyBlocker) blockers.push(familyBlocker);
-  else if (active && !usingLoader && !tenokePending) {
+  else if (active && !usingLoader && !tenokePending && !standaloneApi) {
     const label = String(emulatorLabel || "The detected emulator").trim() || "The detected emulator";
     blockers.push({
       code: "active-trackable",
@@ -348,6 +350,7 @@ function preparePolicy({
   appid = "",
   emulatorId = "",
   usingLoader = false,
+  standaloneApi = false,
   tenokePending = false,
   appidMismatch = false,
   foreignBackup = false,
@@ -357,7 +360,8 @@ function preparePolicy({
 } = {}) {
   const blockers = [];
   let mode = "install";
-  if (usingLoader && appidMismatch) mode = "repair";
+  if (standaloneApi) mode = appidMismatch ? "repair" : "already";
+  else if (usingLoader && appidMismatch) mode = "repair";
   else if (tenokePending) mode = "finish-tenoke";
   else if (usingLoader) mode = "already";
   if (foreignBackup) {
@@ -374,6 +378,7 @@ function preparePolicy({
     tenokePending,
     emulatorLabel,
     noSteamAchievements: mode === "repair" || mode === "already" ? false : noSteamAchievements,
+    standaloneApi,
   });
   blockers.push(...gateBlockers);
   if (!payloadReady && mode !== "repair" && mode !== "already") {
@@ -625,6 +630,12 @@ function needsStandaloneSteamApi(gameDir, exePath) {
   return !fs.existsSync(path.join(gameDir, steamApiFileForExe(exePath)));
 }
 
+/** True once this card installed GSE's regular steam_api(64).dll directly (manifest marker). */
+function standaloneApiInstalled(gameDir) {
+  const manifest = readBackupManifest(gameDir);
+  return Boolean(manifest && manifest.standaloneApi === true);
+}
+
 /** Bundled regular GSE steam_api(64).dll folder (binaries/goldberg/steam-api or packaged goldberg/steam-api). */
 function steamApiPayloadDir() {
   const bundled = [
@@ -662,12 +673,23 @@ function installSteamApi({ gameDir, exeName, appid, gameId = "", rollback = fals
       "This game folder already has a Goldberg backup from another library entry — restore or clear it there first."
     );
   }
-  const touched = [dllName, "steam_settings/steam_appid.txt", "steam_settings/achievements.json"];
+  const interfacesSrc = path.join(payload, "steam_interfaces.txt");
+  if (!fs.existsSync(interfacesSrc)) {
+    throw new Error(`Goldberg steam-api payload is missing steam_interfaces.txt in ${payload}.`);
+  }
+  const touched = [
+    dllName,
+    "steam_settings/steam_appid.txt",
+    "steam_settings/achievements.json",
+    "steam_settings/steam_interfaces.txt",
+  ];
   const snapshot = makeRollbackSnapshot(gameDir, touched);
   const hadManifest = Boolean(existing);
   try {
-    recordBackup(gameDir, touched, { previous, gameId });
+    recordBackup(gameDir, touched, { previous, gameId, standaloneApi: true });
     fs.copyFileSync(src, path.join(gameDir, dllName));
+    fs.mkdirSync(path.join(gameDir, "steam_settings"), { recursive: true });
+    fs.copyFileSync(interfacesSrc, path.join(gameDir, "steam_settings", "steam_interfaces.txt"));
     const out = { loader: null, exePath, copied: [dllName], backupDir: backupRoot(gameDir), swapped: [], standaloneApi: true };
     if (rollback) out.rollback = snapshot;
     else discardRollback(snapshot);
@@ -1129,6 +1151,7 @@ module.exports = {
   steamApiFileForExe,
   needsStandaloneSteamApi,
   steamApiPayloadDir,
+  standaloneApiInstalled,
   installSteamApi,
   goldbergSchemaEntries,
   normalizeSteamId,

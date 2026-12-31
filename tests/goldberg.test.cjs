@@ -417,6 +417,16 @@ test("goldberg steam-api standalone install: Steamless games without steam_api64
     const dllInstalled = fs.readFileSync(path.join(gameDir, "steam_api64.dll"));
     const dllBundled = fs.readFileSync(path.join(goldberg.steamApiPayloadDir(), "steam_api64.dll"));
     assert.ok(dllInstalled.equals(dllBundled));
+    assert.equal(goldberg.standaloneApiInstalled(gameDir), true);
+    const interfacesFile = path.join(gameDir, "steam_settings", "steam_interfaces.txt");
+    assert.ok(fs.existsSync(interfacesFile), "steam_interfaces.txt installed");
+    assert.ok(fs.readFileSync(interfacesFile, "utf8").includes("STEAMUSERSTATS_INTERFACE_VERSION"));
+    // standalone policy: already mode when no mismatch, repair mode on appid mismatch, never active-trackable blocker
+    assert.equal(goldberg.preparePolicy({ payloadReady: true, appid: "837470", standaloneApi: true, active: true }).mode, "already");
+    const repairPol = goldberg.preparePolicy({ payloadReady: true, appid: "999999", standaloneApi: true, active: true, appidMismatch: true });
+    assert.equal(repairPol.mode, "repair");
+    assert.equal(repairPol.canPrepare, true);
+    assert.equal(repairPol.blockers.length, 0);
 
     goldberg.writeSteamSettings({
       gameDir,
@@ -445,6 +455,8 @@ test("goldberg steam-api standalone install: Steamless games without steam_api64
     const restored = goldberg.restoreBackup(gameDir);
     assert.ok(restored);
     assert.equal(fs.existsSync(path.join(gameDir, "steam_api64.dll")), false);
+    assert.equal(fs.existsSync(path.join(gameDir, "steam_settings", "steam_interfaces.txt")), false);
+    assert.equal(goldberg.standaloneApiInstalled(gameDir), false);
     assert.equal(fs.existsSync(exePath), true);
 
     // x86 target gets steam_api.dll

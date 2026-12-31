@@ -181,12 +181,14 @@ function status(_event, gameId) {
   const manifest = goldberg.readBackupManifest(t.exeDir);
   const backup = goldberg.backupOwnedBy(manifest, gameId);
   const foreignBackup = Boolean(manifest && !backup);
+  const standaloneApi = goldberg.standaloneApiInstalled(t.exeDir) && backup;
   const noSteamAchievements = noSteamAchievementsOnSteam(db, gameId, expectedAppid, usingLoader);
   const policy = goldberg.preparePolicy({
     payloadReady: payload.ready,
     appid: expectedAppid,
     emulatorId: gateFamily,
     usingLoader,
+    standaloneApi,
     tenokePending,
     appidMismatch,
     foreignBackup,
@@ -215,6 +217,7 @@ function status(_event, gameId) {
     noSteamAchievements,
     installed: goldberg.loaderInstalled(t.exeDir),
     usingLoader,
+    standaloneApi,
     tenokePending,
     exeName: t.exeName,
     exeDir: t.exeDir,
@@ -277,6 +280,7 @@ async function prepare(_event, gameId) {
   else if (tenokePendingNow) effectiveId = "tenoke";
   const effectiveInfo = effectiveId ? achievements.emulatorInfo(effectiveId) : null;
   const expectedForGate = steamAppidFor(db, game, detectedNow);
+  const standaloneNow = goldberg.standaloneApiInstalled(t.exeDir) && goldberg.backupOwnedBy(goldberg.readBackupManifest(t.exeDir), gameId);
   const switchBlocks = goldberg.switchBlockers({
     family: gateFamilyNow,
     active: Boolean(effectiveInfo && effectiveInfo.supported),
@@ -284,6 +288,7 @@ async function prepare(_event, gameId) {
     tenokePending: tenokePendingNow,
     emulatorLabel: effectiveInfo ? effectiveInfo.label : "",
     noSteamAchievements: noSteamAchievementsOnSteam(db, gameId, expectedForGate, usingLoaderNow),
+    standaloneApi: standaloneNow,
   });
   if (switchBlocks.length) throw new Error(switchBlocks[0].message);
   if (gameRunning(t.exeDir)) {
@@ -386,8 +391,18 @@ async function prepare(_event, gameId) {
   let seeded = null;
   let preserved = null;
   try {
-    useStandaloneApi = !loaderTarget && goldberg.needsStandaloneSteamApi(t.exeDir, path.join(t.exeDir, exeName));
-    if (useStandaloneApi) {
+    useStandaloneApi = standaloneNow || (!loaderTarget && goldberg.needsStandaloneSteamApi(t.exeDir, path.join(t.exeDir, exeName)));
+    if (standaloneNow) {
+      // Already installed via this card: re-sync steam_appid.txt + schema only, never stack ColdClientLoader.
+      result = {
+        loader: null,
+        copied: [],
+        backupDir: goldberg.backupRoot(t.exeDir),
+        swapped: [],
+        standaloneApi: true,
+        rollback: null,
+      };
+    } else if (useStandaloneApi) {
       result = goldberg.installSteamApi({
         gameDir: t.exeDir,
         exeName,
@@ -437,7 +452,7 @@ async function prepare(_event, gameId) {
         workingDir: t.cfg.workingDir || t.exeDir,
       },
     }, { automatic: true, overrideFields: ["launchConfig"] });
-    goldberg.discardRollback(result.rollback);
+    if (result.rollback) goldberg.discardRollback(result.rollback);
   } catch (error) {
     // Undo the exact files prepare touched (even when an older backup existed), then drop a backup
     // manifest created by this run so the folder matches the untouched launch config again.
@@ -468,7 +483,9 @@ async function prepare(_event, gameId) {
       : " Existing Steam ID carried over so saves keep loading."
     : "";
   const message = useStandaloneApi
-    ? `Installed Goldberg's ${goldberg.steamApiFileForExe(path.join(t.exeDir, exeName))} next to ${exeName} (this build had no Steam API DLL for the loader to hook). The game still launches through ${exeName} and achievements are tracked.${preservedNote} Original files were backed up, so you can switch back from this card.`
+    ? standaloneNow
+      ? `Goldberg's steam_api is already installed next to ${exeName}; synced steam_appid.txt to ${appid} and refreshed achievement definitions. The game still launches through ${exeName} and achievements are tracked.`
+      : `Installed Goldberg's ${goldberg.steamApiFileForExe(path.join(t.exeDir, exeName))} next to ${exeName} (this build had no Steam API DLL for the loader to hook). The game still launches through ${exeName} and achievements are tracked.${preservedNote} Original files were backed up, so you can switch back from this card.`
     : `Goldberg loader installed in ${t.exeDir} — the game now launches through ${path.basename(result.loader)} and achievements are tracked.${preservedNote}${result.swapped && result.swapped.length ? " Replaced the release's emulator DLL with the original Steam API DLL (backed up)." : ""}${
       seeded && seeded.seeded ? ` Carried ${seeded.seeded} existing TENOKE achievement${seeded.seeded === 1 ? "" : "s"} over.` : ""
     } Original files were backed up, so you can switch back from this card.`;

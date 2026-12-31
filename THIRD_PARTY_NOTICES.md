@@ -55,7 +55,11 @@ linked) and the "no Hydra code" confirmation are in `docs/licence-audit.md`.
 (loader based on Rat431's ColdClientLoader, GSE fork) used by the optional
 "Steam emulator (Goldberg)" feature. Its README, CHANGELOG, LICENSE (LGPL-3.0)
 and Version.txt from the upstream package (`Detanup01/gbe_fork`) are kept in the
-same folder. `binaries/goldberg/steam-api/` additionally holds the upstream
-regular `steam_api.dll` and `steam_api64.dll` from the same GSE fork release
-(`release-2026_09_27`, LGPL-3.0, `LICENSE` and `README.release.md` alongside) for
-Steamless builds that ship without a `steam_api(64).dll` for the loader to hook.
+same folder. Licence texts: LGPL-3.0 (`LICENSE`) and the incorporated GPL-3.0
+(`LICENSE.GPL3`, required alongside LGPL by LGPL-3.0 section 4(b)). Both folders
+also carry `LICENSE` and `LICENSE.GPL3`. `binaries/goldberg/steam-api/`
+additionally holds the upstream regular `steam_api.dll` and `steam_api64.dll`
+from the same GSE fork release (`release-2026_09_27`, LGPL-3.0) plus a
+`steam_interfaces.txt` interface list generated with upstream's
+`generate_interfaces` patterns, for Steamless builds that ship without a
+`steam_api(64).dll` for the loader to hook.
