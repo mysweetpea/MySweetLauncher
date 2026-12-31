@@ -323,7 +323,7 @@ function buildPlan() {
   const db = msp.getDb();
   const rows = db
     .prepare(
-      `SELECT g.id, g.name, lc.runner, lc.executable, lc.working_dir, lc.prefix, lc.prefix_sets
+      `SELECT g.id, g.name, g.install_dir, lc.runner, lc.executable, lc.working_dir, lc.prefix, lc.prefix_sets
        FROM games g JOIN launch_configs lc ON lc.game_id = g.id
        WHERE lc.runner NOT IN ('emulator', 'steam')`
     )
@@ -331,7 +331,8 @@ function buildPlan() {
   const next = [];
   for (const row of rows) {
     const homedir = os.homedir();
-    const workDir = row.working_dir ? path.resolve(homedir, expandHome(String(row.working_dir), homedir)) : "";
+    const workRaw = expandHome(String(row.working_dir || row.install_dir || ""), homedir);
+    const workDir = workRaw ? path.resolve(homedir, workRaw) : "";
     const exeRaw = row.executable || "";
     // the "command" runner stores a shell line (e.g. "xdg-open"), not a path — never resolve it
     const exeLooksLikePath = row.runner !== "command" && (/[\\/]/.test(exeRaw) || /\.exe$/i.test(exeRaw));
@@ -341,9 +342,7 @@ function buildPlan() {
     const exeDir = exePath ? path.dirname(exePath) : "";
     // the launch working dir can be the game root while the emulator files live beside the exe;
     // seed the same scan with the exe folder (only when it sits inside the working dir)
-    const exeRel = exeDir ? path.relative(path.resolve(appDir), path.resolve(exeDir)) : "";
-    const exeUnderAppDir = Boolean(exeDir) && exeRel !== "" && !exeRel.startsWith("..") && !path.isAbsolute(exeRel);
-    const extraDirs = exeUnderAppDir && fs.existsSync(exeDir) ? [exeDir] : [];
+    const extraDirs = exeDir && ach.isUnderDir(appDir, exeDir) && fs.existsSync(exeDir) ? [exeDir] : [];
     let detected = null;
     try {
       detected = ach.detectEmulator(appDir, extraDirs);

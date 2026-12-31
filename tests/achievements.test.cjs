@@ -758,6 +758,16 @@ test("achievements: mergeSteamLocal skips the upsert when the local state is alr
   }
 });
 
+test("achievements: isUnderDir is segment-based and strict by default", () => {
+  assert.equal(ach.isUnderDir("/g/Game", "/g/Game/OakGame/Binaries/Win64"), true);
+  assert.equal(ach.isUnderDir("/g/Game", "/g/Game"), false);
+  assert.equal(ach.isUnderDir("/g/Game", "/g/Game", { allowSame: true }), true);
+  assert.equal(ach.isUnderDir("/g/Game", "/g/Game/..cache"), true);
+  assert.equal(ach.isUnderDir("/g/Game", "/g/Game2"), false);
+  assert.equal(ach.isUnderDir("/g/Game", "/g/Game/../Other"), false);
+  assert.equal(ach.isUnderDir("/g/Game", ""), false);
+});
+
 test("achievements: detectEmulator finds SOVEREIGN and parseStateFile reads its [Achievements] flags", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-sov-"));
   try {

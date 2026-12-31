@@ -110,6 +110,14 @@ function goldbergSettingsAppid(settingsDir) {
   return /^[0-9]+$/.test(id) && id !== SPACEWAR_APPID ? id : "";
 }
 
+/** True when target sits inside base (strictly, unless allowSame). Segment-based, so a folder named "..cache" is fine. */
+function isUnderDir(base, target, { allowSame = false } = {}) {
+  if (!base || !target) return false;
+  const rel = path.relative(path.resolve(base), path.resolve(target));
+  if (rel === "") return allowSame;
+  return rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+}
+
 function normalizeName(value) {
   return String(value || "")
     .toLowerCase()
@@ -255,10 +263,14 @@ function detectEmulator(appDir, extraDirs = []) {
     else if (!found[key].appid && appid) found[key].appid = appid;
   };
   const queue = [{ dir: appDir, depth: 0 }];
-  for (const extra of extraDirs || []) if (extra && extra !== appDir) queue.push({ dir: extra, depth: 0 });
+  for (const extra of extraDirs || []) if (extra) queue.push({ dir: extra, depth: 0 });
+  const seenDirs = new Set();
   let visited = 0;
   while (queue.length && visited < MAX_SCAN_DIRS) {
     const { dir, depth } = queue.shift();
+    const resolved = path.resolve(dir);
+    if (seenDirs.has(resolved)) continue;
+    seenDirs.add(resolved);
     visited += 1;
     const entries = safeReaddir(dir);
     for (const entry of entries) {
@@ -572,10 +584,7 @@ function stateFiles({ prefix, home, appid, gameDir, exeDir, uplayDirs, emulator 
     // working dir may be the game root while the exe (and ini) live deeper (UE Binaries/Win64)
     if (emulator === "sovereign") {
       add(path.join(gameDir, "SOVEREIGN.ini"), "sovereign");
-      if (exeDir && path.resolve(exeDir) !== path.resolve(gameDir)) {
-        const rel = path.relative(path.resolve(gameDir), path.resolve(exeDir));
-        if (!rel.startsWith("..") && !path.isAbsolute(rel)) add(path.join(exeDir, "SOVEREIGN.ini"), "sovereign");
-      }
+      if (isUnderDir(gameDir, exeDir)) add(path.join(exeDir, "SOVEREIGN.ini"), "sovereign");
     }
   }
   if (home && id) {
@@ -1775,6 +1784,7 @@ module.exports = {
   parseTenokeIni,
   parseTenokeStats,
   detectEmulator,
+  isUnderDir,
   SPACEWAR_APPID,
   emulatorInfo,
   EMULATORS,
