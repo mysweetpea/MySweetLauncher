@@ -630,6 +630,25 @@ test("achievements: detectEmulator is case-insensitive on config names and finds
     fs.mkdirSync(genuine, { recursive: true });
     fs.writeFileSync(path.join(genuine, "uplay_r1_loader.dll"), "MZ Ubisoft loader, official");
     assert.equal(ach.detectEmulator(genuine), null);
+
+    // RELOADED Uplay R1 (Orbit) emulator: orbit_api.ini beside a forwarder-only uplay_r1_loader64.dll
+    const orbit = path.join(root, "orbit");
+    const orbitBin = path.join(orbit, "bin");
+    fs.mkdirSync(orbitBin, { recursive: true });
+    fs.writeFileSync(
+      path.join(orbitBin, "orbit_api.ini"),
+      "[Orbit]\nGameId = 420\nFlags = 137\n\n[Settings]\nUserName =AnkerGames\n"
+    );
+    fs.writeFileSync(path.join(orbitBin, "uplay_r1_loader64.dll"), "MZ Ubisoft forwarder");
+    assert.deepEqual(ach.detectEmulator(orbit, [orbitBin]), { appid: "", emulator: "uplay_orbit" });
+    assert.deepEqual(ach.emulatorInfo("uplay_orbit"), {
+      id: "uplay_orbit",
+      label: "RELOADED Uplay (Orbit)",
+      supported: false,
+    });
+    // a trackable family in the same folder still wins over Orbit (which cannot record unlocks)
+    fs.writeFileSync(path.join(orbitBin, "steam_emu.ini"), "[Settings]\nAppId=298110\n");
+    assert.deepEqual(ach.detectEmulator(orbit, [orbitBin]), { appid: "298110", emulator: "steam_emu" });
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

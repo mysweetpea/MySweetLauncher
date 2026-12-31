@@ -213,6 +213,11 @@ const EMULATOR_BLOCKERS = Object.freeze({
     message:
       "This game uses a Ubisoft Connect R1 emulator (Mini_Uplay), not Steam achievements — a Goldberg Steam switch would track nothing.",
   }),
+  uplay_orbit: Object.freeze({
+    code: "uplay_orbit",
+    message:
+      "Detected a RELOADED Uplay R1 (Orbit) emulator (orbit_api.ini), which only saves game progress and never writes achievement state to disk. Switching to Goldberg cannot track achievements here; earned achievements can be marked manually below.",
+  }),
   onlinefix: Object.freeze({
     code: "onlinefix",
     message: "OnlineFix already records achievements and needs Steam running for its online features — it is left as is.",

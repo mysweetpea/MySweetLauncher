@@ -268,13 +268,17 @@ export function GoldBergCard({ gameId, onChanged }) {
   const active = Boolean(status.active);
   // Ubisoft Connect emulators (R2 / R1) record achievements on Ubisoft's API — a Goldberg Steam
   // switch tracks nothing there. LumaPlay stays switchable: those games still ship a Steam API.
-  const ubisoftEmu = Boolean(uplayR2 || (status.emulator && status.emulator.id === "uplay_r1"));
+  const ubisoftEmu = Boolean(
+    uplayR2 || (status.emulator && (status.emulator.id === "uplay_r1" || status.emulator.id === "uplay_orbit"))
+  );
   const supportedSwitch = Boolean(
     active && !status.usingLoader && !status.tenokePending && emulator && emulator.id && emulator.id !== "goldberg"
   );
   const cardTitle = ubisoftEmu ? "Ubisoft Connect emulator" : "Steam emulator";
   const appidNote = emulator && emulator.appid ? ` (appid ${emulator.appid})` : "";
-  const blockers = (status.blockers || []).filter(Boolean);
+  const blockers = (status.blockers || []).filter(
+    b => Boolean(b) && !(status.blockedFromSwitch && (b.code === "payload" || b.code === "appid"))
+  );
   const blockerNote = blockers.length ? (
     <p className="muted-text gb-note" data-testid="goldberg-blocker">{blockers.map(item => item.message).join(" ")}</p>
   ) : null;
@@ -600,7 +604,7 @@ export function GoldBergCard({ gameId, onChanged }) {
   return (
     <div className="card gb-card" data-testid="goldberg-card">
       <div className="gb-head">
-        <h2 className="card-title">Steam emulator</h2>
+        <h2 className="card-title">{cardTitle}</h2>
         <span className="gb-pill" data-testid="goldberg-state">Not active</span>
       </div>
       {hint && (

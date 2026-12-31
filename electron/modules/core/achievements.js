@@ -40,6 +40,7 @@ const EMULATORS = {
   steam_emu: { label: "Steam emu", supported: true },
   uplay_r2: { label: "Goldberg Uplay R2", supported: true },
   uplay_r1: { label: "Mini_Uplay R1", supported: true },
+  uplay_orbit: { label: "RELOADED Uplay (Orbit)", supported: false },
   lumaplay: { label: "LumaPlay (Uplay R1)", supported: true },
   rpcs3: { label: "RPCS3 (PS3)", supported: true },
   manual: { label: "Steam link", supported: true },
@@ -625,6 +626,10 @@ function inspectEmulatorFile(full, lower, mark, ctx) {
     // Goldberg Uplay R2 emulator (Ubisoft Connect games): the Ubisoft app id comes from the
     // game at runtime (UPC_Init), so there is no appid to read out of the config
     mark("uplay_r2", "", "uplay_r2");
+  } else if (lower === "orbit_api.ini") {
+    // RELOADED Uplay R1 ("Orbit") emulator — writes saves to ProgramData\Orbit\<GameId>\<UserName>
+    // but never persists achievement unlocks. GameId is Ubisoft's product id, not a Steam appid.
+    mark("uplay_orbit", "", "uplay_orbit");
   } else if (lower === "lumaplay.ini" || lower === "lumaplay_x86.dll") {
     // LumaPlay — Uplay R1 emulator (older Ubisoft titles); achievements live in the registry
     mark("lumaplay", "", "lumaplay");
@@ -794,6 +799,7 @@ function detectEmulator(appDir, extraDirs = []) {
     ["lumaplay", "lumaplay"],
     ["uplay_r2", "uplay_r2"],
     ["uplay_r1", "uplay_r1"],
+    ["uplay_orbit", "uplay_orbit"],
   ];
   for (const [key, emulator] of order) {
     if (!found[key]) continue;

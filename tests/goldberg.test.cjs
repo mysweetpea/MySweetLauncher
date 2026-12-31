@@ -104,6 +104,10 @@ test("goldberg: preparePolicy reports blockers and the repair/finish modes", () 
   assert.deepEqual(goldberg.emulatorBlocker("sovereign"), { code: "sovereign", message: sovereign.blockers[0].message });
   assert.match(goldberg.emulatorBlocker("uplay_r2").message, /Uplay R2/);
   assert.match(goldberg.emulatorBlocker("uplay_r1").message, /Mini_Uplay/);
+  const orbitPolicy = goldberg.preparePolicy({ payloadReady: true, appid: "298110", emulatorId: "uplay_orbit" });
+  assert.equal(orbitPolicy.canPrepare, false);
+  assert.deepEqual(orbitPolicy.blockers.map(item => item.code), ["uplay_orbit"]);
+  assert.equal(goldberg.switchRefusal({ detectedEmulator: "uplay_orbit" }).code, "uplay_orbit");
   assert.equal(goldberg.emulatorBlocker("goldberg"), null);
   assert.equal(goldberg.emulatorBlocker("rune"), null);
   assert.equal(goldberg.emulatorBlocker("onlinefix").code, "onlinefix");
