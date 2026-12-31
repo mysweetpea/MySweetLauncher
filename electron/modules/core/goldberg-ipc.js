@@ -10,6 +10,7 @@ const library = require("./library");
 const goldberg = require("./goldberg");
 const achievements = require("./achievements");
 const uplay = require("./uplay");
+const os = require("os");
 const { activeOwnPrefixRoot, isInsideDir } = require("./prefixPaths");
 
 function kickWatcher() {
@@ -59,9 +60,11 @@ function target(game) {
       reason: "Set the game's launch executable to a Windows .exe first (Launch options).",
     };
   }
-  const exeDir = path.dirname(cfg.executable);
-  const workRaw = cfg.workingDir || cfg.installDir || "";
-  const workDir = workRaw ? path.resolve(String(workRaw)) : "";
+  // same resolution as buildPlan (expandHome + homedir-relative, game-level install_dir fallback)
+  const { workDir, exeDir } = require("./launch").resolveLaunchDirs(
+    { ...cfg, installDir: game.installDir || "" },
+    { homedir: os.homedir() }
+  );
   const appDir = workDir && fs.existsSync(workDir) ? workDir : exeDir;
   const extraDirs = exeDir && exeDir !== appDir && isInsideDir(appDir, exeDir, { allowSame: false }) ? [exeDir] : [];
   return { ok: true, cfg, exeDir, exeName: path.basename(cfg.executable), appDir, extraDirs };
@@ -221,8 +224,7 @@ function prepare(_event, gameId) {
   }
   const expectedAppid = steamAppidFor(db, game, t);
   if (loaderTarget && goldberg.tenokeSwapped(t.exeDir)) {
-    const activeDetected = detectGame(t);
-    const detectedLoaderAppid = activeDetected && activeDetected.appid ? String(activeDetected.appid) : "";
+    const detectedLoaderAppid = detectedNow && detectedNow.appid ? String(detectedNow.appid) : "";
     if (expectedAppid && detectedLoaderAppid && detectedLoaderAppid !== expectedAppid) {
       const existingManifest = goldberg.readBackupManifest(t.exeDir);
       if (!goldberg.backupOwnedBy(existingManifest, gameId)) {
@@ -272,8 +274,9 @@ function prepare(_event, gameId) {
   let seeded = null;
   let preserved = null;
   try {
+    const requiredLoader = goldberg.loaderForExe(path.join(t.exeDir, exeName));
     result = goldberg.prepare({
-      payload: goldberg.payloadDir(msp.xdgDataDir()),
+      payload: goldberg.payloadDir(msp.xdgDataDir(), requiredLoader),
       gameDir: t.exeDir,
       exeName,
       args: t.cfg.args || "",

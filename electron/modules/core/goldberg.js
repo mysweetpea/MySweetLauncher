@@ -25,14 +25,15 @@ const PAYLOAD_FILES = [
 ];
 
 /** Imported Playnite copy in <data>/goldberg first, else the bundled binaries/goldberg. */
-function payloadDir(dataDir) {
+function payloadDir(dataDir, requiredLoader = "") {
+  const usable = dir => payloadStatus(dir).ready && (!requiredLoader || fs.existsSync(path.join(dir, requiredLoader)));
   const custom = path.join(dataDir, "goldberg");
-  if (payloadStatus(custom).ready) return custom;
+  if (usable(custom)) return custom;
   const bundled = [
     typeof process !== "undefined" && process.resourcesPath ? path.join(process.resourcesPath, "goldberg") : "",
     path.resolve(__dirname, "../../../binaries/goldberg"),
   ].filter(Boolean);
-  for (const dir of bundled) if (payloadStatus(dir).ready) return dir;
+  for (const dir of bundled) if (usable(dir)) return dir;
   return custom;
 }
 
@@ -64,7 +65,10 @@ function exeMachine(exePath) {
 }
 
 function loaderForExe(exePath) {
-  return exeMachine(exePath) === 0x14c ? LOADER_X86 : LOADER;
+  const machine = exeMachine(exePath);
+  if (machine === 0x14c) return LOADER_X86;
+  if (machine === 0 || machine === 0x8664) return LOADER;
+  throw new Error(`Unsupported executable architecture (PE machine 0x${machine.toString(16)}) — Goldberg ships no matching loader`);
 }
 
 function isLoaderName(name) {

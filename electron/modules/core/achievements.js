@@ -384,14 +384,12 @@ function inspectEmulatorFile(full, lower, mark, ctx) {
   } else if (lower === "smartsteamemu.dll") {
     // marker only — the ini carries the appid (some setups ship the plugin alone)
     mark("sseDll", "", "sse");
-  } else if (lower === "1911.dll" || lower === "launcher_with_cracktro.exe") {
-    // Razor1911 patched releases (e.g. RDR2 1491.50): no Steam API layer at all, the crack
-    // replaces the Steam integration instead of emulating it — the 1911.dll carries the tag
-    try {
-      if (lower !== "1911.dll" || fileHead(full, 4 * 1024 * 1024).includes("Razor1911")) mark("razor1911", "", "razor1911");
-    } catch {
-      if (lower === "launcher_with_cracktro.exe") mark("razor1911", "", "razor1911");
-    }
+  } else if (lower === "launcher_with_cracktro.exe") {
+    // Razor1911 releases (e.g. RDR2 1491.50) ship this cracktro launcher; no Steam API layer
+    mark("razor1911", "", "razor1911");
+  } else if (lower === "1911.dll") {
+    // only a plugin carrying the Razor1911 tag is an emulator marker (the tag sits past 512 KiB)
+    if (fileHead(full, 1024 * 1024).toLowerCase().includes("razor1911")) mark("razor1911", "", "razor1911");
   } else if (lower === "flt.ini") {
     try {
       const parsed = appidFromIni(parseIni(fs.readFileSync(full, "utf8")));
@@ -509,11 +507,11 @@ function probeUeSteamworks(appDir, mark, ctx) {
 /**
  * Detect which Steam emulator a game folder uses and which appid it claims.
  * Returns { appid, emulator } — one of "goldberg"|"rune"|"codex"|"onlinefix"|"empress"|"tenoke"|
- * "hoodlum"|"steam_emu"|"flt"|"sovereign"|"uplay_r2"|"uplay_r1"|"lumaplay"|"unknown" — or null.
+ * "hoodlum"|"steam_emu"|"flt"|"sovereign"|"sse"|"razor1911"|"uplay_r2"|"uplay_r1"|"lumaplay"|"unknown" — or null.
  * Detection is order-independent: every marker is collected first, then the most specific family
  * wins (OnlineFix > Goldberg loader > Goldberg steam_settings > goldbergV38 > sovereign (SOVEREIGN.ini)
- * > sovereignDll > TENOKE > RUNE > CODEX > EMPRESS > Hoodlum > generic steam_emu > FLT > LumaPlay >
- * Uplay R2 > Uplay R1 > weak steam_appid.txt). UE Steamworks trees are probed for emulator markers
+ * > sovereignDll > SmartSteamEmu > Razor1911 > TENOKE > RUNE > CODEX > EMPRESS > Hoodlum > generic
+ * steam_emu > FLT > LumaPlay > Uplay R2 > Uplay R1 > weak steam_appid.txt). UE Steamworks trees are probed for emulator markers
  * (Goldberg steam_settings / *.v38, RUNE *.rne + steam_emu.ini, …) only when the game itself has no
  * other emulator marker. extraDirs seed the same breadth-first scan (e.g. the exe folder when the
  * launch working dir is the game root).
