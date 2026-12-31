@@ -748,9 +748,9 @@ function probeUeSteamworks(appDir, mark, ctx) {
   let base = appDir;
   for (let lift = 0; lift <= UE_PROBE_MAX_LIFT; lift += 1) {
     let hit = false;
-    const markHit = (key, appid, emulator) => {
+    const markHit = (key, appid, emulator, extra) => {
       hit = true;
-      mark(key, appid, emulator);
+      mark(key, appid, emulator, extra);
     };
     const sw = path.join(base, "Engine", "Binaries", "ThirdParty", "Steamworks");
     const versions = safeReaddir(sw);
@@ -814,7 +814,10 @@ function detectEmulator(appDir, extraDirs = []) {
   const found = {};
   const mark = (key, appid, emulator, extra) => {
     if (!found[key]) found[key] = { appid: appid || "", emulator, ...(extra || {}) };
-    else if (!found[key].appid && appid) found[key].appid = appid;
+    else if (!found[key].appid && appid) {
+      found[key].appid = appid;
+      if (extra) Object.assign(found[key], extra);
+    }
   };
   const queue = [{ dir: appDir, depth: 0 }];
   for (const extra of extraDirs || []) if (extra) queue.push({ dir: extra, depth: 0 });

@@ -1232,6 +1232,29 @@ test("achievements: SKIDROW (steam_32.dll + steam_api.ini [GameSettings]) detect
     fs.writeFileSync(path.join(plugs, "steam_api.ini"), iniText);
     detMain.skidrow = ach.detectEmulator(game, [plugs]).skidrow;
 
+    // 2c) steam_32.dll in dirA (no ini) backfills appid AND profile metadata together from dirB ini
+    const dirA = path.join(dir, "dirA"), dirB = path.join(dir, "dirB");
+    fs.mkdirSync(dirA); fs.mkdirSync(dirB);
+    fs.writeFileSync(path.join(dirA, "steam_32.dll"), Buffer.from("SteamEmulator steam_32", "latin1"));
+    fs.writeFileSync(path.join(dirB, "steam_api.ini"), "[GameSettings]\nAppId=555\nUserName=FromB\nUserDataFolder=MyDocuments\n");
+    const paired = ach.detectEmulator(dirA, [dirB]);
+    assert.equal(paired.emulator, "skidrow");
+    assert.equal(paired.appid, "555");
+    assert.equal(paired.skidrow.userName, "FromB");
+    assert.equal(paired.skidrow.configDir, dirB);
+
+    // 2d) UE Steamworks probe path (markHit wrapper) also forwards SKIDROW profile metadata
+    const ueGame = path.join(dir, "ue-ski");
+    const ueMod = path.join(ueGame, "Engine", "Binaries", "ThirdParty", "Steamworks", "Steamv153", "Win64");
+    fs.mkdirSync(ueMod, { recursive: true });
+    fs.writeFileSync(path.join(ueMod, "steam_api.dll"), "MZ");
+    fs.writeFileSync(path.join(ueMod, "steam_32.dll"), Buffer.from("SteamEmulator steam_32", "latin1"));
+    fs.writeFileSync(path.join(ueMod, "steam_api.ini"), "[GameSettings]\nAppId=777\nUserName=UEUser\nUserDataFolder=MyDocuments\n");
+    const ueDet = ach.detectEmulator(ueGame, []);
+    assert.equal(ueDet.emulator, "skidrow");
+    assert.equal(ueDet.appid, "777");
+    assert.equal(ueDet.skidrow.userName, "UEUser");
+
     // 3) stateFiles finds achiev.ini under <Documents>/<UserName>/<appid>/SteamEmu/UserStats/achiev.ini,
     //    including when Documents is a symlink to a host directory (real Wine behavior)
     const pfx = path.join(dir, "pfx");
