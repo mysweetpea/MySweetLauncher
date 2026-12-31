@@ -180,6 +180,44 @@ function parseTenokeStats(text) {
  * specific family wins (OnlineFix > Goldberg loader > Goldberg steam_settings > TENOKE >
  * RUNE > CODEX > EMPRESS > Hoodlum > generic steam_emu > FLT > weak steam_appid.txt).
  */
+/**
+ * UE games ship the Steamworks module as Engine/Binaries/ThirdParty/Steamworks/<version>/<Win64|Win32>
+ * at the game root: too deep for the BFS above (depth 4) and outside the exe dir
+ * (<Game>/<Project>/Binaries/Win64). The emulator lives beside steam_api64.dll there — Goldberg's
+ * steam_settings folder, or the voices38 GSE build (steam_api64.v38) which ships without one.
+ * Walks the app dir and up to 4 ancestors (covers any exe depth; cheap existsSync/readdir only).
+ */
+function probeUeSteamworks(appDir, mark) {
+  let base = appDir;
+  for (let lift = 0; lift <= 4; lift += 1) {
+    const sw = path.join(base, "Engine", "Binaries", "ThirdParty", "Steamworks");
+    for (const ver of safeReaddir(sw)) {
+      if (!ver.isDirectory()) continue;
+      const verDir = path.join(sw, ver.name);
+      for (const arch of safeReaddir(verDir)) {
+        if (!arch.isDirectory() || !/^win(32|64)$/i.test(arch.name)) continue;
+        const archDir = path.join(verDir, arch.name);
+        const entries = safeReaddir(archDir);
+        const settings = entries.find(entry => entry.isDirectory() && entry.name.toLowerCase() === "steam_settings");
+        if (settings) {
+          let id = "";
+          try {
+            id = fs.readFileSync(path.join(archDir, settings.name, "steam_appid.txt"), "utf8").trim();
+          } catch {
+            // steam_settings without steam_appid.txt — still a Goldberg layout
+          }
+          mark("goldbergSettings", /^[0-9]+$/.test(id) && id !== SPACEWAR_APPID ? id : "", "goldberg");
+        } else if (entries.some(entry => entry.isFile() && /^steam_api(64)?\.v38$/i.test(entry.name))) {
+          mark("goldbergV38", "", "goldberg");
+        }
+      }
+    }
+    const parent = path.dirname(base);
+    if (!parent || parent === base) break;
+    base = parent;
+  }
+}
+
 function detectEmulator(appDir) {
   if (!appDir) return null;
   let weakAppid = null;
@@ -285,42 +323,18 @@ function detectEmulator(appDir) {
       }
     }
   }
-  // UE games (Steamworks module) keep the emulator config under Engine/Binaries/ThirdParty/Steamworks/
-  // <version>/Win64/steam_settings — too deep for the BFS (depth 4) and often outside the exe dir
-  // (exe sits in <Game>/Binaries/Win64, the Engine tree is a sibling at the game root).
   if (!found.goldbergSettings) {
-    const roots = [appDir];
-    let up = appDir;
-    for (let i = 0; i < 3; i += 1) {
-      const parent = path.dirname(up);
-      if (!parent || parent === up) break;
-      roots.push(parent);
-      up = parent;
-    }
-    for (const base of roots) {
-      const sw = path.join(base, "Engine", "Binaries", "ThirdParty", "Steamworks");
-      for (const ver of safeReaddir(sw)) {
-        if (!ver.isDirectory()) continue;
-        for (const arch of safeReaddir(path.join(sw, ver.name))) {
-          if (!arch.isDirectory() || arch.name.toLowerCase() !== "win64") continue;
-          const settings = path.join(sw, ver.name, arch.name, "steam_settings");
-          if (!fs.existsSync(settings)) continue;
-          let id = "";
-          try {
-            id = fs.readFileSync(path.join(settings, "steam_appid.txt"), "utf8").trim();
-          } catch {
-            // steam_settings without steam_appid.txt — still a Goldberg layout
-          }
-          mark("goldbergSettings", /^[0-9]+$/.test(id) && id !== SPACEWAR_APPID ? id : "", "goldberg");
-        }
-      }
-      if (found.goldbergSettings) break;
+    try {
+      probeUeSteamworks(appDir, mark);
+    } catch {
+      // a odd filesystem layout never breaks detection
     }
   }
   const order = [
     ["onlinefix", "onlinefix"],
     ["goldbergLoader", "goldberg"],
     ["goldbergSettings", "goldberg"],
+    ["goldbergV38", "goldberg"],
     ["tenoke", "tenoke"],
     ["rune", "rune"],
     ["codex", "codex"],

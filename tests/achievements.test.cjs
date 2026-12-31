@@ -758,18 +758,44 @@ test("achievements: mergeSteamLocal skips the upsert when the local state is alr
   }
 });
 
-test("achievements: detectEmulator finds the UE Steamworks steam_settings from the game root or the exe dir", () => {
+test("achievements: detectEmulator finds the UE Steamworks emulator from the game root or the exe dir", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-ach-ue-"));
   try {
-    const game = path.join(root, "Mafia The Old Country");
-    const exeDir = path.join(game, "MafiaTheOldCountry", "Binaries", "Win64");
-    const sw = path.join(game, "Engine", "Binaries", "ThirdParty", "Steamworks", "Steamv157", "Win64");
-    fs.mkdirSync(exeDir, { recursive: true });
-    fs.mkdirSync(path.join(sw, "steam_settings"), { recursive: true });
-    fs.writeFileSync(path.join(sw, "steam_settings", "steam_appid.txt"), "1941540\n");
-    fs.writeFileSync(path.join(exeDir, "MafiaTheOldCountry.exe"), "MZ");
-    assert.deepEqual(ach.detectEmulator(game), { appid: "1941540", emulator: "goldberg" });
-    assert.deepEqual(ach.detectEmulator(exeDir), { appid: "1941540", emulator: "goldberg" });
+    const ueGame = (name, { versions = ["Steamv157"], arch = "Win64", settings = true, appid = "1941540" } = {}) => {
+      const game = path.join(root, name);
+      const exeDir = path.join(game, name.replace(/ /g, ""), "Binaries", "Win64");
+      fs.mkdirSync(exeDir, { recursive: true });
+      fs.writeFileSync(path.join(exeDir, `${name.replace(/ /g, "")}.exe`), "MZ");
+      for (const version of versions) {
+        const dir = path.join(game, "Engine", "Binaries", "ThirdParty", "Steamworks", version, arch);
+        fs.mkdirSync(dir, { recursive: true });
+        if (settings) {
+          fs.mkdirSync(path.join(dir, "steam_settings"), { recursive: true });
+          if (appid !== null) fs.writeFileSync(path.join(dir, "steam_settings", "steam_appid.txt"), `${appid}\n`);
+        } else {
+          fs.writeFileSync(path.join(dir, "steam_api64.v38"), "MZ");
+        }
+      }
+      return { game, exeDir };
+    };
+
+    // steam_settings under the UE Steamworks tree, reachable from root and exe dir
+    const mafia = ueGame("Mafia The Old Country");
+    assert.deepEqual(ach.detectEmulator(mafia.game), { appid: "1941540", emulator: "goldberg" });
+    assert.deepEqual(ach.detectEmulator(mafia.exeDir), { appid: "1941540", emulator: "goldberg" });
+
+    // settings only in the second Steamworks version dir, Win32 arch, Spacewar appid ignored
+    const multi = ueGame("Multi Version", { versions: ["Steamv150", "Steamv157"], arch: "Win32", appid: "480" });
+    assert.deepEqual(ach.detectEmulator(multi.game), { appid: "", emulator: "goldberg" });
+
+    // voices38 GSE build without steam_settings: steam_api64.v38 still identifies Goldberg
+    const v38 = ueGame("Voices V38", { settings: false });
+    assert.deepEqual(ach.detectEmulator(v38.game), { appid: "", emulator: "goldberg" });
+
+    // an Engine folder without a Steamworks tree is not a detection
+    const noSw = path.join(root, "No Steamworks");
+    fs.mkdirSync(path.join(noSw, "Engine", "Binaries"), { recursive: true });
+    assert.equal(ach.detectEmulator(noSw), null);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
