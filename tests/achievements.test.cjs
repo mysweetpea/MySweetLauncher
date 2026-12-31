@@ -812,6 +812,14 @@ test("achievements: emulator override round-trips through kv and validates its f
     assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "flt" }), /Unknown or unsupported/);
     assert.throws(() => ach.writeEmulatorOverride(db, gid, { emulator: "steam" }), /Unknown or unsupported/);
     assert.equal(ach.writeEmulatorOverride(db, gid, { emulator: "rune", appid: "abc" }).appid, undefined);
+    // internal callers can keep a moved state path without re-validating it
+    const kept = ach.writeEmulatorOverride(
+      db,
+      gid,
+      { emulator: "rune", statePath: path.join(root, "moved.ini") },
+      { checkStatePath: false }
+    );
+    assert.equal(kept.statePath, path.join(root, "moved.ini"));
     assert.equal(ach.writeEmulatorOverride(db, gid, null), null);
     assert.equal(ach.readEmulatorOverride(db, gid), null);
     // corrupt or unsupported stored values read as no override

@@ -56,11 +56,15 @@ test("goldberg: preparePolicy reports blockers and the repair/finish modes", () 
   assert.equal(onlinefix.canPrepare, false);
   assert.deepEqual(onlinefix.blockers.map(item => item.code), ["onlinefix"]);
   // the prepare() guard: refuse a fresh switch over a tracking emulator, allow appid repair on a loader target
-  assert.equal(goldberg.switchRefusal({ emulatorId: "sovereign" }).code, "sovereign");
-  assert.equal(goldberg.switchRefusal({ emulatorId: "onlinefix" }).code, "onlinefix");
-  assert.equal(goldberg.switchRefusal({ emulatorId: "uplay_r2" }).code, "uplay");
-  assert.equal(goldberg.switchRefusal({ emulatorId: "sovereign", loaderTarget: true }), null);
-  assert.equal(goldberg.switchRefusal({ emulatorId: "rune" }), null);
+  assert.equal(goldberg.switchGateFamily({ detectedEmulator: "sovereign" }), "sovereign");
+  assert.equal(goldberg.switchGateFamily({ overrideEmulator: "rune", detectedEmulator: "sovereign" }), "rune");
+  assert.equal(goldberg.switchGateFamily({ loaderActive: true, detectedEmulator: "sovereign" }), "");
+  assert.equal(goldberg.switchGateFamily({}), "");
+  assert.equal(goldberg.switchRefusal({ detectedEmulator: "sovereign" }).code, "sovereign");
+  assert.equal(goldberg.switchRefusal({ detectedEmulator: "onlinefix" }).code, "onlinefix");
+  assert.equal(goldberg.switchRefusal({ overrideEmulator: "uplay_r2" }).code, "uplay");
+  assert.equal(goldberg.switchRefusal({ detectedEmulator: "sovereign", loaderActive: true }), null);
+  assert.equal(goldberg.switchRefusal({ detectedEmulator: "rune" }), null);
 
   const foreign = goldberg.preparePolicy({ payloadReady: true, appid: "1234", foreignBackup: true });
   assert.equal(foreign.canPrepare, false);

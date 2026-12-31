@@ -154,15 +154,15 @@ function emulatorBlocker(emulatorId) {
   return Object.prototype.hasOwnProperty.call(EMULATOR_BLOCKERS, emulatorId) ? EMULATOR_BLOCKERS[emulatorId] : null;
 }
 
-/** Blocker refusing a switch for the detected family; an existing loader target only repairs its appid. */
-function switchRefusal({ loaderTarget = false, emulatorId = "" } = {}) {
-  return loaderTarget ? null : emulatorBlocker(emulatorId);
-}
-
 /** Effective emulator family for the switch gate: a pinned override wins, else detection; an
  *  active Goldberg loader target only repairs its appid, so it carries no family gate. */
 function switchGateFamily({ loaderActive = false, overrideEmulator = "", detectedEmulator = "" } = {}) {
   return loaderActive ? "" : overrideEmulator || detectedEmulator || "";
+}
+
+/** Blocker refusing a switch for the effective family (see switchGateFamily), or null. */
+function switchRefusal(options = {}) {
+  return emulatorBlocker(switchGateFamily(options));
 }
 
 /**

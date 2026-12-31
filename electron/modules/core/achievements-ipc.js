@@ -61,6 +61,11 @@ function appidOverrideKey(gameId) {
   return `achievement_appid:${gameId}`;
 }
 
+/** Explicit appid binding (the "Link appid" flow and the Goldberg switch sharing one key). */
+function setAppidOverride(gameId, appid) {
+  kvSet(appidOverrideKey(gameId), String(appid));
+}
+
 function toastIconOptions() {
   return {
     cacheDir: path.join(app.getPath("userData"), "achievement-icon-cache"),
@@ -617,7 +622,10 @@ function tick({ force = false } = {}) {
                 emulator: entry.emulator,
               });
         if (entry.statePath && !deferUntilSchema) {
-          stateFiles.push({ path: path.resolve(entry.statePath), kind: entry.emulator });
+          const overrideFile = path.resolve(entry.statePath);
+          if (!stateFiles.some(file => path.resolve(file.path) === overrideFile)) {
+            stateFiles.push({ path: overrideFile, kind: entry.emulator });
+          }
         }
         for (const file of stateFiles) {
           let stat;
@@ -999,15 +1007,11 @@ async function refresh(gameId, appid) {
     const clean = String(appid).trim();
     if (!/^[0-9]+$/.test(clean)) throw new Error("Steam appid must be a number");
     const prevState = schemaState.readSchemaState(schemaKv, gameId);
-    kvSet(appidOverrideKey(gameId), clean);
+    setAppidOverride(gameId, clean);
     const emulatorOverride = ach.readEmulatorOverride(db, gameId);
     if (emulatorOverride && emulatorOverride.appid && emulatorOverride.appid !== clean) {
-      try {
-        ach.writeEmulatorOverride(db, gameId, { emulator: emulatorOverride.emulator, statePath: emulatorOverride.statePath });
-      } catch {
-        // the pinned state file moved — drop the appid/statePath pins but keep the family
-        ach.writeEmulatorOverride(db, gameId, { emulator: emulatorOverride.emulator });
-      }
+      // drop the conflicting appid pin but keep the family and state file (even if the file moved)
+      ach.writeEmulatorOverride(db, gameId, { emulator: emulatorOverride.emulator, statePath: emulatorOverride.statePath }, { checkStatePath: false });
     }
     ach.setAchievementMeta(db, gameId, { provider: "steam", sourceId: clean, excluded: false });
     if (!prevState || String(prevState.appid || "") !== clean) {
@@ -1266,4 +1270,16 @@ function registerHandlers() {
   app.on("will-quit", stopWatcher);
 }
 
-module.exports = { registerHandlers, tick, state, gameDetail, refresh, refreshAll, refreshStale, scheduleAutoRefresh, stopWatcher, notifySettings };
+module.exports = {
+  registerHandlers,
+  tick,
+  state,
+  gameDetail,
+  refresh,
+  refreshAll,
+  refreshStale,
+  scheduleAutoRefresh,
+  stopWatcher,
+  notifySettings,
+  setAppidOverride,
+};

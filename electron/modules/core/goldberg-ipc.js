@@ -198,12 +198,11 @@ function prepare(_event, gameId) {
   // emulator's config files, so the family guard only applies to a fresh switch.
   const loaderTarget = path.basename(t.cfg.executable) === goldberg.LOADER;
   const overrideNow = achievements.readEmulatorOverride(db, gameId);
-  const gateFamily = goldberg.switchGateFamily({
+  const familyBlocker = goldberg.switchRefusal({
     loaderActive: loaderTarget && goldberg.tenokeSwapped(t.exeDir),
     overrideEmulator: overrideNow && overrideNow.emulator,
     detectedEmulator: detectedNow && detectedNow.emulator,
   });
-  const familyBlocker = goldberg.switchRefusal({ loaderTarget, emulatorId: gateFamily });
   if (familyBlocker) throw new Error(familyBlocker.message);
   if (gameRunning(t.exeDir)) {
     throw new Error("Close the game first — its files are in use while it is running.");
@@ -329,12 +328,7 @@ function prepare(_event, gameId) {
   // A pinned appid that made this install correct becomes the standard appid binding first.
   if (overrideNow) {
     try {
-      if (overrideNow.appid) {
-        db.prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(
-          `achievement_appid:${gameId}`,
-          overrideNow.appid
-        );
-      }
+      if (overrideNow.appid) require("./achievements-ipc").setAppidOverride(gameId, overrideNow.appid);
       achievements.writeEmulatorOverride(db, gameId, null);
     } catch {
       // leave it — the user can clear it from the card

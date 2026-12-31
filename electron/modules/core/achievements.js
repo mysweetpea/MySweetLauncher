@@ -106,7 +106,7 @@ function readEmulatorOverride(db, gameId) {
 }
 
 /** Save (or clear, when override is null/empty) a game's manual emulator override; returns the stored shape. */
-function writeEmulatorOverride(db, gameId, override, { homedir = os.homedir() } = {}) {
+function writeEmulatorOverride(db, gameId, override, { homedir = os.homedir(), checkStatePath = true } = {}) {
   const key = `${EMULATOR_OVERRIDE_PREFIX}${gameId}`;
   if (!override || !override.emulator) {
     db.prepare("DELETE FROM kv WHERE key = ?").run(key);
@@ -122,14 +122,16 @@ function writeEmulatorOverride(db, gameId, override, { homedir = os.homedir() } 
     const expanded = rawPath.startsWith("~/") ? path.join(homedir, rawPath.slice(2)) : rawPath;
     if (!path.isAbsolute(expanded)) throw new Error("State file path must be absolute (or start with ~/).");
     const statePath = path.resolve(expanded);
-    let stat = null;
-    try {
-      stat = fs.statSync(statePath);
-    } catch {
-      stat = null;
+    if (checkStatePath) {
+      let stat = null;
+      try {
+        stat = fs.statSync(statePath);
+      } catch {
+        stat = null;
+      }
+      if (!stat) throw new Error(`State file not found: ${statePath}`);
+      if (!stat.isFile()) throw new Error(`State path is not a file: ${statePath}`);
     }
-    if (!stat) throw new Error(`State file not found: ${statePath}`);
-    if (!stat.isFile()) throw new Error(`State path is not a file: ${statePath}`);
     data.statePath = statePath;
   }
   db.prepare(

@@ -470,7 +470,7 @@ async function main() {
   await page.waitForSelector('[data-testid="gb-override"]', { timeout: 8000 });
   assert.match(await text('[data-testid="gb-override"]'), /Emulator override/);
   const stateBefore = await text('[data-testid="goldberg-state"]');
-  const overrideOf = id => page.evaluate(gid => window.electron.msp.goldberg.status(gid).then(s => s.override), id);
+  const overrideOf = id => page.evaluate(async gid => (await window.electron.msp.goldberg.status(gid)).override, id);
   try {
     await pickSelect(page, "gb-override-select", "RUNE");
     await page.locator('[data-testid="gb-override-save"]').click();
@@ -489,8 +489,8 @@ async function main() {
     );
     assert.equal(await overrideOf(hk.id), null, "clearing the override persists");
   } finally {
-    // never leave the fixture pinned if an assertion above fails
-    await page.evaluate(id => window.electron.msp.goldberg.setOverride(id, null), hk.id);
+    // never leave the fixture pinned if an assertion above fails (a broken page must not mask the error)
+    await page.evaluate(id => window.electron.msp.goldberg.setOverride(id, null), hk.id).catch(() => null);
   }
   await page.waitForFunction(() => /appid 367520/.test(document.querySelector('[data-testid="ach-count"]')?.textContent || ""), null, { timeout: 8000 });
 
