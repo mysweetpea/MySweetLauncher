@@ -134,7 +134,7 @@ function readBackupManifest(gameDir) {
   }
 }
 
-/** Remember the pre-Goldberg state of relPaths (once per path) before we write them. */
+/** Compute the per-directory hashed backup path for a non-default install folder. */
 function hashedDirBackupPath(root, rel, filesDir) {
   const tag = require("crypto").createHash("sha1").update(String(filesDir)).digest("hex").slice(0, 12);
   return path.join(root, "files-dirs", tag, rel);
@@ -152,6 +152,7 @@ function manifestTargetDir(manifest) {
   return (withDir && (withDir.dir || manifest.filesDir)) || manifest.filesDir || "";
 }
 
+/** Remember the pre-Goldberg state of relPaths (once per directory and path) before we write them. */
 function recordBackup(gameDir, relPaths, extra = {}) {
   const root = backupRoot(gameDir);
   const manifest = readBackupManifest(gameDir) || {
