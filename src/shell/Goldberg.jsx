@@ -163,8 +163,9 @@ export function GoldBergCard({ gameId, onChanged }) {
         Goldberg has a list to record against.
       </p>
     ) : null;
+  const blockedFromSwitch = ubisoftEmu || onlineFix || sovereign;
   const cautionNote =
-    supportedSwitch && !ubisoftEmu && !onlineFix && !sovereign ? (
+    supportedSwitch && !blockedFromSwitch ? (
       <p className="muted-text gb-note" data-testid="goldberg-caution">
         This release is already tracked through {emulator.label}; switching to Goldberg is optional.
       </p>
@@ -174,7 +175,7 @@ export function GoldBergCard({ gameId, onChanged }) {
   else if (status.mode === "repair") prepareLabel = "Fix appid";
   else if (status.tenokePending) prepareLabel = "Finish Goldberg switch";
   else if (supportedSwitch) prepareLabel = "Switch to Goldberg anyway";
-  const canSwitch = !ubisoftEmu && !onlineFix && !sovereign;
+  const canSwitch = !blockedFromSwitch;
   const renderActionButtons = allowPrepare => (
     <>
       {allowPrepare && status.canPrepare && (

@@ -5,6 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 
 const ach = require("../electron/modules/core/achievements.js");
+const { isInsideDir } = require("../electron/modules/core/prefixPaths.js");
 const { openDatabase, SCHEMA_VERSION } = require("../electron/modules/core/msp-db.js");
 
 const FIXTURE_HTML = `<html><body><script type="application/json" id="valve-ssr-data">${fs.readFileSync(
@@ -758,16 +759,16 @@ test("achievements: mergeSteamLocal skips the upsert when the local state is alr
   }
 });
 
-test("achievements: isInsideDir is segment-based and strict when allowSame is off", () => {
+test("prefixPaths: isInsideDir is segment-based and strict when allowSame is off", () => {
   const strict = { allowSame: false };
-  assert.equal(ach.isInsideDir("/g/Game", "/g/Game/OakGame/Binaries/Win64", strict), true);
-  assert.equal(ach.isInsideDir("/g/Game", "/g/Game/OakGame/Binaries/Win64"), true);
-  assert.equal(ach.isInsideDir("/g/Game", "/g/Game"), true);
-  assert.equal(ach.isInsideDir("/g/Game", "/g/Game", strict), false);
-  assert.equal(ach.isInsideDir("/g/Game", "/g/Game/..cache", strict), true);
-  assert.equal(ach.isInsideDir("/g/Game", "/g/Game2", strict), false);
-  assert.equal(ach.isInsideDir("/g/Game", "/g/Game/../Other", strict), false);
-  assert.equal(ach.isInsideDir("/g/Game", "", strict), false);
+  assert.equal(isInsideDir("/g/Game", "/g/Game/OakGame/Binaries/Win64", strict), true);
+  assert.equal(isInsideDir("/g/Game", "/g/Game/OakGame/Binaries/Win64"), true);
+  assert.equal(isInsideDir("/g/Game", "/g/Game"), true);
+  assert.equal(isInsideDir("/g/Game", "/g/Game", strict), false);
+  assert.equal(isInsideDir("/g/Game", "/g/Game/..cache", strict), true);
+  assert.equal(isInsideDir("/g/Game", "/g/Game2", strict), false);
+  assert.equal(isInsideDir("/g/Game", "/g/Game/../Other", strict), false);
+  assert.equal(isInsideDir("/g/Game", "", strict), false);
 });
 
 test("achievements: detectEmulator finds SOVEREIGN and parseStateFile reads its [Achievements] flags", () => {

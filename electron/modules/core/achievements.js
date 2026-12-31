@@ -1778,7 +1778,6 @@ module.exports = {
   parseTenokeIni,
   parseTenokeStats,
   detectEmulator,
-  isInsideDir,
   SPACEWAR_APPID,
   emulatorInfo,
   EMULATORS,

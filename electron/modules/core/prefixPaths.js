@@ -90,7 +90,10 @@ function activeOwnPrefixRoot({ prefixesDir, gameId, launchConfig, prefixSets }) 
   return active && active.dir ? active.dir : path.join(String(prefixesDir || ""), String(gameId || ""));
 }
 
-/** True when `target` is `parent` itself or lives inside it (realpath-free string check). */
+/**
+ * True when `target` is `parent` itself or lives inside it (realpath-free, segment-based string
+ * check). Pass `{ allowSame: false }` to require a strictly deeper target.
+ */
 function isInsideDir(parent, target, { allowSame = true } = {}) {
   if (!parent || !target) return false;
   const rel = path.relative(path.resolve(parent), path.resolve(target));

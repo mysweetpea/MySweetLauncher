@@ -164,8 +164,8 @@ function prepare(_event, gameId) {
   } catch {
     detectedNow = null;
   }
-  const emulatorBlocker = detectedNow ? goldberg.emulatorBlockerMessage(detectedNow.emulator) : "";
-  if (emulatorBlocker) throw new Error(emulatorBlocker);
+  const familyBlocker = detectedNow ? goldberg.emulatorBlocker(detectedNow.emulator) : null;
+  if (familyBlocker) throw new Error(familyBlocker.message);
   if (gameRunning(t.exeDir)) {
     throw new Error("Close the game first — its files are in use while it is running.");
   }

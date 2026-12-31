@@ -126,19 +126,28 @@ function restorePolicy({ manifest, gameId = "", usingLoader = false }) {
   return { ok: true };
 }
 
-const SOVEREIGN_BLOCKER_MESSAGE =
-  "This game uses the SOVEREIGN emulator, which records achievements already — switching to Goldberg would stack a second emulator over it.";
-const UPLAY_R2_BLOCKER_MESSAGE =
-  "This game uses Ubisoft's Connect emulator (Goldberg Uplay R2), not Steam achievements — use the Uplay achievements switch on this card.";
-const UPLAY_R1_BLOCKER_MESSAGE =
-  "This game uses a Ubisoft Connect R1 emulator (Mini_Uplay), not Steam achievements — a Goldberg Steam switch would track nothing.";
+/** Emulator families whose achievements a Goldberg Steam switch would break (code + message). */
+const EMULATOR_BLOCKERS = {
+  sovereign: {
+    code: "sovereign",
+    message:
+      "This game uses the SOVEREIGN emulator, which records achievements already — switching to Goldberg would stack a second emulator over it.",
+  },
+  uplay_r2: {
+    code: "uplay",
+    message:
+      "This game uses Ubisoft's Connect emulator (Goldberg Uplay R2), not Steam achievements — use the Uplay achievements switch on this card.",
+  },
+  uplay_r1: {
+    code: "uplay",
+    message:
+      "This game uses a Ubisoft Connect R1 emulator (Mini_Uplay), not Steam achievements — a Goldberg Steam switch would track nothing.",
+  },
+};
 
-/** Why a Goldberg switch is refused for this emulator family ("" = allowed). */
-function emulatorBlockerMessage(emulatorId) {
-  if (emulatorId === "sovereign") return SOVEREIGN_BLOCKER_MESSAGE;
-  if (emulatorId === "uplay_r2") return UPLAY_R2_BLOCKER_MESSAGE;
-  if (emulatorId === "uplay_r1") return UPLAY_R1_BLOCKER_MESSAGE;
-  return "";
+/** Blocker ({ code, message }) refusing a Goldberg switch for this emulator family, or null. */
+function emulatorBlocker(emulatorId) {
+  return EMULATOR_BLOCKERS[emulatorId] || null;
 }
 
 /**
@@ -167,10 +176,8 @@ function preparePolicy({
         "This game folder already has a Goldberg backup from another library entry — restore or clear it there first.",
     });
   }
-  const emulatorBlocker = emulatorBlockerMessage(emulatorId);
-  if (emulatorBlocker) {
-    blockers.push({ code: emulatorId === "sovereign" ? "sovereign" : "uplay", message: emulatorBlocker });
-  }
+  const familyBlocker = emulatorBlocker(emulatorId);
+  if (familyBlocker) blockers.push(familyBlocker);
   if (!payloadReady && mode !== "repair" && mode !== "already") {
     blockers.push({
       code: "payload",
@@ -776,8 +783,7 @@ function loaderInstalled(gameDir) {
 }
 
 module.exports = {
-  emulatorBlockerMessage,
-  SOVEREIGN_BLOCKER_MESSAGE,
+  emulatorBlocker,
   LOADER,
   PAYLOAD_FILES,
   BACKUP_DIR,
