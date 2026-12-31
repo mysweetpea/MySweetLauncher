@@ -38,6 +38,7 @@ export function GoldBergCard({ gameId, onChanged }) {
     setOvEmulator("");
     setOvAppid("");
     setOvPath("");
+    setOvBusy(false);
     refresh();
   }, [refresh]);
 
@@ -260,8 +261,9 @@ export function GoldBergCard({ gameId, onChanged }) {
       )}
     </>
   );
-  const emulatorFamilies = (status.emulatorFamilies || []).filter(item => item && item.id);
-  let ovButtonLabel = "Clear override";
+  // a game launched through our Goldberg loader always writes Goldberg saves — no family picker
+  const emulatorFamilies = status.usingLoader ? [] : (status.emulatorFamilies || []).filter(item => item && item.id);
+  let ovButtonLabel = status.override ? "Clear override" : "Save override";
   if (ovBusy) ovButtonLabel = "Saving…";
   else if (ovEmulator) ovButtonLabel = "Save override";
   const overrideBox =

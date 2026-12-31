@@ -13,7 +13,11 @@ const uplay = require("./uplay");
 const { activeOwnPrefixRoot } = require("./prefixPaths");
 
 function kickWatcher() {
-    kickWatcher();
+  try {
+    require("./achievements-ipc").tick({ force: true });
+  } catch {
+    // watcher not running — the plan rebuilds on the next 60 s cycle
+  }
 }
 
 function readFileSafe(file) {
@@ -301,8 +305,8 @@ function prepare(_event, gameId) {
       },
     }, { automatic: true, overrideFields: ["launchConfig"] });
     goldberg.discardRollback(result.rollback);
-    // a pinned family/state file would shadow the Goldberg config installed above
-    if (overrideNow && overrideNow.emulator !== "goldberg") achievements.writeEmulatorOverride(db, gameId, null);
+    // any pinned family/state file would shadow the Goldberg config installed above
+    if (overrideNow) achievements.writeEmulatorOverride(db, gameId, null);
   } catch (error) {
     // Undo the exact files prepare touched (even when an older backup existed), then drop a backup
     // manifest created by this run so the folder matches the untouched launch config again.

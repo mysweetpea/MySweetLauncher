@@ -935,8 +935,8 @@ function resolveAppid(db, gameId) {
       break;
     }
   }
-  let appid = entry ? entry.appid : override || "";
-  let emulator = entry ? entry.emulator : "";
+  let appid = entry ? entry.appid : (emulatorOverride && emulatorOverride.appid) || override || "";
+  let emulator = entry ? entry.emulator : emulatorOverride ? emulatorOverride.emulator : "";
   if (!appid && metaAppid) {
     appid = metaAppid;
     emulator = "linked";
@@ -1003,7 +1003,11 @@ async function refresh(gameId, appid) {
     kvSet(appidOverrideKey(gameId), clean);
     const emulatorOverride = ach.readEmulatorOverride(db, gameId);
     if (emulatorOverride && emulatorOverride.appid && emulatorOverride.appid !== clean) {
-      ach.writeEmulatorOverride(db, gameId, { emulator: emulatorOverride.emulator, statePath: emulatorOverride.statePath });
+      try {
+        ach.writeEmulatorOverride(db, gameId, { emulator: emulatorOverride.emulator, statePath: emulatorOverride.statePath });
+      } catch {
+        // the pinned state file may have moved — dropping the stale appid pin must not break refresh
+      }
     }
     ach.setAchievementMeta(db, gameId, { provider: "steam", sourceId: clean, excluded: false });
     if (!prevState || String(prevState.appid || "") !== clean) {
