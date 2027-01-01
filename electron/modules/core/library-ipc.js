@@ -521,6 +521,10 @@ async function artworkFromUrl(_event, gameId, kind, rawUrl, constraints, options
   const db = msp.getDb();
   assertGameAndKind(db, gameId, kind);
   const opts = options && typeof options === "object" ? options : {};
+  // Decline before spending a download when an automatic save would replace manual artwork.
+  if (opts.automatic === true && library.getManualEdits(db, gameId).art[kind]) {
+    return { kind, file: null, skipped: true };
+  }
   const { bytes, ext } = await downloadImage(rawUrl, { referer: opts.referer });
   assertArtworkConstraints(bytes, constraints);
   return saveArtwork(db, gameId, kind, bytes, ext, opts);

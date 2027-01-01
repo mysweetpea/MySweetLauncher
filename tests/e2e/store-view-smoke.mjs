@@ -4,7 +4,6 @@
  * badge, and its detail page swaps Play for Install instead of showing Play.
  */
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -95,11 +94,6 @@ async function main() {
   for (const id of [installedId, ownedId]) {
     db.prepare("INSERT INTO game_categories (game_id, category_id) VALUES (?, ?)").run(id, category.id);
   }
-  // Give the installed fixture a real background so hub ArtCross renders an <img> to exercise onError.
-  const tinyPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
-  fs.mkdirSync(path.join(dataDir, "MySweetLauncher", "artwork", installedId), { recursive: true });
-  fs.writeFileSync(path.join(dataDir, "MySweetLauncher", "artwork", installedId, "background.png"), tinyPng);
-  db.prepare("INSERT INTO media (game_id, kind, file) VALUES (?, 'background', 'background.png')").run(installedId);
   db.close();
 
   ({ app, page } = await launch());
@@ -114,22 +108,6 @@ async function main() {
     await page.waitForTimeout(250);
     assert.equal(await page.locator('[data-testid="hub-back-to-top"]').count(), 0, "back-to-top never appears on hub home");
     await cleanupHubSpacer(page, "e2e-home-spacer");
-
-    // ArtCross unmounts a failed <img> on error instead of leaving the browser's broken-image icon.
-    const crossResult = await page.evaluate(async () => {
-      const img = document.querySelector(".hub img.art-cur");
-      const layer = img && img.parentElement;
-      if (!img || !layer) return { checked: 0, curAfter: -1, imgsLeft: -1 };
-      img.dispatchEvent(new Event("error"));
-      await new Promise(r => setTimeout(r, 120));
-      const curAfter = layer.querySelectorAll("img.art-cur").length;
-      for (const prev of [...layer.querySelectorAll("img.art-prev")]) prev.dispatchEvent(new Event("error"));
-      await new Promise(r => setTimeout(r, 120));
-      return { checked: 1, curAfter, imgsLeft: layer.querySelectorAll("img").length };
-    });
-    assert.equal(crossResult.checked, 1, "hub ArtCross image is present for the error check");
-    assert.equal(crossResult.curAfter, 0, "failed ArtCross image unmounts instead of rendering a broken icon");
-    assert.equal(crossResult.imgsLeft, 0, "no leftover broken art-prev images remain after error");
 
     const storeCard = page.locator('[data-testid="hub-col-store:Steam"]');
     assert.match(await storeCard.innerText(), /1 installed · 2 owned/, "store card splits installed / owned");
@@ -408,6 +386,36 @@ async function main() {
     await page.keyboard.press("Escape");
     await page.waitForTimeout(150);
     assert.equal(await page.locator('[data-testid="pnd-install-menu"]').count(), 0, "Escape closes the store menu");
+
+    // ArtCross on a failed swap keeps the last good art-prev on screen (never art-cur's broken icon),
+    // and a failed art-prev is also removed. Seed two installed backgrounds in isolation at the end
+    // (so store counts above stay untouched), reload to hub home, and exercise a real hero crossfade.
+    const dataUrl = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    await page.evaluate(async ({ alphaId, png }) => {
+      const gamma = await window.electron.msp.library.create({ name: "Gamma", platform: "PC" });
+      await window.electron.msp.library.artworkFromUrl(alphaId, "background", png);
+      await window.electron.msp.library.artworkFromUrl(gamma.id, "background", png);
+    }, { alphaId: installedId, png: dataUrl });
+    await page.reload();
+    await page.waitForSelector('[data-testid="pnl-page"]', { timeout: 30000 });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.waitForSelector(".hub-hero-art img.art-prev", { timeout: 20000 });
+    const crossResult = await page.evaluate(async () => {
+      const layer = document.querySelector(".hub-hero-art");
+      const cur = layer && layer.querySelector("img.art-cur");
+      if (!cur) return { hadPrev: false };
+      cur.dispatchEvent(new Event("error"));
+      await new Promise(r => setTimeout(r, 150));
+      const prevKept = layer.querySelectorAll("img.art-prev").length;
+      const curAfter = layer.querySelectorAll("img.art-cur").length;
+      for (const prev of [...layer.querySelectorAll("img.art-prev")]) prev.dispatchEvent(new Event("error"));
+      await new Promise(r => setTimeout(r, 150));
+      return { hadPrev: true, prevKept, curAfter, imgsLeft: layer.querySelectorAll("img").length };
+    });
+    assert.equal(crossResult.hadPrev, true, "hero crossfade produced an outgoing art-prev image");
+    assert.equal(crossResult.curAfter, 0, "failed ArtCross art-cur unmounts instead of rendering a broken icon");
+    assert.equal(crossResult.prevKept, 1, "previous good picture stays on screen when the incoming picture fails");
+    assert.equal(crossResult.imgsLeft, 0, "failed art-prev is removed by its own onError handler");
 
     assert.deepEqual(pageErrors, [], "no renderer errors while browsing the store view");
     console.log("store view smoke: PASS — hero/store counts, installed vs not installed groups, badge, filter, Install replaces Play, multi-store picker");

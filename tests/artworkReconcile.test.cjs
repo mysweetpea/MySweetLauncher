@@ -39,6 +39,18 @@ function pngHeaderBytes(width, height) {
   return buf;
 }
 
+// Minimal JPEG header (SOI + SOF0) that imageDimensions and sniffImageExt both recognize.
+function jpegHeaderBytes(width, height) {
+  const buf = Buffer.alloc(20);
+  buf[0] = 0xff; buf[1] = 0xd8;
+  buf[2] = 0xff; buf[3] = 0xc0;
+  buf.writeUInt16BE(17, 4);
+  buf[6] = 8;
+  buf.writeUInt16BE(height, 7);
+  buf.writeUInt16BE(width, 9);
+  return buf;
+}
+
 function setup(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "msp-art-reconcile-"));
   const prevXdg = process.env.XDG_DATA_HOME;
@@ -106,17 +118,19 @@ test("saveArtwork rolls back files and restores previous bytes when setMedia doe
   library.setMedia(db, gameId, "background", "background.jpg", { automatic: true });
 
   const realSetMedia = library.setMedia;
-  library.setMedia = () => library.getMedia(db, gameId); // simulated decline after the pre-check
+  library.setMedia = () => { throw new Error("db write failed"); }; // simulated setMedia failure mid-save
   t.after(() => { library.setMedia = realSetMedia; });
 
   // Different extension: new file removed, untouched old sibling kept.
-  assert.throws(() => saveArtwork(db, gameId, "background", pngHeaderBytes(1920, 1080), ".png", { automatic: true }), /not updated/);
+  assert.throws(() => saveArtwork(db, gameId, "background", pngHeaderBytes(1920, 1080), ".png", { automatic: true }), /db write failed/);
   assert.ok(!fs.existsSync(path.join(dir, "background.png")));
   assert.ok(fs.readFileSync(path.join(dir, "background.jpg")).equals(original));
 
-  // Same extension: previous file restored byte-for-byte.
-  assert.throws(() => saveArtwork(db, gameId, "background", pngHeaderBytes(1920, 1080), ".jpg", { automatic: true }), /not updated/);
-  assert.ok(fs.readFileSync(path.join(dir, "background.jpg")).equals(original));
+  // Same extension (new payload sniffs as JPEG too): previous file restored byte-for-byte.
+  const originalJpg = jpegHeaderBytes(1438, 810);
+  fs.writeFileSync(path.join(dir, "background.jpg"), originalJpg);
+  assert.throws(() => saveArtwork(db, gameId, "background", jpegHeaderBytes(1920, 1080), ".jpg", { automatic: true }), /db write failed/);
+  assert.ok(fs.readFileSync(path.join(dir, "background.jpg")).equals(originalJpg), "same-name rollback restored original JPEG bytes");
 });
 
 test("resolveArtworkFile keeps media rows when filesystem checks fail with non-ENOENT errors", t => {

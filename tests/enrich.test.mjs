@@ -2358,3 +2358,72 @@ test("missing localStorage mark does not re-download an existing background on a
   }
   assert.deepEqual(downloads.filter(entry => entry.kind === "background"), [], "existing background is never re-downloaded just because localStorage marks are gone");
 });
+
+test("a policy-skipped artwork save stops remaining candidates and never records download failure state", async () => {
+  // Unit: fetchArtworkForKind aborts all remaining candidates for the kind after the first skip.
+  const iconUrls = [];
+  const iconStats = {};
+  const iconRes = await fetchArtworkForKind({
+    api: {
+      steamAssets: async () => ({ icon: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/730/clienticon.png" }),
+      artworkFromUrl: async (_id, kind, url) => { iconUrls.push(url); return { kind, file: null, skipped: true }; },
+    },
+    game: { id: "g-icon-skip", name: "Icon Skip", manual: { art: {} } },
+    kind: "icon",
+    appid: "730",
+    ign: { image: "https://assets-prd.ignimgs.com/icon.jpg" },
+    epic: { artwork: { icon: "https://cdn1.unrealengine.com/icon.png" } },
+    stats: iconStats,
+  });
+  assert.equal(iconRes, "", "skipped save returns empty result");
+  assert.equal(iconUrls.length, 1, "icon fetch stops after first candidate instead of trying IGN, Steam, Epic in turn");
+  assert.equal(iconStats.artSkippedManual, true, "stats flag reports the policy skip");
+
+  // Integration: skipped background refresh preserves prior retry state and never counts a failure.
+  const now = Date.now();
+  const priorRetryAt = now - 3 * 60 * 60 * 1000; // outside retry backoff window but set
+  const store = new Map([
+    ["msp:enrichMarks:v1", JSON.stringify({
+      "g-skip-bg": { name: "Skip Bg", at: now - 8 * 24 * 3600 * 1000, artV: ARTWORK_POLICY_VERSION - 1, applied: { art: {} }, artRetryAt: priorRetryAt, artRefreshFails: 2 },
+    })],
+  ]);
+  globalThis.localStorage = {
+    getItem: key => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, String(value)),
+  };
+  const attempts = [];
+  const game = {
+    id: "g-skip-bg",
+    name: "Skip Bg",
+    description: "desc",
+    links: [{ kind: "store", label: "Steam", url: "https://store.steampowered.com/app/730" }],
+    categories: [],
+    media: { background: "background.jpg", cover: "cover.jpg", icon: "icon.jpg" },
+  };
+  const api = {
+    list: async () => [game],
+    get: async () => game,
+    update: async () => {},
+    steamAssets: async () => ({ backgroundRaw: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/730/page_bg_raw.jpg?t=1", background: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/730/page_bg_generated_v6b.jpg?t=1" }),
+    artworkFromUrl: async (_id, kind) => {
+      attempts.push(kind);
+      return { kind, file: null, skipped: true };
+    },
+  };
+  const services = {
+    searchIgn: async () => [],
+    getIgnGame: async () => ({ data: {} }),
+    getHowToPlay: async () => ({ matched: false }),
+  };
+  try {
+    await runMetadataEnrichment({ api, services, now, onChange: null, webArtBudget: 5 });
+  } finally {
+    delete globalThis.localStorage;
+  }
+  const mark = JSON.parse(store.get("msp:enrichMarks:v1"))["g-skip-bg"];
+  assert.deepEqual(attempts, ["background"], "queued background attempted once — no alternate background candidates tried after skip");
+  assert.equal(mark.artRetryAt, priorRetryAt, "prior artRetryAt preserved, not overwritten or cleared");
+  assert.equal(mark.artRefreshFails, 2, "prior artRefreshFails preserved");
+  assert.equal(mark.artV, ARTWORK_POLICY_VERSION - 1, "artV neither pinned to 0 nor bumped by a policy skip");
+  assert.equal(mark.artPending, undefined, "skipped background is not marked artPending");
+});

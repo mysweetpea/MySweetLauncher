@@ -1379,11 +1379,19 @@ export async function fetchArtworkForKind({
   if (allowWeb === undefined) allowWeb = await autoWebArtEnabled();
   const constraints =
     kind === "cover" ? ART_CONSTRAINTS.cover : kind === "background" ? ART_CONSTRAINTS.background : ART_CONSTRAINTS.icon;
+  // A skipped save (manual lock written between listing and save) stops all remaining candidates
+  // for this kind and is reported via stats so callers skip failed-download bookkeeping.
+  let declined = false;
   const tryDownload = async (url, limits = constraints) => {
-    if (!url) return false;
+    if (!url || declined) return false;
     try {
       const saved = await api.artworkFromUrl(game.id, kind, url, limits, { automatic: true });
-      return !(saved && saved.skipped);
+      if (saved && saved.skipped) {
+        declined = true;
+        if (stats) stats.artSkippedManual = true;
+        return false;
+      }
+      return true;
     } catch {
       return false;
     }
@@ -1393,12 +1401,14 @@ export async function fetchArtworkForKind({
   // keyless, No-Intro names resolved through the system's DAT list).
   if (kind === "cover" && libretroSystem(game)) {
     for (const emuUrl of await libretroArtUrls(game, "cover")) {
+      if (declined) return "";
       if (await tryDownload(emuUrl, ART_CONSTRAINTS.emuCover)) return emuUrl;
     }
-    if (allowWeb) {
+    if (allowWeb && !declined) {
       const web = await emuWebCovers(services, title || game.name);
       if (stats) stats.webSearched = web.searched;
       for (const webUrl of web.urls) {
+        if (declined) return "";
         if (await tryDownload(webUrl, web.limits)) return webUrl;
       }
     }
@@ -1415,44 +1425,51 @@ export async function fetchArtworkForKind({
   if (kind === "cover" && id) {
     const assets = await getAssets();
     for (const url of uniqueUrls(assets?.cover, assets?.coverFallback)) {
+      if (declined) return "";
       if (await tryDownload(url)) return url;
     }
     for (const file of ["library_600x900_2x.jpg", "library_600x900.jpg"]) {
+      if (declined) return "";
       if (await tryDownload(steamCdn(id, file))) return steamCdn(id, file);
     }
   }
-  if (kind === "cover" && epicArt.cover) {
+  if (kind === "cover" && epicArt.cover && !declined) {
     if (await tryDownload(epicArt.cover, ART_CONSTRAINTS.epicCover)) return epicArt.cover;
   }
-  if (kind === "background" && id) {
+  if (kind === "background" && id && !declined) {
     const assets = await getAssets();
     for (const url of steamBackgroundCandidates(assets, id)) {
+      if (declined) return "";
       const isHero = isSteamHeroBackground(url);
       if (await tryDownload(url, isHero ? ART_CONSTRAINTS.backgroundUltra : ART_CONSTRAINTS.background)) {
         return url;
       }
     }
   }
-  if (kind === "background" && epicArt.background) {
+  if (kind === "background" && epicArt.background && !declined) {
     const epicGallery = Array.isArray(epicArt.gallery) ? epicArt.gallery : [];
     const epicBackgrounds = uniqueUrls(epicArt.background, ...epicGallery.slice(0, 2));
     for (const url of epicBackgrounds) {
+      if (declined) return "";
       if (await tryDownload(url)) return url;
     }
   }
   if (kind === "icon") {
     if (ign?.image && (await tryDownload(ign.image))) return ign.image;
-    const assets = await getAssets();
-    if (assets?.icon && (await tryDownload(assets.icon))) return assets.icon;
-    if (epicArt.icon && (await tryDownload(epicArt.icon))) return epicArt.icon;
+    if (!declined) {
+      const assets = await getAssets();
+      if (assets?.icon && (await tryDownload(assets.icon))) return assets.icon;
+    }
+    if (!declined && epicArt.icon && (await tryDownload(epicArt.icon))) return epicArt.icon;
   }
   // Any entry with no official source at all (no Steam appid, no Epic art) and still no cover:
   // take the best client-side image-search hit, with PC cover geometry. Steam/Epic games whose
   // official art merely failed to load keep retrying their own source instead.
-  if (kind === "cover" && !libretroSystem(game) && !id && !epicArt.cover && allowWeb) {
+  if (kind === "cover" && !libretroSystem(game) && !id && !epicArt.cover && allowWeb && !declined) {
     const web = await emuWebCovers(services, title || game.name, { emu: false });
     if (stats) stats.webSearched = web.searched;
     for (const webUrl of web.urls) {
+      if (declined) return "";
       if (await tryDownload(webUrl, web.limits)) return webUrl;
     }
   }
@@ -1732,7 +1749,9 @@ export async function runMetadataEnrichment({
 
           const appliedArt = { ...((mark && mark.applied && mark.applied.art) || {}) };
           const fetchedKinds = new Set();
+          const skippedKinds = new Set();
           for (const kind of kindsToFetch) {
+            artStats.artSkippedManual = false;
             const url = await fetchArtworkForKind({
               api,
               services,
@@ -1745,6 +1764,7 @@ export async function runMetadataEnrichment({
               allowWeb: webArtSlot,
               stats: artStats,
             });
+            if (artStats.artSkippedManual) skippedKinds.add(kind);
             if (url) {
               appliedArt[kind] = url;
               fetchedKinds.add(kind);
@@ -1757,14 +1777,17 @@ export async function runMetadataEnrichment({
           }
           const artPolicyStale = !mark || mark.artV !== ARTWORK_POLICY_VERSION;
           // Only a failed refresh of an existing background pins the old artV for a next-pass
-          // retry; missing cover/icon downloads keep the normal retry backoff.
+          // retry; missing cover/icon downloads keep the normal retry backoff. Policy-skipped
+          // kinds (manual lock) are never failures and never touch retry counters or artV.
           const refreshFailed =
             Boolean(appid) &&
             kindsToFetch.includes("background") &&
+            !skippedKinds.has("background") &&
             Boolean(game.media?.background) &&
             !fetchedKinds.has("background");
           const retryBlockedNow = Boolean(
             game.media?.background &&
+              !skippedKinds.has("background") &&
               !manualArtKinds.background &&
               appid &&
               mark &&
@@ -1774,16 +1797,19 @@ export async function runMetadataEnrichment({
           );
           const unplannedSteamBackground =
             Boolean(mark) &&
+            !skippedKinds.has("background") &&
             !appidAtPlan &&
             !fetchedKinds.has("background") &&
             backgroundUnrefreshableWithoutSteam(game, mark, manualArtKinds);
           const blockedPolicyRefresh = artPolicyStale && (retryBlockedNow || unplannedSteamBackground);
+          let nextArtV = artPolicyStale && blockedPolicyRefresh ? (mark && mark.artV) || 0 : ARTWORK_POLICY_VERSION;
+          if (skippedKinds.has("background") && mark && mark.artV != null) nextArtV = mark.artV;
           const nextMark = {
             ...(mark || {}),
             ...(mark && mark.manual ? { manual: mark.manual } : {}),
             name: game.name,
             at: metaNeeded || !mark ? now : mark.at,
-            artV: artPolicyStale && blockedPolicyRefresh ? (mark && mark.artV) || 0 : ARTWORK_POLICY_VERSION,
+            artV: nextArtV,
           };
           if (webArtSlot && artStats.webSearched === undefined) {
             // Never reached a search (cover came from an official source) — slot returned.
@@ -1792,12 +1818,13 @@ export async function runMetadataEnrichment({
             webBudget.left += 1;
             webArtSlot = false;
           }
-          if (webArtSlot && artStats.webSearched && !fetchedKinds.has("cover")) nextMark.webArtAt = now;
+          if (webArtSlot && artStats.webSearched && !fetchedKinds.has("cover") && !skippedKinds.has("cover")) nextMark.webArtAt = now;
           // Still needs a client-side cover search but this pass already spent its search budget:
           // keep the mark "unsettled" (old artV, no webArtAt) so the next pass picks it up again.
           const needsWebCover =
             webArtEnabled &&
             kindsToFetch.includes("cover") &&
+            !skippedKinds.has("cover") &&
             !fetchedKinds.has("cover") &&
             !game.media?.cover &&
             !appid &&
@@ -1821,7 +1848,7 @@ export async function runMetadataEnrichment({
           // Any other kind that failed to download is remembered and retried after a cooldown;
           // a web-cover miss is governed by webArtAt / artV above.
           const stillMissing = kindsToFetch.filter(
-            kind => !fetchedKinds.has(kind) && !game.media?.[kind] && !(kind === "cover" && needsWebCover)
+            kind => !skippedKinds.has(kind) && !fetchedKinds.has(kind) && !game.media?.[kind] && !(kind === "cover" && needsWebCover)
           );
           if (stillMissing.length) {
             nextMark.artPending = stillMissing;
@@ -1840,9 +1867,9 @@ export async function runMetadataEnrichment({
             } else {
               delete nextMark.artRetryAt;
             }
-          } else if (retryBlockedNow) {
-            nextMark.artRetryAt = mark.artRetryAt;
-            if (mark.artRefreshFails != null) nextMark.artRefreshFails = mark.artRefreshFails;
+          } else if (retryBlockedNow || skippedKinds.has("background")) {
+            if (mark && mark.artRetryAt != null) nextMark.artRetryAt = mark.artRetryAt;
+            if (mark && mark.artRefreshFails != null) nextMark.artRefreshFails = mark.artRefreshFails;
           } else if (fetchedKinds.has("background")) {
             delete nextMark.artRetryAt;
             delete nextMark.artRefreshFails;
