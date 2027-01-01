@@ -18654,9 +18654,13 @@ html[data-reduce-motion="true"] .pt-page .tl-cal-cell.has-events:hover {
   --tp-fg-coral-bg: rgba(255, 159, 154, 0.12);
   --tp-fg-neutral-bg: rgba(255, 255, 255, 0.08);
   --tp-nav-veil: rgba(10, 16, 17, 0.88);
-  --stagger-distance: 8px;
-  --stagger-blur: 0px;
   --tp-fg-glass-pill: rgba(255, 255, 255, 0.12);
+}
+
+:root {
+  --rgba-x21: rgba(9,14,15,0.62);
+  --rgba-x22: rgba(9,14,15,0.68);
+  --overlay-dim: rgba(3, 6, 7, 0.72);
 }
 
 
@@ -18719,6 +18723,30 @@ html[data-reduce-motion="true"] .pt-page .tl-cal-cell.has-events:hover {
   --fg-ax-earth-80: var(--tp-fg-gold);
   --fg-panel-blur: 0px;
   --fg-panel-translate-y: 12px;
+  --progress-h: 7px;
+  --progress-dur: 500ms;
+  --progress-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --focus-ring-width: 2px;
+  --focus-ring-color: var(--accent);
+  --focus-ring-offset: 2px;
+  --press-release: 150ms;
+  --press-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --press-hover-out: 200ms;
+  --press-hover-in: 120ms;
+  --press-scale: 0.97;
+  --press-dur: 80ms;
+  --press-icon-scale: 0.95;
+  --acc-collapse: 250ms;
+  --acc-expand: 250ms;
+  --acc-chevron: 250ms;
+  --acc-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --stagger-dur: 420ms;
+  --stagger-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --stagger-stagger: 40ms;
+  --stagger-distance: 8px;
+  --stagger-blur: 0px;
 }
 
 
