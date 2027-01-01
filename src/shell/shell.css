@@ -18227,10 +18227,17 @@ html[data-reduce-motion="true"] .ach-tab-surface .gda-group-chev {
   cursor: default;
 }
 .ach-shot-frame .ach-preview-fallback {
+  box-sizing: border-box;
   display: grid;
   place-items: center;
-  min-height: 180px;
+  width: 560px;
+  max-width: calc(100vw - 64px);
+  min-height: 240px;
+  padding: 24px 24px 88px;
   border-radius: 8px;
   background-color: color-mix(in srgb, var(--text) 5%, transparent);
   color: color-mix(in srgb, var(--text) 58%, transparent);
+}
+.ach-gallery-backdrop .ach-gallery-preview .ach-preview-fallback {
+  width: 100%;
 }

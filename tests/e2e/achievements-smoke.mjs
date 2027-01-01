@@ -70,7 +70,10 @@ async function launch() {
   const page = await app.firstWindow({ timeout: 90000 });
   page.on("pageerror", error => errors.push(`pageerror: ${error.message}`));
   page.on("console", message => {
-    if (message.type() === "error") errors.push(`console.error: ${message.text()}`);
+    if (message.type() === "error") {
+      const locUrl = message.location()?.url || "";
+      errors.push(`console.error: ${message.text()}${locUrl ? " " + locUrl : ""}`);
+    }
   });
   await page.waitForFunction(() => Boolean(window.electron?.msp?.achievements), null, {
     timeout: 20000,
@@ -529,21 +532,27 @@ async function main() {
     }
   }
 
+  // Remove only the intentional missing-screenshot load error (matched by its encoded filename URL); leave all other errors intact.
+  const missingMarker = encodeURIComponent(path.basename(missingShotFile));
+  let matchedMissingErrors = 0;
+  for (let i = errors.length - 1; i >= errorsBeforeGallery; i -= 1) {
+    if (
+      errors[i].startsWith("console.error: Failed to load resource:") &&
+      errors[i].includes(missingMarker)
+    ) {
+      errors.splice(i, 1);
+      matchedMissingErrors += 1;
+    }
+  }
+  assert.ok(
+    matchedMissingErrors >= 1,
+    "missing screenshot produced an expected file load error handled by fallback"
+  );
+
   // detail page section
   await page.locator('[data-testid="ach-game-link"]').click();
   await page.waitForSelector('[data-testid="game-detail"]', { timeout: 15000 });
 
-  // The intentional missing-file load logs an expected browser resource error; consume only resource-load errors from this block.
-  const galleryErrors = errors.splice(errorsBeforeGallery);
-  assert.ok(
-    galleryErrors.length >= 1,
-    "missing screenshot produced an expected resource-load error handled by fallback"
-  );
-  assert.ok(
-    galleryErrors.every(msg => msg.startsWith("console.error: Failed to load resource:")),
-    "no unexpected JS/console errors during seeded gallery check: " +
-      JSON.stringify(galleryErrors)
-  );
   await page.waitForSelector('[data-testid="ach-row"]', { timeout: 15000 });
   assert.equal(await page.locator('[data-testid="ach-row"]').count(), 1);
   assert.equal(
