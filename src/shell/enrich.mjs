@@ -1181,8 +1181,13 @@ async function computeArtWorklist(details, marks, api, now = Date.now()) {
     // applied URLs are validated below by existingArtOk, so good backgrounds are left alone.
     // Wizard picks are manual-locked server-side (artworkFromUrl saves with automatic:false), so
     // manualArt.background skips this refresh.
+    // Artwork policy bumps refresh existing Steam backgrounds only when a prior-policy mark has
+    // no applied-art URL in it (wizard defaults, legacy fetches). A MISSING mark (fresh profile /
+    // cleared localStorage on an existing library) must not re-download backgrounds that are
+    // already recorded on disk — only `missingKinds` above fetches for those.
     if (
-      (!mark || mark.artV !== ARTWORK_POLICY_VERSION) &&
+      mark &&
+      mark.artV !== ARTWORK_POLICY_VERSION &&
       !refreshExhausted &&
       backgroundNeedsSteamRefresh(game, mark, manualArt) &&
       steamAppid &&

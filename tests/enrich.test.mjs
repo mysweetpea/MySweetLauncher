@@ -2305,3 +2305,53 @@ test("buildEnrichment carries tagVotes on the patch when they changed", async ()
   const same = buildEnrichment({ ...game, tagVotes: votes }, { howto: { matched: true, name: "Vote Game", appid: "123", mode: "singleplayer", sub: "", genres: ["Action"], tags: ["Horror", "Action"], tagVotes: votes } }, null);
   assert.equal(same.patch.tagVotes, undefined);
 });
+
+test("missing localStorage mark does not re-download an existing background on an already-arted game", async () => {
+  const now = Date.now();
+  const store = new Map(); // fresh profile / cleared localStorage: no enrichMarks at all
+  globalThis.localStorage = {
+    getItem: key => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, String(value)),
+  };
+  const downloads = [];
+  const game = {
+    id: "g-fresh-marks",
+    name: "Existing Art Game",
+    description: "desc",
+    developer: "Valve",
+    publisher: "Valve",
+    releaseDate: "2012-08-21",
+    genres: ["Action"],
+    tags: ["FPS"],
+    version: "v1",
+    links: [{ kind: "store", label: "Steam", url: "https://store.steampowered.com/app/730" }],
+    categories: [],
+    media: { background: "background.jpg", cover: "cover.jpg", icon: "icon.jpg" },
+  };
+  const api = {
+    list: async () => [game],
+    get: async () => game,
+    update: async () => {},
+    artworkInfo: async (_id, kind) => ({ kind, width: 1438, height: 810 }),
+    steamAssets: async () => ({
+      backgroundRaw: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/730/page_bg_raw.jpg?t=1",
+      backgroundGenerated: "",
+      background: "",
+    }),
+    artworkFromUrl: async (_id, kind, url) => {
+      downloads.push({ kind, url });
+      return { kind, file: `${kind}.jpg` };
+    },
+  };
+  const services = {
+    searchIgn: async () => [],
+    getIgnGame: async () => ({ data: {} }),
+    getHowToPlay: async () => ({ matched: false }),
+  };
+  try {
+    await runMetadataEnrichment({ api, services, now, onChange: null });
+  } finally {
+    delete globalThis.localStorage;
+  }
+  assert.deepEqual(downloads.filter(entry => entry.kind === "background"), [], "existing background is never re-downloaded just because localStorage marks are gone");
+});

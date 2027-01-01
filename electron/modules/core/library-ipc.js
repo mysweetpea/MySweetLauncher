@@ -211,12 +211,54 @@ function assertArtworkConstraints(bytes, constraints) {
   }
 }
 
+/**
+ * The stored image filename for (gameId, kind) that actually exists on disk — shared by the
+ * protocol handler and artworkInfo so `<img>` and probes never disagree.
+ * When media.file points at a missing file but another extension of the same kind is on disk
+ * (e.g. background.png beside a background.jpg row), repoint media.file to the real file and
+ * bump updatedAt (cache-buster). When no image file of that kind exists at all, drop the
+ * dangling media row so callers see artwork as missing instead of serving a permanent 404.
+ */
+function resolveArtworkFile(db, gameId, kind) {
+  if (!db || !SAFE_ID.test(String(gameId || "")) || !ARTWORK_KINDS.has(kind)) return null;
+  const dir = artworkDir(gameId);
+  const row = db.prepare("SELECT file FROM media WHERE game_id = ? AND kind = ?").get(gameId, kind);
+  if (!row) return null;
+  const isImageFile = name => {
+    if (!name || path.basename(name) !== name || !TYPE_BY_EXT[path.extname(name).toLowerCase()]) return false;
+    try {
+      const st = fs.statSync(path.join(dir, name));
+      return st.isFile() && st.size > 0;
+    } catch {
+      return false;
+    }
+  };
+  if (isImageFile(row.file)) return row.file;
+  let sibling = null;
+  try {
+    sibling = fs.readdirSync(dir).filter(name => name.startsWith(`${kind}.`) && isImageFile(name)).sort()[0] || null;
+  } catch {
+    sibling = null;
+  }
+  if (sibling) {
+    db.prepare("UPDATE media SET file = ? WHERE game_id = ? AND kind = ?").run(sibling, gameId, kind);
+    db.prepare("UPDATE games SET updated_at = ? WHERE id = ?").run(new Date().toISOString(), gameId);
+    return sibling;
+  }
+  try {
+    library.clearMedia(db, gameId, kind, { automatic: true });
+  } catch {
+    // leave the row if a manual lock protects it; callers still get null (no 404 img src kept)
+  }
+  return null;
+}
+
 function artworkInfo(_event, gameId, kind) {
   if (!SAFE_ID.test(String(gameId || "")) || !ARTWORK_KINDS.has(kind)) return null;
   try {
-    const dir = artworkDir(gameId);
-    const file = fs.readdirSync(dir).find(name => name.startsWith(`${kind}.`));
+    const file = resolveArtworkFile(msp.getDb(), gameId, kind);
     if (!file) return null;
+    const dir = artworkDir(gameId);
     // a plain readability probe: the pixel cap belongs to download/import paths, not to stored files
     const dims = imageDimensions(fs.readFileSync(path.join(dir, file)));
     if (!dims || !dims.width || !dims.height) return null;
@@ -262,6 +304,10 @@ function saveArtwork(db, gameId, kind, bytes, ext, options = {}) {
   }
   try {
     library.setMedia(db, gameId, kind, file, options);
+    // setMedia can silently decline an automatic write (manual art lock): never delete the old
+    // files unless the media row really points at `file` now.
+    const recorded = db.prepare("SELECT file FROM media WHERE game_id = ? AND kind = ?").get(gameId, kind);
+    if (!recorded || recorded.file !== file) throw new Error("Artwork media row was not updated");
   } catch (error) {
     // The row still points at the previous file name — put the previous artwork back.
     try {
@@ -536,11 +582,10 @@ function registerArtworkProtocol() {
         return new Response("Not found", { status: 404 });
       }
       const db = msp.getDb();
-      const row = db.prepare("SELECT file FROM media WHERE game_id = ? AND kind = ?").get(gameId, kind);
-      if (!row) return new Response("Not found", { status: 404 });
-      const ext = path.extname(row.file).toLowerCase();
-      const type = TYPE_BY_EXT[ext] || "application/octet-stream";
-      const bytes = await fs.promises.readFile(path.join(artworkDir(gameId), path.basename(row.file)));
+      const file = resolveArtworkFile(db, gameId, kind);
+      if (!file) return new Response("Not found", { status: 404 });
+      const type = TYPE_BY_EXT[path.extname(file).toLowerCase()] || "application/octet-stream";
+      const bytes = await fs.promises.readFile(path.join(artworkDir(gameId), file));
       return new Response(bytes, {
         headers: { "content-type": type, "cache-control": "no-cache" },
       });
@@ -592,6 +637,19 @@ function normalizeCopyRequest(launchConfig) {
 function registerHandlers() {
   // Quit-during-copy leftovers in the managed prefixes root are swept once at startup.
   sweepStaleStaging(prefixesDir()).catch(() => {});
+  // Heal media rows that drifted from disk before the first library load renders cards.
+  try {
+    const db = msp.getDb();
+    for (const row of db.prepare("SELECT game_id, kind FROM media").all()) {
+      try {
+        resolveArtworkFile(db, row.game_id, row.kind);
+      } catch {
+        // one unreadable row never blocks the rest of the sweep
+      }
+    }
+  } catch (error) {
+    console.warn(`[library] artwork reconciliation skipped: ${(error && error.message) || error}`);
+  }
   registerArtworkProtocol();
   const db = () => msp.getDb();
   ipcMain.handle("msp:library:list", (_event, filters) => library.listGames(db(), filters || {}));
@@ -933,4 +991,4 @@ function registerHandlers() {
   });
 }
 
-module.exports = { registerHandlers, PROTOCOL };
+module.exports = { registerHandlers, PROTOCOL, resolveArtworkFile, saveArtwork };

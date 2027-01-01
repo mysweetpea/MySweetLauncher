@@ -20,6 +20,7 @@ export function reduceMotion() {
 export function ArtCross({ src, loading = "lazy", fetchPriority }) {
   const [pair, setPair] = useState({ cur: src, prev: "" });
   const [readyCur, setReadyCur] = useState("");
+  const [failedCur, setFailedCur] = useState("");
   if (pair.cur !== src) setPair({ cur: src, prev: pair.cur });
   const curReady = readyCur === pair.cur;
   useEffect(() => {
@@ -27,7 +28,8 @@ export function ArtCross({ src, loading = "lazy", fetchPriority }) {
     const timer = setTimeout(() => setPair(now => (now.prev ? { cur: now.cur, prev: "" } : now)), ART_FADE_MS);
     return () => clearTimeout(timer);
   }, [pair, curReady]);
-  if (!src) return null;
+  // A failed load renders nothing (never the browser's broken-image icon); a new src resets it.
+  if (!src || failedCur === src) return null;
   return (
     <>
       {pair.prev ? <img className="art-prev" src={pair.prev} alt="" draggable="false" decoding="async" /> : null}
@@ -41,6 +43,7 @@ export function ArtCross({ src, loading = "lazy", fetchPriority }) {
         decoding="async"
         draggable="false"
         onLoad={() => setReadyCur(pair.cur)}
+        onError={() => setFailedCur(pair.cur)}
       />
     </>
   );
