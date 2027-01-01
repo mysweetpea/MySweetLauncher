@@ -1569,7 +1569,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     nextUp = lockedPool.reduce((best, item) => ((rarityPct(item) ?? -1) > (rarityPct(best) ?? -1) ? item : best), lockedPool[0]);
   }
   const isLocalLink = state.emulator === "manual" || state.emulator === "linked";
-  const manualTrack = !state.retro && !isLocalLink && (!state.watched || state.trackable === false);
+  const manualTrack = !state.retro && (!state.watched || state.trackable === false);
   let trackingLabel = "";
   if (state.retro) trackingLabel = "Console trophy files";
   else if (manualTrack) trackingLabel = "Manual checklist";

@@ -14649,9 +14649,8 @@ html[data-reduce-motion="true"] .ach-modal-backdrop .ach-modal .ach-flag-dot::af
   font-size: 12px;
   line-height: 1.35;
   color: color-mix(in srgb, var(--text) 58%, transparent);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .pt-page .pt-topline {
   display: inline-flex;
@@ -16410,9 +16409,8 @@ html[data-reduce-motion="true"] .ach-modal-backdrop .ach-modal .ach-flag-dot::af
   line-height: 1.3;
   text-align: left;
   color: color-mix(in srgb, var(--text) 72%, transparent);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .gd-activity .gd-cov {
   display: flex;
