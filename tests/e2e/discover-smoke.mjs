@@ -244,7 +244,10 @@ async function main() {
 
   // ---------- service down: detail from cache, honest search error, cached guides
   allowNetErrors = true;
-  await new Promise(resolve => server.close(resolve));
+  await new Promise(resolve => {
+    server.close(resolve);
+    server.closeAllConnections?.();
+  });
   await go("#/discover/1145360");
   await page.waitForSelector('[data-testid="dd-cached"]', { timeout: 15000 });
   assert.match(await text('[data-testid="dd-cached"]'), /Offline\. Showing cached data from/);
