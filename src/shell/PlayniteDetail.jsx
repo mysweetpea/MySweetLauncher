@@ -85,6 +85,12 @@ const openExternal = url => url && window.electron?.msp?.openExternal?.(url);
 const artUrl = (id, kind, game) =>
   `msp-artwork://art/${id}/${kind}${game?.updatedAt ? `?v=${encodeURIComponent(game.updatedAt)}` : ""}`;
 
+const logoUrlFor = (game, appid) => {
+  if (!game) return "";
+  if (game.media && game.media.logo) return artUrl(game.id, "logo", game);
+  return appid ? `https://cdn.cloudflare.steamstatic.com/steam/apps/${appid}/logo_2x.png` : "";
+};
+
 const TABS = [
   ["overview", "Overview"],
   ["achievements", "Achievements"],
@@ -214,7 +220,7 @@ function TrailerFrame({ trailer, poster }) {
 }
 
 /** Hydra-style media panel: one large stage (trailer or screenshot) with a thumbnail strip. */
-function MediaViewer({ trailers, screenshots, cover, background }) {
+function MediaViewer({ trailers, screenshots, cover, background, title }) {
   const [active, setActive] = useState(0);
   const [zoom, setZoom] = useState("");
   useEffect(() => {
@@ -275,6 +281,7 @@ function MediaViewer({ trailers, screenshots, cover, background }) {
       tabIndex={0}
       onKeyDown={onKeyDown}
     >
+      {title && <h2 className="gd-ov-media-title">{title}</h2>}
       <div className="gd-media-stage">
         {current.kind === "trailer" ? (
           <TrailerFrame trailer={current.trailer} poster={heroPoster} />
@@ -2346,16 +2353,14 @@ export default function PlayniteDetail({
       setLogoInvert(false);
       return undefined;
     }
-    let src = "";
-    if (game.media && game.media.logo) src = artUrl(game.id, "logo", game);
-    else if (appid) src = `https://cdn.cloudflare.steamstatic.com/steam/apps/${appid}/logo_2x.png`;
+    const src = logoUrlFor(game, appid);
     if (!src) {
       setLogoInvert(false);
       return undefined;
     }
     let cancelled = false;
     const im = new Image();
-    im.crossOrigin = "anonymous";
+    if (/^https?:/.test(src)) im.crossOrigin = "anonymous";
     im.onload = () => {
       if (cancelled) return;
       try {
@@ -2463,12 +2468,8 @@ export default function PlayniteDetail({
   const background = game.media.background ? artUrl(game.id, "background", game) : "";
   const cover = game.media.cover ? artUrl(game.id, "cover", game) : "";
   // Artwork paints in a fixed full-pane stage (.gd-bg) with a crossfading CSS scrim (.gd-bg-scrim).
-  const localLogo = game.media.logo ? artUrl(game.id, "logo", game) : "";
-  // Playnite backups rarely carry logos — fall back to Steam's transparent title logo
-  const steamLogo = appid
-    ? `https://cdn.cloudflare.steamstatic.com/steam/apps/${appid}/logo_2x.png`
-    : "";
-  const logo = logoBroken ? "" : localLogo || steamLogo;
+  // Playnite backups rarely carry logos — logoUrlFor falls back to Steam's title logo
+  const logo = logoBroken ? "" : logoUrlFor(game, appid);
   const achCounts = ach && ach.counts && ach.counts.total > 0 ? ach.counts : null;
   // next up: the locked achievement the most players already have (highest Steam global %),
   // i.e. the closest next unlock; hidden/filtered rows are ignored
@@ -3283,15 +3284,13 @@ export default function PlayniteDetail({
                 </div>
                 <div className="gd-ov-split">
                   <div className="gd-ov-main">
-                    <section className="gd-ov-media-sec" aria-label="Media">
-                      <h2 className="gd-ov-media-title">Media</h2>
-                      <MediaViewer
-                        trailers={trailers}
-                        screenshots={meta && meta.screenshots}
-                        cover={cover}
-                        background={background}
-                      />
-                    </section>
+                    <MediaViewer
+                      trailers={trailers}
+                      screenshots={meta && meta.screenshots}
+                      cover={cover}
+                      background={background}
+                      title="Media"
+                    />
                 {(aboutHtml || lede.trim() || description.trim()) && (
                   <section className="gd-sec" data-testid="pnd-description">
                     <h2 className="gd-sec-title">About this game</h2>
@@ -3368,8 +3367,8 @@ export default function PlayniteDetail({
                       {game.platform && game.platform.name && (
                         <div className="gd-ov-kv"><span>Platform</span><strong>{game.platform.name}</strong></div>
                       )}
-                      {game.version && (
-                        <div className="gd-ov-kv"><span>Version</span><strong>{game.version}</strong></div>
+                      {versionPart && (
+                        <div className="gd-ov-kv"><span>{versionPart.k}</span><strong>{versionPart.v}</strong></div>
                       )}
                       {sizeBytes > 0 && (
                         <div className="gd-ov-kv"><span>Install size</span><strong>{fmtSize(sizeBytes)}</strong></div>

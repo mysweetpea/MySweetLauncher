@@ -493,23 +493,16 @@ async function main() {
     const pane = document.querySelector('[data-testid="pnd-pane"]');
     const b0 = bg.getBoundingClientRect();
     const p0 = pane.getBoundingClientRect();
-    pane.scrollTop = 600;
-    pane.dispatchEvent(new Event("scroll"));
-    const b1 = bg.getBoundingClientRect();
-    pane.scrollTop = 0;
-    pane.dispatchEvent(new Event("scroll"));
     return {
       w: b0.width,
       h: b0.height,
       paneW: p0.width,
       paneH: p0.height,
-      stayedFixed: Math.abs(b1.top - b0.top) < 1 && Math.abs(b1.height - b0.height) < 1,
       paneBg: getComputedStyle(pane).backgroundImage,
       mainPosition: getComputedStyle(document.querySelector(".gd-main")).position,
     };
   });
   assert.ok(Math.abs(band.h - band.paneH) <= 2 && Math.abs(band.w - band.paneW) <= 2, "artwork stage covers the full detail pane, not a 16:9 top band");
-  assert.ok(band.stayedFixed, "artwork stage stays pinned while pane content scrolls");
   assert.equal(band.paneBg, "none", "pane background image stays none so the art stage paints it");
   assert.notEqual(band.mainPosition, "static", ".gd-main stays positioned above the artwork stage");
   await page.evaluate(() => {
@@ -519,6 +512,7 @@ async function main() {
     sp.style.height = "1600px";
     sp.style.flexShrink = "0";
     pane.querySelector(".gd-body").appendChild(sp);
+    window.__tpBgTop0 = document.querySelector('[data-testid="gd-bg-stage"]').getBoundingClientRect().top;
     pane.scrollTop = 480;
   });
   await page.waitForFunction(() => {
@@ -532,20 +526,30 @@ async function main() {
     const bg = document.querySelector('[data-testid="gd-bg-stage"]').getBoundingClientRect();
     const pane = document.querySelector('[data-testid="pnd-pane"]');
     const pr = pane.getBoundingClientRect();
+    const topDiff0 = Math.abs(bg.top - (window.__tpBgTop0 || 0));
     const sp = document.getElementById("tp-smoke-spacer");
     sp?.remove();
+    const scrollWas = pane.scrollTop;
     pane.scrollTop = 0;
-    return { topDiff: Math.abs(bg.top - pr.top), hDiff: Math.abs(bg.height - pr.height), scrollWas: pane.scrollTop };
+    delete window.__tpBgTop0;
+    return { topDiff: Math.abs(bg.top - pr.top), hDiff: Math.abs(bg.height - pr.height), topDiff0, scrollWas };
   });
-  assert.ok(stayedAfterScroll.topDiff < 2 && stayedAfterScroll.hDiff < 2, "artwork stays fixed at pane origin after scrolling");
+  assert.ok(stayedAfterScroll.scrollWas > 120, `pane actually scrolled before reset (got ${stayedAfterScroll.scrollWas})`);
+  assert.ok(
+    stayedAfterScroll.topDiff < 2 && stayedAfterScroll.hDiff < 2 && stayedAfterScroll.topDiff0 < 2,
+    "artwork stays fixed at pane origin after scrolling"
+  );
 
   // Overview surfaces are unboxed (transparent background, zero backdrop blur)
   const unboxed = await page.evaluate(() => {
-    const sels = [".gd-rail .gd-rcard", ".gd-rail .gd-hltb", ".gd-about-card", ".gd-news", ".gd-related", ".gd-ov-side .gd-chips"];
+    const sels = [".gd-rail .gd-rcard", ".gd-rail .gd-hltb", ".gd-about-card", ".gd-news", ".gd-related"];
     const bad = [];
     for (const sel of sels) {
       const el = document.querySelector(sel);
-      if (!el) continue;
+      if (!el) {
+        bad.push(`${sel} (missing)`);
+        continue;
+      }
       const cs = getComputedStyle(el);
       if (cs.backgroundColor !== "rgba(0, 0, 0, 0)" || (cs.backdropFilter && cs.backdropFilter !== "none")) bad.push(sel);
     }
