@@ -17451,6 +17451,7 @@ html[data-reduce-motion="true"] .gd-activity .gd-chart-col {
 }
 .ach-page .ach-hub-tools > .ach-hub-count {
   order: 3;
+  margin-left: 0;
   font-size: 12px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -18031,7 +18032,7 @@ html[data-reduce-motion="true"] .gd-activity .gd-chart-col {
   font-size: 12px;
   color: color-mix(in srgb, var(--text) 68%, transparent);
 }
-.ach-tab-surface .gda-toolbar-sub .msp-select-btn {
+.ach-tab-surface .ach-detail .gda-toolbar-sub .ach-hub-select .msp-select-btn {
   height: 40px;
   min-height: 40px;
 }
@@ -18219,4 +18220,17 @@ html[data-reduce-motion="true"] .ach-tab-surface .ach-group-head,
 html[data-reduce-motion="true"] .ach-tab-surface .gda-group-chev {
   animation: none;
   transition: none;
+}
+
+.ach-gallery-backdrop .ach-gallery-item[aria-disabled="true"],
+.ach-gallery-backdrop .ach-gallery-item[aria-disabled="true"]:hover {
+  cursor: default;
+}
+.ach-shot-frame .ach-preview-fallback {
+  display: grid;
+  place-items: center;
+  min-height: 180px;
+  border-radius: 8px;
+  background-color: color-mix(in srgb, var(--text) 5%, transparent);
+  color: color-mix(in srgb, var(--text) 58%, transparent);
 }

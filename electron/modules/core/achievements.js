@@ -64,6 +64,14 @@ function emulatorInfo(id) {
   return { id: key || "unknown", label: info.label, supported: info.supported };
 }
 
+/** Whether unlocks are pulled automatically from a local state reader (not a manual checklist). */
+function isAutoTracked({ retro, emulator, entry }) {
+  if (retro) return true;
+  if (!entry) return false;
+  if (entry.emulatorMismatch) return false;
+  return Boolean(emulatorInfo(emulator).supported);
+}
+
 const EMULATOR_OVERRIDE_PREFIX = "emulator_override:";
 const APPID_BINDING_PREFIX = "achievement_appid:";
 // a pinned state file is parsed with readFileSync on every change — keep it a sane size
@@ -2361,6 +2369,7 @@ module.exports = {
   detectEmulator,
   SPACEWAR_APPID,
   emulatorInfo,
+  isAutoTracked,
   emulatorFamilyOptions,
   inferEmulatorSource,
   readEmulatorOverride,

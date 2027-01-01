@@ -2,6 +2,7 @@ import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { ArrowDown, ArrowUp, Bell, Check, ChevronDown, Download, ExternalLink, Eye, EyeOff, Gamepad2, Image as ImageIcon, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Trash2, Trophy, Upload, X } from "lucide-react";
+import { shotSrc } from "./shotSrc.mjs";
 import Select from "./Select.jsx";
 import SteamMatchDialog from "./SteamMatch.jsx";
 import { GameIcon } from "./GameIcon.jsx";
@@ -853,7 +854,10 @@ export function AchievementsPage() {
                       className="ach-gallery-item"
                       key={key}
                       data-testid="ach-gallery-item"
-                      onClick={() => setGalleryPreview(item)}
+                      aria-disabled={failed || undefined}
+                      onClick={() => {
+                        if (!failed) setGalleryPreview(item);
+                      }}
                     >
                       <span className="ach-gallery-thumb" aria-hidden="true">
                         {failed ? (
@@ -887,7 +891,7 @@ export function AchievementsPage() {
               data-testid="ach-gallery-preview"
               onMouseDown={event => event.stopPropagation()}
             >
-              <img className="ach-shot-img" src={shotSrc(galleryPreview.screenshot)} alt="" />
+              <LightboxShot key={galleryPreview.screenshot} path={galleryPreview.screenshot} />
               <figcaption className="ach-shot-cap">
                 {galleryPreview.icon ? <img className="ach-shot-ach" src={galleryPreview.icon} alt="" /> : null}
                 <div className="ach-shot-cap-text">
@@ -1140,13 +1144,19 @@ function menuPlacement(rect, width, height) {
   return { x, y };
 }
 
-/** Turn a stored screenshot file path into an <img>-loadable URL in dev (http origin) and packaged (file origin) builds. */
-function shotSrc(path) {
-  if (!path) return "";
-  if (/^[a-z][a-z0-9+.-]*:/i.test(path)) return path;
-  const normalized = String(path).replace(/\\/g, "/");
-  return "file://" + (normalized.startsWith("/") ? "" : "/") + encodeURI(normalized);
+/** Full-size screenshot in a lightbox; shows a clean placeholder when the file is missing or unreadable. */
+function LightboxShot({ path }) {
+  const [failed, setFailed] = useState(false);
+  if (failed || !path) {
+    return (
+      <div className="ach-preview-fallback" role="img" aria-label="Screenshot unavailable">
+        <Trophy size={32} aria-hidden="true" />
+      </div>
+    );
+  }
+  return <img className="ach-shot-img" src={shotSrc(path)} alt="" onError={() => setFailed(true)} />;
 }
+
 
 /** The emulator tracking card rendered alongside the detail checklist (below the list). */
 function emulatorCardFor(sectionEl) {
@@ -1173,6 +1183,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
   const [modal, setModal] = useState(null); // { item: null | achievement, saving, error }
   const [menu, setMenu] = useState(null); // { item, x, y }
   const [manageOpen, setManageOpen] = useState(false);
+  const [hasEmuCard, setHasEmuCard] = useState(false);
   const [managePos, setManagePos] = useState({ x: 0, y: 0 });
   const manageBtnRef = useRef(null);
   const manageMenuRef = useRef(null);
@@ -1185,7 +1196,10 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
   const filtersRef = useRef(null);
   const [segInd, setSegInd] = useState({ x: 0, w: 0, ready: false });
   const [badShots, setBadShots] = useState({});
-  const [iconBad, setIconBad] = useState({});
+  const [badIcons, setBadIcons] = useState(() => new Set());
+  useEffect(() => {
+    setBadIcons(new Set());
+  }, [gameId]);
   const [shot, setShot] = useState(null); // achievement whose unlock screenshot is open
 
   const load = useCallback(async () => {
@@ -1346,13 +1360,27 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     };
   }, [manageOpen]);
 
+  // Track whether the async-loaded emulator card exists without reading DOM during render
+  useEffect(() => {
+    const root = sectionRootRef.current;
+    const scope = root ? root.closest(".ach-tab-surface") || root.parentElement : null;
+    if (!root || !scope) return undefined;
+    const sync = () => setHasEmuCard(Boolean(emulatorCardFor(root)));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(scope, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [gameId, state.loading]);
+
+  const showEmuJump = manageOpen && hasEmuCard;
+
   // after the menu mounts, measure its real size so above/below placement fits its actual item count
   useLayoutEffect(() => {
     if (!manageOpen || !manageMenuRef.current || !manageBtnRef.current) return;
     const menuEl = manageMenuRef.current;
     const next = menuPlacement(manageBtnRef.current.getBoundingClientRect(), menuEl.offsetWidth || 228, menuEl.offsetHeight || 120);
     setManagePos(prev => (Math.abs(prev.x - next.x) > 0.5 || Math.abs(prev.y - next.y) > 0.5 ? next : prev));
-  }, [manageOpen]);
+  }, [manageOpen, showEmuJump]);
 
   useLayoutEffect(() => {
     if (state.loading) return undefined;
@@ -1540,12 +1568,12 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     const lockedPool = ratedLocked.length ? ratedLocked : lockedItems;
     nextUp = lockedPool.reduce((best, item) => ((rarityPct(item) ?? -1) > (rarityPct(best) ?? -1) ? item : best), lockedPool[0]);
   }
-  const manualTrack = !state.retro && (state.emulator === "uplay_orbit" || !state.watched);
+  const manualTrack = !state.retro && (!state.watched || state.trackable === false);
   let trackingLabel = "";
   if (state.retro) trackingLabel = "Console trophy files";
   else if (manualTrack) trackingLabel = "Manual checklist";
+  else if (state.emulator === "manual" || state.emulator === "linked") trackingLabel = "Local tracking";
   else if (state.emulatorLabel) trackingLabel = `${state.emulatorLabel} tracking`;
-  const emuCard = manageOpen ? emulatorCardFor(sectionRootRef.current) : null;
 
   let heroSub = "";
   if (counts.total > 0) {
@@ -1736,13 +1764,20 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
         data-api-name={item.apiName}
         data-unlocked={unlocked ? "1" : "0"}
       >
-        {rowIcon && !iconBad[item.apiName] ? (
+        {rowIcon && !badIcons.has(rowIcon) ? (
           <img
             className="ach-icon"
             src={rowIcon}
             alt=""
             loading="lazy"
-            onError={() => setIconBad(prev => (prev[item.apiName] ? prev : { ...prev, [item.apiName]: true }))}
+            onError={() =>
+              setBadIcons(prev => {
+                if (prev.has(rowIcon)) return prev;
+                const next = new Set(prev);
+                next.add(rowIcon);
+                return next;
+              })
+            }
           />
         ) : (
           <span className="ach-icon ach-icon-placeholder" aria-hidden="true">
@@ -2151,7 +2186,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
             >
               <Upload size={14} aria-hidden="true" /> Import CSV
             </button>
-            {emuCard && (
+            {showEmuJump && (
               <>
                 <div className="gda-menu-sep" role="separator" />
                 <button
@@ -2196,7 +2231,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
             }}
           >
             <figure className="ach-shot-frame" data-testid="ach-shot-frame" role="dialog" aria-modal="true" aria-label={`Unlock screenshot: ${shot.name}`}>
-              <img className="ach-shot-img" src={shotSrc(shot.screenshot)} alt="" />
+              <LightboxShot key={shot.screenshot} path={shot.screenshot} />
               <figcaption className="ach-shot-cap">
                 {shot.iconUnlocked || shot.iconLocked ? (
                   <img className="ach-shot-ach" src={shot.unlockedAt ? shot.iconUnlocked || shot.iconLocked : shot.iconLocked || shot.iconUnlocked} alt="" />

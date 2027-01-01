@@ -9,6 +9,7 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -367,9 +368,182 @@ async function main() {
     { timeout: 4000 }
   );
 
+  // Seeded gallery items: file:// conversion + encoded chars, Trophy fallback without preview, real preview lightbox
+  const shotDir = path.join(home, "seeded-shots");
+  fs.mkdirSync(shotDir, { recursive: true });
+  const goodShotFile = path.join(shotDir, "Good Shot #1.png");
+  fs.copyFileSync(path.join(appRoot, "build", "icon.png"), goodShotFile);
+  const missingShotFile = path.join(shotDir, "Missing Shot #2.png");
+  const dbFile = path.join(dataDir, "mysweetlauncher.db");
+  let originalRow = null;
+  const missingApiName = "__GALLERY_MISSING__";
+  const seedDb = new DatabaseSync(dbFile);
+  try {
+    seedDb.exec("PRAGMA busy_timeout = 5000");
+    originalRow = seedDb
+      .prepare("SELECT game_id, api_name, screenshot_path FROM achievements LIMIT 1")
+      .get();
+    assert.ok(
+      originalRow,
+      "one existing achievement row available to seed a gallery screenshot"
+    );
+    const nowIso = new Date().toISOString();
+    seedDb
+      .prepare(
+        "UPDATE achievements SET screenshot_path = ? WHERE game_id = ? AND api_name = ?"
+      )
+      .run(goodShotFile, originalRow.game_id, originalRow.api_name);
+    seedDb
+      .prepare(
+        "INSERT INTO achievements (game_id, api_name, name, sort_order, screenshot_path, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+      )
+      .run(
+        originalRow.game_id,
+        missingApiName,
+        "Gallery Missing Fixture",
+        999999,
+        missingShotFile,
+        nowIso,
+        nowIso
+      );
+  } finally {
+    seedDb.close();
+  }
+  const errorsBeforeGallery = errors.length;
+  try {
+    await page.locator('[data-testid="ach-gallery-open"]').click();
+    await page.waitForSelector('[data-testid="ach-gallery"]', {
+      state: "visible",
+      timeout: 4000,
+    });
+    await page.waitForFunction(
+      () => {
+        const items = Array.from(
+          document.querySelectorAll('[data-testid="ach-gallery-item"]')
+        );
+        if (items.length !== 2) return false;
+        return items.every(item => {
+          const im = item.querySelector(".ach-gallery-thumb img");
+          return (
+            (im && im.complete && im.naturalWidth > 0) ||
+            Boolean(item.querySelector(".ach-gallery-thumb svg"))
+          );
+        });
+      },
+      null,
+      { timeout: 8000 }
+    );
+    const summary = await page.evaluate(() => {
+      const items = Array.from(
+        document.querySelectorAll('[data-testid="ach-gallery-item"]')
+      );
+      return items.map(item => {
+        const im = item.querySelector(".ach-gallery-thumb img");
+        return {
+          hasImg: Boolean(im),
+          src: im ? im.getAttribute("src") : "",
+          naturalW: im ? im.naturalWidth : 0,
+          fallback: Boolean(item.querySelector(".ach-gallery-thumb svg")),
+          ariaDisabled: item.getAttribute("aria-disabled"),
+        };
+      });
+    });
+    const loaded = summary.find(s => s.hasImg);
+    const fallback = summary.find(s => !s.hasImg);
+    assert.ok(
+      loaded && fallback,
+      "one loaded image card and one fallback card: " + JSON.stringify(summary)
+    );
+    assert.ok(
+      loaded.src.startsWith("file://") &&
+        loaded.src.includes("%23") &&
+        loaded.src.includes("%20"),
+      "bare path converted to encoded file:// URL: " + loaded.src
+    );
+    assert.ok(loaded.naturalW > 0, "loaded thumbnail has natural width");
+    assert.ok(
+      fallback.fallback && fallback.ariaDisabled === "true",
+      "broken screenshot shows Trophy fallback and disables preview"
+    );
+    const badItem = page
+      .locator('[data-testid="ach-gallery-item"][aria-disabled="true"]')
+      .first();
+    await badItem.evaluate(el => el.click());
+    await page.waitForTimeout(200);
+    assert.equal(
+      await page.locator('[data-testid="ach-gallery-preview"]').count(),
+      0,
+      "clicking a fallback thumbnail does not open a broken lightbox"
+    );
+    await page
+      .locator('[data-testid="ach-gallery-item"]:not([aria-disabled])')
+      .first()
+      .click();
+    await page.waitForSelector('[data-testid="ach-gallery-preview"]', {
+      state: "visible",
+      timeout: 4000,
+    });
+    await page.waitForFunction(
+      () => {
+        const im = document.querySelector(".ach-gallery-preview .ach-shot-img");
+        return im && im.complete && im.naturalWidth > 0;
+      },
+      null,
+      { timeout: 5000 }
+    );
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(
+      () => !document.querySelector('[data-testid="ach-gallery-preview"]'),
+      null,
+      { timeout: 4000 }
+    );
+    assert.equal(
+      await page.locator('[data-testid="ach-gallery"]').count(),
+      1,
+      "first Escape closes preview but keeps gallery open"
+    );
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(
+      () => !document.querySelector('[data-testid="ach-gallery"]'),
+      null,
+      { timeout: 4000 }
+    );
+  } finally {
+    const cleanDb = new DatabaseSync(dbFile);
+    try {
+      cleanDb.exec("PRAGMA busy_timeout = 5000");
+      cleanDb
+        .prepare("DELETE FROM achievements WHERE game_id = ? AND api_name = ?")
+        .run(originalRow.game_id, missingApiName);
+      cleanDb
+        .prepare(
+          "UPDATE achievements SET screenshot_path = ? WHERE game_id = ? AND api_name = ?"
+        )
+        .run(
+          originalRow.screenshot_path || "",
+          originalRow.game_id,
+          originalRow.api_name
+        );
+    } finally {
+      cleanDb.close();
+    }
+  }
+
   // detail page section
   await page.locator('[data-testid="ach-game-link"]').click();
   await page.waitForSelector('[data-testid="game-detail"]', { timeout: 15000 });
+
+  // The intentional missing-file load logs an expected browser resource error; consume only resource-load errors from this block.
+  const galleryErrors = errors.splice(errorsBeforeGallery);
+  assert.ok(
+    galleryErrors.length >= 1,
+    "missing screenshot produced an expected resource-load error handled by fallback"
+  );
+  assert.ok(
+    galleryErrors.every(msg => msg.startsWith("console.error: Failed to load resource:")),
+    "no unexpected JS/console errors during seeded gallery check: " +
+      JSON.stringify(galleryErrors)
+  );
   await page.waitForSelector('[data-testid="ach-row"]', { timeout: 15000 });
   assert.equal(await page.locator('[data-testid="ach-row"]').count(), 1);
   assert.equal(

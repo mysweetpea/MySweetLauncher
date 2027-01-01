@@ -179,6 +179,13 @@ async function main() {
   await page.waitForSelector('[data-testid="game-detail"]', { timeout: 15000 });
   await page.waitForSelector('[data-testid="ach-row"]', { timeout: 10000 });
   assert.equal((await text('[data-testid="ach-count"]')).trim(), "1 / 2 unlocked · 50%");
+  const classicOrder = await page.evaluate(() => {
+    const root = document.querySelector('[data-testid="detail-achievements"]');
+    const sec = root?.querySelector('[data-testid="ach-section"]');
+    const card = root?.querySelector('[data-testid="goldberg-card"]');
+    return Boolean(sec) && (!card || Boolean(sec.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING));
+  });
+  assert.equal(classicOrder, true, "classic detail renders the checklist above any emulator tracking card");
   assert.match((await text('[data-testid="ach-row-name"]')).trim(), /^Charmed/, "achievement row shows the name (points badge may follow)");
   const iconOk = await page.waitForFunction(() => {
     const img = document.querySelector('[data-testid="ach-row"] img.ach-icon');

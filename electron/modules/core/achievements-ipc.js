@@ -987,6 +987,7 @@ function gameDetail(gameId) {
     emulatorLabel: emulatorLabel(resolved.emulator),
     emulatorMismatch: Boolean(resolved.entry && resolved.entry.emulatorMismatch),
     watched: Boolean(resolved.entry),
+    trackable: ach.isAutoTracked({ retro, emulator: resolved.emulator, entry: resolved.entry }),
     retro,
     meta: resolved.meta,
     metaAt: kvGet(`achievement_meta:${gameId}`) || null,

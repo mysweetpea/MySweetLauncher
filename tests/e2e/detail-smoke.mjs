@@ -1605,36 +1605,20 @@ async function main() {
     const card = panel.querySelector('[data-testid="goldberg-card"]');
     const chip = panel.querySelector(".gda-track-chip");
     return {
-      cardAfterList: card
-        ? Boolean(sec.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING)
-        : false,
+      cardAfterList: card ? Boolean(sec.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING) : false,
       chipText: chip ? chip.textContent.trim() : "",
-      segButtons: panel.querySelectorAll(".ach-filters > .gda-seg-main").length,
-      filteredInTrack: Boolean(
-        panel.querySelector('.ach-filters [data-testid="ach-filter-filtered"]')
-      ),
+      segButtonIds: Array.from(panel.querySelectorAll(".ach-filters > button")).map(el => el.getAttribute("data-testid")),
     };
   });
-  assert.equal(
-    layoutOrder.cardAfterList,
-    true,
-    "emulator tracking card sits below the checklist"
-  );
+  assert.equal(layoutOrder.cardAfterList, true, "emulator tracking card sits below the checklist");
   assert.ok(layoutOrder.chipText.length > 0, "summary shows tracking provenance chip");
-  assert.ok(
-    layoutOrder.segButtons >= 2 && layoutOrder.segButtons <= 3,
-    "segmented track holds status segments only"
-  );
-  assert.equal(
-    layoutOrder.filteredInTrack,
-    false,
-    "Show filtered chip lives outside the segmented track"
+  assert.deepEqual(
+    layoutOrder.segButtonIds,
+    ["ach-filter-all", "ach-filter-unlocked", "ach-filter-locked"],
+    "segmented track holds exactly the status segments in order"
   );
   await page.locator('[data-testid="ach-manage-btn"]').click();
-  await page.waitForSelector('[data-testid="ach-emulator-jump"]', {
-    state: "visible",
-    timeout: 4000,
-  });
+  await page.waitForSelector('[data-testid="ach-emulator-jump"]', { state: "visible", timeout: 4000 });
   await page.locator('[data-testid="ach-emulator-jump"]').click();
   await page.waitForFunction(
     () => !document.querySelector('[data-testid="ach-manage-menu"]'),
