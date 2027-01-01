@@ -580,6 +580,22 @@ async function main() {
   assert.equal((await page.textContent('[data-testid="ach-row-name"]')).trim(), "ACH_1");
   assert.match(await page.textContent('[data-testid="ach-row-state"]'), /Unlocked/);
 
+  const classIntegrity = await page.evaluate(() => {
+    const unlockedRow = document.querySelector(
+      '[data-testid="ach-row"][data-unlocked="1"]'
+    );
+    if (!unlockedRow) return false;
+    const st = unlockedRow.querySelector('[data-testid="ach-row-state"]');
+    return Boolean(
+      unlockedRow.classList.contains("ach-row") &&
+      unlockedRow.classList.contains("ach-row-unlocked") &&
+      st &&
+      st.classList.contains("ach-row-state") &&
+      st.classList.contains("ach-state-on")
+    );
+  });
+  assert.equal(classIntegrity, true, "unlocked rows keep both base and modifier classes");
+
   // ---------- second unlock while a game is in front (launcher blurred): overlay toast path
   await first.app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()

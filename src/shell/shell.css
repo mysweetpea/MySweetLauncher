@@ -15422,6 +15422,7 @@ html[data-reduce-motion="true"] .ach-modal-backdrop .ach-modal .ach-flag-dot::af
   background: transparent;
 }
 .pt-page .yr-stats .yr-stat:first-child {
+  padding-left: 0;
   border-left: 0;
 }
 .pt-page .yr-label {
@@ -16643,6 +16644,7 @@ html[data-reduce-motion="true"] .ach-modal-backdrop .ach-modal .ach-flag-dot::af
     gap: 12px 0;
   }
   .pt-page .yr-stats .yr-stat:nth-child(odd) {
+    padding-left: 0;
     border-left: 0;
   }
   .pt-page .ga-facts {

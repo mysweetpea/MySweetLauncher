@@ -1758,181 +1758,145 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     const unlocked = Boolean(item.unlockedAt);
     const masked = item.hidden && !unlocked;
     const rarity = rarityMeta(item);
-    const iconCandidates = unlocked
-      ? [item.iconUnlocked, item.iconLocked]
-      : [item.iconLocked, item.iconUnlocked];
+    const iconCandidates = unlocked ? [item.iconUnlocked, item.iconLocked] : [item.iconLocked, item.iconUnlocked];
     const rowIcon = iconCandidates.find(src => src && !badIcons.has(src)) || "";
-    const showProgress =
-      item.progressDenom > 1 || (item.progressDenom > 0 && item.progressNum > 0);
-    const progressPct =
-      item.progressDenom > 0
-        ? Math.min(
-            100,
-            Math.round(
-              (Math.min(item.progressNum, item.progressDenom) / item.progressDenom) * 100
-            )
-          )
-        : 0;
-
-  return (
-    <li
-      className={`ach-row${unlocked ? "ach-row-unlocked" : ""}`}
-      key={item.apiName}
-      data-testid="ach-row"
-      data-api-name={item.apiName}
-      data-unlocked={unlocked ? "1" : "0"}
-    >
-      {rowIcon ? (
-        <img
-          className="ach-icon"
-          src={rowIcon}
-          alt=""
-          loading="lazy"
-          onError={() =>
-            setBadIcons(prev => {
-              if (prev.has(rowIcon)) return prev;
-              const next = new Set(prev);
-              next.add(rowIcon);
-              return next;
-            })
-          }
-        />
-      ) : (
-        <span className="ach-icon ach-icon-placeholder" aria-hidden="true">
-          <Trophy size={22} strokeWidth={1.6} />
-        </span>
-      )}
-      <div className="ach-row-body">
-        <div className="ach-row-name" data-testid="ach-row-name">
-          {displayName(item)}
-          {item.trophyType ? (
-            <span className="ach-chip" data-testid="ach-trophy">
-              {item.trophyType}
-            </span>
-          ) : null}
-          {item.category && item.category.toLowerCase() !== "default" ? (
-            <span className="ach-chip" data-testid="ach-category">
-              {item.category}
-            </span>
-          ) : null}
-          {item.isCapstone ? (
-            <span className="ach-chip ach-chip-capstone" data-testid="ach-capstone">
-              Capstone
-            </span>
-          ) : null}
-          {item.points !== null && item.points !== undefined ? (
-            <span className="ach-chip ach-chip-quiet" data-testid="ach-points-chip">
-              {item.points} pts
-            </span>
-          ) : null}
+    const showProgress = item.progressDenom > 1 || (item.progressDenom > 0 && item.progressNum > 0);
+    const progressPct = item.progressDenom > 0 ? Math.min(100, Math.round((Math.min(item.progressNum, item.progressDenom) / item.progressDenom) * 100)) : 0;
+    return (
+      <li
+        className={`ach-row${unlocked ? " ach-row-unlocked" : ""}`}
+        key={item.apiName}
+        data-testid="ach-row"
+        data-api-name={item.apiName}
+        data-unlocked={unlocked ? "1" : "0"}
+      >
+        {rowIcon ? (
+          <img
+            className="ach-icon"
+            src={rowIcon}
+            alt=""
+            loading="lazy"
+            onError={() =>
+              setBadIcons(prev => {
+                if (prev.has(rowIcon)) return prev;
+                const next = new Set(prev);
+                next.add(rowIcon);
+                return next;
+              })
+            }
+          />
+        ) : (
+          <span className="ach-icon ach-icon-placeholder" aria-hidden="true">
+            <Trophy size={22} strokeWidth={1.6} />
+          </span>
+        )}
+        <div className="ach-row-body">
+          <div className="ach-row-name" data-testid="ach-row-name">
+            {displayName(item)}
+            {item.trophyType ? (
+              <span className="ach-chip" data-testid="ach-trophy">
+                {item.trophyType}
+              </span>
+            ) : null}
+            {item.category && item.category.toLowerCase() !== "default" ? (
+              <span className="ach-chip" data-testid="ach-category">
+                {item.category}
+              </span>
+            ) : null}
+            {item.isCapstone ? (
+              <span className="ach-chip ach-chip-capstone" data-testid="ach-capstone">
+                Capstone
+              </span>
+            ) : null}
+            {item.points !== null && item.points !== undefined ? (
+              <span className="ach-chip ach-chip-quiet" data-testid="ach-points-chip">
+                {item.points} pts
+              </span>
+            ) : null}
+          </div>
+          <div className="ach-row-desc muted-text" title={masked || !item.description ? undefined : item.description}>{masked ? "Unlock to reveal what this is." : item.description || ""}</div>
+          {showProgress && (
+            <div className="ach-row-progress" data-testid="ach-progress">
+              <span className="ach-bar" role="progressbar" aria-valuemin={0} aria-valuemax={item.progressDenom} aria-valuenow={Math.min(item.progressNum, item.progressDenom)}>
+                <span className="ach-bar-fill" style={{ transform: `scaleX(${Math.min(1, progressPct / 100)})` }} />
+              </span>
+              <span className="ach-row-progress-text">
+                {item.progressNum} / {item.progressDenom}
+              </span>
+            </div>
+          )}
+          {item.notes && (
+            <div className="ach-row-notes" data-testid="ach-row-notes">
+              {item.notes}
+            </div>
+          )}
         </div>
-        <div
-          className="ach-row-desc muted-text"
-          title={masked || !item.description ? undefined : item.description}
-        >
-          {masked ? "Unlock to reveal what this is." : item.description || ""}
-        </div>
-        {showProgress && (
-          <div className="ach-row-progress" data-testid="ach-progress">
-            <span
-              className="ach-bar"
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={item.progressDenom}
-              aria-valuenow={Math.min(item.progressNum, item.progressDenom)}
+        <div className="ach-row-side">
+          {item.screenshot && !badShots[item.screenshot] && (
+            <button
+              type="button"
+              className="ach-shot-btn"
+              data-testid="ach-shot"
+              aria-label="View unlock screenshot"
+              title="View unlock screenshot"
+              onClick={() => setShot(item)}
             >
-              <span
-                className="ach-bar-fill"
-                style={{ transform: `scaleX(${Math.min(1, progressPct / 100)})` }}
+              <img
+                src={shotSrc(item.screenshot)}
+                alt=""
+                loading="lazy"
+                onError={() => setBadShots(prev => (prev[item.screenshot] ? prev : { ...prev, [item.screenshot]: true }))}
               />
+            </button>
+          )}
+          {rarity.label || rarity.pct !== null ? (
+            <span
+              className={`ach-rarity-chip tone-${rarity.tone}`}
+              data-testid="ach-row-rarity"
+              title={rarityTitle(rarity)}
+            >
+              {rarity.label ? <span className="ach-rarity-name">{rarity.label}</span> : null}
+              {rarity.pct !== null ? <b className="ach-rarity-pct">{rarity.pct.toFixed(1)}%</b> : null}
             </span>
-            <span className="ach-row-progress-text">
-              {item.progressNum} / {item.progressDenom}
-            </span>
-          </div>
-        )}
-        {item.notes && (
-          <div className="ach-row-notes" data-testid="ach-row-notes">
-            {item.notes}
-          </div>
-        )}
-      </div>
-      <div className="ach-row-side">
-        {item.screenshot && !badShots[item.screenshot] && (
+          ) : null}
+          <span className={`ach-row-state${unlocked ? " ach-state-on" : ""}`} data-testid="ach-row-state">
+            {unlocked ? (
+              `Unlocked · ${formatDate(item.unlockedAt)}`
+            ) : (
+              <>
+                <Lock size={11} aria-hidden="true" /> Locked
+              </>
+            )}
+          </span>
+        </div>
+        <div className="ach-row-actions">
           <button
             type="button"
-            className="ach-shot-btn"
-            data-testid="ach-shot"
-            aria-label="View unlock screenshot"
-            title="View unlock screenshot"
-            onClick={() => setShot(item)}
+            className={"ach-iconbtn ach-toggle-btn" + (unlocked ? " is-on" : "")}
+            aria-label={unlocked ? "Mark locked" : "Mark unlocked"}
+            title={unlocked ? "Mark locked" : "Mark unlocked"}
+            data-testid="ach-toggle"
+            disabled={busy}
+            onClick={() => toggleUnlock(item)}
           >
-            <img
-              src={shotSrc(item.screenshot)}
-              alt=""
-              loading="lazy"
-              onError={() =>
-                setBadShots(prev =>
-                  prev[item.screenshot] ? prev : { ...prev, [item.screenshot]: true }
-                )
-              }
-            />
+            <Check size={14} strokeWidth={2.4} aria-hidden="true" />
+            {!unlocked ? <span className="ach-toggle-label">Mark unlocked</span> : null}
           </button>
-        )}
-        {rarity.label || rarity.pct !== null ? (
-          <span
-            className={`ach-rarity-chip tone-${rarity.tone}`}
-            data-testid="ach-row-rarity"
-            title={rarityTitle(rarity)}
+          <button
+            type="button"
+            className="ach-iconbtn ach-menu-btn"
+            aria-label="More actions"
+            title="More actions"
+            data-testid="ach-menu-btn"
+            onClick={event => openRowMenu(event, item)}
           >
-            {rarity.label ? (
-              <span className="ach-rarity-name">{rarity.label}</span>
-            ) : null}
-            {rarity.pct !== null ? (
-              <b className="ach-rarity-pct">{rarity.pct.toFixed(1)}%</b>
-            ) : null}
-          </span>
-        ) : null}
-        <span
-          className={`ach-row-state${unlocked ? "ach-state-on" : ""}`}
-          data-testid="ach-row-state"
-        >
-          {unlocked ? (
-            `Unlocked · ${formatDate(item.unlockedAt)}`
-          ) : (
-            <>
-              <Lock size={11} aria-hidden="true" /> Locked
-            </>
-          )}
-        </span>
-      </div>
-      <div className="ach-row-actions">
-        <button
-          type="button"
-          className={"ach-iconbtn ach-toggle-btn" + (unlocked ? " is-on" : "")}
-          aria-label={unlocked ? "Mark locked" : "Mark unlocked"}
-          title={unlocked ? "Mark locked" : "Mark unlocked"}
-          data-testid="ach-toggle"
-          disabled={busy}
-          onClick={() => toggleUnlock(item)}
-        >
-          <Check size={14} strokeWidth={2.4} aria-hidden="true" />
-          {!unlocked ? <span className="ach-toggle-label">Mark unlocked</span> : null}
-        </button>
-        <button
-          type="button"
-          className="ach-iconbtn ach-menu-btn"
-          aria-label="More actions"
-          title="More actions"
-          data-testid="ach-menu-btn"
-          onClick={event => openRowMenu(event, item)}
-        >
-          <MoreHorizontal size={15} aria-hidden="true" />
-        </button>
-      </div>
-    </li>
-  );
-};
+            <MoreHorizontal size={15} aria-hidden="true" />
+          </button>
+        </div>
+      </li>
+    );
+  };
+
   return (
     <div ref={sectionRootRef} className="ach-detail" data-testid="ach-section" tabIndex={-1}>
       {error && (
