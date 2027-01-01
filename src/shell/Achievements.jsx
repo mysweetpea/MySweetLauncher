@@ -1633,7 +1633,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     // capture adjacent row menu buttons before the row can unmount (focus stays right where the row was)
     const siblingBtns = [];
     if (trigger && sectionRootRef.current) {
-      const allBtns = Array.from(sectionRootRef.current.querySelectorAll('[data-testid="ach-menu-btn"]'));
+      const allBtns = Array.from(sectionRootRef.current.querySelectorAll(".ach-menu-btn"));
       const pos = allBtns.indexOf(trigger);
       if (pos >= 0) {
         if (allBtns[pos + 1]) siblingBtns.push(allBtns[pos + 1]);
@@ -1646,7 +1646,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
         if (btn && btn.isConnected) return btn;
       }
       const root = sectionRootRef.current;
-      const live = root ? Array.from(root.querySelectorAll('[data-testid="ach-menu-btn"]')) : [];
+      const live = root ? Array.from(root.querySelectorAll(".ach-menu-btn")) : [];
       if (live.length) return live[0];
       return searchInputRef.current || root;
     };
@@ -1654,20 +1654,28 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     setMenu(null);
     await actionFn();
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    // Keep focus on the surviving trigger briefly so a late commit from the action cannot drop it to <body>;
-    // yield immediately if the user moves focus to another control, opens a menu/modal, or starts a newer action.
-    for (let frame = 0; frame < 40; frame += 1) {
-      if (focusReqRef.current !== req) return;
-      if (document.querySelector(".ach-menu, .modal-backdrop")) return;
-      const active = document.activeElement;
-      const target = pickTarget();
-      if (!target) return;
-      if (active && active !== document.body && active !== document.documentElement && active !== trigger && active !== target) {
-        if (active.closest && active.closest('button, input, select, textarea, a, [role="menuitem"], [role="option"]')) return;
+    // Hold focus on the surviving button briefly so a late commit cannot drop it to <body>; cancel on any user input.
+    let cancelled = false;
+    const cancelOnInput = () => {
+      cancelled = true;
+    };
+    window.addEventListener("pointerdown", cancelOnInput, true);
+    window.addEventListener("keydown", cancelOnInput, true);
+    try {
+      const retainUntil = performance.now() + 500;
+      while (!cancelled && performance.now() < retainUntil) {
+        if (focusReqRef.current !== req) return;
+        if (document.querySelector('.ach-menu, .modal-backdrop, [role="dialog"]')) return;
+        const active = document.activeElement;
+        const target = pickTarget();
+        if (!target) return;
+        if (active && active !== document.body && active !== document.documentElement && active !== trigger && active !== target) return;
+        if (active !== target) target.focus({ preventScroll: true });
+        await new Promise(resolve => requestAnimationFrame(resolve));
       }
-      if (document.activeElement !== target) target.focus({ preventScroll: true });
-      await new Promise(resolve => requestAnimationFrame(resolve));
-      if (document.activeElement === target) return;
+    } finally {
+      window.removeEventListener("pointerdown", cancelOnInput, true);
+      window.removeEventListener("keydown", cancelOnInput, true);
     }
   };
 
