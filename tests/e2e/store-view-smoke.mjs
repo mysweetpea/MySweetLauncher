@@ -399,6 +399,14 @@ async function main() {
     await page.reload();
     await page.waitForSelector('[data-testid="pnl-page"]', { timeout: 30000 });
     await page.emulateMedia({ reducedMotion: "no-preference" });
+    // CI runners under Xvfb report visibilityState "hidden" on unfocused windows (which pauses useArtCycle).
+    // This block exercises ArtCross's error recovery during a crossfade, so force visible/unheld state.
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+      delete document.documentElement.dataset.reduceMotion;
+      document.activeElement?.blur();
+    });
+    await page.mouse.move(0, 0);
     await page.waitForSelector(".hub-hero-art img.art-prev", { timeout: 20000 });
     const crossResult = await page.evaluate(async () => {
       const layer = document.querySelector(".hub-hero-art");
