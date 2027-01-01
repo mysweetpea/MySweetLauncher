@@ -3289,74 +3289,61 @@ export default function PlayniteDetail({
                       screenshots={meta && meta.screenshots}
                       cover={cover}
                       background={background}
-                    title="Media"
+                      title="Media"
                     />
-                {(aboutHtml || lede.trim() || description.trim()) && (
-                  <section className="gd-sec" data-testid="pnd-description">
-                  <h2 className="gd-sec-title">About this game</h2>
-                  {aboutHtml ? (
-                    <>
-                      <div className="gd-about-card">
-                        <div
-                          className={
-                            "gd-about-clip" +
-                            (aboutTall && !showFull ? " is-clamped" : "")
-                          }
-                          style={
-                            aboutTall && !showFull
-                              ? { maxHeight: ABOUT_CLAMP }
-                              : undefined
-                          }
-                        >
-                          <div
-                            className="gd-about"
-                            ref={aboutRef}
-                            data-testid="pnd-about"
-                          >
-                            <SteamAbout html={aboutHtml} onLink={openExternal} />
-                          </div>
-                        </div>
-                        {aboutTall && (
-                          <button
-                            type="button"
-                            className="gd-about-more"
-                            data-testid="pnd-desc-more"
-                            aria-expanded={showFull}
-                            onClick={() => setShowFull(v => !v)}
-                          >
-                            {showFull ? "Show less" : "Read more"}
-                            <ChevronDown size={14} aria-hidden="true" />
-                          </button>
+                    {(aboutHtml || lede.trim() || description.trim()) && (
+                      <section className="gd-sec" data-testid="pnd-description">
+                        <h2 className="gd-sec-title">About this game</h2>
+                        {aboutHtml ? (
+                          <>
+                            <div className="gd-about-card">
+                              <div
+                                className={
+                                  "gd-about-clip" + (aboutTall && !showFull ? " is-clamped" : "")
+                                }
+                                style={aboutTall && !showFull ? { maxHeight: ABOUT_CLAMP } : undefined}
+                              >
+                                <div className="gd-about" ref={aboutRef} data-testid="pnd-about">
+                                  <SteamAbout html={aboutHtml} onLink={openExternal} />
+                                </div>
+                              </div>
+                              {aboutTall && (
+                                <button
+                                  type="button"
+                                  className="gd-about-more"
+                                  data-testid="pnd-desc-more"
+                                  aria-expanded={showFull}
+                                  onClick={() => setShowFull(v => !v)}
+                                >
+                                  {showFull ? "Show less" : "Read more"}
+                                  <ChevronDown size={14} aria-hidden="true" />
+                                </button>
+                              )}
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            {lede && <p className="gd-lede">{lede}</p>}
+                            {description && (
+                              <p className={"gd-desc-text" + (descriptionLong ? " is-clamped" : "")}>
+                                {description}
+                              </p>
+                            )}
+                            {description.length > 620 && (
+                              <button
+                                type="button"
+                                className="gd-link"
+                                data-testid="pnd-desc-more"
+                                onClick={() => setShowFull(v => !v)}
+                              >
+                                {showFull ? "Show less" : "Show more"}
+                              </button>
+                            )}
+                          </>
                         )}
-                      </div>
-                      </>
-                  ) : (
-                    <>
-                      {lede && <p className="gd-lede">{lede}</p>}
-                      {description && (
-                        <p
-                          className={
-                            "gd-desc-text" + (descriptionLong ? " is-clamped" : "")
-                          }
-                        >
-                          {description}
-                        </p>
-                      )}
-                      {description.length > 620 && (
-                        <button
-                          type="button"
-                          className="gd-link"
-                          data-testid="pnd-desc-more"
-                          onClick={() => setShowFull(v => !v)}
-                        >
-                          {showFull ? "Show less" : "Show more"}
-                        </button>
-                      )}
-                      </>
-                  )}
-                  </section>
-                )}
-                  <NewsBlock news={news} />
+                      </section>
+                    )}
+                    <NewsBlock news={news} />
                   </div>
                   <aside className="gd-ov-side" aria-label="Game overview details">
                     <section className="gd-ov-sec" data-testid="pnd-ov-copy">

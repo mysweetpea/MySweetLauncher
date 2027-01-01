@@ -536,7 +536,7 @@ async function main() {
   });
   assert.ok(stayedAfterScroll.scrollWas > 120, `pane actually scrolled before reset (got ${stayedAfterScroll.scrollWas})`);
   assert.ok(
-    stayedAfterScroll.topDiff < 2 && stayedAfterScroll.hDiff < 2 && stayedAfterScroll.topDiff0 < 2,
+    stayedAfterScroll.topDiff0 !== null && stayedAfterScroll.topDiff0 < 2 && stayedAfterScroll.topDiff < 2 && stayedAfterScroll.hDiff < 2,
     "artwork stays fixed at pane origin after scrolling"
   );
 

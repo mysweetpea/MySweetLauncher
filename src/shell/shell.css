@@ -18367,10 +18367,12 @@ html[data-reduce-motion="true"] .pt-page .tl-cal-cell.has-events:hover {
   border: 1px solid var(--tp-line-soft); border-radius: 999px;
   backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none;
 }
-.pnd.gd .gd-btn.gd-action:hover:not(:disabled), .pnd.gd .gd-statusbtn:hover, .pnd.gd .gd-back:hover, .pnd.gd .gd-ov-btn:hover {
+.pnd.gd .gd-btn.gd-action:hover:not(:disabled), .pnd.gd .gd-statusbtn:hover, .pnd.gd .gd-back:hover {
   background: var(--tp-ctrl-hover); border-color: var(--tp-line); color: var(--tp-text); box-shadow: none;
 }
-.pnd.gd .gd-ov-btn:hover { border-color: var(--accent); }
+.pnd.gd .gd-ov-btn:hover {
+  background: var(--tp-ctrl-hover); border-color: var(--accent); color: var(--tp-text); box-shadow: none;
+}
 .pnd.gd .gd-close { border-radius: 10px; background: transparent; color: var(--tp-body); }
 .pnd.gd .gd-close:hover { background: var(--tp-ctrl-hover); color: var(--tp-text); }
 
