@@ -1605,12 +1605,20 @@ async function main() {
     const card = panel.querySelector('[data-testid="goldberg-card"]');
     const chip = panel.querySelector(".gda-track-chip");
     return {
-      cardAfterList: card ? Boolean(sec.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING) : false,
+      cardAfterList: card
+        ? Boolean(sec.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING)
+        : false,
       chipText: chip ? chip.textContent.trim() : "",
-      segButtonIds: Array.from(panel.querySelectorAll(".ach-filters > button")).map(el => el.getAttribute("data-testid")),
+      segButtonIds: Array.from(panel.querySelectorAll(".ach-filters > button")).map(el =>
+        el.getAttribute("data-testid")
+      ),
     };
   });
-  assert.equal(layoutOrder.cardAfterList, true, "emulator tracking card sits below the checklist");
+  assert.equal(
+    layoutOrder.cardAfterList,
+    true,
+    "emulator tracking card sits below the checklist"
+  );
   assert.ok(layoutOrder.chipText.length > 0, "summary shows tracking provenance chip");
   assert.deepEqual(
     layoutOrder.segButtonIds,
@@ -1618,7 +1626,10 @@ async function main() {
     "segmented track holds exactly the status segments in order"
   );
   await page.locator('[data-testid="ach-manage-btn"]').click();
-  await page.waitForSelector('[data-testid="ach-emulator-jump"]', { state: "visible", timeout: 4000 });
+  await page.waitForSelector('[data-testid="ach-emulator-jump"]', {
+    state: "visible",
+    timeout: 4000,
+  });
   await page.locator('[data-testid="ach-emulator-jump"]').click();
   await page.waitForFunction(
     () => !document.querySelector('[data-testid="ach-manage-menu"]'),
@@ -1943,18 +1954,33 @@ async function main() {
   await page
     .locator('[data-testid="ach-menu"] button', { hasText: "Hide from list" })
     .click();
-  await page.waitForFunction(
-    () => {
-      const a = document.activeElement;
-      return (
-        document.querySelectorAll('[data-testid="ach-row"]').length === 1 &&
-        a &&
-        a.getAttribute("data-testid") === "ach-menu-btn"
-      );
-    },
-    null,
-    { timeout: 6000 }
-  );
+  try {
+    await page.waitForFunction(
+      () => {
+        const a = document.activeElement;
+        return (
+          document.querySelectorAll('[data-testid="ach-row"]').length === 1 &&
+          a &&
+          a.getAttribute("data-testid") === "ach-menu-btn"
+        );
+      },
+      null,
+      { timeout: 6000 }
+    );
+  } catch (err) {
+    console.error(
+      "HIDE FOCUS TIMEOUT:",
+      JSON.stringify(
+        await page.evaluate(() => ({
+          rows: document.querySelectorAll('[data-testid="ach-row"]').length,
+          activeTestId: document.activeElement?.getAttribute?.("data-testid"),
+          activeTag: document.activeElement?.tagName,
+          activeClass: document.activeElement?.className,
+        }))
+      )
+    );
+    throw err;
+  }
   assert.equal(
     await page.evaluate(() => document.activeElement?.getAttribute("data-testid")),
     "ach-menu-btn",

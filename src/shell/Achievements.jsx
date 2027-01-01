@@ -1633,36 +1633,44 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     // capture adjacent row menu buttons before the row can unmount (focus stays right where the row was)
     const siblingBtns = [];
     if (trigger && sectionRootRef.current) {
-      const allBtns = Array.from(sectionRootRef.current.querySelectorAll(".ach-menu-btn"));
+      const allBtns = Array.from(sectionRootRef.current.querySelectorAll('[data-testid="ach-menu-btn"]'));
       const pos = allBtns.indexOf(trigger);
       if (pos >= 0) {
         if (allBtns[pos + 1]) siblingBtns.push(allBtns[pos + 1]);
         if (allBtns[pos - 1]) siblingBtns.push(allBtns[pos - 1]);
       }
     }
+    const pickTarget = () => {
+      if (trigger && trigger.isConnected) return trigger;
+      for (const btn of siblingBtns) {
+        if (btn && btn.isConnected) return btn;
+      }
+      const root = sectionRootRef.current;
+      const live = root ? Array.from(root.querySelectorAll('[data-testid="ach-menu-btn"]')) : [];
+      if (live.length) return live[0];
+      return searchInputRef.current || root;
+    };
     if (trigger) trigger.focus({ preventScroll: true });
     setMenu(null);
     await actionFn();
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    // cancel if a newer menu/game action happened or the user moved focus somewhere else meanwhile
-    if (focusReqRef.current !== req) return;
-    if (document.querySelector('.ach-menu, .modal-backdrop')) return;
-    if (document.activeElement && document.activeElement !== document.body && document.activeElement !== trigger) return;
-    let target = null;
-    if (trigger && trigger.isConnected) {
-      target = trigger;
-    } else {
-      for (const btn of siblingBtns) {
-        if (btn && btn.isConnected) {
-          target = btn;
-          break;
-        }
+    // Keep focus on the surviving trigger briefly so a late commit from the action cannot drop it to <body>;
+    // yield immediately if the user moves focus to another control, opens a menu/modal, or starts a newer action.
+    for (let frame = 0; frame < 40; frame += 1) {
+      if (focusReqRef.current !== req) return;
+      if (document.querySelector(".ach-menu, .modal-backdrop")) return;
+      const active = document.activeElement;
+      const target = pickTarget();
+      if (!target) return;
+      if (active && active !== document.body && active !== document.documentElement && active !== trigger && active !== target) {
+        if (active.closest && active.closest('button, input, select, textarea, a, [role="menuitem"], [role="option"]')) return;
       }
-      if (!target && searchInputRef.current) target = searchInputRef.current;
-      if (!target) target = sectionRootRef.current;
+      if (document.activeElement !== target) target.focus({ preventScroll: true });
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      if (document.activeElement === target) return;
     }
-    if (target) target.focus({ preventScroll: true });
   };
+
   const manageToggle = () => {
     menuOpenedAtRef.current = performance.now();
     if (manageOpen) {
