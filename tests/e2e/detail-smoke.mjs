@@ -42,12 +42,20 @@ const DETAIL = {
     '<p class="bb_paragraph"><span class="bb_img_ctn"><video autoplay muted loop playsinline poster="https://cdn.example/clip.poster.jpg" width=1170 height=404>' +
     '<source src="https://cdn.example/clip.mp4" type="video/mp4"></video></span>Watch the trailer.</p>' +
     '<ul class="bb_ul"><li><p>Explore twisting caverns.</p></li><li>Battle tainted creatures.</li></ul>' +
-    Array.from({ length: 8 }, (_, i) => `<p class="bb_paragraph">Lore paragraph ${i + 1} fills the page so the About clamp engages.</p>`).join(""),
+    Array.from(
+      { length: 8 },
+      (_, i) =>
+        `<p class="bb_paragraph">Lore paragraph ${i + 1} fills the page so the About clamp engages.</p>`
+    ).join(""),
   releaseDate: "Feb 24, 2017",
   developers: ["Team Cherry"],
   publishers: ["Team Cherry"],
   genres: ["Metroidvania", "Action"],
-  screenshots: ["https://cdn.example/shot1.jpg", "https://cdn.example/shot2.jpg", "https://cdn.example/shot3.jpg"],
+  screenshots: [
+    "https://cdn.example/shot1.jpg",
+    "https://cdn.example/shot2.jpg",
+    "https://cdn.example/shot3.jpg",
+  ],
   movies: [],
   controllerSupport: "partial",
   languages: ["English", "French"],
@@ -59,7 +67,12 @@ const DETAIL = {
     minimum: ["Minimum:", "OS: Windows 7", "Memory: 8 GB RAM"],
     recommended: ["Recommended:", "OS: Windows 10", "Memory: 16 GB RAM"],
   },
-  hltb: { main: 38.0, mainExtra: 52.5, completionist: 110.4, url: "https://howlongtobeat.com/game/1234" },
+  hltb: {
+    main: 38.0,
+    mainExtra: 52.5,
+    completionist: 110.4,
+    url: "https://howlongtobeat.com/game/1234",
+  },
   proton: { tier: "gold", score: 77, total: 653 },
   steamDeck: { category: "verified", label: "Verified" },
   build: { buildId: "99999999", label: "Build 99999999", updatedAt: 1797116701 },
@@ -72,19 +85,55 @@ const DETAIL = {
 const EXTRAS = {
   appid: 367520,
   name: "Hollow Knight",
-  news: [{ title: "Silksong update", url: "https://store.steampowered.com/news/1", source: "Steam News", date: 1700000000, contents: "A short news blurb." }],
+  news: [
+    {
+      title: "Silksong update",
+      url: "https://store.steampowered.com/news/1",
+      source: "Steam News",
+      date: 1700000000,
+      contents: "A short news blurb.",
+    },
+  ],
   players: 4321,
   reviews: {
     summary: "Overwhelmingly Positive",
     tooltips: ["97% of the 100,000 user reviews are positive."],
     reviews: [
-      { author: "HorusZA", votedUp: true, hours: 39.7, posted: "November 5, 2020", helpful: 921, text: "great game" },
-      { author: "LongPlayer", votedUp: false, hours: 120.5, posted: "March 2, 2021", helpful: 14, text: "long review ".repeat(80) },
+      {
+        author: "HorusZA",
+        votedUp: true,
+        hours: 39.7,
+        posted: "November 5, 2020",
+        helpful: 921,
+        text: "great game",
+      },
+      {
+        author: "LongPlayer",
+        votedUp: false,
+        hours: 120.5,
+        posted: "March 2, 2021",
+        helpful: 14,
+        text: "long review ".repeat(80),
+      },
     ],
   },
-  trailers: [{ name: "Launch Trailer", thumbnail: null, hls: null, mp4: "http://127.0.0.1:9/never.mp4", webm: null }],
+  trailers: [
+    {
+      name: "Launch Trailer",
+      thumbnail: null,
+      hls: null,
+      mp4: "http://127.0.0.1:9/never.mp4",
+      webm: null,
+    },
+  ],
   igdb: null,
-  sources: { news: "ok", players: "ok", reviews: "ok", trailers: "ok", igdb: "unconfigured" },
+  sources: {
+    news: "ok",
+    players: "ok",
+    reviews: "ok",
+    trailers: "ok",
+    igdb: "unconfigured",
+  },
   fetchedAt: "2026-12-21T12:00:00Z",
 };
 
@@ -107,7 +156,8 @@ function startMock() {
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Content-Type", "application/json");
     if (url.pathname === "/api/game/367520") return res.end(JSON.stringify(DETAIL));
-    if (url.pathname === "/api/game/367520/extras") return res.end(JSON.stringify(EXTRAS));
+    if (url.pathname === "/api/game/367520/extras")
+      return res.end(JSON.stringify(EXTRAS));
     if (url.pathname === "/api/trainers") return res.end(JSON.stringify(TRAINERS));
     if (url.pathname === "/api/search") {
       const port = req.headers.host;
@@ -140,16 +190,24 @@ function startMock() {
         })
       );
     }
-    if (url.pathname === "/api/game/291550/extras") return res.end(JSON.stringify({ ...EXTRAS, appid: 291550, name: "Brawlhalla" }));
+    if (url.pathname === "/api/game/291550/extras")
+      return res.end(JSON.stringify({ ...EXTRAS, appid: 291550, name: "Brawlhalla" }));
     if (url.pathname === "/api/ign/search") {
-      return res.end(JSON.stringify({ results: [{ slug: "brawlhalla", name: "Brawlhalla", region: "us", platforms: ["PC"] }] }));
+      return res.end(
+        JSON.stringify({
+          results: [
+            { slug: "brawlhalla", name: "Brawlhalla", region: "us", platforms: ["PC"] },
+          ],
+        })
+      );
     }
     if (url.pathname === "/api/ign/game/brawlhalla") {
       const host = req.headers.host;
       return res.end(
         JSON.stringify({
           name: "Brawlhalla",
-          description: "An eternal battle arena where the greatest warriors in history brawl.",
+          description:
+            "An eternal battle arena where the greatest warriors in history brawl.",
           producers: ["Blue Mammoth Games"],
           publishers: ["Ubisoft"],
           releaseDate: "2015-11-03",
@@ -177,7 +235,8 @@ function startMock() {
         })
       );
     }
-    if (url.pathname === "/api/art/search") return res.end(JSON.stringify({ results: [] }));
+    if (url.pathname === "/api/art/search")
+      return res.end(JSON.stringify({ results: [] }));
     if (url.pathname === "/img.png") {
       res.setHeader("Content-Type", "image/png");
       return res.end(PNG_1PX);
@@ -185,7 +244,9 @@ function startMock() {
     res.statusCode = 404;
     res.end(JSON.stringify({ detail: "not found" }));
   });
-  return new Promise(resolve => server.listen(0, "127.0.0.1", () => resolve({ server, port: server.address().port })));
+  return new Promise(resolve =>
+    server.listen(0, "127.0.0.1", () => resolve({ server, port: server.address().port }))
+  );
 }
 
 const errors = [];
@@ -193,10 +254,14 @@ let appRef = null;
 
 async function notifyLibraryChanged(page) {
   // dispatch the shared event and yield two animation frames so React commits the reload trigger
-  await page.evaluate(type => new Promise(resolve => {
-    window.dispatchEvent(new Event(type));
-    requestAnimationFrame(() => requestAnimationFrame(resolve));
-  }), LIBRARY_CHANGED_EVENT);
+  await page.evaluate(
+    type =>
+      new Promise(resolve => {
+        window.dispatchEvent(new Event(type));
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      }),
+    LIBRARY_CHANGED_EVENT
+  );
 }
 
 async function openLibraryTile(page, gameId, searchText) {
@@ -205,11 +270,18 @@ async function openLibraryTile(page, gameId, searchText) {
   for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
       await notifyLibraryChanged(page);
-      if (await page.locator('[data-testid="pnd-back"]').count()) await page.locator('[data-testid="pnd-back"]').first().click({ timeout: 5000 });
-      await page.waitForSelector('[data-testid="pnl-search"]', { state: "visible", timeout: 8000 });
-      await page.locator('[data-testid="pnl-search"]').fill(searchText, { timeout: 8000 });
+      if (await page.locator('[data-testid="pnd-back"]').count())
+        await page.locator('[data-testid="pnd-back"]').first().click({ timeout: 5000 });
+      await page.waitForSelector('[data-testid="pnl-search"]', {
+        state: "visible",
+        timeout: 8000,
+      });
+      await page
+        .locator('[data-testid="pnl-search"]')
+        .fill(searchText, { timeout: 8000 });
       await page.evaluate(() => {
-        for (const node of document.querySelectorAll(".hub-scroll, .content")) node.scrollTop = 0;
+        for (const node of document.querySelectorAll(".hub-scroll, .content"))
+          node.scrollTop = 0;
       });
       await page.waitForSelector(sel, { state: "attached", timeout: 4000 });
       await page.locator(sel).first().click({ timeout: 5000 });
@@ -227,73 +299,139 @@ async function main() {
   // A detected other-launcher prefix must not block saving metadata edits on existing entries
   // (regression: empty-prefix rows lost their own prefix and GameForm waited for a data choice).
   const ascPrefix = path.join(home, ".ascendara", "compatdata", "Hollow_Knight", "pfx");
-  fs.mkdirSync(path.join(ascPrefix, "drive_c", "users", "steamuser", "Saved Games"), { recursive: true });
-  fs.writeFileSync(path.join(ascPrefix, "drive_c", "users", "steamuser", "Saved Games", "save.dat"), Buffer.alloc(64 * 1024, 3));
+  fs.mkdirSync(path.join(ascPrefix, "drive_c", "users", "steamuser", "Saved Games"), {
+    recursive: true,
+  });
+  fs.writeFileSync(
+    path.join(ascPrefix, "drive_c", "users", "steamuser", "Saved Games", "save.dat"),
+    Buffer.alloc(64 * 1024, 3)
+  );
   const { server, port } = await startMock();
   globalThis.__mockServer = server;
-  const env = { ...process.env, MSP_DISABLE_ONBOARDING: "1", MSP_DISABLE_AUTO_ACH: "1", HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), XDG_DATA_HOME: path.join(home, ".local", "share"), XDG_CACHE_HOME: path.join(home, ".cache") };
+  const env = {
+    ...process.env,
+    MSP_DISABLE_ONBOARDING: "1",
+    MSP_DISABLE_AUTO_ACH: "1",
+    HOME: home,
+    XDG_CONFIG_HOME: path.join(home, ".config"),
+    XDG_DATA_HOME: path.join(home, ".local", "share"),
+    XDG_CACHE_HOME: path.join(home, ".cache"),
+  };
   delete env.ELECTRON_RUN_AS_NODE;
-  const app = await electron.launch({ args: [path.join(appRoot, "electron/app.js"), "--no-sandbox"], cwd: appRoot, env, timeout: 90000 });
+  const app = await electron.launch({
+    args: [path.join(appRoot, "electron/app.js"), "--no-sandbox"],
+    cwd: appRoot,
+    env,
+    timeout: 90000,
+  });
   appRef = app;
   const page = await app.firstWindow({ timeout: 90000 });
   page.on("pageerror", error => errors.push(`pageerror: ${error.message}`));
   page.on("console", message => {
-    if (message.type() === "error" && !/Failed to load resource|net::ERR/.test(message.text())) errors.push(`console.error: ${message.text()}`);
+    if (
+      message.type() === "error" &&
+      !/Failed to load resource|net::ERR/.test(message.text())
+    )
+      errors.push(`console.error: ${message.text()}`);
   });
-  const text = async selector => (await page.textContent(selector)).replace(/\s+/g, " ").trim();
-  const go = async hash => page.evaluate(value => { window.location.hash = value; }, hash);
-  await page.waitForFunction(() => Boolean(window.electron?.msp?.library?.create), null, { timeout: 20000 });
+  const text = async selector =>
+    (await page.textContent(selector)).replace(/\s+/g, " ").trim();
+  const go = async hash =>
+    page.evaluate(value => {
+      window.location.hash = value;
+    }, hash);
+  await page.waitForFunction(() => Boolean(window.electron?.msp?.library?.create), null, {
+    timeout: 20000,
+  });
   await page.waitForSelector(".topbar nav", { timeout: 30000 });
-  await page.evaluate(url => localStorage.setItem("msp:servicesUrl", url), `http://127.0.0.1:${port}`);
+  await page.evaluate(
+    url => localStorage.setItem("msp:servicesUrl", url),
+    `http://127.0.0.1:${port}`
+  );
 
   // fixture: the game (Steam link → appid 367520, outdated build), a related title, artwork
   const hkInstallDir = path.join(workDir, "hollow-knight");
   fs.mkdirSync(hkInstallDir, { recursive: true });
-  const hk = await page.evaluate(dir =>
-    window.electron.msp.library.create({
-      name: "Hollow Knight",
-      series: "Hollow Knight Saga",
-      developer: "Team Cherry",
-      platform: "PC",
-      version: "Build 11111111",
-      playtimeSeconds: 7500,
-      installDir: dir,
-      categories: ["Single-player", "Playable: Single Player"],
-      links: [{ kind: "community", url: "https://steamcommunity.com/app/367520", label: "Community Hub" }],
-      launchConfig: {
-        runner: "proton",
-        executable: `${dir}/HollowKnight.exe`,
-        args: "",
-        workingDir: "",
-        env: {},
-        prefix: "",
-        prefixSource: "",
-        prefixCopiedAt: "",
-      },
-    }),
+  const hk = await page.evaluate(
+    dir =>
+      window.electron.msp.library.create({
+        name: "Hollow Knight",
+        series: "Hollow Knight Saga",
+        developer: "Team Cherry",
+        platform: "PC",
+        version: "Build 11111111",
+        playtimeSeconds: 7500,
+        installDir: dir,
+        categories: ["Single-player", "Playable: Single Player"],
+        links: [
+          {
+            kind: "community",
+            url: "https://steamcommunity.com/app/367520",
+            label: "Community Hub",
+          },
+        ],
+        launchConfig: {
+          runner: "proton",
+          executable: `${dir}/HollowKnight.exe`,
+          args: "",
+          workingDir: "",
+          env: {},
+          prefix: "",
+          prefixSource: "",
+          prefixCopiedAt: "",
+        },
+      }),
     hkInstallDir
   );
   const silksong = await page.evaluate(() =>
-    window.electron.msp.library.create({ name: "Hollow Knight: Silksong", series: "Hollow Knight Saga", developer: "Team Cherry", platform: "PC" })
+    window.electron.msp.library.create({
+      name: "Hollow Knight: Silksong",
+      series: "Hollow Knight Saga",
+      developer: "Team Cherry",
+      platform: "PC",
+    })
   );
   // two recorded sessions (yesterday + today, local dates) on top of the imported 2h 5m: the total
   // stays 2h 10m so the tile assertion after the flow keeps its value.
-  const localDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const localDay = d =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const todayLocal = new Date();
   await page.evaluate(
     async ({ id, day1, day2 }) => {
-      await window.electron.msp.library.addPlaySession({ gameId: id, date: day1, seconds: 120 });
-      await window.electron.msp.library.addPlaySession({ gameId: id, date: day2, seconds: 180 });
+      await window.electron.msp.library.addPlaySession({
+        gameId: id,
+        date: day1,
+        seconds: 120,
+      });
+      await window.electron.msp.library.addPlaySession({
+        gameId: id,
+        date: day2,
+        seconds: 180,
+      });
     },
     {
       id: hk.id,
-      day1: localDay(new Date(todayLocal.getFullYear(), todayLocal.getMonth(), todayLocal.getDate() - 1)),
+      day1: localDay(
+        new Date(
+          todayLocal.getFullYear(),
+          todayLocal.getMonth(),
+          todayLocal.getDate() - 1
+        )
+      ),
       day2: localDay(todayLocal),
     }
   );
   const artBase = `http://127.0.0.1:${port}/img.png`;
-  await page.evaluate(({ id, url }) => window.electron.msp.library.artworkFromUrl(id, "cover", url).catch(() => null), { id: hk.id, url: artBase });
-  await page.evaluate(({ id, url }) => window.electron.msp.library.artworkFromUrl(id, "background", url).catch(() => null), { id: hk.id, url: artBase });
+  await page.evaluate(
+    ({ id, url }) =>
+      window.electron.msp.library.artworkFromUrl(id, "cover", url).catch(() => null),
+    { id: hk.id, url: artBase }
+  );
+  await page.evaluate(
+    ({ id, url }) =>
+      window.electron.msp.library.artworkFromUrl(id, "background", url).catch(() => null),
+    { id: hk.id, url: artBase }
+  );
 
   // ---------- open the detail from the Playnite library (tile click, not a deep link)
   // fixtures were created over IPC after the library view mounted (explorer() loads once on mount);
@@ -309,18 +447,37 @@ async function main() {
   assert.equal((await text('[data-testid="pnd-title"]')).trim(), "Hollow Knight");
   await page.waitForSelector('[data-testid="pnd-ingame"]', { timeout: 15000 });
   assert.match(await text('[data-testid="pnd-ingame"]'), /4,321 players in-game/);
-  assert.equal(await page.locator('[data-testid="pnd-ingame"]').evaluate(el => el.tagName), "BUTTON", "live player count is a link");
-  assert.match(await page.locator('[data-testid="pnd-ingame"]').getAttribute("title"), /SteamDB/);
+  assert.equal(
+    await page.locator('[data-testid="pnd-ingame"]').evaluate(el => el.tagName),
+    "BUTTON",
+    "live player count is a link"
+  );
+  assert.match(
+    await page.locator('[data-testid="pnd-ingame"]').getAttribute("title"),
+    /SteamDB/
+  );
   // the live count sits above the artwork logo / title, not in the metadata line
   const heroGeom = await page.evaluate(() => {
-    const live = document.querySelector('[data-testid="pnd-ingame"]').getBoundingClientRect();
+    const live = document
+      .querySelector('[data-testid="pnd-ingame"]')
+      .getBoundingClientRect();
     const titleRow = document.querySelector(".gd-title-row").getBoundingClientRect();
     return { liveBottom: live.bottom, titleTop: titleRow.top };
   });
-  assert.ok(heroGeom.liveBottom <= heroGeom.titleTop + 1, "players chip sits above the title/logo");
+  assert.ok(
+    heroGeom.liveBottom <= heroGeom.titleTop + 1,
+    "players chip sits above the title/logo"
+  );
   assert.match(await text(".gd-byline"), /Released/);
-  assert.match((await text('[data-testid="pnd-statcard"]')).toLowerCase(), /build 11111111/);
-  assert.equal(await page.locator('[data-testid^="pnd-tab-"]').count(), 6, "six detail tabs");
+  assert.match(
+    (await text('[data-testid="pnd-statcard"]')).toLowerCase(),
+    /build 11111111/
+  );
+  assert.equal(
+    await page.locator('[data-testid^="pnd-tab-"]').count(),
+    6,
+    "six detail tabs"
+  );
 
   // banner art paints a 16:9 band at the top of the pane (never a full-pane cover background that
   // stretches 16:9 art past its pixels on a tall scrolling pane)
@@ -338,23 +495,65 @@ async function main() {
     };
   });
   assert.ok(band, "detail background renders a .gd-bg band");
-  assert.ok(band.w > 0 && band.h > 0, `banner band paints a visible 16:9 layer (got ${band.w}×${band.h})`);
-  const expectedBand = Math.min(band.w * 9 / 16, band.paneH);
-  assert.ok(Math.abs(band.h - expectedBand) <= 3, `banner band is 16:9 or pane-tall (got ${band.h}, expected ${expectedBand})`);
-  assert.equal(band.paneBg, "none", "the tall pane no longer paints the banner as a cover background");
-  assert.notEqual(band.mainPosition, "static", ".gd-main stays positioned above the .gd-bg band");
+  assert.ok(
+    band.w > 0 && band.h > 0,
+    `banner band paints a visible 16:9 layer (got ${band.w}×${band.h})`
+  );
+  const expectedBand = Math.min((band.w * 9) / 16, band.paneH);
+  assert.ok(
+    Math.abs(band.h - expectedBand) <= 3,
+    `banner band is 16:9 or pane-tall (got ${band.h}, expected ${expectedBand})`
+  );
+  assert.equal(
+    band.paneBg,
+    "none",
+    "the tall pane no longer paints the banner as a cover background"
+  );
+  assert.notEqual(
+    band.mainPosition,
+    "static",
+    ".gd-main stays positioned above the .gd-bg band"
+  );
 
   // clean hero: no subline (play style / play time / status line gone), favourite heart replaced by
   // the status dropdown in the action row; favourite moved into the More menu
-  assert.equal(await page.locator('[data-testid="pnd-subline"]').count(), 0, "hero subline removed");
-  assert.equal(await page.locator('[data-testid="pnd-hero-playtime"]').count(), 0, "hero play time removed");
-  assert.equal(await page.locator('[data-testid="pnd-style"]').count(), 0, "hero play style removed");
-  assert.equal(await page.locator('[data-testid="pnd-favorite"]').count(), 0, "favourite heart replaced");
-  assert.equal(await page.locator('.gd-actions [data-testid="pnd-status-btn"]').count(), 1, "status dropdown in the action row");
+  assert.equal(
+    await page.locator('[data-testid="pnd-subline"]').count(),
+    0,
+    "hero subline removed"
+  );
+  assert.equal(
+    await page.locator('[data-testid="pnd-hero-playtime"]').count(),
+    0,
+    "hero play time removed"
+  );
+  assert.equal(
+    await page.locator('[data-testid="pnd-style"]').count(),
+    0,
+    "hero play style removed"
+  );
+  assert.equal(
+    await page.locator('[data-testid="pnd-favorite"]').count(),
+    0,
+    "favourite heart replaced"
+  );
+  assert.equal(
+    await page.locator('.gd-actions [data-testid="pnd-status-btn"]').count(),
+    1,
+    "status dropdown in the action row"
+  );
   await page.click('[data-testid="pnd-more"]');
   await page.waitForSelector('[data-testid="pnd-menu"]', { timeout: 5000 });
-  assert.equal(await page.locator('[data-testid="pnd-menu-favorite"]').count(), 1, "favourite lives in the More menu");
-  const readFav = () => page.evaluate(async id => Boolean((await window.electron.msp.library.get(id))?.favorite), hk.id);
+  assert.equal(
+    await page.locator('[data-testid="pnd-menu-favorite"]').count(),
+    1,
+    "favourite lives in the More menu"
+  );
+  const readFav = () =>
+    page.evaluate(
+      async id => Boolean((await window.electron.msp.library.get(id))?.favorite),
+      hk.id
+    );
   await page.locator('[data-testid="pnd-menu-favorite"]').click();
   for (let i = 0; i < 20 && !(await readFav()); i++) await page.waitForTimeout(150);
   assert.equal(await readFav(), true, "More menu sets favourite");
@@ -365,15 +564,38 @@ async function main() {
   assert.equal(await readFav(), false, "More menu clears favourite again");
   await page.click('[data-testid="pnd-status-btn"]');
   await page.waitForSelector('[data-testid="pnd-status-menu"]', { timeout: 5000 });
-  assert.equal(await page.locator('[data-testid^="pnd-status-opt-"]').count(), 4, "trimmed status list");
-  assert.equal(await page.locator('[data-testid="pnd-status-opt-playing"]').count(), 0, "Playing is gone");
-  assert.equal(await page.locator('[data-testid="pnd-status-opt-not-played"]').count(), 0, "Not Played is gone");
+  assert.equal(
+    await page.locator('[data-testid^="pnd-status-opt-"]').count(),
+    4,
+    "trimmed status list"
+  );
+  assert.equal(
+    await page.locator('[data-testid="pnd-status-opt-playing"]').count(),
+    0,
+    "Playing is gone"
+  );
+  assert.equal(
+    await page.locator('[data-testid="pnd-status-opt-not-played"]').count(),
+    0,
+    "Not Played is gone"
+  );
   await page.click('[data-testid="pnd-status-opt-completed"]');
-  await page.waitForFunction(() => /Completed/.test(document.querySelector('[data-testid="pnd-status-label"]')?.innerText || ""));
+  await page.waitForFunction(() =>
+    /Completed/.test(
+      document.querySelector('[data-testid="pnd-status-label"]')?.innerText || ""
+    )
+  );
   const now = new Date();
   const expectedPeriod = `${now.getFullYear()} Q${Math.floor(now.getMonth() / 3) + 1}`;
-  assert.ok((await text('[data-testid="pnd-status-when"]')).includes(expectedPeriod), "Completed defaults to this quarter");
-  assert.equal(await page.locator('[data-testid="pnd-status-period"]').count(), 1, "year/quarter row appears for Completed");
+  assert.ok(
+    (await text('[data-testid="pnd-status-when"]')).includes(expectedPeriod),
+    "Completed defaults to this quarter"
+  );
+  assert.equal(
+    await page.locator('[data-testid="pnd-status-period"]').count(),
+    1,
+    "year/quarter row appears for Completed"
+  );
   // custom year: "Custom year…" reveals a 4-digit input for any year
   await pickSelect(page, "pnd-status-year", "Custom year…");
   await page.waitForSelector('[data-testid="pnd-status-year-input"]', { timeout: 5000 });
@@ -387,18 +609,37 @@ async function main() {
   );
   await page.fill('[data-testid="pnd-status-year-input"]', "2012");
   await page.waitForFunction(
-    () => /2012 Q[1-4]/.test(document.querySelector('[data-testid="pnd-status-when"]')?.innerText || ""),
+    () =>
+      /2012 Q[1-4]/.test(
+        document.querySelector('[data-testid="pnd-status-when"]')?.innerText || ""
+      ),
     null,
     { timeout: 6000 }
   );
-  assert.match(await text('[data-testid="pnd-status-when"]'), /2012 Q[1-4]/, "custom completion year saves");
+  assert.match(
+    await text('[data-testid="pnd-status-when"]'),
+    /2012 Q[1-4]/,
+    "custom completion year saves"
+  );
   await page.click('[data-testid="pnd-status-opt-on-hold"]');
-  await page.waitForFunction(() => document.querySelector('[data-testid="pnd-status-label"]')?.innerText.trim() === "On Hold");
-  assert.equal(await page.locator('[data-testid="pnd-status-when"]').count(), 0, "On Hold clears the quarter");
+  await page.waitForFunction(
+    () =>
+      document.querySelector('[data-testid="pnd-status-label"]')?.innerText.trim() ===
+      "On Hold"
+  );
+  assert.equal(
+    await page.locator('[data-testid="pnd-status-when"]').count(),
+    0,
+    "On Hold clears the quarter"
+  );
 
   // overview: media viewer (trailer stage, then a screenshot from the strip)
   await page.waitForSelector('[data-testid="pnd-video-el"]', { timeout: 10000 });
-  assert.equal(await page.locator('[data-testid="pnd-shot-thumb"]').count(), 3, "screenshot strip");
+  assert.equal(
+    await page.locator('[data-testid="pnd-shot-thumb"]').count(),
+    3,
+    "screenshot strip"
+  );
   await page.locator('[data-testid="pnd-shot-thumb"]').first().click();
   await page.waitForSelector(".gd-media-shot img", { timeout: 5000 });
   assert.equal((await text('[data-testid="gd-media-count"]')).trim(), "2 / 4");
@@ -409,41 +650,117 @@ async function main() {
   await page.locator('[data-testid="pnd-media"]').focus();
   await page.keyboard.press("ArrowRight");
   await page.waitForTimeout(250);
-  assert.equal((await text('[data-testid="gd-media-count"]')).trim(), "4 / 4", "ArrowRight advances the media viewer");
+  assert.equal(
+    (await text('[data-testid="gd-media-count"]')).trim(),
+    "4 / 4",
+    "ArrowRight advances the media viewer"
+  );
   await page.keyboard.press("ArrowLeft");
   await page.waitForTimeout(250);
-  assert.equal((await text('[data-testid="gd-media-count"]')).trim(), "3 / 4", "ArrowLeft goes back");
+  assert.equal(
+    (await text('[data-testid="gd-media-count"]')).trim(),
+    "3 / 4",
+    "ArrowLeft goes back"
+  );
 
   // stats rail sits between the media viewer and the sidebar: playtime, last played, achievements, HLTB
   await page.waitForSelector('[data-testid="pnd-rail"]', { timeout: 8000 });
   for (const id of ["pnd-rail-playtime", "pnd-rail-lastplayed", "pnd-rail-ach"]) {
-    assert.equal(await page.locator(`[data-testid="${id}"]`).count(), 1, `${id} card renders`);
+    assert.equal(
+      await page.locator(`[data-testid="${id}"]`).count(),
+      1,
+      `${id} card renders`
+    );
   }
-  assert.equal(await page.locator('.gd-rail [data-testid="pnd-hltb"]').count(), 1, "HLTB lives in the stats rail");
+  assert.equal(
+    await page.locator('.gd-rail [data-testid="pnd-hltb"]').count(),
+    1,
+    "HLTB lives in the stats rail"
+  );
 
   // overview: Steam "About this game" (headings + clip), HLTB bar, news, related
-  assert.match(await text('[data-testid="pnd-description"]'), /hand-drawn 2D action adventure/);
-  assert.equal((await text('[data-testid="pnd-about"] .gd-about-h')).trim(), "DESCEND INTO THE KINGDOM", "bold Steam lines become section headings");
-  assert.equal(await page.locator('[data-testid="pnd-about"] .gd-about-media video').count(), 1, "about clip renders");
-  const aboutSources = await page.locator('[data-testid="pnd-about"] .gd-about-media video source').evaluateAll(els => els.map(el => el.getAttribute("src")));
-  assert.ok(aboutSources[0] && aboutSources[0].endsWith("/clip.webm"), "VP9 .webm is offered first (HEVC mp4 cannot decode)");
-  assert.ok(aboutSources.includes("https://cdn.example/clip.mp4"), "the mp4 stays as fallback");
+  assert.match(
+    await text('[data-testid="pnd-description"]'),
+    /hand-drawn 2D action adventure/
+  );
+  assert.equal(
+    (await text('[data-testid="pnd-about"] .gd-about-h')).trim(),
+    "DESCEND INTO THE KINGDOM",
+    "bold Steam lines become section headings"
+  );
+  assert.equal(
+    await page.locator('[data-testid="pnd-about"] .gd-about-media video').count(),
+    1,
+    "about clip renders"
+  );
+  const aboutSources = await page
+    .locator('[data-testid="pnd-about"] .gd-about-media video source')
+    .evaluateAll(els => els.map(el => el.getAttribute("src")));
+  assert.ok(
+    aboutSources[0] && aboutSources[0].endsWith("/clip.webm"),
+    "VP9 .webm is offered first (HEVC mp4 cannot decode)"
+  );
+  assert.ok(
+    aboutSources.includes("https://cdn.example/clip.mp4"),
+    "the mp4 stays as fallback"
+  );
   assert.match(await text('[data-testid="pnd-about"]'), /Watch the trailer\./);
-  assert.equal(await page.locator('[data-testid="pnd-about"] .gd-about-list li').count(), 2, "bb_ul list items render");
-  assert.equal(await page.locator('[data-testid="pnd-about"] .gd-about-list li p').count(), 1, "a <p> inside <li> keeps its block");
+  assert.equal(
+    await page.locator('[data-testid="pnd-about"] .gd-about-list li').count(),
+    2,
+    "bb_ul list items render"
+  );
+  assert.equal(
+    await page.locator('[data-testid="pnd-about"] .gd-about-list li p').count(),
+    1,
+    "a <p> inside <li> keeps its block"
+  );
   // clamp + Read more toggle (content taller than the 520px clamp)
   await page.waitForSelector('[data-testid="pnd-desc-more"]', { timeout: 4000 });
-  assert.equal(await page.locator('[data-testid="pnd-desc-more"]').getAttribute("aria-expanded"), "false", "about starts collapsed");
+  assert.equal(
+    await page.locator('[data-testid="pnd-desc-more"]').getAttribute("aria-expanded"),
+    "false",
+    "about starts collapsed"
+  );
   assert.match(await text('[data-testid="pnd-desc-more"]'), /Read more/);
-  assert.equal(await page.locator(".gd-about-clip").evaluate(el => el.classList.contains("is-clamped")), true, "about clip is clamped by default");
-  assert.ok(await page.locator(".gd-about-clip").evaluate(el => el.style.maxHeight), "clip carries the maxHeight clamp");
+  assert.equal(
+    await page
+      .locator(".gd-about-clip")
+      .evaluate(el => el.classList.contains("is-clamped")),
+    true,
+    "about clip is clamped by default"
+  );
+  assert.ok(
+    await page.locator(".gd-about-clip").evaluate(el => el.style.maxHeight),
+    "clip carries the maxHeight clamp"
+  );
   await page.locator('[data-testid="pnd-desc-more"]').click();
-  assert.equal(await page.locator('[data-testid="pnd-desc-more"]').getAttribute("aria-expanded"), "true", "Read more expands");
+  assert.equal(
+    await page.locator('[data-testid="pnd-desc-more"]').getAttribute("aria-expanded"),
+    "true",
+    "Read more expands"
+  );
   assert.match(await text('[data-testid="pnd-desc-more"]'), /Show less/);
-  assert.equal(await page.locator(".gd-about-clip").evaluate(el => el.classList.contains("is-clamped")), false, "expanded about is unclamped");
+  assert.equal(
+    await page
+      .locator(".gd-about-clip")
+      .evaluate(el => el.classList.contains("is-clamped")),
+    false,
+    "expanded about is unclamped"
+  );
   await page.locator('[data-testid="pnd-desc-more"]').click();
-  assert.equal(await page.locator('[data-testid="pnd-desc-more"]').getAttribute("aria-expanded"), "false", "Show less re-clamps");
-  assert.equal(await page.locator(".gd-about-clip").evaluate(el => el.classList.contains("is-clamped")), true, "about clip is clamped again");
+  assert.equal(
+    await page.locator('[data-testid="pnd-desc-more"]').getAttribute("aria-expanded"),
+    "false",
+    "Show less re-clamps"
+  );
+  assert.equal(
+    await page
+      .locator(".gd-about-clip")
+      .evaluate(el => el.classList.contains("is-clamped")),
+    true,
+    "about clip is clamped again"
+  );
   assert.match(await text('[data-testid="pnd-hltb"]'), /Main/);
   assert.match(await text('[data-testid="pnd-hltb"]'), /38h/);
   assert.match(await text('[data-testid="pnd-hltb"]'), /52\.5h/);
@@ -457,32 +774,82 @@ async function main() {
   await page.waitForSelector('[data-testid="gd-sheet"]', { timeout: 5000 });
   assert.match(await text('[data-testid="gd-compare-installed"]'), /Build 11111111/);
   assert.match(await text('[data-testid="gd-compare-latest"]'), /Build 99999999/);
-  assert.match(await text('[data-testid="gd-compare-state"]'), /Newer official build available/);
+  assert.match(
+    await text('[data-testid="gd-compare-state"]'),
+    /Newer official build available/
+  );
   assert.match(await text('[data-testid="pnd-proton"]'), /GOLD/);
   assert.match(await text('[data-testid="pnd-proton"]'), /Verified/);
-  assert.equal(await page.locator('[data-testid="pnd-proton"] .gd-sec-head .gd-link').count(), 1, "Compatibility heading carries the ProtonDB link");
-  assert.ok((await page.locator(".gd-sheet .gd-sec-title").allTextContents()).includes("Compatibility"), "sections share one heading system");
-  assert.equal(await page.locator('[data-testid="pnd-links"] button svg').count(), 1, "link chips carry an external-link icon");
+  assert.equal(
+    await page.locator('[data-testid="pnd-proton"] .gd-sec-head .gd-link').count(),
+    1,
+    "Compatibility heading carries the ProtonDB link"
+  );
+  assert.ok(
+    (await page.locator(".gd-sheet .gd-sec-title").allTextContents()).includes(
+      "Compatibility"
+    ),
+    "sections share one heading system"
+  );
+  assert.equal(
+    await page.locator('[data-testid="pnd-links"] button svg').count(),
+    1,
+    "link chips carry an external-link icon"
+  );
   const catChips = await page.locator(".gd-sheet .gd-cat-chip").allTextContents();
   assert.ok(catChips.includes("Single-player"), "categories render as chips");
-  assert.equal(await page.locator('[data-testid="gd-copy-path"]').count(), 1, "install path offers a copy action");
-  assert.equal(await page.locator('[data-testid="gd-open-folder"]').count(), 1, "install path offers an open action");
+  assert.equal(
+    await page.locator('[data-testid="gd-copy-path"]').count(),
+    1,
+    "install path offers a copy action"
+  );
+  assert.equal(
+    await page.locator('[data-testid="gd-open-folder"]').count(),
+    1,
+    "install path offers an open action"
+  );
   await page.locator('[data-testid="gd-copy-path"]').click();
-  await page.waitForFunction(() => /Copied|Copy failed/.test(document.querySelector('[data-testid="gd-copy-path"]')?.textContent || ""), null, { timeout: 3000 });
+  await page.waitForFunction(
+    () =>
+      /Copied|Copy failed/.test(
+        document.querySelector('[data-testid="gd-copy-path"]')?.textContent || ""
+      ),
+    null,
+    { timeout: 3000 }
+  );
 
   // technical: controller support, languages table, requirement level switch
   await page.waitForSelector('[data-testid="gd-tech"]', { timeout: 10000 });
-  assert.equal(await page.locator('.gd-sheet [data-testid="gd-tech"]').count(), 1, "technical details live in the Details sheet");
+  assert.equal(
+    await page.locator('.gd-sheet [data-testid="gd-tech"]').count(),
+    1,
+    "technical details live in the Details sheet"
+  );
   assert.match(await text('[data-testid="gd-controller"]'), /Partial support/);
   assert.match(await text('[data-testid="gd-languages"]'), /English/);
-  assert.equal(await page.locator('[data-testid="gd-languages"] tbody tr').count(), 2, "language rows");
+  assert.equal(
+    await page.locator('[data-testid="gd-languages"] tbody tr').count(),
+    2,
+    "language rows"
+  );
   assert.match(await text('[data-testid="gd-requirements"]'), /8 GB RAM/);
   await page.locator('[data-testid="gd-req-rec"]').click();
-  await page.waitForFunction(() => /16 GB RAM/.test(document.querySelector('[data-testid="gd-requirements"]')?.textContent || ""), null, { timeout: 5000 });
+  await page.waitForFunction(
+    () =>
+      /16 GB RAM/.test(
+        document.querySelector('[data-testid="gd-requirements"]')?.textContent || ""
+      ),
+    null,
+    { timeout: 5000 }
+  );
 
   // sheet closes on Escape and on the close button; focus returns to the hero pill
   await page.keyboard.press("Escape");
-  await page.waitForFunction(() => !document.querySelector('[data-testid="gd-sheet"]'), null, { timeout: 3000 });
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="gd-sheet"]'),
+    null,
+    { timeout: 3000 }
+  );
   assert.equal(
     await page.evaluate(() => document.activeElement?.getAttribute("data-testid") || ""),
     "pnd-details-open",
@@ -491,35 +858,56 @@ async function main() {
   await page.locator('[data-testid="pnd-details-open"]').click();
   await page.waitForSelector('[data-testid="gd-sheet"]', { timeout: 5000 });
   await page.locator('[data-testid="gd-sheet-close"]').click();
-  await page.waitForFunction(() => !document.querySelector('[data-testid="gd-sheet"]'), null, { timeout: 3000 });
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="gd-sheet"]'),
+    null,
+    { timeout: 3000 }
+  );
 
   // achievements tab: panel renders for the linked Steam appid
   await page.locator('[data-testid="pnd-tab-achievements"]').click();
   await page.waitForSelector('[data-testid="ach-section"]', { timeout: 8000 });
   // the Goldberg Steam-emulator card sits in the live detail achievements panel (PlayniteDetail)
-  await page.waitForSelector('[data-testid="gd-ach-panel"] [data-testid="goldberg-card"]', { timeout: 8000 });
+  await page.waitForSelector(
+    '[data-testid="gd-ach-panel"] [data-testid="goldberg-card"]',
+    { timeout: 8000 }
+  );
   assert.match(await text('[data-testid="goldberg-card"]'), /Steam emulator/);
   // manual emulator override: pin a family, save, the pill reflects it and it persists, then clear
   await page.waitForSelector('[data-testid="gb-override"]', { timeout: 8000 });
   assert.match(await text('[data-testid="gb-override"]'), /Emulator override/);
   const stateBefore = await text('[data-testid="goldberg-state"]');
-  const overrideOf = id => page.evaluate(async gid => (await window.electron.msp.goldberg.status(gid)).override, id);
+  const overrideOf = id =>
+    page.evaluate(
+      async gid => (await window.electron.msp.goldberg.status(gid)).override,
+      id
+    );
   const ensureOverrideOpen = async () => {
     const sel = page.locator('[data-testid="gb-override-select"]');
     if ((await sel.count()) && (await sel.isVisible())) return;
     await page.locator('[data-testid="gb-override-toggle"]').click();
-    await page.waitForSelector('[data-testid="gb-override-select"]', { state: "visible", timeout: 4000 });
+    await page.waitForSelector('[data-testid="gb-override-select"]', {
+      state: "visible",
+      timeout: 4000,
+    });
   };
   try {
     await ensureOverrideOpen();
     await pickSelect(page, "gb-override-select", "RUNE");
     await page.locator('[data-testid="gb-override-save"]').click();
     await page.waitForFunction(
-      () => /Active · RUNE/.test(document.querySelector('[data-testid="goldberg-state"]')?.textContent || ""),
+      () =>
+        /Active · RUNE/.test(
+          document.querySelector('[data-testid="goldberg-state"]')?.textContent || ""
+        ),
       null,
       { timeout: 8000 }
     );
-    assert.equal((await overrideOf(hk.id))?.emulator, "rune", "pinned override persists through the main process");
+    assert.equal(
+      (await overrideOf(hk.id))?.emulator,
+      "rune",
+      "pinned override persists through the main process"
+    );
     assert.equal(
       await page.locator('[data-testid="goldberg-prepare"]').count(),
       0,
@@ -529,7 +917,10 @@ async function main() {
     await pickSelect(page, "gb-override-select", "Auto (detected)");
     await page.locator('[data-testid="gb-override-save"]').click();
     await page.waitForFunction(
-      expected => (document.querySelector('[data-testid="goldberg-state"]')?.textContent || "").includes(expected),
+      expected =>
+        (
+          document.querySelector('[data-testid="goldberg-state"]')?.textContent || ""
+        ).includes(expected),
       stateBefore,
       { timeout: 8000 }
     );
@@ -544,84 +935,224 @@ async function main() {
     peBuf.write("PE\0\0", 0x80, "binary");
     peBuf.writeUInt16LE(0x8664, 0x84);
     fs.writeFileSync(gooseExe, peBuf);
-    const goose = await page.evaluate(({ dir, exe }) =>
-      window.electron.msp.library.create({
-        name: "Steamless Goose Fixture",
-        installDir: dir,
-        links: [{ kind: "store", url: "https://store.steampowered.com/app/837470", label: "Steam" }],
-        launchConfig: { runner: "proton", executable: exe, args: "", workingDir: dir, env: {} },
-      }), { dir: gooseDir, exe: gooseExe });
+    const goose = await page.evaluate(
+      ({ dir, exe }) =>
+        window.electron.msp.library.create({
+          name: "Steamless Goose Fixture",
+          installDir: dir,
+          links: [
+            {
+              kind: "store",
+              url: "https://store.steampowered.com/app/837470",
+              label: "Steam",
+            },
+          ],
+          launchConfig: {
+            runner: "proton",
+            executable: exe,
+            args: "",
+            workingDir: dir,
+            env: {},
+          },
+        }),
+      { dir: gooseDir, exe: gooseExe }
+    );
     const gooseId = goose.id || goose.gameId || goose;
     try {
-      await app.evaluate(({ app }, { id }) => {
-        const path = process.getBuiltinModule("path");
-        const root = path.basename(app.getAppPath()) === "electron" ? path.dirname(app.getAppPath()) : app.getAppPath();
-        const req = process.getBuiltinModule("module").createRequire(path.join(root, "package.json"));
-        const reqCore = name => req(path.join(root, "electron", "modules", "core", name));
-        const msp = reqCore("msp.js");
-        const ach = reqCore("achievements.js");
-        ach.upsertDefinitions(msp.getDb(), id, [{ apiName: "ACH_SECRET_PRIZE", name: "Prize", description: "d", hidden: 0 }], "steam");
-        msp.getDb().prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
-          .run(`achievement_schema:${id}`, JSON.stringify({ state: "ready", appid: "837470", since: 0, at: new Date().toISOString(), attempts: 0, nextAt: 0, reason: "" }));
-      }, { id: gooseId });
+      await app.evaluate(
+        ({ app }, { id }) => {
+          const path = process.getBuiltinModule("path");
+          const root =
+            path.basename(app.getAppPath()) === "electron"
+              ? path.dirname(app.getAppPath())
+              : app.getAppPath();
+          const req = process
+            .getBuiltinModule("module")
+            .createRequire(path.join(root, "package.json"));
+          const reqCore = name =>
+            req(path.join(root, "electron", "modules", "core", name));
+          const msp = reqCore("msp.js");
+          const ach = reqCore("achievements.js");
+          ach.upsertDefinitions(
+            msp.getDb(),
+            id,
+            [{ apiName: "ACH_SECRET_PRIZE", name: "Prize", description: "d", hidden: 0 }],
+            "steam"
+          );
+          msp
+            .getDb()
+            .prepare(
+              "INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+            )
+            .run(
+              `achievement_schema:${id}`,
+              JSON.stringify({
+                state: "ready",
+                appid: "837470",
+                since: 0,
+                at: new Date().toISOString(),
+                attempts: 0,
+                nextAt: 0,
+                reason: "",
+              })
+            );
+        },
+        { id: gooseId }
+      );
 
-      const stBefore = await page.evaluate(id => window.electron.msp.goldberg.status(id), gooseId);
-      assert.equal(stBefore.needsStandaloneApi, true, "Steamless status exposes needsStandaloneApi for install prompt");
+      const stBefore = await page.evaluate(
+        id => window.electron.msp.goldberg.status(id),
+        gooseId
+      );
+      assert.equal(
+        stBefore.needsStandaloneApi,
+        true,
+        "Steamless status exposes needsStandaloneApi for install prompt"
+      );
       assert.equal(stBefore.canPrepare, true);
 
-      const prep = await page.evaluate(id => window.electron.msp.goldberg.prepare(id), gooseId);
+      const prep = await page.evaluate(
+        id => window.electron.msp.goldberg.prepare(id),
+        gooseId
+      );
       assert.equal(prep.ok, true);
-      assert.equal(prep.standaloneApi, true, "standalone prepare returns ok instead of throwing");
-      assert.equal(fs.existsSync(path.join(gooseDir, "steam_api64.dll")), true, "steam_api64.dll installed next to game exe");
-      assert.equal(fs.existsSync(path.join(gooseDir, "steam_settings", "steam_interfaces.txt")), true);
+      assert.equal(
+        prep.standaloneApi,
+        true,
+        "standalone prepare returns ok instead of throwing"
+      );
+      assert.equal(
+        fs.existsSync(path.join(gooseDir, "steam_api64.dll")),
+        true,
+        "steam_api64.dll installed next to game exe"
+      );
+      assert.equal(
+        fs.existsSync(path.join(gooseDir, "steam_settings", "steam_interfaces.txt")),
+        true
+      );
 
-      const stAfter = await page.evaluate(id => window.electron.msp.goldberg.status(id), gooseId);
+      const stAfter = await page.evaluate(
+        id => window.electron.msp.goldberg.status(id),
+        gooseId
+      );
       assert.equal(stAfter.standaloneApi, true);
       assert.equal(stAfter.active, true, "card flips to Active after standalone install");
       assert.equal(stAfter.canPrepare, false);
       assert.equal(stAfter.mode, "already");
-      const lcAfter = await app.evaluate(({ app }, { id }) => {
-        const path = process.getBuiltinModule("path");
-        const root = path.basename(app.getAppPath()) === "electron" ? path.dirname(app.getAppPath()) : app.getAppPath();
-        const req = process.getBuiltinModule("module").createRequire(path.join(root, "package.json"));
-        const msp = req(path.join(root, "electron", "modules", "core", "msp.js"));
-        return req(path.join(root, "electron", "modules", "core", "library.js")).getGame(msp.getDb(), id).launchConfig;
-      }, { id: gooseId });
-      assert.equal(lcAfter.executable, gooseExe, "launch executable stays the game exe, not a loader");
+      const lcAfter = await app.evaluate(
+        ({ app }, { id }) => {
+          const path = process.getBuiltinModule("path");
+          const root =
+            path.basename(app.getAppPath()) === "electron"
+              ? path.dirname(app.getAppPath())
+              : app.getAppPath();
+          const req = process
+            .getBuiltinModule("module")
+            .createRequire(path.join(root, "package.json"));
+          const msp = req(path.join(root, "electron", "modules", "core", "msp.js"));
+          return req(
+            path.join(root, "electron", "modules", "core", "library.js")
+          ).getGame(msp.getDb(), id).launchConfig;
+        },
+        { id: gooseId }
+      );
+      assert.equal(
+        lcAfter.executable,
+        gooseExe,
+        "launch executable stays the game exe, not a loader"
+      );
 
-      await app.evaluate(({ app }, { id }) => {
-        const path = process.getBuiltinModule("path");
-        const root = path.basename(app.getAppPath()) === "electron" ? path.dirname(app.getAppPath()) : app.getAppPath();
-        const req = process.getBuiltinModule("module").createRequire(path.join(root, "package.json"));
-        const reqCore = name => req(path.join(root, "electron", "modules", "core", name));
-        const msp = reqCore("msp.js");
-        reqCore("achievements.js").upsertDefinitions(msp.getDb(), id, [{ apiName: "FIXED_ACH", name: "Fixed", description: "", hidden: 0 }], "steam");
-        msp.getDb().prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
-          .run(`achievement_schema:${id}`, JSON.stringify({ state: "ready", appid: "999999", since: 0, at: new Date().toISOString(), attempts: 0, nextAt: 0, reason: "" }));
-        reqCore("achievements-ipc.js").setAppidOverride(id, "999999");
-      }, { id: gooseId });
-      const stMismatch = await page.evaluate(id => window.electron.msp.goldberg.status(id), gooseId);
+      await app.evaluate(
+        ({ app }, { id }) => {
+          const path = process.getBuiltinModule("path");
+          const root =
+            path.basename(app.getAppPath()) === "electron"
+              ? path.dirname(app.getAppPath())
+              : app.getAppPath();
+          const req = process
+            .getBuiltinModule("module")
+            .createRequire(path.join(root, "package.json"));
+          const reqCore = name =>
+            req(path.join(root, "electron", "modules", "core", name));
+          const msp = reqCore("msp.js");
+          reqCore("achievements.js").upsertDefinitions(
+            msp.getDb(),
+            id,
+            [{ apiName: "FIXED_ACH", name: "Fixed", description: "", hidden: 0 }],
+            "steam"
+          );
+          msp
+            .getDb()
+            .prepare(
+              "INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+            )
+            .run(
+              `achievement_schema:${id}`,
+              JSON.stringify({
+                state: "ready",
+                appid: "999999",
+                since: 0,
+                at: new Date().toISOString(),
+                attempts: 0,
+                nextAt: 0,
+                reason: "",
+              })
+            );
+          reqCore("achievements-ipc.js").setAppidOverride(id, "999999");
+        },
+        { id: gooseId }
+      );
+      const stMismatch = await page.evaluate(
+        id => window.electron.msp.goldberg.status(id),
+        gooseId
+      );
       assert.equal(stMismatch.mode, "repair");
       assert.equal(stMismatch.canPrepare, true);
       await page.evaluate(id => window.electron.msp.goldberg.prepare(id), gooseId);
-      assert.equal(fs.readFileSync(path.join(gooseDir, "steam_settings", "steam_appid.txt"), "utf8").trim(), "999999");
-      assert.equal(fs.existsSync(path.join(gooseDir, "ColdClientLoader.ini")), false, "repair never stacks ColdClientLoader");
+      assert.equal(
+        fs
+          .readFileSync(path.join(gooseDir, "steam_settings", "steam_appid.txt"), "utf8")
+          .trim(),
+        "999999"
+      );
+      assert.equal(
+        fs.existsSync(path.join(gooseDir, "ColdClientLoader.ini")),
+        false,
+        "repair never stacks ColdClientLoader"
+      );
 
-      const rest = await page.evaluate(id => window.electron.msp.goldberg.restore(id), gooseId);
+      const rest = await page.evaluate(
+        id => window.electron.msp.goldberg.restore(id),
+        gooseId
+      );
       assert.equal(rest.ok, true);
-      assert.equal(fs.existsSync(path.join(gooseDir, "steam_api64.dll")), false, "restore removes installed steam_api64.dll");
+      assert.equal(
+        fs.existsSync(path.join(gooseDir, "steam_api64.dll")),
+        false,
+        "restore removes installed steam_api64.dll"
+      );
     } finally {
       try {
-        await app.evaluate(({ app }, { id }) => {
-          const path = process.getBuiltinModule("path");
-          const root = path.basename(app.getAppPath()) === "electron" ? path.dirname(app.getAppPath()) : app.getAppPath();
-          const req = process.getBuiltinModule("module").createRequire(path.join(root, "package.json"));
-          const msp = req(path.join(root, "electron", "modules", "core", "msp.js"));
-          const library = req(path.join(root, "electron", "modules", "core", "library.js"));
-          const db = msp.getDb();
-          library.deleteGame(db, id);
-          db.prepare("DELETE FROM kv WHERE key LIKE ?").run(`%${id}%`);
-        }, { id: gooseId });
+        await app.evaluate(
+          ({ app }, { id }) => {
+            const path = process.getBuiltinModule("path");
+            const root =
+              path.basename(app.getAppPath()) === "electron"
+                ? path.dirname(app.getAppPath())
+                : app.getAppPath();
+            const req = process
+              .getBuiltinModule("module")
+              .createRequire(path.join(root, "package.json"));
+            const msp = req(path.join(root, "electron", "modules", "core", "msp.js"));
+            const library = req(
+              path.join(root, "electron", "modules", "core", "library.js")
+            );
+            const db = msp.getDb();
+            library.deleteGame(db, id);
+            db.prepare("DELETE FROM kv WHERE key LIKE ?").run(`%${id}%`);
+          },
+          { id: gooseId }
+        );
       } catch (cleanupErr) {
         console.warn("goose fixture cleanup warning:", cleanupErr && cleanupErr.message);
       }
@@ -631,7 +1162,16 @@ async function main() {
     // UE Galaxy-bridge IPC path (Ancestors class): replace bridge in UE Steamworks dir, Active card, Restore bridge
     const ueOuter = path.join(workDir, "ue-bridge-wrapper");
     const ueExeDir = path.join(ueOuter, "InnerRoot", "GameProj", "Binaries", "Win64");
-    const ueWinDir = path.join(ueOuter, "InnerRoot", "Engine", "Binaries", "ThirdParty", "Steamworks", "Steamv139", "Win64");
+    const ueWinDir = path.join(
+      ueOuter,
+      "InnerRoot",
+      "Engine",
+      "Binaries",
+      "ThirdParty",
+      "Steamworks",
+      "Steamv139",
+      "Win64"
+    );
     fs.mkdirSync(ueExeDir, { recursive: true });
     fs.mkdirSync(ueWinDir, { recursive: true });
     fs.writeFileSync(path.join(ueWinDir, "Galaxy64.dll"), "GALAXY_SDK");
@@ -644,59 +1184,158 @@ async function main() {
     uePe.writeUInt16LE(0x8664, 0x84);
     const ueExe = path.join(ueExeDir, "Game-Win64-Shipping.exe");
     fs.writeFileSync(ueExe, uePe);
-    const ueGame = await page.evaluate(({ dir, exe }) =>
-      window.electron.msp.library.create({
-        name: "UE Bridge Fixture",
-        installDir: dir,
-        links: [{ kind: "store", url: "https://store.steampowered.com/app/536270", label: "Steam" }],
-        launchConfig: { runner: "proton", executable: exe, args: "", workingDir: dir, env: {} },
-      }), { dir: ueOuter, exe: ueExe });
+    const ueGame = await page.evaluate(
+      ({ dir, exe }) =>
+        window.electron.msp.library.create({
+          name: "UE Bridge Fixture",
+          installDir: dir,
+          links: [
+            {
+              kind: "store",
+              url: "https://store.steampowered.com/app/536270",
+              label: "Steam",
+            },
+          ],
+          launchConfig: {
+            runner: "proton",
+            executable: exe,
+            args: "",
+            workingDir: dir,
+            env: {},
+          },
+        }),
+      { dir: ueOuter, exe: ueExe }
+    );
     const ueId = ueGame.id || ueGame.gameId || ueGame;
     try {
-      await app.evaluate(({ app }, { id }) => {
-        const path = process.getBuiltinModule("path");
-        const root = path.basename(app.getAppPath()) === "electron" ? path.dirname(app.getAppPath()) : app.getAppPath();
-        const req = process.getBuiltinModule("module").createRequire(path.join(root, "package.json"));
-        const reqCore = name => req(path.join(root, "electron", "modules", "core", name));
-        const msp = reqCore("msp.js");
-        reqCore("achievements.js").upsertDefinitions(msp.getDb(), id, [{ apiName: "Ach_01_Save_The_Kid", name: "A Real Hero", description: "", hidden: 0 }], "steam");
-        msp.getDb().prepare("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
-          .run(`achievement_schema:${id}`, JSON.stringify({ state: "ready", appid: "536270", since: 0, at: new Date().toISOString(), attempts: 0, nextAt: 0, reason: "" }));
-      }, { id: ueId });
+      await app.evaluate(
+        ({ app }, { id }) => {
+          const path = process.getBuiltinModule("path");
+          const root =
+            path.basename(app.getAppPath()) === "electron"
+              ? path.dirname(app.getAppPath())
+              : app.getAppPath();
+          const req = process
+            .getBuiltinModule("module")
+            .createRequire(path.join(root, "package.json"));
+          const reqCore = name =>
+            req(path.join(root, "electron", "modules", "core", name));
+          const msp = reqCore("msp.js");
+          reqCore("achievements.js").upsertDefinitions(
+            msp.getDb(),
+            id,
+            [
+              {
+                apiName: "Ach_01_Save_The_Kid",
+                name: "A Real Hero",
+                description: "",
+                hidden: 0,
+              },
+            ],
+            "steam"
+          );
+          msp
+            .getDb()
+            .prepare(
+              "INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+            )
+            .run(
+              `achievement_schema:${id}`,
+              JSON.stringify({
+                state: "ready",
+                appid: "536270",
+                since: 0,
+                at: new Date().toISOString(),
+                attempts: 0,
+                nextAt: 0,
+                reason: "",
+              })
+            );
+        },
+        { id: ueId }
+      );
 
-      const ueBefore = await page.evaluate(id => window.electron.msp.goldberg.status(id), ueId);
+      const ueBefore = await page.evaluate(
+        id => window.electron.msp.goldberg.status(id),
+        ueId
+      );
       assert.equal(ueBefore.active, false);
       assert.equal(ueBefore.needsStandaloneApi, true);
 
-      const uePrep = await page.evaluate(id => window.electron.msp.goldberg.prepare(id), ueId);
+      const uePrep = await page.evaluate(
+        id => window.electron.msp.goldberg.prepare(id),
+        ueId
+      );
       assert.equal(uePrep.ok, true);
       assert.equal(uePrep.standaloneApi, true);
-      assert.equal(fs.readFileSync(path.join(ueWinDir, "steam_api64.dll")).equals(ueBridge), false, "bridge in UE Steamworks dir replaced");
-      assert.equal(fs.existsSync(path.join(ueExeDir, "steam_api64.dll")), false, "no DLL placed beside exe");
-      assert.equal(fs.readFileSync(path.join(ueWinDir, "steam_settings", "steam_appid.txt"), "utf8").trim(), "536270");
+      assert.equal(
+        fs.readFileSync(path.join(ueWinDir, "steam_api64.dll")).equals(ueBridge),
+        false,
+        "bridge in UE Steamworks dir replaced"
+      );
+      assert.equal(
+        fs.existsSync(path.join(ueExeDir, "steam_api64.dll")),
+        false,
+        "no DLL placed beside exe"
+      );
+      assert.equal(
+        fs
+          .readFileSync(path.join(ueWinDir, "steam_settings", "steam_appid.txt"), "utf8")
+          .trim(),
+        "536270"
+      );
 
-      const ueAfter = await page.evaluate(id => window.electron.msp.goldberg.status(id), ueId);
+      const ueAfter = await page.evaluate(
+        id => window.electron.msp.goldberg.status(id),
+        ueId
+      );
       assert.equal(ueAfter.standaloneApi, true);
-      assert.equal(ueAfter.active, true, "card shows Active Goldberg after bridge replacement");
+      assert.equal(
+        ueAfter.active,
+        true,
+        "card shows Active Goldberg after bridge replacement"
+      );
       assert.equal(ueAfter.expectedAppid, "536270");
 
-      const ueRest = await page.evaluate(id => window.electron.msp.goldberg.restore(id), ueId);
+      const ueRest = await page.evaluate(
+        id => window.electron.msp.goldberg.restore(id),
+        ueId
+      );
       assert.equal(ueRest.ok, true);
-      assert.equal(fs.readFileSync(path.join(ueWinDir, "steam_api64.dll")).equals(ueBridge), true, "Restore puts original bridge back");
-      assert.deepEqual(fs.readdirSync(ueWinDir).sort(), ["Galaxy64.dll", "steam_api64.dll"]);
+      assert.equal(
+        fs.readFileSync(path.join(ueWinDir, "steam_api64.dll")).equals(ueBridge),
+        true,
+        "Restore puts original bridge back"
+      );
+      assert.deepEqual(fs.readdirSync(ueWinDir).sort(), [
+        "Galaxy64.dll",
+        "steam_api64.dll",
+      ]);
     } finally {
       try {
-        await app.evaluate(({ app }, { id }) => {
-          const path = process.getBuiltinModule("path");
-          const root = path.basename(app.getAppPath()) === "electron" ? path.dirname(app.getAppPath()) : app.getAppPath();
-          const req = process.getBuiltinModule("module").createRequire(path.join(root, "package.json"));
-          const reqCore = name => req(path.join(root, "electron", "modules", "core", name));
-          const msp = reqCore("msp.js");
-          reqCore("library.js").deleteGame(msp.getDb(), id);
-          msp.getDb().prepare("DELETE FROM kv WHERE key LIKE ?").run(`%${id}%`);
-        }, { id: ueId });
+        await app.evaluate(
+          ({ app }, { id }) => {
+            const path = process.getBuiltinModule("path");
+            const root =
+              path.basename(app.getAppPath()) === "electron"
+                ? path.dirname(app.getAppPath())
+                : app.getAppPath();
+            const req = process
+              .getBuiltinModule("module")
+              .createRequire(path.join(root, "package.json"));
+            const reqCore = name =>
+              req(path.join(root, "electron", "modules", "core", name));
+            const msp = reqCore("msp.js");
+            reqCore("library.js").deleteGame(msp.getDb(), id);
+            msp.getDb().prepare("DELETE FROM kv WHERE key LIKE ?").run(`%${id}%`);
+          },
+          { id: ueId }
+        );
       } catch (cleanupErr) {
-        console.warn("ue bridge fixture cleanup warning:", cleanupErr && cleanupErr.message);
+        console.warn(
+          "ue bridge fixture cleanup warning:",
+          cleanupErr && cleanupErr.message
+        );
       }
       fs.rmSync(ueOuter, { recursive: true, force: true });
     }
@@ -706,36 +1345,74 @@ async function main() {
     const gdkBin = path.join(gdkDir, "Pal", "Binaries", "WinGDK");
     fs.mkdirSync(gdkBin, { recursive: true });
     fs.writeFileSync(path.join(gdkDir, "MicrosoftGame.config"), "<Game/>");
-    fs.writeFileSync(path.join(gdkBin, "Palworld-WinGDK-Shipping.exe"), Buffer.alloc(512));
+    fs.writeFileSync(
+      path.join(gdkBin, "Palworld-WinGDK-Shipping.exe"),
+      Buffer.alloc(512)
+    );
     fs.writeFileSync(path.join(gdkBin, "OnlineFix64.dll"), "MZ");
-    fs.writeFileSync(path.join(gdkBin, "OnlineFix.ini"), "[Main]\nProductId=9NKV34XDW014\n");
-    const gdkGame = await page.evaluate(({ dir, exe }) =>
-      window.electron.msp.library.create({
-        name: "GDK Palworld Fixture",
-        installDir: dir,
-        links: [{ kind: "store", url: "https://store.steampowered.com/app/1623730", label: "Steam" }],
-        launchConfig: { runner: "proton", executable: exe, args: "", workingDir: dir, env: {} },
-      }), { dir: gdkDir, exe: path.join(gdkBin, "Palworld-WinGDK-Shipping.exe") });
+    fs.writeFileSync(
+      path.join(gdkBin, "OnlineFix.ini"),
+      "[Main]\nProductId=9NKV34XDW014\n"
+    );
+    const gdkGame = await page.evaluate(
+      ({ dir, exe }) =>
+        window.electron.msp.library.create({
+          name: "GDK Palworld Fixture",
+          installDir: dir,
+          links: [
+            {
+              kind: "store",
+              url: "https://store.steampowered.com/app/1623730",
+              label: "Steam",
+            },
+          ],
+          launchConfig: {
+            runner: "proton",
+            executable: exe,
+            args: "",
+            workingDir: dir,
+            env: {},
+          },
+        }),
+      { dir: gdkDir, exe: path.join(gdkBin, "Palworld-WinGDK-Shipping.exe") }
+    );
     const gdkId = gdkGame.id || gdkGame.gameId || gdkGame;
     // library.create over IPC does not emit LIBRARY_CHANGED_EVENT in the renderer; tell the open library to re-read
     await notifyLibraryChanged(page);
     try {
-      const gdkSt = await page.evaluate(id => window.electron.msp.goldberg.status(id), gdkId);
+      const gdkSt = await page.evaluate(
+        id => window.electron.msp.goldberg.status(id),
+        gdkId
+      );
       assert.equal(gdkSt.gdkOnlineFix, true);
       assert.equal(gdkSt.active, false);
       assert.equal(gdkSt.blockedFromSwitch, true);
       assert.equal(gdkSt.canPrepare, false);
 
       // navigate from hk detail back to library and open GDK fixture's Achievements tab
-      if (await page.locator('[data-testid="pnd-back"]').count()) await page.locator('[data-testid="pnd-back"]').click();
+      if (await page.locator('[data-testid="pnd-back"]').count())
+        await page.locator('[data-testid="pnd-back"]').click();
       await openLibraryTile(page, gdkId, "GDK Palworld Fixture");
-      await page.waitForSelector('[data-testid="pnd-tab-achievements"]', { timeout: 10000 });
+      await page.waitForSelector('[data-testid="pnd-tab-achievements"]', {
+        timeout: 10000,
+      });
       await page.locator('[data-testid="pnd-tab-achievements"]').click();
-      await page.waitForSelector('[data-testid="gd-ach-panel"] [data-testid="goldberg-card"]', { timeout: 8000 });
-      assert.match(await text('[data-testid="goldberg-card"] h2'), /Game Pass \(GDK\) build/, "card title labels GDK Game Pass build");
+      await page.waitForSelector(
+        '[data-testid="gd-ach-panel"] [data-testid="goldberg-card"]',
+        { timeout: 8000 }
+      );
+      assert.match(
+        await text('[data-testid="goldberg-card"] h2'),
+        /Game Pass \(GDK\) build/,
+        "card title labels GDK Game Pass build"
+      );
       assert.match(await text('[data-testid="goldberg-state"]'), /Not active/);
       assert.match(await text('[data-testid="goldberg-blocker"]'), /Xbox Game Pass/);
-      assert.equal(await page.locator('[data-testid="goldberg-prepare"]').count(), 0, "GDK card offers no Goldberg switch button");
+      assert.equal(
+        await page.locator('[data-testid="goldberg-prepare"]').count(),
+        0,
+        "GDK card offers no Goldberg switch button"
+      );
 
       let gdkRejected = null;
       try {
@@ -743,31 +1420,56 @@ async function main() {
       } catch (err) {
         gdkRejected = String(err && (err.message || err));
       }
-      assert.ok(gdkRejected && /Game Pass/.test(gdkRejected), `prepare refused GDK build: ${gdkRejected}`);
-      assert.equal(fs.existsSync(path.join(gdkBin, "steam_api64.dll")), false, "no Goldberg DLL written");
-      assert.equal(fs.existsSync(path.join(gdkBin, "_msp-goldberg-backup")), false, "no backup manifest created on refused GDK switch");
-
+      assert.ok(
+        gdkRejected && /Game Pass/.test(gdkRejected),
+        `prepare refused GDK build: ${gdkRejected}`
+      );
+      assert.equal(
+        fs.existsSync(path.join(gdkBin, "steam_api64.dll")),
+        false,
+        "no Goldberg DLL written"
+      );
+      assert.equal(
+        fs.existsSync(path.join(gdkBin, "_msp-goldberg-backup")),
+        false,
+        "no backup manifest created on refused GDK switch"
+      );
     } finally {
       try {
-        const hkNameNow = await app.evaluate(({ app }, { id, hkId }) => {
-          const path = process.getBuiltinModule("path");
-          const root = path.basename(app.getAppPath()) === "electron" ? path.dirname(app.getAppPath()) : app.getAppPath();
-          const req = process.getBuiltinModule("module").createRequire(path.join(root, "package.json"));
-          const reqCore = name => req(path.join(root, "electron", "modules", "core", name));
-          const msp = reqCore("msp.js");
-          reqCore("library.js").deleteGame(msp.getDb(), id);
-          msp.getDb().prepare("DELETE FROM kv WHERE key LIKE ?").run(`%${id}%`);
-          const hkRow = reqCore("library.js").getGame(msp.getDb(), hkId);
-          return (hkRow && hkRow.name) || "";
-        }, { id: gdkId, hkId: hk.id });
+        const hkNameNow = await app.evaluate(
+          ({ app }, { id, hkId }) => {
+            const path = process.getBuiltinModule("path");
+            const root =
+              path.basename(app.getAppPath()) === "electron"
+                ? path.dirname(app.getAppPath())
+                : app.getAppPath();
+            const req = process
+              .getBuiltinModule("module")
+              .createRequire(path.join(root, "package.json"));
+            const reqCore = name =>
+              req(path.join(root, "electron", "modules", "core", name));
+            const msp = reqCore("msp.js");
+            reqCore("library.js").deleteGame(msp.getDb(), id);
+            msp.getDb().prepare("DELETE FROM kv WHERE key LIKE ?").run(`%${id}%`);
+            const hkRow = reqCore("library.js").getGame(msp.getDb(), hkId);
+            return (hkRow && hkRow.name) || "";
+          },
+          { id: gdkId, hkId: hk.id }
+        );
         fs.rmSync(gdkDir, { recursive: true, force: true });
         await notifyLibraryChanged(page);
         // return UI to hk's detail on Achievements tab (search hk's current name so windowed grid renders it)
-        if (await page.locator('[data-testid="pnd-back"]').count()) await page.locator('[data-testid="pnd-back"]').click();
+        if (await page.locator('[data-testid="pnd-back"]').count())
+          await page.locator('[data-testid="pnd-back"]').click();
         await openLibraryTile(page, hk.id, hkNameNow || "");
-        await page.waitForSelector('[data-testid="pnd-tab-achievements"]', { timeout: 10000 });
+        await page.waitForSelector('[data-testid="pnd-tab-achievements"]', {
+          timeout: 10000,
+        });
         await page.locator('[data-testid="pnd-tab-achievements"]').click();
-        await page.waitForSelector('[data-testid="gd-ach-panel"] [data-testid="goldberg-card"]', { timeout: 8000 });
+        await page.waitForSelector(
+          '[data-testid="gd-ach-panel"] [data-testid="goldberg-card"]',
+          { timeout: 8000 }
+        );
       } catch (cleanupErr) {
         console.warn("gdk fixture cleanup warning:", cleanupErr && cleanupErr.message);
       }
@@ -781,12 +1483,24 @@ async function main() {
       await page.locator('[data-testid="pnd-back"]').click();
       await page.waitForSelector(`[data-testid="pnl-tile-${hk.id}"]`, { timeout: 8000 });
       await page.locator(`[data-testid="pnl-tile-${hk.id}"]`).click();
-      await page.waitForSelector('[data-testid="pnd-tab-achievements"]', { timeout: 10000 });
+      await page.waitForSelector('[data-testid="pnd-tab-achievements"]', {
+        timeout: 10000,
+      });
       await page.locator('[data-testid="pnd-tab-achievements"]').click();
-      await page.waitForSelector('[data-testid="gd-ach-panel"] [data-testid="goldberg-manual-jump"]', { timeout: 8000 });
-      assert.match(await text('[data-testid="goldberg-card"] h2'), /Ubisoft Connect emulator/);
+      await page.waitForSelector(
+        '[data-testid="gd-ach-panel"] [data-testid="goldberg-manual-jump"]',
+        { timeout: 8000 }
+      );
+      assert.match(
+        await text('[data-testid="goldberg-card"] h2'),
+        /Ubisoft Connect emulator/
+      );
       assert.match(await text('[data-testid="goldberg-card"]'), /orbit_api\.ini/);
-      assert.equal(await page.locator('[data-testid="goldberg-prepare"]').count(), 0, "Orbit card offers no Goldberg switch");
+      assert.equal(
+        await page.locator('[data-testid="goldberg-prepare"]').count(),
+        0,
+        "Orbit card offers no Goldberg switch"
+      );
       await page.locator('[data-testid="goldberg-manual-jump"]').click();
       await page.waitForFunction(
         () =>
@@ -802,56 +1516,189 @@ async function main() {
     }
   } finally {
     // never leave the fixture pinned if an assertion above fails (a broken page must not mask the error)
-    await page.evaluate(id => window.electron.msp.goldberg.setOverride(id, null), hk.id).catch(() => null);
+    await page
+      .evaluate(id => window.electron.msp.goldberg.setOverride(id, null), hk.id)
+      .catch(() => null);
   }
-  await page.waitForFunction(() => /appid 367520/.test(document.querySelector('[data-testid="ach-count"]')?.textContent || ""), null, { timeout: 8000 });
+  await page.waitForFunction(
+    () =>
+      /appid 367520/.test(
+        document.querySelector('[data-testid="ach-count"]')?.textContent || ""
+      ),
+    null,
+    { timeout: 8000 }
+  );
 
   // regression: Select filters inside the detail pane must not bubble a click-outside into the
   // library split pane (which used to close the detail and return to the Library).
-  await page.evaluate(async ({ id }) => {
-    const save = achievement => window.electron.msp.achievements.save({ gameId: id, achievement });
-    await save({ apiName: "A_ZETA", name: "E2E Zeta", description: "", rarity: 40, rarityLabel: "Common", trophyType: "bronze" });
-    await save({ apiName: "Z_ALPHA", name: "E2E Alpha", description: "", rarity: 2, rarityLabel: "UltraRare", trophyType: "gold" });
-  }, { id: hk.id });
-  await page.waitForFunction(() => document.querySelectorAll('[data-testid="ach-row"]').length >= 2, null, { timeout: 12000 });
+  await page.evaluate(
+    async ({ id }) => {
+      const save = achievement =>
+        window.electron.msp.achievements.save({ gameId: id, achievement });
+      await save({
+        apiName: "A_ZETA",
+        name: "E2E Zeta",
+        description: "",
+        rarity: 40,
+        rarityLabel: "Common",
+        trophyType: "bronze",
+      });
+      await save({
+        apiName: "Z_ALPHA",
+        name: "E2E Alpha",
+        description: "",
+        rarity: 2,
+        rarityLabel: "UltraRare",
+        trophyType: "gold",
+      });
+    },
+    { id: hk.id }
+  );
+  await page.waitForFunction(
+    () => document.querySelectorAll('[data-testid="ach-row"]').length >= 2,
+    null,
+    { timeout: 12000 }
+  );
   const hashBefore = await page.evaluate(() => window.location.hash);
   const pick = async (testId, name) => {
     await page.locator(`[data-testid="${testId}"]`).click();
     await page.getByRole("option", { name }).click();
     await page.waitForTimeout(250);
-    assert.equal(await page.evaluate(() => window.location.hash), hashBefore, `${testId} selection stays in the detail`);
-    assert.equal(await page.locator('[data-testid="pnd-pane"]').count(), 1, `${testId} keeps the detail pane open`);
+    assert.equal(
+      await page.evaluate(() => window.location.hash),
+      hashBefore,
+      `${testId} selection stays in the detail`
+    );
+    assert.equal(
+      await page.locator('[data-testid="pnd-pane"]').count(),
+      1,
+      `${testId} keeps the detail pane open`
+    );
   };
   await pick("ach-filter-rarity", /^Ultra rare/);
-  await page.waitForFunction(() => document.querySelectorAll('[data-testid="ach-row"]').length === 1, null, { timeout: 4000 });
+  await page.waitForFunction(
+    () => document.querySelectorAll('[data-testid="ach-row"]').length === 1,
+    null,
+    { timeout: 4000 }
+  );
   assert.match(await text('[data-testid="ach-row-name"]'), /E2E Alpha/);
   await pick("ach-filter-rarity", /^All$/);
-  await page.waitForFunction(() => document.querySelectorAll('[data-testid="ach-row"]').length === 2, null, { timeout: 4000 });
+  await page.waitForFunction(
+    () => document.querySelectorAll('[data-testid="ach-row"]').length === 2,
+    null,
+    { timeout: 4000 }
+  );
   await pick("ach-filter-trophy", /^gold$/i);
-  await page.waitForFunction(() => document.querySelectorAll('[data-testid="ach-row"]').length === 1, null, { timeout: 4000 });
+  await page.waitForFunction(
+    () => document.querySelectorAll('[data-testid="ach-row"]').length === 1,
+    null,
+    { timeout: 4000 }
+  );
   await pick("ach-filter-trophy", /^All$/);
   await pick("ach-sort", /^Name$/);
   assert.match(await text('[data-testid="ach-row-name"]'), /E2E Alpha/);
 
-  // Achievements tab polish: overflow Manage menu, sliding segmented indicator, clear/reset filters, modal focus
-  assert.equal(await page.locator('[data-testid="ach-change-steam"]').count(), 0, "Change Steam match lives in the Manage menu, not cluttering the page");
-  await page.locator('[data-testid="ach-manage-btn"]').click();
-  await page.waitForSelector('[data-testid="ach-manage-menu"]', { state: "visible", timeout: 4000 });
-  await page.waitForFunction(() => document.activeElement?.closest?.('[data-testid="ach-manage-menu"]'), null, { timeout: 4000 });
-  const focusBeforeArrow = await page.evaluate(() => document.activeElement?.getAttribute("data-testid") || "");
-  await page.keyboard.press("ArrowDown");
-  const focusAfterArrow = await page.evaluate(() => document.activeElement?.getAttribute("data-testid") || "");
-  assert.ok(focusAfterArrow && focusAfterArrow !== focusBeforeArrow, `ArrowDown moves focus inside Manage menu (${focusBeforeArrow} -> ${focusAfterArrow})`);
+  // Organization pass: checklist above emulator card, tracking chip, segmented track purity, emulator jump
+  const layoutOrder = await page.evaluate(() => {
+    const panel = document.querySelector('[data-testid="gd-ach-panel"]');
+    const sec = panel.querySelector('[data-testid="ach-section"]');
+    const card = panel.querySelector('[data-testid="goldberg-card"]');
+    const chip = panel.querySelector(".gda-track-chip");
+    return {
+      cardAfterList: card
+        ? Boolean(sec.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING)
+        : false,
+      chipText: chip ? chip.textContent.trim() : "",
+      segButtons: panel.querySelectorAll(".ach-filters > .gda-seg-main").length,
+      filteredInTrack: Boolean(
+        panel.querySelector('.ach-filters [data-testid="ach-filter-filtered"]')
+      ),
+    };
+  });
   assert.equal(
-    await page.evaluate(() => document.activeElement?.closest('[data-testid="ach-manage-menu"]') !== null),
+    layoutOrder.cardAfterList,
+    true,
+    "emulator tracking card sits below the checklist"
+  );
+  assert.ok(layoutOrder.chipText.length > 0, "summary shows tracking provenance chip");
+  assert.ok(
+    layoutOrder.segButtons >= 2 && layoutOrder.segButtons <= 3,
+    "segmented track holds status segments only"
+  );
+  assert.equal(
+    layoutOrder.filteredInTrack,
+    false,
+    "Show filtered chip lives outside the segmented track"
+  );
+  await page.locator('[data-testid="ach-manage-btn"]').click();
+  await page.waitForSelector('[data-testid="ach-emulator-jump"]', {
+    state: "visible",
+    timeout: 4000,
+  });
+  await page.locator('[data-testid="ach-emulator-jump"]').click();
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="ach-manage-menu"]'),
+    null,
+    { timeout: 4000 }
+  );
+  await page.waitForFunction(
+    () => document.activeElement?.getAttribute("data-testid") === "goldberg-card",
+    null,
+    { timeout: 4000 }
+  );
+  await page.locator('[data-testid="ach-manage-btn"]').evaluate(el => el.focus());
+
+  // Achievements tab polish: overflow Manage menu, sliding segmented indicator, clear/reset filters, modal focus
+  assert.equal(
+    await page.locator('[data-testid="ach-change-steam"]').count(),
+    0,
+    "Change Steam match lives in the Manage menu, not cluttering the page"
+  );
+  await page.locator('[data-testid="ach-manage-btn"]').click();
+  await page.waitForSelector('[data-testid="ach-manage-menu"]', {
+    state: "visible",
+    timeout: 4000,
+  });
+  await page.waitForFunction(
+    () => document.activeElement?.closest?.('[data-testid="ach-manage-menu"]'),
+    null,
+    { timeout: 4000 }
+  );
+  const focusBeforeArrow = await page.evaluate(
+    () => document.activeElement?.getAttribute("data-testid") || ""
+  );
+  await page.keyboard.press("ArrowDown");
+  const focusAfterArrow = await page.evaluate(
+    () => document.activeElement?.getAttribute("data-testid") || ""
+  );
+  assert.ok(
+    focusAfterArrow && focusAfterArrow !== focusBeforeArrow,
+    `ArrowDown moves focus inside Manage menu (${focusBeforeArrow} -> ${focusAfterArrow})`
+  );
+  assert.equal(
+    await page.evaluate(
+      () => document.activeElement?.closest('[data-testid="ach-manage-menu"]') !== null
+    ),
     true,
     "ArrowDown focus stays inside Manage menu"
   );
   assert.match(await text('[data-testid="ach-export-csv"]'), /Export CSV/);
-  assert.equal(await page.locator('[data-testid="ach-import-csv"]').count(), 1, "Import CSV is in Manage menu");
-  assert.equal(await page.locator('[data-testid="pnd-pane"]').count(), 1, "Manage menu keeps the detail pane open");
+  assert.equal(
+    await page.locator('[data-testid="ach-import-csv"]').count(),
+    1,
+    "Import CSV is in Manage menu"
+  );
+  assert.equal(
+    await page.locator('[data-testid="pnd-pane"]').count(),
+    1,
+    "Manage menu keeps the detail pane open"
+  );
   await page.keyboard.press("Escape");
-  await page.waitForFunction(() => !document.querySelector('[data-testid="ach-manage-menu"]'), null, { timeout: 4000 });
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="ach-manage-menu"]'),
+    null,
+    { timeout: 4000 }
+  );
   assert.equal(
     await page.evaluate(() => document.activeElement?.getAttribute("data-testid")),
     "ach-manage-btn",
@@ -859,140 +1706,331 @@ async function main() {
   );
 
   await page.locator('[data-testid="ach-manage-btn"]').click();
-  await page.waitForSelector('[data-testid="ach-manage-menu"]', { state: "visible", timeout: 4000 });
+  await page.waitForSelector('[data-testid="ach-manage-menu"]', {
+    state: "visible",
+    timeout: 4000,
+  });
   await page.evaluate(() => window.dispatchEvent(new Event("resize")));
-  await page.waitForFunction(() => !document.querySelector('[data-testid="ach-manage-menu"]'), null, { timeout: 4000 });
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="ach-manage-menu"]'),
+    null,
+    { timeout: 4000 }
+  );
 
   // Tab from inside Manage menu closes it and continues native Tab order from its trigger
   await page.locator('[data-testid="ach-manage-btn"]').click();
-  await page.waitForFunction(() => document.activeElement?.closest('[data-testid="ach-manage-menu"]'), null, { timeout: 4000 });
+  await page.waitForFunction(
+    () => document.activeElement?.closest('[data-testid="ach-manage-menu"]'),
+    null,
+    { timeout: 4000 }
+  );
   await page.keyboard.press("Tab");
-  await page.waitForFunction(() => !document.querySelector('[data-testid="ach-manage-menu"]'), null, { timeout: 4000 });
-  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-testid")), "ach-filter-all", "Tab from Manage menu lands on next control after trigger (not body top)");
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="ach-manage-menu"]'),
+    null,
+    { timeout: 4000 }
+  );
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.getAttribute("data-testid")),
+    "ach-filter-all",
+    "Tab from Manage menu lands on next control after trigger (not body top)"
+  );
 
-  const segRectX = () => page.evaluate(() => {
-    const el = document.querySelector('[data-testid="gd-ach-panel"] .ach-filter-ind');
-    if (!el) throw new Error("Missing segmented indicator (.ach-filter-ind)");
-    return el.getBoundingClientRect().x;
-  });
+  const segRectX = () =>
+    page.evaluate(() => {
+      const el = document.querySelector('[data-testid="gd-ach-panel"] .ach-filter-ind');
+      if (!el) throw new Error("Missing segmented indicator (.ach-filter-ind)");
+      return el.getBoundingClientRect().x;
+    });
   const segAllX = await segRectX();
   await page.locator('[data-testid="ach-filter-unlocked"]').click();
-  await page.waitForFunction(prevX => {
-    const el = document.querySelector('[data-testid="gd-ach-panel"] .ach-filter-ind');
-    return el ? Math.abs(el.getBoundingClientRect().x - prevX) > 4 : false;
-  }, segAllX, { timeout: 4000 });
+  await page.waitForFunction(
+    prevX => {
+      const el = document.querySelector('[data-testid="gd-ach-panel"] .ach-filter-ind');
+      return el ? Math.abs(el.getBoundingClientRect().x - prevX) > 4 : false;
+    },
+    segAllX,
+    { timeout: 4000 }
+  );
   await page.locator('[data-testid="ach-filter-all"]').click();
-  await page.waitForFunction(prevX => {
-    const el = document.querySelector('[data-testid="gd-ach-panel"] .ach-filter-ind');
-    return el ? Math.abs(el.getBoundingClientRect().x - prevX) <= 2 : false;
-  }, segAllX, { timeout: 4000 });
+  await page.waitForFunction(
+    prevX => {
+      const el = document.querySelector('[data-testid="gd-ach-panel"] .ach-filter-ind');
+      return el ? Math.abs(el.getBoundingClientRect().x - prevX) <= 2 : false;
+    },
+    segAllX,
+    { timeout: 4000 }
+  );
 
   await page.locator('[data-testid="ach-search"]').fill("zzz-nothing-matches");
-  await page.waitForSelector('[data-testid="ach-empty-filter"]', { state: "visible", timeout: 4000 });
+  await page.waitForSelector('[data-testid="ach-empty-filter"]', {
+    state: "visible",
+    timeout: 4000,
+  });
   await page.locator('[data-testid="ach-empty-reset"]').click();
-  await page.waitForFunction(() => document.querySelector('[data-testid="ach-search"]')?.value === "", null, { timeout: 4000 });
-  assert.equal(await page.locator('[data-testid="ach-filter-all"]').getAttribute("aria-pressed"), "true", "empty-state Clear filters resets status segment");
-  assert.ok((await page.locator('[data-testid="ach-row"]').count()) >= 2, "Clear filters restores rows");
+  await page.waitForFunction(
+    () => document.querySelector('[data-testid="ach-search"]')?.value === "",
+    null,
+    { timeout: 4000 }
+  );
+  assert.equal(
+    await page.locator('[data-testid="ach-filter-all"]').getAttribute("aria-pressed"),
+    "true",
+    "empty-state Clear filters resets status segment"
+  );
+  assert.ok(
+    (await page.locator('[data-testid="ach-row"]').count()) >= 2,
+    "Clear filters restores rows"
+  );
   await page.locator('[data-testid="ach-search"]').fill("E2E");
   await page.locator('[data-testid="ach-search-clear"]').click();
-  assert.equal(await page.inputValue('[data-testid="ach-search"]'), "", "search clear button empties query");
+  assert.equal(
+    await page.inputValue('[data-testid="ach-search"]'),
+    "",
+    "search clear button empties query"
+  );
   await pick("ach-sort", /^Custom order$/);
 
   await page.locator('[data-testid="ach-add"]').click();
-  await page.waitForSelector('[data-testid="ach-modal"]', { state: "visible", timeout: 4000 });
-  await page.waitForFunction(() => document.activeElement?.getAttribute("data-testid") === "achf-name", null, { timeout: 4000 });
-  assert.equal(await page.locator('[data-testid="achf-save"]').isDisabled(), true, "Add achievement disabled until Name is filled");
-  assert.match(await text('.ach-modal-foot-hint'), /Enter a name to save/);
+  await page.waitForSelector('[data-testid="ach-modal"]', {
+    state: "visible",
+    timeout: 4000,
+  });
+  await page.waitForFunction(
+    () => document.activeElement?.getAttribute("data-testid") === "achf-name",
+    null,
+    { timeout: 4000 }
+  );
+  assert.equal(
+    await page.locator('[data-testid="achf-save"]').isDisabled(),
+    true,
+    "Add achievement disabled until Name is filled"
+  );
+  assert.match(await text(".ach-modal-foot-hint"), /Enter a name to save/);
   await page.keyboard.press("Escape");
-  await page.waitForFunction(() => !document.querySelector('[data-testid="ach-modal"]'), null, { timeout: 4000 });
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="ach-modal"]'),
+    null,
+    { timeout: 4000 }
+  );
 
   // polish round 3: progress bar renders real height, locked rows show an explicit Mark unlocked action, Edit lives in row menu
-  const barH = await page.evaluate(() => Math.round(document.querySelector('.gda-summary .ach-bar-wide')?.getBoundingClientRect().height || 0));
+  const barH = await page.evaluate(() =>
+    Math.round(
+      document.querySelector(".gda-summary .ach-bar-wide")?.getBoundingClientRect()
+        .height || 0
+    )
+  );
   assert.ok(barH >= 6, `progress bar track has visible height (${barH}px)`);
-  assert.match(await text('[data-testid="ach-row"] .ach-toggle-btn'), /Mark unlocked/, "locked row shows labelled Mark unlocked button");
-  await page.locator('[data-testid="ach-row"] [data-testid="ach-menu-btn"]').first().click();
-  await page.waitForSelector('[data-testid="ach-menu"] [data-testid="ach-edit"]', { state: "visible", timeout: 4000 });
+  assert.match(
+    await text('[data-testid="ach-row"] .ach-toggle-btn'),
+    /Mark unlocked/,
+    "locked row shows labelled Mark unlocked button"
+  );
+  await page
+    .locator('[data-testid="ach-row"] [data-testid="ach-menu-btn"]')
+    .first()
+    .click();
+  await page.waitForSelector('[data-testid="ach-menu"] [data-testid="ach-edit"]', {
+    state: "visible",
+    timeout: 4000,
+  });
   await page.locator('[data-testid="ach-menu"] [data-testid="ach-edit"]').click();
-  await page.waitForSelector('[data-testid="ach-modal"]', { state: "visible", timeout: 4000 });
-  assert.match(await text('#ach-modal-title'), /Edit achievement/);
-  assert.ok((await page.inputValue('[data-testid="achf-name"]')).length > 0, "row menu Edit prefills the achievement name");
+  await page.waitForSelector('[data-testid="ach-modal"]', {
+    state: "visible",
+    timeout: 4000,
+  });
+  assert.match(await text("#ach-modal-title"), /Edit achievement/);
+  assert.ok(
+    (await page.inputValue('[data-testid="achf-name"]')).length > 0,
+    "row menu Edit prefills the achievement name"
+  );
   await page.keyboard.press("Escape");
-  await page.waitForFunction(() => !document.querySelector('[data-testid="ach-modal"]'), null, { timeout: 4000 });
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="ach-modal"]'),
+    null,
+    { timeout: 4000 }
+  );
 
-  await page.locator('[data-testid="ach-row"] [data-testid="ach-menu-btn"]').first().click();
-  await page.waitForSelector('[data-testid="ach-menu"]', { state: "visible", timeout: 4000 });
-  await page.waitForFunction(() => document.activeElement?.closest('[data-testid="ach-menu"]'), null, { timeout: 4000 });
-  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-testid")), "ach-edit", "opening row menu focuses its first menu item");
+  await page
+    .locator('[data-testid="ach-row"] [data-testid="ach-menu-btn"]')
+    .first()
+    .click();
+  await page.waitForSelector('[data-testid="ach-menu"]', {
+    state: "visible",
+    timeout: 4000,
+  });
+  await page.waitForFunction(
+    () => document.activeElement?.closest('[data-testid="ach-menu"]'),
+    null,
+    { timeout: 4000 }
+  );
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.getAttribute("data-testid")),
+    "ach-edit",
+    "opening row menu focuses its first menu item"
+  );
   await page.keyboard.press("ArrowDown");
   const rowArrowFocus = await page.evaluate(() => ({
     testid: document.activeElement?.getAttribute("data-testid") || "",
     inMenu: Boolean(document.activeElement?.closest('[data-testid="ach-menu"]')),
   }));
-  assert.ok(rowArrowFocus.inMenu && rowArrowFocus.testid !== "ach-edit", "ArrowDown moves focus to another item within row menu");
+  assert.ok(
+    rowArrowFocus.inMenu && rowArrowFocus.testid !== "ach-edit",
+    "ArrowDown moves focus to another item within row menu"
+  );
   await page.keyboard.press("Escape");
-  await page.waitForFunction(() => !document.querySelector('[data-testid="ach-menu"]'), null, { timeout: 4000 });
-  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-testid")), "ach-menu-btn", "Escape from row menu returns focus to its trigger");
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="ach-menu"]'),
+    null,
+    { timeout: 4000 }
+  );
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.getAttribute("data-testid")),
+    "ach-menu-btn",
+    "Escape from row menu returns focus to its trigger"
+  );
 
   // non-destructive row menu action never lets focus drop to <body> during async IPC
-  await page.locator('[data-testid="ach-row"] [data-testid="ach-menu-btn"]').first().click();
-  await page.waitForSelector('[data-testid="ach-menu"]', { state: "visible", timeout: 4000 });
+  await page
+    .locator('[data-testid="ach-row"] [data-testid="ach-menu-btn"]')
+    .first()
+    .click();
+  await page.waitForSelector('[data-testid="ach-menu"]', {
+    state: "visible",
+    timeout: 4000,
+  });
   await page.evaluate(() => {
     window.__focusSawBody = false;
     window.__focusWatchStop = false;
     const tick = () => {
-      if (!document.activeElement || document.activeElement === document.body) window.__focusSawBody = true;
+      if (!document.activeElement || document.activeElement === document.body)
+        window.__focusSawBody = true;
       if (!window.__focusWatchStop) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   });
-  const expectedFirstAfterMove = await page.evaluate(() => document.querySelectorAll('[data-testid="ach-row"]')[1]?.getAttribute("data-api-name") || "");
+  const expectedFirstAfterMove = await page.evaluate(
+    () =>
+      document
+        .querySelectorAll('[data-testid="ach-row"]')[1]
+        ?.getAttribute("data-api-name") || ""
+  );
   assert.ok(expectedFirstAfterMove, "fixture has at least two rows before Move down");
   await page.locator('[data-testid="ach-menu"] button', { hasText: "Move down" }).click();
-  await page.waitForFunction(expectedFirst => {
-    const first = document.querySelector('[data-testid="ach-row"]');
-    return !document.querySelector('.ach-menu') && Boolean(first && first.getAttribute("data-api-name") === expectedFirst);
-  }, expectedFirstAfterMove, { timeout: 6000 });
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
-    window.__focusWatchStop = true;
-    resolve();
-  }))));
-  assert.equal(await page.evaluate(() => window.__focusSawBody), false, "focus never drops to <body> during Move down action");
+  await page.waitForFunction(
+    expectedFirst => {
+      const first = document.querySelector('[data-testid="ach-row"]');
+      return (
+        !document.querySelector(".ach-menu") &&
+        Boolean(first && first.getAttribute("data-api-name") === expectedFirst)
+      );
+    },
+    expectedFirstAfterMove,
+    { timeout: 6000 }
+  );
+  await page.evaluate(
+    () =>
+      new Promise(resolve =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            window.__focusWatchStop = true;
+            resolve();
+          })
+        )
+      )
+  );
+  assert.equal(
+    await page.evaluate(() => window.__focusSawBody),
+    false,
+    "focus never drops to <body> during Move down action"
+  );
 
   // hiding a row unmounts it -> focus moves to the adjacent surviving row's More button
   const firstRowBeforeHide = (await text('[data-testid="ach-row-name"]')).trim();
-  await page.locator('[data-testid="ach-row"] [data-testid="ach-menu-btn"]').first().click();
-  await page.waitForSelector('[data-testid="ach-menu"]', { state: "visible", timeout: 4000 });
-  await page.locator('[data-testid="ach-menu"] button', { hasText: "Hide from list" }).click();
-  await page.waitForFunction(() => {
-    const a = document.activeElement;
-    return document.querySelectorAll('[data-testid="ach-row"]').length === 1 && a && a.getAttribute("data-testid") === "ach-menu-btn";
-  }, null, { timeout: 6000 });
-  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-testid")), "ach-menu-btn", "after Hide removes row, focus lands on surviving row's More button");
+  await page
+    .locator('[data-testid="ach-row"] [data-testid="ach-menu-btn"]')
+    .first()
+    .click();
+  await page.waitForSelector('[data-testid="ach-menu"]', {
+    state: "visible",
+    timeout: 4000,
+  });
+  await page
+    .locator('[data-testid="ach-menu"] button', { hasText: "Hide from list" })
+    .click();
+  await page.waitForFunction(
+    () => {
+      const a = document.activeElement;
+      return (
+        document.querySelectorAll('[data-testid="ach-row"]').length === 1 &&
+        a &&
+        a.getAttribute("data-testid") === "ach-menu-btn"
+      );
+    },
+    null,
+    { timeout: 6000 }
+  );
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.getAttribute("data-testid")),
+    "ach-menu-btn",
+    "after Hide removes row, focus lands on surviving row's More button"
+  );
 
   // restore fixture to its two visible rows so later assertions keep their expected counts
   await page.locator('[data-testid="ach-filter-filtered"]').click();
   await page.waitForSelector('[data-testid="ach-row"]', { state: "visible" });
-  await page.waitForFunction(n => document.querySelectorAll('[data-testid="ach-row"]').length === 2, null, { timeout: 4000 });
-  const hiddenRowLoc = page.locator('[data-testid="ach-row"]', { hasText: firstRowBeforeHide });
+  await page.waitForFunction(
+    n => document.querySelectorAll('[data-testid="ach-row"]').length === 2,
+    null,
+    { timeout: 4000 }
+  );
+  const hiddenRowLoc = page.locator('[data-testid="ach-row"]', {
+    hasText: firstRowBeforeHide,
+  });
   await hiddenRowLoc.locator('[data-testid="ach-menu-btn"]').click();
-  await page.waitForSelector('[data-testid="ach-menu"]', { state: "visible", timeout: 4000 });
-  await page.locator('[data-testid="ach-menu"] button', { hasText: "Show in list" }).click();
-  await page.waitForFunction(() => document.querySelectorAll('[data-testid="ach-row"]').length === 2, null, { timeout: 4000 });
+  await page.waitForSelector('[data-testid="ach-menu"]', {
+    state: "visible",
+    timeout: 4000,
+  });
+  await page
+    .locator('[data-testid="ach-menu"] button', { hasText: "Show in list" })
+    .click();
+  await page.waitForFunction(
+    () => document.querySelectorAll('[data-testid="ach-row"]').length === 2,
+    null,
+    { timeout: 4000 }
+  );
   if (await page.locator('[data-testid="ach-filter-reset"]').count()) {
     await page.locator('[data-testid="ach-filter-reset"]').click();
-    await page.waitForFunction(() => document.querySelectorAll('[data-testid="ach-row"]').length === 2, null, { timeout: 4000 });
+    await page.waitForFunction(
+      () => document.querySelectorAll('[data-testid="ach-row"]').length === 2,
+      null,
+      { timeout: 4000 }
+    );
   }
 
   // reviews tab
   await page.locator('[data-testid="pnd-tab-reviews"]').click();
   await page.waitForSelector('[data-testid="pnd-review-summary"]', { timeout: 8000 });
-  assert.match(await text('[data-testid="pnd-review-summary"]'), /Overwhelmingly Positive/);
+  assert.match(
+    await text('[data-testid="pnd-review-summary"]'),
+    /Overwhelmingly Positive/
+  );
   assert.match(await text('[data-testid="pnd-review-card"]'), /great game/);
-  assert.equal(await page.locator('[data-testid="pnd-review-filter-all"]').count(), 1, "review filter pills render");
+  assert.equal(
+    await page.locator('[data-testid="pnd-review-filter-all"]').count(),
+    1,
+    "review filter pills render"
+  );
 
   // long reviews clamp behind a Read more toggle (measured against the 6-line clamp)
   await page.waitForSelector('[data-testid="pnd-review-expand"]', { timeout: 5000 });
-  assert.equal(await page.locator('[data-testid="pnd-review-expand"]').count(), 1, "only the overflowing review gets a toggle");
+  assert.equal(
+    await page.locator('[data-testid="pnd-review-expand"]').count(),
+    1,
+    "only the overflowing review gets a toggle"
+  );
   const expand = page.locator('[data-testid="pnd-review-expand"]').first();
   assert.equal(await expand.getAttribute("aria-expanded"), "false");
   assert.match(await expand.textContent(), /Read more/);
@@ -1013,25 +2051,47 @@ async function main() {
   // activity tab: stat sub-lines, recorded/imported split, period chart and day-grouped sessions
   await page.locator('[data-testid="pnd-tab-activity"]').click();
   await page.waitForSelector('[data-testid="pnd-activity"]', { timeout: 8000 });
-  assert.match(await text('[data-testid="gd-stat-total"]'), /2h 10m/, "total play time stays the imported + recorded sum");
-  assert.match(await text('[data-testid="gd-stat-sessions"]'), /^2$/, "session count is the recorded session count");
-  assert.match(await text('[data-testid="pnd-activity-imported"]'), /recorded .* imported/, "coverage separates recorded from imported time");
-  await page.waitForSelector('[data-testid="pnd-chart"] .gd-chart-col', { timeout: 6000 });
+  assert.match(
+    await text('[data-testid="gd-stat-total"]'),
+    /2h 10m/,
+    "total play time stays the imported + recorded sum"
+  );
+  assert.match(
+    await text('[data-testid="gd-stat-sessions"]'),
+    /^2$/,
+    "session count is the recorded session count"
+  );
+  assert.match(
+    await text('[data-testid="pnd-activity-imported"]'),
+    /recorded .* imported/,
+    "coverage separates recorded from imported time"
+  );
+  await page.waitForSelector('[data-testid="pnd-chart"] .gd-chart-col', {
+    timeout: 6000,
+  });
   assert.equal(
     await page.locator('[data-testid="pnd-chart"] .gd-chart-col').count(),
     7,
     "the chart opens on the 7-day window that actually holds the sessions"
   );
   const zeroBars = await page.evaluate(() =>
-    [...document.querySelectorAll('[data-testid="pnd-chart"] .gd-chart-col.is-zero .gd-chart-bar')].map(
-      el => el.getBoundingClientRect().height
-    )
+    [
+      ...document.querySelectorAll(
+        '[data-testid="pnd-chart"] .gd-chart-col.is-zero .gd-chart-bar'
+      ),
+    ].map(el => el.getBoundingClientRect().height)
   );
   assert.ok(zeroBars.length >= 1, "the 7-day window pads days without play");
-  assert.equal(zeroBars.every(height => height < 1), true, "days without play draw no bar");
+  assert.equal(
+    zeroBars.every(height => height < 1),
+    true,
+    "days without play draw no bar"
+  );
   // hovering a day bar names the day plus playtime and session count in the shared tooltip
   // (the tooltip hides on scroll, so bring the bar into view and let the scroll settle first)
-  const playedCol = page.locator('[data-testid="pnd-chart"] .gd-chart-col:not(.is-zero)').first();
+  const playedCol = page
+    .locator('[data-testid="pnd-chart"] .gd-chart-col:not(.is-zero)')
+    .first();
   await playedCol.scrollIntoViewIfNeeded();
   await page.waitForTimeout(300);
   await playedCol.hover();
@@ -1042,19 +2102,41 @@ async function main() {
     "activity chart tooltip shows playtime and the session count"
   );
   await page.mouse.move(4, 4);
-  await page.waitForFunction(() => !document.querySelector('[data-testid="chart-tip"]'), null, { timeout: 4000 });
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="chart-tip"]'),
+    null,
+    { timeout: 4000 }
+  );
   await page.locator('[data-testid="gd-chart-period-all"]').click();
-  await page.waitForFunction(() => document.querySelectorAll('[data-testid="pnd-chart"] .gd-chart-col').length === 2, null, {
-    timeout: 4000,
-  });
+  await page.waitForFunction(
+    () =>
+      document.querySelectorAll('[data-testid="pnd-chart"] .gd-chart-col').length === 2,
+    null,
+    {
+      timeout: 4000,
+    }
+  );
   assert.match(await text('[data-testid="gd-chart-summary"]'), /played/);
-  assert.equal(await page.locator('[data-testid="gd-session-row"]').count(), 2, "both recorded sessions are listed");
-  assert.equal(await page.locator(".gd-sess-group").count(), 2, "sessions group under their local day");
+  assert.equal(
+    await page.locator('[data-testid="gd-session-row"]').count(),
+    2,
+    "both recorded sessions are listed"
+  );
+  assert.equal(
+    await page.locator(".gd-sess-group").count(),
+    2,
+    "sessions group under their local day"
+  );
 
   // trainers tab (mocked FLiNG endpoint)
   await page.locator('[data-testid="pnd-tab-trainers"]').click();
-  await page.waitForSelector('[data-testid="gd-trainer"], .gd-trainer', { timeout: 10000 });
-  assert.match(await text(".gd-trainer, [data-testid='gd-trainer']"), /Hollow Knight Trainer/);
+  await page.waitForSelector('[data-testid="gd-trainer"], .gd-trainer', {
+    timeout: 10000,
+  });
+  assert.match(
+    await text(".gd-trainer, [data-testid='gd-trainer']"),
+    /Hollow Knight Trainer/
+  );
 
   // More menu is portalled above the hero stats: items must be hit-testable, not covered
   await page.locator('[data-testid="pnd-more"]').click();
@@ -1064,21 +2146,42 @@ async function main() {
     const item = menu.querySelector("button");
     const r = item.getBoundingClientRect();
     const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    return { inside: menu.contains(hit), viewport: innerHeight, top: Math.round(r.top), bottom: Math.round(r.bottom) };
+    return {
+      inside: menu.contains(hit),
+      viewport: innerHeight,
+      top: Math.round(r.top),
+      bottom: Math.round(r.bottom),
+    };
   });
-  assert.equal(menuHit.inside, true, `menu item must be on top (${JSON.stringify(menuHit)})`);
+  assert.equal(
+    menuHit.inside,
+    true,
+    `menu item must be on top (${JSON.stringify(menuHit)})`
+  );
   await page.keyboard.press("Escape");
-  await page.waitForFunction(() => !document.querySelector('[data-testid="pnd-menu"]'), null, { timeout: 3000 });
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="pnd-menu"]'),
+    null,
+    { timeout: 3000 }
+  );
 
   // Edit game → Search metadata: IGN search, pick the match, replace the entry's metadata
   await page.locator('[data-testid="pnd-more"]').click();
   await page.waitForSelector('[data-testid="pnd-menu"]', { timeout: 5000 });
   await page.locator('[data-testid="pnd-menu-edit"]').click();
   await page.waitForSelector('[data-testid="game-form"]', { timeout: 5000 });
-  assert.equal(await page.locator('[data-testid="gf-save"]').isDisabled(), true, "Save stays disabled until an edit is made");
+  assert.equal(
+    await page.locator('[data-testid="gf-save"]').isDisabled(),
+    true,
+    "Save stays disabled until an edit is made"
+  );
   await page.locator('[data-testid="gf-tab-launch"]').click();
   await page.waitForSelector('[data-testid="gf-data-choices"]', { timeout: 8000 });
-  assert.match(await text('[data-testid="gf-data-choices"]'), /Hollow Knight/, "other-launcher prefix detected in the picker");
+  assert.match(
+    await text('[data-testid="gf-data-choices"]'),
+    /Hollow Knight/,
+    "other-launcher prefix detected in the picker"
+  );
   await page.waitForSelector('[data-testid="gf-data-own"]', { timeout: 8000 });
   await page.locator('[data-testid="gf-tab-basics"]').click();
   await page.locator('[data-testid="gf-meta-open"]').click();
@@ -1086,33 +2189,98 @@ async function main() {
   assert.match(await text('[data-testid="meta-match-result"]'), /Brawlhalla/);
   await page.locator('[data-testid="meta-match-result"]').first().click();
   await page.waitForSelector('[data-testid="meta-review"]', { timeout: 15000 });
-  assert.match(await text('[data-testid="meta-review-count"]'), /changes? differ from the fetched metadata/);
-  assert.equal(await page.locator('[data-testid="meta-review-name"]').isChecked(), true, "auto fields are ticked");
-  assert.equal(await page.locator('[data-testid="meta-review-artwork"]').count(), 1, "manual artwork gets a review row");
-  assert.equal(await page.locator('[data-testid="meta-review-artwork"]').isChecked(), false, "manifest artwork starts unticked");
-  assert.match(await text('[data-testid="meta-review-row-artwork"]'), /Custom cover, Custom background/);
+  assert.match(
+    await text('[data-testid="meta-review-count"]'),
+    /changes? differ from the fetched metadata/
+  );
+  assert.equal(
+    await page.locator('[data-testid="meta-review-name"]').isChecked(),
+    true,
+    "auto fields are ticked"
+  );
+  assert.equal(
+    await page.locator('[data-testid="meta-review-artwork"]').count(),
+    1,
+    "manual artwork gets a review row"
+  );
+  assert.equal(
+    await page.locator('[data-testid="meta-review-artwork"]').isChecked(),
+    false,
+    "manifest artwork starts unticked"
+  );
+  assert.match(
+    await text('[data-testid="meta-review-row-artwork"]'),
+    /Custom cover, Custom background/
+  );
   // Clicking the row label (not just the checkbox) must toggle it without closing the detail pane.
-  const artLabel = page.locator('[data-testid="meta-review-row-artwork"]').getByText("Artwork", { exact: true });
+  const artLabel = page
+    .locator('[data-testid="meta-review-row-artwork"]')
+    .getByText("Artwork", { exact: true });
   await artLabel.click();
-  assert.equal(await page.locator('[data-testid="meta-review-artwork"]').isChecked(), true, "artwork label toggles the checkbox");
-  assert.equal(await page.locator('[data-testid="pnd-pane"]').count(), 1, "portal label click keeps the detail pane open");
-  assert.equal(await page.locator('[data-testid="game-form"]').count(), 1, "portal label click keeps the edit dialog open");
+  assert.equal(
+    await page.locator('[data-testid="meta-review-artwork"]').isChecked(),
+    true,
+    "artwork label toggles the checkbox"
+  );
+  assert.equal(
+    await page.locator('[data-testid="pnd-pane"]').count(),
+    1,
+    "portal label click keeps the detail pane open"
+  );
+  assert.equal(
+    await page.locator('[data-testid="game-form"]').count(),
+    1,
+    "portal label click keeps the edit dialog open"
+  );
   await artLabel.click();
-  assert.equal(await page.locator('[data-testid="meta-review-artwork"]').isChecked(), false, "artwork label untoggles");
+  assert.equal(
+    await page.locator('[data-testid="meta-review-artwork"]').isChecked(),
+    false,
+    "artwork label untoggles"
+  );
   await page.locator('[data-testid="meta-review-apply"]').click();
   await page.waitForSelector('[data-testid="gf-meta-note"]', { timeout: 15000 });
   const note = await text('[data-testid="gf-meta-note"]');
   assert.match(note, /Replaced \d+ fields? from Brawlhalla/);
-  assert.match(note, /Press Save changes to apply/, "note says the form still needs saving");
-  assert.equal(await page.locator('[data-testid="gf-save"]').isDisabled(), false, "metadata edits enable Save even with another launcher's data detected");
-  assert.equal(await page.inputValue('[data-testid="gf-name"]'), "Brawlhalla", "picked name replaces the old one");
-  assert.match(await page.inputValue('[data-testid="gf-links"]'), /store\.steampowered\.com\/app\/291550/);
-  assert.match(await page.inputValue('[data-testid="gf-links"]'), /ign\.com\/games\/brawlhalla/, "IGN link added");
-  assert.match(await page.inputValue('[data-testid="gf-release"]'), /^\d{4}-\d{2}-\d{2}$/, "release date normalized from metadata");
+  assert.match(
+    note,
+    /Press Save changes to apply/,
+    "note says the form still needs saving"
+  );
+  assert.equal(
+    await page.locator('[data-testid="gf-save"]').isDisabled(),
+    false,
+    "metadata edits enable Save even with another launcher's data detected"
+  );
+  assert.equal(
+    await page.inputValue('[data-testid="gf-name"]'),
+    "Brawlhalla",
+    "picked name replaces the old one"
+  );
+  assert.match(
+    await page.inputValue('[data-testid="gf-links"]'),
+    /store\.steampowered\.com\/app\/291550/
+  );
+  assert.match(
+    await page.inputValue('[data-testid="gf-links"]'),
+    /ign\.com\/games\/brawlhalla/,
+    "IGN link added"
+  );
+  assert.match(
+    await page.inputValue('[data-testid="gf-release"]'),
+    /^\d{4}-\d{2}-\d{2}$/,
+    "release date normalized from metadata"
+  );
   const pickedPublisher = await page.inputValue('[data-testid="gf-publisher"]');
-  assert.ok(pickedPublisher && pickedPublisher !== "Team Cherry", "publisher replaced from metadata");
+  assert.ok(
+    pickedPublisher && pickedPublisher !== "Team Cherry",
+    "publisher replaced from metadata"
+  );
   const pickedDeveloper = await page.inputValue('[data-testid="gf-developer"]');
-  assert.ok(pickedDeveloper && pickedDeveloper !== "Team Cherry", "developer replaced from metadata");
+  assert.ok(
+    pickedDeveloper && pickedDeveloper !== "Team Cherry",
+    "developer replaced from metadata"
+  );
   assert.match(
     await page.inputValue('[data-testid="gf-version"]'),
     /^(?:Build \d+|v?\d+\.\d+)/,
@@ -1124,33 +2292,82 @@ async function main() {
     "Steam tags filled from how-to-play"
   );
   await page.locator('[data-testid="gf-save"]').click();
-  await page.waitForFunction(() => !document.querySelector('[data-testid="game-form"]'), null, { timeout: 8000 });
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="game-form"]'),
+    null,
+    { timeout: 8000 }
+  );
   const savedGame = await page.evaluate(id => window.electron.msp.library.get(id), hk.id);
   const savedLinks = savedGame.links.map(l => l.url);
-  assert.ok(savedLinks.some(url => url.includes("/app/291550")), "Steam link persisted on the game");
+  assert.ok(
+    savedLinks.some(url => url.includes("/app/291550")),
+    "Steam link persisted on the game"
+  );
   assert.equal(savedGame.name, "Brawlhalla", "picked name persisted");
-  assert.equal(savedGame.developer && savedGame.developer.name, "Blue Mammoth Games", "picked developer persisted");
-  assert.equal(savedGame.publisher && savedGame.publisher.name, "Ubisoft", "picked publisher persisted");
-  assert.ok(savedGame.genres.map(g => g.name).includes("Fighting"), "picked genres persisted");
-  assert.ok(savedGame.tags.map(t => t.name).includes("2D Fighter"), "picked tags persisted");
-  assert.match(savedGame.description, /eternal battle arena/, "picked description persisted");
-  assert.equal(savedGame.manual && savedGame.manual.fields && savedGame.manual.fields.description, undefined, "metadata-replaced fields return to automatic");
-  assert.equal(savedGame.launchConfig.prefix, "", "own prefix stays empty-string after save");
-  assert.equal(savedGame.launchConfig.prefixSource, "", "own prefix keeps no source after save");
+  assert.equal(
+    savedGame.developer && savedGame.developer.name,
+    "Blue Mammoth Games",
+    "picked developer persisted"
+  );
+  assert.equal(
+    savedGame.publisher && savedGame.publisher.name,
+    "Ubisoft",
+    "picked publisher persisted"
+  );
+  assert.ok(
+    savedGame.genres.map(g => g.name).includes("Fighting"),
+    "picked genres persisted"
+  );
+  assert.ok(
+    savedGame.tags.map(t => t.name).includes("2D Fighter"),
+    "picked tags persisted"
+  );
+  assert.match(
+    savedGame.description,
+    /eternal battle arena/,
+    "picked description persisted"
+  );
+  assert.equal(
+    savedGame.manual && savedGame.manual.fields && savedGame.manual.fields.description,
+    undefined,
+    "metadata-replaced fields return to automatic"
+  );
+  assert.equal(
+    savedGame.launchConfig.prefix,
+    "",
+    "own prefix stays empty-string after save"
+  );
+  assert.equal(
+    savedGame.launchConfig.prefixSource,
+    "",
+    "own prefix keeps no source after save"
+  );
 
   // Achievements tab: the game now links 291550, so the store search shows as "Change Steam match"
   await page.locator('[data-testid="pnd-tab-achievements"]').click();
   await page.waitForSelector('[data-testid="ach-manage-btn"]', { timeout: 8000 });
   await page.locator('[data-testid="ach-manage-btn"]').click();
-  await page.waitForSelector('[data-testid="ach-change-steam"]', { state: "visible", timeout: 8000 });
+  await page.waitForSelector('[data-testid="ach-change-steam"]', {
+    state: "visible",
+    timeout: 8000,
+  });
   assert.match(await text('[data-testid="ach-change-steam"]'), /Change Steam match/);
   await page.keyboard.press("Escape");
 
   // narrow window: the focused detail pane must fill the single-column split
   // (regression: with .pnl-left display:none, grid auto-flow dropped .pnd into the 0fr column)
-  assert.equal(await page.locator(".pnl-page.focused").count(), 1, "still in focus mode before the narrow check");
+  assert.equal(
+    await page.locator(".pnl-page.focused").count(),
+    1,
+    "still in focus mode before the narrow check"
+  );
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 704, height: 771, deviceScaleFactor: 1, mobile: false });
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 704,
+    height: 771,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
   await page.waitForTimeout(450);
   const narrow = await page.evaluate(() => {
     const split = document.querySelector(".pnl-split");
@@ -1160,42 +2377,90 @@ async function main() {
       pane: Math.round(pane.getBoundingClientRect().width),
     };
   });
-  assert.ok(narrow.pane >= narrow.split - 1, `narrow window: detail pane fills the split (${narrow.pane}px of ${narrow.split}px)`);
+  assert.ok(
+    narrow.pane >= narrow.split - 1,
+    `narrow window: detail pane fills the split (${narrow.pane}px of ${narrow.split}px)`
+  );
   await cdp.send("Emulation.clearDeviceMetricsOverride");
   await page.waitForTimeout(300);
 
   // back closes the detail and returns to the search results grid (hub collections, no split view)
   await page.locator('[data-testid="pnd-back"]').click();
-  await page.waitForFunction(() => !document.querySelector(".pnl-page.focused"), null, { timeout: 8000 });
+  await page.waitForFunction(() => !document.querySelector(".pnl-page.focused"), null, {
+    timeout: 8000,
+  });
   await page.waitForSelector('[data-testid="hub-search"]', { timeout: 8000 });
-  assert.equal(await page.locator('[data-testid="pnd-pane"]').count(), 0, "detail closes on back");
-  assert.ok((await page.locator(".hub-tile").count()) >= 1, "search results grid returns");
-  assert.equal(await page.locator('[data-testid="pnl-search"]').inputValue(), "Hollow Knight", "search query kept");
+  assert.equal(
+    await page.locator('[data-testid="pnd-pane"]').count(),
+    0,
+    "detail closes on back"
+  );
+  assert.ok(
+    (await page.locator(".hub-tile").count()) >= 1,
+    "search results grid returns"
+  );
+  assert.equal(
+    await page.locator('[data-testid="pnl-search"]').inputValue(),
+    "Hollow Knight",
+    "search query kept"
+  );
   // a tile with no playtime and no status still explains itself instead of leaving the row blank
   const silkTile = page.locator(`[data-testid="pnl-tile-${silksong.id}"]`);
   await silkTile.waitFor({ timeout: 8000 });
-  assert.equal((await silkTile.locator(".hub-tile-status").count()), 0, "no status → no status chip");
+  assert.equal(
+    await silkTile.locator(".hub-tile-status").count(),
+    0,
+    "no status → no status chip"
+  );
   // tiles use content-visibility:auto (offscreen skipped nodes return "" from innerText) -> read textContent
-  assert.equal((await silkTile.locator(".hub-tile-played").textContent()).trim(), "No playtime recorded");
-  assert.ok(await silkTile.locator(".hub-tile-played.is-empty").count(), "empty playtime uses the muted state");
+  assert.equal(
+    (await silkTile.locator(".hub-tile-played").textContent()).trim(),
+    "No playtime recorded"
+  );
+  assert.ok(
+    await silkTile.locator(".hub-tile-played.is-empty").count(),
+    "empty playtime uses the muted state"
+  );
   // tile caption: name, genre, then the meta row (status set earlier + play time from the fixture).
   // The metadata-review step renamed this entry to "Brawlhalla", so search for it again to surface
   // the windowed tile.
   await page.fill('[data-testid="pnl-search"]', "Brawlhalla");
   await page.waitForTimeout(600);
-  await page.evaluate(() => { const scroller = document.querySelector(".hub-scroll"); if (scroller) scroller.scrollTop = 0; });
+  await page.evaluate(() => {
+    const scroller = document.querySelector(".hub-scroll");
+    if (scroller) scroller.scrollTop = 0;
+  });
   await page.waitForSelector(`[data-testid="pnl-tile-${hk.id}"]`, { timeout: 8000 });
   const hkTile = page.locator(`[data-testid="pnl-tile-${hk.id}"]`);
-  assert.equal((await hkTile.locator(".hub-tile-name").textContent()).trim(), "Brawlhalla");
-  assert.equal((await hkTile.locator(".hub-tile-sub").textContent()).trim(), "Single Player");
-  assert.equal((await hkTile.locator(".hub-tile-status").textContent()).trim(), "On Hold", "tile shows the set status");
-  assert.equal((await hkTile.locator(".hub-tile-status .gd-statusdot").getAttribute("data-status")), "On Hold");
-  assert.match((await hkTile.locator(".hub-tile-played").textContent()).trim(), /^2h 10m$/, "tile shows play time");
+  assert.equal(
+    (await hkTile.locator(".hub-tile-name").textContent()).trim(),
+    "Brawlhalla"
+  );
+  assert.equal(
+    (await hkTile.locator(".hub-tile-sub").textContent()).trim(),
+    "Single Player"
+  );
+  assert.equal(
+    (await hkTile.locator(".hub-tile-status").textContent()).trim(),
+    "On Hold",
+    "tile shows the set status"
+  );
+  assert.equal(
+    await hkTile.locator(".hub-tile-status .gd-statusdot").getAttribute("data-status"),
+    "On Hold"
+  );
+  assert.match(
+    (await hkTile.locator(".hub-tile-played").textContent()).trim(),
+    /^2h 10m$/,
+    "tile shows play time"
+  );
   await page.fill('[data-testid="pnl-search"]', "Hollow Knight");
   await page.waitForTimeout(400);
 
   // a bare entry (no description, media, links or install folder) renders no empty sections
-  const emptyId = await page.evaluate(async () => (await window.electron.msp.library.create({ name: "Empty Entry" })).id);
+  const emptyId = await page.evaluate(
+    async () => (await window.electron.msp.library.create({ name: "Empty Entry" })).id
+  );
   await page.reload();
   await page.waitForSelector(".topbar nav", { timeout: 30000 });
   await page.waitForSelector('[data-testid="hub-hero"]', { timeout: 30000 });
@@ -1207,7 +2472,10 @@ async function main() {
   // The bridge object is frozen (window.electron.msp.updates cannot be wrapped), so the renderer's
   // own status call cannot be observed directly: assert the payload's contract, then give the
   // local IPC time to answer before checking the rendered DOM.
-  const bareStatus = await page.evaluate(id => window.electron.msp.updates.status(id), emptyId);
+  const bareStatus = await page.evaluate(
+    id => window.electron.msp.updates.status(id),
+    emptyId
+  );
   assert.equal(bareStatus.installed, false, "a bare entry reports no installed state");
   await page.waitForTimeout(900);
   const bareBlocks = await page.evaluate(() => ({
@@ -1222,9 +2490,13 @@ async function main() {
   );
 
   assert.deepEqual(errors, [], `console/page errors:\n${errors.join("\n")}`);
-  console.log("detail smoke: PASS — hero + stats + tabs, media viewer, HLTB, compare versions, ProtonDB/Deck, technical cards, achievements/reviews/activity/trainers tabs, back to search results");
+  console.log(
+    "detail smoke: PASS — hero + stats + tabs, media viewer, HLTB, compare versions, ProtonDB/Deck, technical cards, achievements/reviews/activity/trainers tabs, back to search results"
+  );
   try {
-    await app.evaluate(({ app: electronApp }) => setTimeout(() => electronApp.quit(), 30));
+    await app.evaluate(({ app: electronApp }) =>
+      setTimeout(() => electronApp.quit(), 30)
+    );
   } catch {}
   server.close();
   server.closeAllConnections?.();

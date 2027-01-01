@@ -1575,8 +1575,8 @@ export function LibraryDetailPage() {
           <div className="detail-section ach-tab-surface" data-testid="detail-achievements">
             <h2 className="detail-heading">Achievements</h2>
             <GameUpdates gameId={game.id} />
-            <GoldBergCard gameId={game.id} />
             <GameAchievements gameId={game.id} />
+            <GoldBergCard gameId={game.id} />
           </div>
 
           {steamAppidFromLinks(game.links) && (

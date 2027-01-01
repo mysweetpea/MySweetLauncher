@@ -1,7 +1,7 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { ArrowDown, ArrowUp, Bell, Check, ChevronDown, Download, ExternalLink, Eye, EyeOff, Image as ImageIcon, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Trash2, Trophy, Upload, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Bell, Check, ChevronDown, Download, ExternalLink, Eye, EyeOff, Gamepad2, Image as ImageIcon, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Trash2, Trophy, Upload, X } from "lucide-react";
 import Select from "./Select.jsx";
 import SteamMatchDialog from "./SteamMatch.jsx";
 import { GameIcon } from "./GameIcon.jsx";
@@ -195,6 +195,7 @@ export function AchievementsPage() {
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [gallery, setGallery] = useState({ loading: false, items: [] });
   const [galleryPreview, setGalleryPreview] = useState(null);
+  const [galleryBad, setGalleryBad] = useState({});
 
   const lastLoadRef = useRef("");
   const loadErrRef = useRef("");
@@ -315,6 +316,7 @@ export function AchievementsPage() {
 
   const openGallery = async () => {
     setGalleryOpen(true);
+    setGalleryBad({});
     setGalleryPreview(null);
     setGallery({ loading: true, items: [] });
     try {
@@ -396,8 +398,7 @@ export function AchievementsPage() {
       <div className="ach-head">
         <h1 className="page-title">Achievements</h1>
         <p className="page-lede">
-          Local achievement tracking for DRM-free games and everything imported from Playnite: rarity, trophies, progress and
-          points. Steam info is fetched on request, no API key needed.
+          Local tracking and Playnite imports in one place, with Steam achievement info fetched on request and no API key needed.
         </p>
       </div>
 
@@ -441,6 +442,7 @@ export function AchievementsPage() {
                   {thousands(summary.unlocked)}
                 </strong>
                 {summary.total > 0 && <span className="ach-hero-of">of {thousands(summary.total)} tracked</span>}
+                {summary.total > 0 && <span className="ach-hero-pct-big">{trackedPct.toFixed(1)}%</span>}
               </div>
               <div
                 className="ach-hero-bar"
@@ -586,8 +588,9 @@ export function AchievementsPage() {
                             <strong title={item.name}>{item.name}</strong>
                             {showRarityBadge ? <span className="ach-recent-tone" data-tone={rarity.tone}>{rarity.label}</span> : null}
                           </span>
-                          <span className="muted-text" title={`${item.gameName} · ${formatDate(item.unlockedAt)}`}>
-                            {item.gameName} · {formatDate(item.unlockedAt)}
+                          <span className="muted-text ach-recent-meta" title={`${item.gameName} · ${formatDate(item.unlockedAt)}`}>
+                            <span className="ach-recent-game">{item.gameName}</span>
+                            <span className="ach-recent-date">{formatDate(item.unlockedAt)}</span>
                           </span>
                         </span>
                       </Link>
@@ -730,7 +733,7 @@ export function AchievementsPage() {
 
       {notifyOpen && createPortal(
         <div
-          className="modal-backdrop"
+          className="modal-backdrop ach-notify-backdrop"
           onMouseDown={event => {
             if (event.target === event.currentTarget) setNotifyOpen(false);
           }}
@@ -739,10 +742,11 @@ export function AchievementsPage() {
             <header className="modal-head">
               <h2 id="ach-notify-title">Achievement notifications</h2>
               <button type="button" className="icon-btn" aria-label="Close" onClick={() => setNotifyOpen(false)}>
-                ×
+                <X size={16} aria-hidden="true" />
               </button>
             </header>
             <div className="ach-form-body">
+              <h3 className="ach-nm-sec">Alerts</h3>
               <div className="ach-form-flags">
                 <button type="button" role="switch" aria-checked={notifyForm.sound} className={"ach-flag" + (notifyForm.sound ? " on" : "")} data-testid="ach-set-sound" onClick={() => setNotifyForm(v => ({ ...v, sound: !v.sound }))}>
                   <span className="ach-flag-dot" aria-hidden="true" /> Chime on unlock
@@ -757,6 +761,7 @@ export function AchievementsPage() {
                   <span className="ach-flag-dot" aria-hidden="true" /> Mark completed in library
                 </button>
               </div>
+              <h3 className="ach-nm-sec">Toast timing and position</h3>
               <div className="ach-form-trio">
                 <label className="field">
                   <span>Duration (seconds)</span>
@@ -771,26 +776,39 @@ export function AchievementsPage() {
                   <input type="number" min="0" max="15" step="0.5" data-testid="ach-set-shot-delay" value={notifyForm.shotDelaySec} onChange={event => setNotifyForm(v => ({ ...v, shotDelaySec: Math.max(0, Math.min(15, Number(event.target.value) || 0)) }))} />
                 </label>
               </div>
-              <label className="field field-wide">
-                <span>Volume — {Math.round((Number(notifyForm.volume) || 0) * 100)}%</span>
-                <input type="range" min="0" max="1" step="0.05" data-testid="ach-set-volume" value={notifyForm.volume} onChange={event => setNotifyForm(v => ({ ...v, volume: Number(event.target.value) }))} />
-              </label>
-              <label className="field">
-                <span>Position</span>
-                <Select data-testid="ach-set-corner" value={notifyForm.corner} onChange={event => setNotifyForm(v => ({ ...v, corner: event.target.value }))}>
-                  <option value="bottom-right">Bottom right</option>
-                  <option value="bottom-left">Bottom left</option>
-                  <option value="bottom-center">Bottom center</option>
-                  <option value="top-right">Top right</option>
-                  <option value="top-left">Top left</option>
-                </Select>
-              </label>
+              <div className="ach-nm-bottom">
+                <label className="field field-wide">
+                  <span className="ach-vol-head">
+                    <span>Volume</span>
+                    <b>{Math.round((Number(notifyForm.volume) || 0) * 100)}%</b>
+                  </span>
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    data-testid="ach-set-volume"
+                    value={notifyForm.volume}
+                    onChange={event => setNotifyForm(v => ({ ...v, volume: Number(event.target.value) }))}
+                  />
+                </label>
+                <label className="field">
+                  <span>Position</span>
+                  <Select data-testid="ach-set-corner" value={notifyForm.corner} onChange={event => setNotifyForm(v => ({ ...v, corner: event.target.value }))}>
+                    <option value="bottom-right">Bottom right</option>
+                    <option value="bottom-left">Bottom left</option>
+                    <option value="bottom-center">Bottom center</option>
+                    <option value="top-right">Top right</option>
+                    <option value="top-left">Top left</option>
+                  </Select>
+                </label>
+              </div>
             </div>
             <footer className="modal-foot">
               <button type="button" className="btn" data-testid="ach-test-toast" onClick={testToast}>
                 Test toast
               </button>
-              <span style={{ flex: 1 }} />
+              <span className="ach-foot-spacer" />
               <button type="button" className="btn" onClick={() => setNotifyOpen(false)}>
                 Cancel
               </button>
@@ -805,7 +823,7 @@ export function AchievementsPage() {
 
       {galleryOpen && createPortal(
         <div
-          className="modal-backdrop"
+          className="modal-backdrop ach-gallery-backdrop"
           onMouseDown={event => {
             if (event.target === event.currentTarget) {
               setGalleryOpen(false);
@@ -817,7 +835,7 @@ export function AchievementsPage() {
             <header className="modal-head">
               <h2 id="ach-gallery-title">Unlock screenshots</h2>
               <button type="button" className="icon-btn" aria-label="Close" onClick={() => { setGalleryOpen(false); setGalleryPreview(null); }}>
-                ×
+                <X size={16} aria-hidden="true" />
               </button>
             </header>
             <div className="ach-gallery-body">
@@ -826,21 +844,37 @@ export function AchievementsPage() {
                 <p className="muted-text">No unlock screenshots yet. Turn on Unlock screenshots and unlock an achievement while playing.</p>
               )}
               <div className="ach-gallery-grid">
-                {gallery.items.map(item => (
-                  <button
-                    type="button"
-                    className="ach-gallery-item"
-                    key={`${item.gameId}:${item.apiName}:${item.unlockedAt}`}
-                    data-testid="ach-gallery-item"
-                    onClick={() => setGalleryPreview(item)}
-                  >
-                    <img src={item.screenshot} alt="" loading="lazy" />
-                    <span>
-                      <strong>{item.name}</strong>
-                      <small>{item.gameName} · {formatDate(item.unlockedAt)}</small>
-                    </span>
-                  </button>
-                ))}
+                {gallery.items.map(item => {
+                  const key = `${item.gameId}:${item.apiName}:${item.unlockedAt}`;
+                  const failed = !item.screenshot || Boolean(galleryBad[key]);
+                  return (
+                    <button
+                      type="button"
+                      className="ach-gallery-item"
+                      key={key}
+                      data-testid="ach-gallery-item"
+                      onClick={() => setGalleryPreview(item)}
+                    >
+                      <span className="ach-gallery-thumb" aria-hidden="true">
+                        {failed ? (
+                          <Trophy size={24} strokeWidth={1.6} />
+                        ) : (
+                          <img
+                            src={shotSrc(item.screenshot)}
+                            alt=""
+                            loading="lazy"
+                            decoding="async"
+                            onError={() => setGalleryBad(prev => (prev[key] ? prev : { ...prev, [key]: true }))}
+                          />
+                        )}
+                      </span>
+                      <span className="ach-gallery-cap">
+                        <strong>{item.name}</strong>
+                        <small>{item.gameName} · {formatDate(item.unlockedAt)}</small>
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -853,7 +887,7 @@ export function AchievementsPage() {
               data-testid="ach-gallery-preview"
               onMouseDown={event => event.stopPropagation()}
             >
-              <img className="ach-shot-img" src={galleryPreview.screenshot} alt="" />
+              <img className="ach-shot-img" src={shotSrc(galleryPreview.screenshot)} alt="" />
               <figcaption className="ach-shot-cap">
                 {galleryPreview.icon ? <img className="ach-shot-ach" src={galleryPreview.icon} alt="" /> : null}
                 <div className="ach-shot-cap-text">
@@ -1106,6 +1140,21 @@ function menuPlacement(rect, width, height) {
   return { x, y };
 }
 
+/** Turn a stored screenshot file path into an <img>-loadable URL in dev (http origin) and packaged (file origin) builds. */
+function shotSrc(path) {
+  if (!path) return "";
+  if (/^[a-z][a-z0-9+.-]*:/i.test(path)) return path;
+  const normalized = String(path).replace(/\\/g, "/");
+  return "file://" + (normalized.startsWith("/") ? "" : "/") + encodeURI(normalized);
+}
+
+/** The emulator tracking card rendered alongside the detail checklist (below the list). */
+function emulatorCardFor(sectionEl) {
+  if (!sectionEl || !sectionEl.closest) return null;
+  const surface = sectionEl.closest(".ach-tab-surface") || sectionEl.parentElement;
+  return surface ? surface.querySelector('[data-testid="goldberg-card"]') : null;
+}
+
 export function GameAchievements({ gameId, onChange, onLinked }) {
   const [state, setState] = useState({ loading: true });
   const [busy, setBusy] = useState(false);
@@ -1136,6 +1185,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
   const filtersRef = useRef(null);
   const [segInd, setSegInd] = useState({ x: 0, w: 0, ready: false });
   const [badShots, setBadShots] = useState({});
+  const [iconBad, setIconBad] = useState({});
   const [shot, setShot] = useState(null); // achievement whose unlock screenshot is open
 
   const load = useCallback(async () => {
@@ -1490,6 +1540,13 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     const lockedPool = ratedLocked.length ? ratedLocked : lockedItems;
     nextUp = lockedPool.reduce((best, item) => ((rarityPct(item) ?? -1) > (rarityPct(best) ?? -1) ? item : best), lockedPool[0]);
   }
+  const manualTrack = !state.retro && (state.emulator === "uplay_orbit" || !state.watched);
+  let trackingLabel = "";
+  if (state.retro) trackingLabel = "Console trophy files";
+  else if (manualTrack) trackingLabel = "Manual checklist";
+  else if (state.emulatorLabel) trackingLabel = `${state.emulatorLabel} tracking`;
+  const emuCard = manageOpen ? emulatorCardFor(sectionRootRef.current) : null;
+
   let heroSub = "";
   if (counts.total > 0) {
     if (remaining === 0) heroSub = "All achievements unlocked";
@@ -1668,6 +1725,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     const unlocked = Boolean(item.unlockedAt);
     const masked = item.hidden && !unlocked;
     const rarity = rarityMeta(item);
+    const rowIcon = unlocked ? item.iconUnlocked || item.iconLocked : item.iconLocked || item.iconUnlocked;
     const showProgress = item.progressDenom > 1 || (item.progressDenom > 0 && item.progressNum > 0);
     const progressPct = item.progressDenom > 0 ? Math.min(100, Math.round((Math.min(item.progressNum, item.progressDenom) / item.progressDenom) * 100)) : 0;
     return (
@@ -1678,8 +1736,14 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
         data-api-name={item.apiName}
         data-unlocked={unlocked ? "1" : "0"}
       >
-        {item.iconLocked || item.iconUnlocked ? (
-          <img className="ach-icon" src={unlocked ? item.iconUnlocked || item.iconLocked : item.iconLocked || item.iconUnlocked} alt="" loading="lazy" />
+        {rowIcon && !iconBad[item.apiName] ? (
+          <img
+            className="ach-icon"
+            src={rowIcon}
+            alt=""
+            loading="lazy"
+            onError={() => setIconBad(prev => (prev[item.apiName] ? prev : { ...prev, [item.apiName]: true }))}
+          />
         ) : (
           <span className="ach-icon ach-icon-placeholder" aria-hidden="true">
             <Trophy size={22} strokeWidth={1.6} />
@@ -1737,7 +1801,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
               onClick={() => setShot(item)}
             >
               <img
-                src={item.screenshot}
+                src={shotSrc(item.screenshot)}
                 alt=""
                 loading="lazy"
                 onError={() => setBadShots(prev => (prev[item.screenshot] ? prev : { ...prev, [item.screenshot]: true }))}
@@ -1816,6 +1880,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
                 <div className="ach-hero-meta">
                   {countLineEl}
                   <span className="ach-hero-sub">{heroSub}</span>
+                  {trackingLabel && <span className={"gda-track-chip" + (manualTrack ? " is-manual" : "")} title="How unlocks for this game are recorded">{trackingLabel}</span>}
                   {state.completion?.completed && (
                     <span className={`ach-badge ach-badge-${state.completion.badge || "completed"}`} data-testid="ach-completed-badge">
                       {state.completion.badge === "platinum" ? "Platinum" : "Completed"}
@@ -1864,17 +1929,17 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
               <button type="button" className={"ach-filter gda-seg-main" + (filter === "locked" ? " on" : "")} aria-pressed={filter === "locked"} data-testid="ach-filter-locked" onClick={() => setFilter("locked")}>
                 Locked <b>{remaining}</b>
               </button>
-              {filteredCount > 0 && (
-                <button type="button" className={"ach-filter ach-filter-chip" + (showFiltered ? " on" : "")} aria-pressed={showFiltered} data-testid="ach-filter-filtered" onClick={() => setShowFiltered(v => !v)}>
-                  {showFiltered ? "Hide filtered" : `Show filtered (${filteredCount})`}
-                </button>
-              )}
             </div>
           {pool.length !== counts.total ? (
             <span className="ach-toolbar-note" data-testid="ach-toolbar-note">
               Showing {pool.length} of {counts.total}
             </span>
           ) : null}
+          {filteredCount > 0 && (
+            <button type="button" className={"ach-filter ach-filter-chip" + (showFiltered ? " on" : "")} aria-pressed={showFiltered} data-testid="ach-filter-filtered" onClick={() => setShowFiltered(v => !v)}>
+              {showFiltered ? "Hide filtered" : `Show filtered (${filteredCount})`}
+            </button>
+          )}
           {hasActiveFilters ? (
             <button type="button" className="gda-filter-reset" data-testid="ach-filter-reset" onClick={resetFilters}>
               <X size={12} aria-hidden="true" /> Reset
@@ -2086,6 +2151,28 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
             >
               <Upload size={14} aria-hidden="true" /> Import CSV
             </button>
+            {emuCard && (
+              <>
+                <div className="gda-menu-sep" role="separator" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="ach-emulator-jump"
+                  onClick={() => {
+                    const target = emulatorCardFor(sectionRootRef.current);
+                    setManageOpen(false);
+                    requestAnimationFrame(() => {
+                      if (!target || !target.isConnected) return;
+                      target.setAttribute("tabindex", "-1");
+                      target.scrollIntoView({ block: "start" });
+                      target.focus({ preventScroll: true });
+                    });
+                  }}
+                >
+                  <Gamepad2 size={14} aria-hidden="true" /> Emulator tracking
+                </button>
+              </>
+            )}
           </div>,
           document.body
         )}
@@ -2109,7 +2196,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
             }}
           >
             <figure className="ach-shot-frame" data-testid="ach-shot-frame" role="dialog" aria-modal="true" aria-label={`Unlock screenshot: ${shot.name}`}>
-              <img className="ach-shot-img" src={shot.screenshot} alt="" />
+              <img className="ach-shot-img" src={shotSrc(shot.screenshot)} alt="" />
               <figcaption className="ach-shot-cap">
                 {shot.iconUnlocked || shot.iconLocked ? (
                   <img className="ach-shot-ach" src={shot.unlockedAt ? shot.iconUnlocked || shot.iconLocked : shot.iconLocked || shot.iconUnlocked} alt="" />

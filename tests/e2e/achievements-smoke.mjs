@@ -50,21 +50,30 @@ let appRef = null;
 
 async function launch() {
   const env = {
-    ...process.env, MSP_DISABLE_ONBOARDING: "1", MSP_DISABLE_AUTO_ACH: "1",
+    ...process.env,
+    MSP_DISABLE_ONBOARDING: "1",
+    MSP_DISABLE_AUTO_ACH: "1",
     HOME: home,
     XDG_CONFIG_HOME: path.join(home, ".config"),
     XDG_DATA_HOME: path.join(home, ".local/share"),
     XDG_CACHE_HOME: path.join(home, ".cache"),
   };
   delete env.ELECTRON_RUN_AS_NODE;
-  const app = await electron.launch({ args: [path.join(appRoot, "electron/app.js"), "--no-sandbox"], cwd: appRoot, env, timeout: 90000 });
+  const app = await electron.launch({
+    args: [path.join(appRoot, "electron/app.js"), "--no-sandbox"],
+    cwd: appRoot,
+    env,
+    timeout: 90000,
+  });
   appRef = app;
   const page = await app.firstWindow({ timeout: 90000 });
   page.on("pageerror", error => errors.push(`pageerror: ${error.message}`));
   page.on("console", message => {
     if (message.type() === "error") errors.push(`console.error: ${message.text()}`);
   });
-  await page.waitForFunction(() => Boolean(window.electron?.msp?.achievements), null, { timeout: 20000 });
+  await page.waitForFunction(() => Boolean(window.electron?.msp?.achievements), null, {
+    timeout: 20000,
+  });
   // make sure React + the toast listener are mounted before any unlock is emitted
   await page.waitForSelector(".topbar nav", { timeout: 30000 });
   await page.waitForTimeout(300);
@@ -75,7 +84,9 @@ async function inAppToastText(page, timeout = 15000, match = null) {
   const started = Date.now();
   while (Date.now() - started < timeout) {
     const text = await page.evaluate(() =>
-      [...document.querySelectorAll('[data-testid="inapp-toast"]')].map(node => node.innerText).join("\n")
+      [...document.querySelectorAll('[data-testid="inapp-toast"]')]
+        .map(node => node.innerText)
+        .join("\n")
     );
     if (text && (!match || match.test(text))) return text;
     await new Promise(resolve => setTimeout(resolve, 150));
@@ -84,15 +95,20 @@ async function inAppToastText(page, timeout = 15000, match = null) {
 }
 
 const visibleOverlayWindows = app =>
-  app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows().filter(item => !item.isDestroyed() && item.mspOverlay && item.isVisible()).length
+  app.evaluate(
+    ({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().filter(
+        item => !item.isDestroyed() && item.mspOverlay && item.isVisible()
+      ).length
   );
 
 async function overlayToastText(app, timeout = 25000, match = null) {
   const started = Date.now();
   while (Date.now() - started < timeout) {
     const text = await app.evaluate(async ({ BrowserWindow }) => {
-      const win = BrowserWindow.getAllWindows().find(item => !item.isDestroyed() && item.isAlwaysOnTop() && item.isVisible());
+      const win = BrowserWindow.getAllWindows().find(
+        item => !item.isDestroyed() && item.isAlwaysOnTop() && item.isVisible()
+      );
       if (!win) return "";
       try {
         return await win.webContents.executeJavaScript("document.body.innerText");
@@ -109,18 +125,23 @@ async function overlayToastText(app, timeout = 25000, match = null) {
 async function focusMain(app) {
   await app.evaluate(async ({ BrowserWindow }) => {
     const main = BrowserWindow.getAllWindows().find(win => win.mspMainWindow);
-    if (!main || main.isDestroyed()) throw new Error("Main window not found in focusMain");
+    if (!main || main.isDestroyed())
+      throw new Error("Main window not found in focusMain");
     main.show();
     main.focus();
     const start = Date.now();
-    while (!main.isFocused() && Date.now() - start < 3000) await new Promise(resolve => setTimeout(resolve, 50));
-    if (!main.isFocused()) throw new Error("Main window did not become focused within 3s");
+    while (!main.isFocused() && Date.now() - start < 3000)
+      await new Promise(resolve => setTimeout(resolve, 50));
+    if (!main.isFocused())
+      throw new Error("Main window did not become focused within 3s");
   });
 }
 
 async function quit(app) {
   try {
-    await app.evaluate(({ app: electronApp }) => setTimeout(() => electronApp.quit(), 50));
+    await app.evaluate(({ app: electronApp }) =>
+      setTimeout(() => electronApp.quit(), 50)
+    );
   } catch {
     // already gone
   }
@@ -158,11 +179,19 @@ async function main() {
       Promise.all([
         window.electron.msp.library.create({
           name: "RealQuest",
-          launchConfig: { runner: "proton", executable: `${realDirArg}/RealQuest.exe`, workingDir: realDirArg },
+          launchConfig: {
+            runner: "proton",
+            executable: `${realDirArg}/RealQuest.exe`,
+            workingDir: realDirArg,
+          },
         }),
         window.electron.msp.library.create({
           name: "PlainGame",
-          launchConfig: { runner: "proton", executable: `${plainDirArg}/PlainGame.exe`, workingDir: plainDirArg },
+          launchConfig: {
+            runner: "proton",
+            executable: `${plainDirArg}/PlainGame.exe`,
+            workingDir: plainDirArg,
+          },
         }),
       ]),
     [realDir, plainDir]
@@ -175,61 +204,207 @@ async function main() {
 
   // ---------- first Goldberg unlock while the launcher is focused → in-launcher toast (no overlay window)
   await focusMain(first.app);
-  writeGoldberg(realId, "1175460", { ACH_1: { earned: true, earned_time: Math.floor(Date.now() / 1000) } });
+  writeGoldberg(realId, "1175460", {
+    ACH_1: { earned: true, earned_time: Math.floor(Date.now() / 1000) },
+  });
   const inAppText = (await inAppToastText(page, 25000, /ACH_1/)).replace(/\s+/g, " ");
   assert.match(inAppText, /ACHIEVEMENT UNLOCKED/i);
   assert.match(inAppText, /ACH_1/);
   assert.match(inAppText, /RealQuest/);
-  assert.equal(await visibleOverlayWindows(first.app), 0, "focused launcher shows the toast in-app, not as an overlay window");
+  assert.equal(
+    await visibleOverlayWindows(first.app),
+    0,
+    "focused launcher shows the toast in-app, not as an overlay window"
+  );
 
   // hub
   await page.locator(".topbar .nav-item", { hasText: "Achievements" }).first().click();
   await page.waitForSelector('[data-testid="achievements-page"]', { timeout: 10000 });
-  await page.waitForFunction(() => document.querySelectorAll('[data-testid="ach-game-row"]').length === 1, null, { timeout: 15000 });
-  assert.match((await page.textContent('[data-testid="ach-game-row"]')).replace(/\s+/g, " "), /RealQuest.*1175460.*goldberg/i);
-  assert.equal((await page.textContent('[data-testid="ach-game-count"]')).trim(), "1 / 1");
-  assert.equal((await page.textContent('[data-testid="ach-summary-unlocked"]')).trim(), "1");
+  await page.waitForFunction(
+    () => document.querySelectorAll('[data-testid="ach-game-row"]').length === 1,
+    null,
+    { timeout: 15000 }
+  );
+  assert.match(
+    (await page.textContent('[data-testid="ach-game-row"]')).replace(/\s+/g, " "),
+    /RealQuest.*1175460.*goldberg/i
+  );
+  assert.equal(
+    (await page.textContent('[data-testid="ach-game-count"]')).trim(),
+    "1 / 1"
+  );
+  assert.equal(
+    (await page.textContent('[data-testid="ach-summary-unlocked"]')).trim(),
+    "1"
+  );
   const autoFetch = page.locator('[data-testid="ach-autorefresh-toggle"]');
-  assert.equal(await autoFetch.getAttribute("aria-checked"), "false", "auto-fetch reads off when MSP_DISABLE_AUTO_ACH=1");
-  assert.equal(await autoFetch.isDisabled(), true, "auto-fetch toggle is disabled when the env gate is set");
+  assert.equal(
+    await autoFetch.getAttribute("aria-checked"),
+    "false",
+    "auto-fetch reads off when MSP_DISABLE_AUTO_ACH=1"
+  );
+  assert.equal(
+    await autoFetch.isDisabled(),
+    true,
+    "auto-fetch toggle is disabled when the env gate is set"
+  );
 
   // hub organization: jump strip, status chips with live counts, search, sort, empty state + clear
-  assert.equal(await page.locator('[data-testid="ach-secnav"] .pt-secnav-btn').count(), 4, "four section anchors: Summary, Recent, Breakdown, Games");
-  assert.match(await page.locator('[data-testid="ach-hub-filter"] .ach-chip.on').innerText(), /All\s+1\b/, "the All chip leads with the tracked total");
-  assert.match(await page.locator('[data-testid="ach-hub-filter-completed"]').innerText(), /Completed\s+1\b/);
-  assert.equal((await page.locator('[data-testid="ach-hub-count"]').innerText()).trim(), "1 of 1 game");
+  assert.equal(
+    await page.locator('[data-testid="ach-secnav"] .pt-secnav-btn').count(),
+    4,
+    "four section anchors: Summary, Recent, Breakdown, Games"
+  );
+  assert.match(
+    await page.locator('[data-testid="ach-hub-filter"] .ach-chip.on').innerText(),
+    /All\s+1\b/,
+    "the All chip leads with the tracked total"
+  );
+  assert.match(
+    await page.locator('[data-testid="ach-hub-filter-completed"]').innerText(),
+    /Completed\s+1\b/
+  );
+  assert.equal(
+    (await page.locator('[data-testid="ach-hub-count"]').innerText()).trim(),
+    "1 of 1 game"
+  );
   await page.locator('[data-testid="ach-hub-search"]').fill("zzzz");
   await page.waitForSelector('[data-testid="ach-hub-empty"]', { timeout: 4000 });
-  assert.equal((await page.locator('[data-testid="ach-hub-count"]').innerText()).trim(), "0 of 1 game");
-  assert.match(await page.locator('[data-testid="ach-hub-filter-completed"]').innerText(), /Completed\s+0\b/, "chip counts follow the search box");
+  assert.equal(
+    (await page.locator('[data-testid="ach-hub-count"]').innerText()).trim(),
+    "0 of 1 game"
+  );
+  assert.match(
+    await page.locator('[data-testid="ach-hub-filter-completed"]').innerText(),
+    /Completed\s+0\b/,
+    "chip counts follow the search box"
+  );
   await page.locator('[data-testid="ach-hub-empty-clear"]').click();
-  await page.waitForFunction(() => document.querySelectorAll('[data-testid="ach-game-row"]').length === 1, null, { timeout: 4000 });
-  assert.equal(await page.locator('[data-testid="ach-hub-search"]').inputValue(), "", "clear empties the search box");
+  await page.waitForFunction(
+    () => document.querySelectorAll('[data-testid="ach-game-row"]').length === 1,
+    null,
+    { timeout: 4000 }
+  );
+  assert.equal(
+    await page.locator('[data-testid="ach-hub-search"]').inputValue(),
+    "",
+    "clear empties the search box"
+  );
   await page.locator('[data-testid="ach-hub-sort"]').click();
-  await page.locator(".msp-select-menu .msp-select-opt", { hasText: "Name" }).first().click();
+  await page
+    .locator(".msp-select-menu .msp-select-opt", { hasText: "Name" })
+    .first()
+    .click();
   await page.waitForTimeout(200);
-  assert.equal(await page.locator('[data-testid="ach-game-row"]').count(), 1, "sorting keeps the list intact");
+  assert.equal(
+    await page.locator('[data-testid="ach-game-row"]').count(),
+    1,
+    "sorting keeps the list intact"
+  );
+
+  // Hub polish: hero layout, left-switch rows, notification and gallery modals fit + Escape close
+  const heroLayout = await page.evaluate(() => {
+    const lead = document.querySelector(".ach-hero-lead").getBoundingClientRect();
+    const track = document.querySelector(".ach-track").getBoundingClientRect();
+    const flag = document.querySelector(".ach-track .ach-flag");
+    return {
+      trackBelowLead: track.top >= lead.bottom - 1,
+      flagRow: getComputedStyle(flag).flexDirection === "row",
+      pctVisible: Boolean(document.querySelector(".ach-hero-pct-big")),
+    };
+  });
+  assert.deepEqual(
+    heroLayout,
+    { trackBelowLead: true, flagRow: true, pctVisible: true },
+    "hero tracks switches left and shows big percentage"
+  );
+  await page.locator('[data-testid="ach-notify-open"]').click();
+  await page.waitForSelector('[data-testid="ach-notify-modal"]', {
+    state: "visible",
+    timeout: 4000,
+  });
+  const notifyFit = await page.evaluate(() => {
+    const m = document.querySelector('[data-testid="ach-notify-modal"]');
+    const r = m.getBoundingClientRect();
+    const vol = m.querySelector('[data-testid="ach-set-volume"]');
+    const flag = m.querySelector(".ach-flag");
+    return {
+      fitsH: r.height <= window.innerHeight,
+      fitsW: r.width <= window.innerWidth,
+      rangeBorder: getComputedStyle(vol).borderTopWidth,
+      switchRow: getComputedStyle(flag).flexDirection === "row",
+    };
+  });
+  assert.deepEqual(
+    notifyFit,
+    { fitsH: true, fitsW: true, rangeBorder: "0px", switchRow: true },
+    "notify modal fits viewport with clean switch rows and slider"
+  );
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="ach-notify-modal"]'),
+    null,
+    { timeout: 4000 }
+  );
+  await page.locator('[data-testid="ach-gallery-open"]').click();
+  await page.waitForSelector('[data-testid="ach-gallery"]', {
+    state: "visible",
+    timeout: 4000,
+  });
+  assert.ok(
+    await page.evaluate(() => {
+      const m = document
+        .querySelector('[data-testid="ach-gallery"]')
+        .getBoundingClientRect();
+      return m.height <= window.innerHeight && m.width <= window.innerWidth;
+    }),
+    "screenshot gallery modal fits viewport"
+  );
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="ach-gallery"]'),
+    null,
+    { timeout: 4000 }
+  );
 
   // detail page section
   await page.locator('[data-testid="ach-game-link"]').click();
   await page.waitForSelector('[data-testid="game-detail"]', { timeout: 15000 });
   await page.waitForSelector('[data-testid="ach-row"]', { timeout: 15000 });
   assert.equal(await page.locator('[data-testid="ach-row"]').count(), 1);
-  assert.equal(await page.locator('[data-testid="ach-row"]').first().getAttribute("data-unlocked"), "1");
-  assert.equal(await page.locator('[data-testid="ach-filter-trophy"]').count(), 0, "trophy filter is hidden when the game has no trophy types");
-  assert.match(await page.textContent('[data-testid="ach-count"]'), /1 \/ 1 unlocked · 100%/);
+  assert.equal(
+    await page.locator('[data-testid="ach-row"]').first().getAttribute("data-unlocked"),
+    "1"
+  );
+  assert.equal(
+    await page.locator('[data-testid="ach-filter-trophy"]').count(),
+    0,
+    "trophy filter is hidden when the game has no trophy types"
+  );
+  assert.match(
+    await page.textContent('[data-testid="ach-count"]'),
+    /1 \/ 1 unlocked · 100%/
+  );
   assert.equal((await page.textContent('[data-testid="ach-row-name"]')).trim(), "ACH_1");
   assert.match(await page.textContent('[data-testid="ach-row-state"]'), /Unlocked/);
 
   // ---------- second unlock while a game is in front (launcher blurred): overlay toast path
-  await first.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(win => win.mspMainWindow)?.blur());
+  await first.app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()
+      .find(win => win.mspMainWindow)
+      ?.blur()
+  );
   await new Promise(resolve => setTimeout(resolve, 300));
   writeGoldberg(realId, "1175460", {
     ACH_1: { earned: true, earned_time: Math.floor(Date.now() / 1000) - 60 },
     ACH_2: { earned: true, earned_time: Math.floor(Date.now() / 1000) - 86400 },
   });
   const secondToast = await overlayToastText(first.app, 30000, /ACH_2/);
-  assert.match(secondToast, /ACH_2/, "backfilled unlocks show the overlay toast when the launcher is not focused");
+  assert.match(
+    secondToast,
+    /ACH_2/,
+    "backfilled unlocks show the overlay toast when the launcher is not focused"
+  );
   await first.app.evaluate(({ BrowserWindow }) => {
     const win = BrowserWindow.getAllWindows().find(item => item.mspMainWindow);
     win?.show();
@@ -237,26 +412,53 @@ async function main() {
   });
   await new Promise(resolve => setTimeout(resolve, 400));
   await page.waitForFunction(
-    () => [...document.querySelectorAll('[data-testid="ach-row"]')].filter(r => r.getAttribute("data-unlocked") === "1").length === 2,
+    () =>
+      [...document.querySelectorAll('[data-testid="ach-row"]')].filter(
+        r => r.getAttribute("data-unlocked") === "1"
+      ).length === 2,
     null,
     { timeout: 15000 }
   );
-  assert.equal((await page.textContent('[data-testid="ach-count"]')).trim(), "2 / 2 unlocked · 100%");
+  assert.equal(
+    (await page.textContent('[data-testid="ach-count"]')).trim(),
+    "2 / 2 unlocked · 100%"
+  );
 
   // search narrows a 2-row list: query matches one, nonsense shows the no-match block, clearing restores both
   await page.fill('[data-testid="ach-search"]', "ach_2");
-  await page.waitForFunction(() => document.querySelectorAll('[data-testid="ach-row"]').length === 1, null, { timeout: 5000 });
-  assert.equal(await page.locator('[data-testid="ach-row"]').first().getAttribute("data-api-name"), "ACH_2");
+  await page.waitForFunction(
+    () => document.querySelectorAll('[data-testid="ach-row"]').length === 1,
+    null,
+    { timeout: 5000 }
+  );
+  assert.equal(
+    await page.locator('[data-testid="ach-row"]').first().getAttribute("data-api-name"),
+    "ACH_2"
+  );
   await page.fill('[data-testid="ach-search"]', "zzz-nothing");
   await page.waitForSelector('[data-testid="ach-empty-filter"]', { timeout: 5000 });
-  assert.equal(await page.locator('[data-testid="ach-row"]').count(), 0, "search hides non-matching rows");
+  assert.equal(
+    await page.locator('[data-testid="ach-row"]').count(),
+    0,
+    "search hides non-matching rows"
+  );
   await page.fill('[data-testid="ach-search"]', "");
-  await page.waitForFunction(() => !document.querySelector('[data-testid="ach-empty-filter"]'), null, { timeout: 5000 });
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="ach-empty-filter"]'),
+    null,
+    { timeout: 5000 }
+  );
   assert.equal(await page.inputValue('[data-testid="ach-search"]'), "");
-  await page.waitForFunction(() => document.querySelectorAll('[data-testid="ach-row"]').length === 2, null, { timeout: 5000 });
+  await page.waitForFunction(
+    () => document.querySelectorAll('[data-testid="ach-row"]').length === 2,
+    null,
+    { timeout: 5000 }
+  );
 
   // unlock for an unrelated appid in the same prefix must not create anything
-  writeGoldberg(realId, "999999", { WRONG: { earned: true, earned_time: Math.floor(Date.now() / 1000) } });
+  writeGoldberg(realId, "999999", {
+    WRONG: { earned: true, earned_time: Math.floor(Date.now() / 1000) },
+  });
   await page.evaluate(() => window.electron.msp.achievements.rescan());
   const state = await page.evaluate(() => window.electron.msp.achievements.state());
   assert.equal(state.games.length, 1, "only the matched game is tracked");
@@ -267,70 +469,151 @@ async function main() {
     if ((await visibleOverlayWindows(first.app)) === 0) break;
     await new Promise(resolve => setTimeout(resolve, 100));
   }
-  assert.equal(await visibleOverlayWindows(first.app), 0, "overlay toast hides after its dismissal");
+  assert.equal(
+    await visibleOverlayWindows(first.app),
+    0,
+    "overlay toast hides after its dismissal"
+  );
 
   // destroying an overlay window on a windowed desktop can hand focus to another window; refocus main explicitly
   await focusMain(first.app);
   // ---------- manual unlock inside the launcher toasts too (no watcher involved)
   const plainId = created[1].id;
-  await page.evaluate(plainIdArg => window.electron.msp.achievements.save({
-    gameId: plainIdArg,
-    achievement: { name: "Manual Spark", apiName: "manual_spark", unlocked: false },
-  }), plainId);
-  await page.evaluate(plainIdArg => window.electron.msp.achievements.unlock({
-    gameId: plainIdArg, apiName: "manual_spark", unlocked: true,
-  }), plainId);
-  const manualToggleToast = (await inAppToastText(page, 15000, /Manual Spark/)).replace(/\s+/g, " ");
-  assert.match(manualToggleToast, /Manual Spark/, "manual unlock toggle shows the in-launcher toast");
+  await page.evaluate(
+    plainIdArg =>
+      window.electron.msp.achievements.save({
+        gameId: plainIdArg,
+        achievement: { name: "Manual Spark", apiName: "manual_spark", unlocked: false },
+      }),
+    plainId
+  );
+  await page.evaluate(
+    plainIdArg =>
+      window.electron.msp.achievements.unlock({
+        gameId: plainIdArg,
+        apiName: "manual_spark",
+        unlocked: true,
+      }),
+    plainId
+  );
+  const manualToggleToast = (await inAppToastText(page, 15000, /Manual Spark/)).replace(
+    /\s+/g,
+    " "
+  );
+  assert.match(
+    manualToggleToast,
+    /Manual Spark/,
+    "manual unlock toggle shows the in-launcher toast"
+  );
   assert.match(manualToggleToast, /ACHIEVEMENT UNLOCKED/i);
   assert.match(manualToggleToast, /PlainGame/);
-  assert.equal(await visibleOverlayWindows(first.app), 0, "manual unlock while focused opens no overlay window");
+  assert.equal(
+    await visibleOverlayWindows(first.app),
+    0,
+    "manual unlock while focused opens no overlay window"
+  );
 
   // already-unlocked rows must not re-toast: re-unlocking and editing an unlocked achievement stay silent
   const inAppIds = () =>
-    page.evaluate(() => [...document.querySelectorAll('[data-testid="inapp-toast"]')].map(node => node.dataset.toastId));
+    page.evaluate(() =>
+      [...document.querySelectorAll('[data-testid="inapp-toast"]')].map(
+        node => node.dataset.toastId
+      )
+    );
   const idsBefore = await inAppIds();
-  assert.ok(idsBefore.length >= 1, "manual unlock toast is still on screen for the identity check");
-  await page.evaluate(plainIdArg => Promise.all([
-    window.electron.msp.achievements.unlock({ gameId: plainIdArg, apiName: "manual_spark", unlocked: true }),
-    window.electron.msp.achievements.save({
-      gameId: plainIdArg,
-      achievement: { apiName: "manual_spark", name: "Manual Spark", unlocked: true },
-    }),
-  ]), plainId);
+  assert.ok(
+    idsBefore.length >= 1,
+    "manual unlock toast is still on screen for the identity check"
+  );
+  await page.evaluate(
+    plainIdArg =>
+      Promise.all([
+        window.electron.msp.achievements.unlock({
+          gameId: plainIdArg,
+          apiName: "manual_spark",
+          unlocked: true,
+        }),
+        window.electron.msp.achievements.save({
+          gameId: plainIdArg,
+          achievement: { apiName: "manual_spark", name: "Manual Spark", unlocked: true },
+        }),
+      ]),
+    plainId
+  );
   await new Promise(resolve => setTimeout(resolve, 600));
   const newIds = (await inAppIds()).filter(id => !idsBefore.includes(id));
-  assert.deepEqual(newIds, [], "no extra toast when an unlocked achievement is re-unlocked or re-saved");
+  assert.deepEqual(
+    newIds,
+    [],
+    "no extra toast when an unlocked achievement is re-unlocked or re-saved"
+  );
 
   // creating a manual achievement that is already unlocked toasts as well
   await focusMain(first.app);
-  await page.evaluate(plainIdArg => window.electron.msp.achievements.save({
-    gameId: plainIdArg,
-    achievement: { name: "Manual Blaze", apiName: "manual_blaze", unlocked: true },
-  }), plainId);
-  const manualSaveToast = (await inAppToastText(page, 15000, /Manual Blaze/)).replace(/\s+/g, " ");
-  assert.match(manualSaveToast, /Manual Blaze/, "saving an unlocked manual achievement shows the in-launcher toast");
+  await page.evaluate(
+    plainIdArg =>
+      window.electron.msp.achievements.save({
+        gameId: plainIdArg,
+        achievement: { name: "Manual Blaze", apiName: "manual_blaze", unlocked: true },
+      }),
+    plainId
+  );
+  const manualSaveToast = (await inAppToastText(page, 15000, /Manual Blaze/)).replace(
+    /\s+/g,
+    " "
+  );
+  assert.match(
+    manualSaveToast,
+    /Manual Blaze/,
+    "saving an unlocked manual achievement shows the in-launcher toast"
+  );
 
   // lock both back so the restart counts below stay 2/2 on RealQuest and 2 unlocked overall
-  await page.evaluate(plainIdArg => Promise.all([
-    window.electron.msp.achievements.unlock({ gameId: plainIdArg, apiName: "manual_spark", unlocked: false }),
-    window.electron.msp.achievements.unlock({ gameId: plainIdArg, apiName: "manual_blaze", unlocked: false }),
-  ]), plainId);
+  await page.evaluate(
+    plainIdArg =>
+      Promise.all([
+        window.electron.msp.achievements.unlock({
+          gameId: plainIdArg,
+          apiName: "manual_spark",
+          unlocked: false,
+        }),
+        window.electron.msp.achievements.unlock({
+          gameId: plainIdArg,
+          apiName: "manual_blaze",
+          unlocked: false,
+        }),
+      ]),
+    plainId
+  );
 
   await quit(first.app);
 
   // ---------- restart: unlocks survive, no duplicate toast for old unlocks
   const second = await launch();
   const page2 = second.page;
-  const detailAfter = await page2.evaluate(id => window.electron.msp.achievements.game(id), realId);
-  assert.deepEqual(detailAfter.counts, { total: 2, unlocked: 2, pointsEarned: 0, pointsTotal: 0 });
+  const detailAfter = await page2.evaluate(
+    id => window.electron.msp.achievements.game(id),
+    realId
+  );
+  assert.deepEqual(detailAfter.counts, {
+    total: 2,
+    unlocked: 2,
+    pointsEarned: 0,
+    pointsTotal: 0,
+  });
   const hub = await page2.evaluate(() => window.electron.msp.achievements.state());
   assert.equal(hub.summary.unlocked, 2);
   const overlayVisible = await second.app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows().some(item => !item.isDestroyed() && item.isAlwaysOnTop() && item.isVisible())
+    BrowserWindow.getAllWindows().some(
+      item => !item.isDestroyed() && item.isAlwaysOnTop() && item.isVisible()
+    )
   );
   assert.equal(overlayVisible, false, "no toast replay on restart");
-  assert.equal(await page2.locator('[data-testid="inapp-toast"]').count(), 0, "no in-launcher toast replay on restart");
+  assert.equal(
+    await page2.locator('[data-testid="inapp-toast"]').count(),
+    0,
+    "no in-launcher toast replay on restart"
+  );
   await quit(second.app);
 
   assert.deepEqual(errors, [], `console/page errors:\n${errors.join("\n")}`);

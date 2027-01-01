@@ -3307,8 +3307,8 @@ export default function PlayniteDetail({
             )}
             {tab === "achievements" && (
               <div className="gd-panel ach-tab-surface" data-testid="gd-ach-panel">
-                <GoldBergCard gameId={gameId} onChanged={loadAch} />
                 <GameAchievements gameId={gameId} onChange={loadAch} onLinked={load} />
+                <GoldBergCard gameId={gameId} onChanged={loadAch} />
               </div>
             )}
             {tab === "reviews" && <ReviewsTab reviews={d ? d.reviews : null} />}
