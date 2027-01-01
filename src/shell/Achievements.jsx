@@ -590,7 +590,7 @@ export function AchievementsPage() {
                             {showRarityBadge ? <span className="ach-recent-tone" data-tone={rarity.tone}>{rarity.label}</span> : null}
                           </span>
                           <span className="muted-text ach-recent-meta" title={`${item.gameName} · ${formatDate(item.unlockedAt)}`}>
-                            <span className="ach-recent-game">{item.gameName}</span>
+                            <span className="ach-recent-game">{item.gameName}</span>{" "}
                             <span className="ach-recent-date">{formatDate(item.unlockedAt)}</span>
                           </span>
                         </span>

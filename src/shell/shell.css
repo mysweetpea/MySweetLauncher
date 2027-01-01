@@ -14396,6 +14396,9 @@ html[data-reduce-motion="true"] .ach-modal-backdrop .ach-modal .ach-flag-dot::af
   border-color: color-mix(in srgb, var(--text) 10%, transparent);
   background-color: color-mix(in srgb, var(--text) 4%, transparent);
 }
+.pt-page .pt-tabs.is-compact {
+  padding: 3px;
+}
 .pt-page .pt-tab-pill {
   border-radius: 8px;
   background: var(--accent);
@@ -14560,10 +14563,19 @@ html[data-reduce-motion="true"] .ach-modal-backdrop .ach-modal .ach-flag-dot::af
 .pt-page .pt-split {
   display: flex;
   height: 8px;
+  min-width: 0;
+  max-width: none;
+  margin-top: 0;
   gap: 4px;
   border-radius: 4px;
   background-color: color-mix(in srgb, var(--text) 12%, transparent);
   overflow: hidden;
+}
+.pt-page .pt-split span {
+  border-radius: 0;
+}
+.pt-page .pt-legend-imp i {
+  background-color: color-mix(in srgb, var(--accent) 36%, transparent);
 }
 .pt-page .pt-split-rec,
 .pt-page .pt-split-imp {
@@ -15126,6 +15138,7 @@ html[data-reduce-motion="true"] .ach-modal-backdrop .ach-modal .ach-flag-dot::af
   align-items: center;
 }
 .pt-page .pt-ranked .pt-rowhead {
+  margin: 4px 0 2px;
   padding: 4px 4px 8px;
   font-size: 11px;
   font-weight: 600;
@@ -15295,7 +15308,7 @@ html[data-reduce-motion="true"] .ach-modal-backdrop .ach-modal .ach-flag-dot::af
 }
 .pt-page .pt-session {
   display: grid;
-  grid-template-columns: 44px 28px minmax(0, 1fr) minmax(40px, 56px) 48px;
+  grid-template-columns: 58px 28px minmax(0, 1fr) minmax(40px, 56px) 48px;
   column-gap: 8px;
   align-items: center;
   min-height: 32px;
@@ -16660,7 +16673,7 @@ html[data-reduce-motion="true"] .ach-modal-backdrop .ach-modal .ach-flag-dot::af
     display: none;
   }
   .pt-page .pt-session {
-    grid-template-columns: 40px 28px minmax(0, 1fr) 48px;
+    grid-template-columns: 58px 28px minmax(0, 1fr) 48px;
     column-gap: 8px;
   }
   .pt-page .pt-session-bar {
@@ -17338,6 +17351,10 @@ html[data-reduce-motion="true"] .gd-activity .gd-chart-col {
   border-radius: 12px;
   background-color: color-mix(in srgb, var(--text) 2%, transparent);
 }
+.ach-page .ach-score-item + .ach-score-item {
+  padding-top: 12px;
+  border-top-color: color-mix(in srgb, var(--text) 12%, transparent);
+}
 .ach-page .ach-score-head {
   display: flex;
   align-items: baseline;
@@ -17636,8 +17653,9 @@ html[data-reduce-motion="true"] .gd-activity .gd-chart-col {
   background: var(--accent);
 }
 .ach-page .ach-game-count {
-  flex: 0 0 68px;
-  width: 68px;
+  flex: 0 0 auto;
+  min-width: 68px;
+  width: auto;
   font-family: var(--font-archivo, var(--mono));
   font-size: 12px;
   font-weight: 640;
@@ -18053,7 +18071,7 @@ html[data-reduce-motion="true"] .gd-activity .gd-chart-col {
   letter-spacing: 0;
 }
 
-.ach-tab-surface .ach-group {
+.ach-tab-surface .ach-detail .ach-group {
   display: flex;
   flex-direction: column;
   gap: 8px;
