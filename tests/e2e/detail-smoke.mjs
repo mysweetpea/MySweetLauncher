@@ -411,6 +411,9 @@ async function main() {
         developer: "Team Cherry",
         platform: "PC",
         version: "Build 11111111",
+        installSizeBytes: 4294967296,
+        genres: ["Metroidvania", "Action"],
+        tags: ["Exploration"],
         playtimeSeconds: 7500,
         installDir: dir,
         categories: ["Single-player", "Playable: Single Player"],
@@ -520,9 +523,10 @@ async function main() {
     "players chip sits above the title/logo"
   );
   assert.match(await text(".gd-byline"), /Released/);
-  assert.match(
-    (await text('[data-testid="pnd-statcard"]')).toLowerCase(),
-    /build 11111111/
+  assert.equal(
+    await page.locator('[data-testid="pnd-statcard"]').count(),
+    0,
+    "build and install size live in Details Your copy, not duplicated in hero facts"
   );
   assert.equal(
     await page.locator('[data-testid^="pnd-tab-"]').count(),
@@ -740,24 +744,29 @@ async function main() {
     "ArrowLeft goes back"
   );
 
-  // stats rail sits between the media viewer and the sidebar: playtime, last played, achievements, HLTB
+  // mockup Pure Transparent snapshot band + centered HLTB, with Your copy/Tags moved into Details
   await page.waitForSelector('[data-testid="pnd-rail"]', { timeout: 8000 });
   for (const id of ["pnd-rail-playtime", "pnd-rail-lastplayed", "pnd-rail-ach"]) {
     assert.equal(
       await page.locator(`[data-testid="${id}"]`).count(),
       1,
-      `${id} card renders`
+      `${id} snapshot zone renders`
     );
   }
   assert.equal(
-    await page.locator('.gd-rail [data-testid="pnd-hltb"]').count(),
+    await page.locator('.fg-hltb-wrap [data-testid="pnd-hltb"]').count(),
     1,
-    "HLTB lives in the stats rail"
+    "HLTB block sits centered on Overview in the HltbBar design"
   );
   assert.equal(
     await page.locator('[data-testid="pnd-ov-copy"]').count(),
-    1,
-    "Your copy side rail block renders on Overview"
+    0,
+    "Your copy moved into the Details sheet"
+  );
+  assert.equal(
+    await page.locator('[data-testid="pnd-chips"]').count(),
+    0,
+    "Tags moved out of Overview into Details"
   );
 
   // overview: Steam "About this game" (headings + clip), HLTB bar, news, related
@@ -852,13 +861,12 @@ async function main() {
 
   // Overview surfaces are unboxed (transparent background, zero backdrop blur)
   const unboxed = await page.evaluate(() => {
-    const required = [".gd-rail .gd-rcard", ".gd-rail .gd-hltb", ".gd-about-card", ".gd-news", ".gd-related"];
-    const sels = required.concat([".gd-ov-side .gd-chips"]);
+    const required = [".fg-ov .snapshot", ".fg-hltb-wrap .gd-hltb", ".fg-ov .gd-about-card", ".fg-ov .news-list", ".fg-ov .fg-related-grid", '[data-testid="pnd-store-community"]'];
     const bad = [];
-    for (const sel of sels) {
+    for (const sel of required) {
       const el = document.querySelector(sel);
       if (!el) {
-        if (required.includes(sel)) bad.push(`${sel} (missing)`);
+        bad.push(`${sel} (missing)`);
         continue;
       }
       const cs = getComputedStyle(el);
@@ -868,11 +876,55 @@ async function main() {
   });
   assert.deepEqual(unboxed, [], `content sections stay unboxed: ${unboxed.join(", ")}`);
   assert.match(await text('[data-testid="pnd-related"]'), /Hollow Knight: Silksong/);
+  assert.match(await text('[data-testid="pnd-news"]'), /Latest updates/);
+
+  const ovLayout = await page.evaluate(() => {
+    const pane = document.querySelector('[data-testid="pnd-pane"]');
+    const ov = document.querySelector('[data-testid="pnd-overview"]');
+    const pr = pane.getBoundingClientRect();
+    const or = ov.getBoundingClientRect();
+    const titles = ["pnd-media-section", "pnd-description", "pnd-news"].map(tid => {
+      const t = document.querySelector(`[data-testid="${tid}"] .sec-title`);
+      return { tid, align: t ? getComputedStyle(t).textAlign : "missing", text: t ? t.innerText : "" };
+    });
+    const stage = document.querySelector(".fg-media-big .gd-media-stage").getBoundingClientRect();
+    const news = document.querySelector('[data-testid="pnd-news"]');
+    const store = document.querySelector('[data-testid="pnd-store-community"]');
+    const stat = document.querySelector(".fg-ov .snap-v [class*='stat-']");
+    const label = document.querySelector(".fg-ov .snap-k");
+    return {
+      centeredDelta: Math.abs((or.left - pr.left) - (pr.right - or.right)),
+      titles,
+      stageW: stage.width,
+      ovW: or.width,
+      paneW: pr.width,
+      stageH: stage.height,
+      hasOldSplit: Boolean(document.querySelector(".gd-ov-split")),
+      storeBelowNews: Boolean(news.compareDocumentPosition(store) & Node.DOCUMENT_POSITION_FOLLOWING),
+      storeInSheet: Boolean(store.closest(".gd-sheet")),
+      storeText: store.innerText,
+      linkIcons: store.querySelectorAll('[data-testid="pnd-links"] button svg').length,
+      statColorDiffers: Boolean(stat && label) && getComputedStyle(stat).color !== getComputedStyle(label).color,
+    };
+  });
+  assert.ok(ovLayout.centeredDelta < 32, `Overview column centered within pane (delta ${ovLayout.centeredDelta})`);
+  assert.deepEqual(ovLayout.titles.map(t => t.text), ["Media", "About this game", "Latest updates"]);
+  for (const t of ovLayout.titles) assert.equal(t.align, "center", `${t.tid} heading centered`);
+  assert.equal(ovLayout.hasOldSplit, false, "Overview uses one centered column instead of Media + sidebar split");
+  assert.ok(
+    ovLayout.stageW >= ovLayout.ovW * 0.98 && ovLayout.stageH >= ovLayout.stageW * 0.54,
+    `Media stage fills the wider centered column at 16:9 (stage ${ovLayout.stageW.toFixed(0)}x${ovLayout.stageH.toFixed(0)}, column ${ovLayout.ovW.toFixed(0)})`
+  );
+  assert.ok(ovLayout.storeBelowNews && !ovLayout.storeInSheet, "Store & community sits below Latest updates on Overview");
+  assert.match(ovLayout.storeText, /Steam store/);
+  assert.match(ovLayout.storeText, /Community Hub/);
+  assert.ok(ovLayout.linkIcons >= 2, "Store & community buttons carry external-link icons");
+  assert.ok(ovLayout.statColorDiffers, "overview statistical numbers use conditional colour distinct from labels");
 
   // the old always-open sidebar now lives in a Details slide-over opened from the hero
   await page.locator('[data-testid="pnd-details-open"]').click();
   await page.waitForSelector('[data-testid="gd-sheet"]', { timeout: 5000 });
-  assert.match(await text('[data-testid="gd-compare-installed"]'), /Build 11111111/);
+  assert.match(await text('[data-testid="gd-compare-installed"]'), /11111111/);
   assert.match(await text('[data-testid="gd-compare-latest"]'), /Build 99999999/);
   assert.match(
     await text('[data-testid="gd-compare-state"]'),
@@ -892,9 +944,26 @@ async function main() {
     "sections share one heading system"
   );
   assert.equal(
-    await page.locator('[data-testid="pnd-links"] button svg').count(),
+    await page.locator('.gd-sheet [data-testid="pnd-links"]').count(),
+    0,
+    "Store & community links live on Overview below Latest updates, not duplicated in sheet"
+  );
+  const yourCopyText = await text('[data-testid="pnd-meta"]');
+  for (const label of ["Runner", "Proton", "Source", "Install size", "Game data 1", "Install folder"]) {
+    assert.ok(yourCopyText.includes(label), `Details Your copy includes ${label}`);
+  }
+  assert.match(yourCopyText, /4\.00 GB/);
+  assert.ok(!yourCopyText.includes("Platform"), "Platform is not duplicated inside Your copy");
+  assert.equal(
+    await page.locator('.gd-sheet [data-testid="pnd-chips"]').count(),
     1,
-    "link chips carry an external-link icon"
+    "Tags chips moved into the Details sheet"
+  );
+  assert.match(await text('[data-testid="pnd-tags-section"]'), /Metroidvania/);
+  assert.equal(
+    await page.locator('.gd-sheet .gd-sec-title').allTextContents().then(t => t.filter(x => x === "Your copy").length),
+    1,
+    "single Your copy section in Details sheet"
   );
   const catChips = await page.locator(".gd-sheet .gd-cat-chip").allTextContents();
   assert.ok(catChips.includes("Single-player"), "categories render as chips");
@@ -933,6 +1002,11 @@ async function main() {
     "language rows"
   );
   assert.match(await text('[data-testid="gd-requirements"]'), /8 GB RAM/);
+  assert.equal(
+    await page.locator('[data-testid="gd-req-min"]').getAttribute("aria-selected"),
+    "true",
+    "Minimum specs selected inside Details Technical"
+  );
   await page.locator('[data-testid="gd-req-rec"]').click();
   await page.waitForFunction(
     () =>
@@ -973,6 +1047,14 @@ async function main() {
     { timeout: 8000 }
   );
   assert.match(await text('[data-testid="goldberg-card"]'), /Steam emulator/);
+  assert.equal(
+    await page.evaluate(() => {
+      const gb = document.querySelector('[data-testid="goldberg-card"]');
+      return Boolean(gb && gb.closest('[data-testid="fg-ach-emulator"]') && gb.closest('[data-testid="ach-section-summary"]'));
+    }),
+    true,
+    "Steam emulator card is integrated inside the Progress summary section"
+  );
   // manual emulator override: pin a family, save, the pill reflects it and it persists, then clear
   await page.waitForSelector('[data-testid="gb-override"]', { timeout: 8000 });
   assert.match(await text('[data-testid="gb-override"]'), /Emulator override/);

@@ -46,7 +46,9 @@ import GameForm, { cleanError } from "./GameForm.jsx";
 import { beginActivity } from "./integration.mjs";
 import SteamAbout from "./SteamAbout.jsx";
 import { GameUpdates } from "./GameUpdates.jsx";
+import { sourceLauncherLabel } from "./runHelpers.mjs";
 import { GameAchievements } from "./Achievements.jsx";
+import { scoreTone, progressTone, playtimeTone, hltbPlayTone } from "./statColors.mjs";
 import { FieldGlassReviews, FieldGlassActivity, FieldGlassSoundtrack, FieldGlassTrainers } from "./DetailTabs.jsx";
 import { GoldBergCard } from "./Goldberg.jsx";
 import {
@@ -416,6 +418,37 @@ function NumUnit({ text }) {
   );
 }
 
+function collectStoreLinks(game, meta, hltb) {
+  const links = Array.isArray(game.links) ? game.links.filter(l => l && l.url) : [];
+  const appid = (meta && meta.appid) || "";
+  const norm = u => String(u || "").trim().replace(/\/+$/, "");
+  const out = [];
+  const seen = new Set();
+  const push = (label, url) => {
+    const key = norm(url);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    out.push({ label, url: String(url) });
+  };
+  const steamFromLinks = links.find(l => /store\.steampowered\.com\/app\//i.test(l.url));
+  const steamUrl = steamFromLinks ? steamFromLinks.url : appid ? `https://store.steampowered.com/app/${appid}` : "";
+  if (steamUrl) push("Steam store", steamUrl);
+  for (const l of links) {
+    if (l === steamFromLinks) continue;
+    if (/howlongtobeat\.com/i.test(l.url)) continue;
+    const label = /store\.steampowered\.com/i.test(l.url)
+      ? "Steam store"
+      : /ign\.com/i.test(l.url)
+        ? "IGN game page"
+        : l.label || "Store link";
+    push(label, l.url);
+  }
+  const hltbLink = links.find(l => /howlongtobeat\.com/i.test(l.url));
+  if (hltbLink) push(hltbLink.label || "HowLongToBeat entry", hltbLink.url);
+  else if (hltb && hltb.url) push("HowLongToBeat entry", hltb.url);
+  return out;
+}
+
 function HltbBar({ hltb, currentSeconds }) {
   if (!hltb) return null;
   const main = Number(hltb.main) || 0;
@@ -493,7 +526,7 @@ function HltbBar({ hltb, currentSeconds }) {
           {playedRaw > 0 ? (
             <em className="hltb-played">
               <i aria-hidden="true" />
-              You <b>{playedLabel}h</b>
+              You <b className={"stat-" + hltbPlayTone(currentSeconds, main)}>{playedLabel}h</b>
             </em>
           ) : null}
         </span>
@@ -527,80 +560,99 @@ function RelatedSection({ gameId, onSelect }) {
   }, [gameId]);
 
   if (!items || !items.length) return null;
-  const groups = [
-    ["developer", "Same developer"],
-    ["series", "Same series"],
-    ["publisher", "Same publisher"],
-  ]
-    .map(([reason, label]) => [label, items.filter(item => item.reason === reason)])
-    .filter(([, list]) => list.length > 0);
+  const seen = new Set();
+  const unique = items.filter(item => {
+    if (!item || seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  }).slice(0, 10);
+  if (!unique.length) return null;
 
   return (
-    <section className="gd-sec" data-testid="pnd-related">
-      <h2 className="gd-sec-title">Related games</h2>
-      <div className="gd-related">
-        {groups.map(([label, list]) => (
-          <div key={label} className="gd-related-group">
-            <span className="gd-related-label">{label}</span>
-            <div className="gd-related-row">
-              {list.map(item => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className="gd-related-card"
-                  data-testid="pnd-related-item"
-                  onClick={() => onSelect && onSelect(item.id)}
-                >
-                  {item.hasCover ? (
-                    <img
-                      src={`msp-artwork://art/${item.id}/cover?v=${encodeURIComponent(item.updatedAt || "")}`}
-                      alt=""
-                      loading="lazy"
-                    />
-                  ) : (
-                    <span className="gd-related-ph">{item.name.slice(0, 1)}</span>
-                  )}
-                  <span className="gd-related-name">{item.name}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+    <section className="fg-ov-sec" data-testid="pnd-related">
+      <div className="sec-head fg-ov-sec-head">
+        <h3 className="sec-title">Related games</h3>
+        <span className="sec-sub">{unique.length} in your library</span>
+      </div>
+      <div className="gd-related fg-related-grid">
+        {unique.map(item => (
+          <button
+            key={item.id}
+            type="button"
+            className="gd-related-card"
+            data-testid="pnd-related-item"
+            onClick={() => onSelect && onSelect(item.id)}
+          >
+            {item.hasCover ? (
+              <img
+                src={`msp-artwork://art/${item.id}/cover?v=${encodeURIComponent(item.updatedAt || "")}`}
+                alt=""
+                loading="lazy"
+              />
+            ) : (
+              <span className="gd-related-ph">{item.name.slice(0, 1)}</span>
+            )}
+            <span className="gd-related-name">{item.name}</span>
+          </button>
         ))}
       </div>
     </section>
   );
 }
 
-function NewsBlock({ news }) {
-  const list = (Array.isArray(news) ? news : []).slice(0, 4);
-  if (!list.length) return null;
+function NewsBlock({ news, steamAppId }) {
+  const list = (Array.isArray(news) ? news : []).slice(0, 6);
   return (
-    <section className="gd-sec" data-testid="pnd-news">
-      <h2 className="gd-sec-title">News</h2>
-      <div className="gd-news">
-        {list.map((item, index) => (
-          <article
-            className="gd-news-item"
-            key={`${item.url}-${index}`}
-            data-testid="pnd-news-item"
+    <section className="fg-ov-sec fg-latest" data-testid="pnd-news">
+      <div className="sec-head fg-ov-sec-head">
+        <h3 className="sec-title">Latest updates</h3>
+        {steamAppId ? (
+          <button
+            type="button"
+            className="text-btn fg-news-all"
+            onClick={() => openExternal(`https://store.steampowered.com/news/app/${steamAppId}`)}
           >
-            <span className="gd-news-date">
-              {item.date ? fmtDate(item.date * 1000) : ""}
-            </span>
+            View all on Steam <ExternalLink size={12} aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
+      <div className="news-list gd-news">
+        {list.length === 0 && (
+          <div className="news-row fg-news-empty">
+            <span className="news-date">Steam</span>
+            <span className="news-main"><span>No Steam news updates available right now.</span></span>
+            <span />
+          </div>
+        )}
+        {list.map((item, index) => {
+          const snippet = String(item.summary || item.description || item.contents || "")
+            .replace(/<[^>]+>/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+          return (
             <a
-              className="gd-news-title"
+              className="news-row gd-news-item"
+              key={`${item.url}-${index}`}
               href={item.url}
               target="_blank"
               rel="noreferrer"
+              data-testid="pnd-news-item"
               onClick={event => {
                 event.preventDefault();
                 openExternal(item.url);
               }}
             >
-              {decodeEntities(item.title)}
+              <span className="news-date">{item.date ? fmtDate(item.date * 1000) : ""}</span>
+              <span className="news-main">
+                <strong>{decodeEntities(item.title)}</strong>
+                {snippet ? <span>{decodeEntities(snippet.length > 180 ? `${snippet.slice(0, 180).trim()}…` : snippet)}</span> : null}
+              </span>
+              <span className="news-go" aria-hidden="true">
+                <ChevronRight size={16} />
+              </span>
             </a>
-          </article>
-        ))}
+          );
+        })}
       </div>
     </section>
   );
@@ -906,7 +958,7 @@ function ProtonCard({ meta }) {
             )}
             {pct !== null && (
               <span
-                className="gd-proton-score"
+                className={"gd-proton-score stat-" + scoreTone(pct)}
                 title="ProtonDB rating score — the share of reports rated playable or better"
               >
                 {pct}%
@@ -933,7 +985,7 @@ function ProtonCard({ meta }) {
 }
 
 /** Installed vs latest public Steam build/version, folded into the Details card as rows. */
-function CompareBlock({ game, meta }) {
+function CompareBlock({ game, meta, hideInstalled = false }) {
   const build = (meta && meta.build) || null;
   const cmp = compareBuilds(game.version, build);
   const installedIsBuild = isInstalledBuild(game.version);
@@ -965,7 +1017,7 @@ function CompareBlock({ game, meta }) {
     installedRowValue = installedLabel.replace(/^build\s+/i, "");
   return (
     <>
-      {game.version && (
+      {game.version && !hideInstalled && (
         <div className="gd-meta-row">
           <span>{installedRowLabel}</span>
           <em data-testid="gd-compare-installed">{installedRowValue}</em>
@@ -1640,6 +1692,21 @@ export default function PlayniteDetail({
   const sizeBytes =
     Number(game.installSizeBytes || 0) ||
     (game.imported && game.imported.sizeBytes ? Number(game.imported.sizeBytes) : 0);
+  const lc = game.launchConfig || {};
+  const psSets = lc.prefixSets && Array.isArray(lc.prefixSets.sets) ? lc.prefixSets.sets : [];
+  const activeDataSet = psSets.find(set => set.id === (lc.prefixSets && lc.prefixSets.active)) || psSets[0] || null;
+  const usesPrefix = Boolean(lc.prefix || activeDataSet || lc.runner === "proton" || lc.runner === "wine");
+  const dataSetName = usesPrefix ? (activeDataSet && activeDataSet.name ? activeDataSet.name : "Game data 1") : "";
+  const copiedFromPath = (activeDataSet && activeDataSet.source) || lc.prefixSource || "";
+  const copyFromLabel = sourceLauncherLabel(copiedFromPath);
+  const storeLinks = collectStoreLinks(game, meta, hltb);
+  const ovShotCount = screenshotItems(meta && meta.screenshots).length;
+  const ovTrailerCount = (Array.isArray(trailers) ? trailers : []).filter(t => t && (t.mp4 || t.hls || t.webm)).length;
+  const ovMediaSub = ovTrailerCount
+    ? `${ovShotCount} screenshots · ${ovTrailerCount} ${ovTrailerCount === 1 ? "video" : "videos"}`
+    : `${ovShotCount} screenshots`;
+  const ovAchPct = achCounts && achCounts.total ? Math.min(100, (achCounts.unlocked / achCounts.total) * 100) : 0;
+  const ovAchTone = achCounts ? progressTone(ovAchPct) : "muted";
   const releaseSource = game.releaseDate || (meta && meta.releaseDate) || "";
   const releaseLabel = releaseSource ? fmtDate(releaseSource) : "";
   const developerName =
@@ -1664,10 +1731,6 @@ export default function PlayniteDetail({
         v: game.version.replace(/^Build\s+/i, ""),
       }
     : null;
-  const factsParts = [
-    versionPart,
-    sizeBytes ? { k: "Install size", v: fmtSize(sizeBytes) } : null,
-  ].filter(Boolean);
   const descriptionLong = description.length > 620 && !showFull;
 
   // Completion state pill: status name (+ " · 2026 Q4" when Completed); playtime sits beside it.
@@ -1809,7 +1872,12 @@ export default function PlayniteDetail({
 
   const runnerRaw = game.launchConfig && game.launchConfig.runner ? String(game.launchConfig.runner) : "";
   const runnerLabel = runnerRaw ? RUNNER_LABELS[runnerRaw] || runnerRaw : "";
-  const libraryName = game.imported ? libraryLabel(game.imported.source) : game.source || "";
+  const importedLabel = game.imported ? libraryLabel(game.imported.source) : "";
+  const libraryName = game.imported
+    ? (importedLabel === "Folder" ? "Folder scan" : importedLabel)
+    : !game.source || /^folder( scan)?$/i.test(String(game.source))
+      ? "Folder scan"
+      : game.source;
   const bgStageStyle = bgRect
     ? {
         top: `${bgRect.top}px`,
@@ -1907,11 +1975,6 @@ export default function PlayniteDetail({
             {bylineParts.length > 0 && (
               <p className="gd-byline">
                 <FactRun parts={bylineParts} />
-              </p>
-            )}
-            {factsParts.length > 0 && (
-              <p className="gd-facts" data-testid="pnd-statcard">
-                <FactRun parts={factsParts} />
               </p>
             )}
             {ownedStore && (
@@ -2314,99 +2377,85 @@ export default function PlayniteDetail({
         <div className="gd-main">
           <div className="gd-tabpane" key={tab}>
             {tab === "overview" && (
-              <>
-                <div className="gd-top">
-                  <div
-                    className={"gd-rail" + (hasHltb ? "" : " is-2col")}
-                    data-testid="pnd-rail"
-                  >
-                    <div className="gd-rcard" data-testid="pnd-rail-playtime">
-                      <span className="gd-rcard-k">
-                        <Clock size={12} aria-hidden="true" /> Play time
-                      </span>
-                      <strong className="gd-rcard-v">
-                        <NumUnit text={playtimeLabel(game) || "Not played"} />
-                      </strong>
-                      <span className="gd-rcard-sub" data-testid="pnd-rail-lastplayed">
+              <div className="fg-tabs fg-ov" data-testid="pnd-overview">
+                <div className="snapshot fg-snapshot" data-testid="pnd-rail" role="region" aria-label="Play statistics">
+                  <div className="snap-zone" data-testid="pnd-rail-playtime">
+                    <span className="snap-k"><Clock size={14} aria-hidden="true" /> Play time</span>
+                    <div className={"snap-v stat-" + playtimeTone(game.playtimeSeconds)}>
+                      <NumUnit text={playtimeLabel(game) || "Not played"} />
+                    </div>
+                    <span className="snap-sub">
+                      <span data-testid="pnd-rail-lastplayed">
                         {game.playCount > 0
                           ? `${game.playCount} ${game.playCount === 1 ? "launch" : "launches"} · `
                           : ""}
                         {game.lastPlayedAt
                           ? `Last played ${fmtDate(game.lastPlayedAt)} · ${relativeDays(game.lastPlayedAt)}`
-                          : "Never played"}
+                          : game.installed !== false
+                            ? "Installed on this PC"
+                            : "Not installed on this PC"}
                       </span>
-                      {game.playCount > 0 && game.playtimeSeconds > 0 && (
-                        <span className="gd-rcard-sub">
-                          Avg. session{" "}
-                          {formatPlaytime(
-                            Math.round(game.playtimeSeconds / game.playCount)
-                          )}
+                    </span>
+                    {game.playtimeSeconds > 0 && <ActivitySpark activity={game.activity} />}
+                  </div>
+                  <div className="snap-zone" data-testid="pnd-rail-ach">
+                    <span className="snap-k"><Trophy size={14} aria-hidden="true" /> Achievements</span>
+                    {achCounts ? (
+                      <>
+                        <div className="snap-v">
+                          <span className={"stat-" + ovAchTone}>{achCounts.unlocked}</span>
+                          <small>/ {achCounts.total}</small>
+                          <small className={"stat-" + ovAchTone}>{Math.round(ovAchPct)}%</small>
+                        </div>
+                        <div
+                          className={"t-progress bar-" + ovAchTone}
+                          role="progressbar"
+                          aria-label="Achievements completion"
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-valuenow={Math.round(ovAchPct)}
+                        >
+                          <div className="t-progress-fill" style={{ "--value": Math.min(1, ovAchPct / 100) }} />
+                        </div>
+                        <span className="snap-sub">
+                          <span>{achNextLine || "Open checklist"}</span>
+                          <button type="button" className="text-btn" onClick={() => setTab("achievements")}>View</button>
                         </span>
-                      )}
-                      <ActivitySpark activity={game.activity} />
-                    </div>
-                    <button
-                      type="button"
-                      className="gd-rcard gd-rcard-ach"
-                      data-testid="pnd-rail-ach"
-                      title="Open achievements"
-                      onClick={() => setTab("achievements")}
-                    >
-                      <span className="gd-rcard-k">
-                        <Trophy size={12} aria-hidden="true" /> Achievements
-                      </span>
-                      <ChevronRight
-                        size={15}
-                        className="gd-rcard-go"
-                        aria-hidden="true"
-                      />
-                      {achCounts ? (
-                        <>
-                          <strong className="gd-rcard-v">
-                            <span className="gd-v-n">{achCounts.unlocked}</span>
-                            <span className="gd-v-slash">/</span>
-                            <span className="gd-v-den">{achCounts.total}</span>
-                          </strong>
-                          <span className="gd-rcard-bar" aria-hidden="true">
-                            <i
-                              style={{
-                                width: `${Math.round((achCounts.unlocked / Math.max(1, achCounts.total)) * 100)}%`,
-                              }}
-                            />
-                          </span>
-                          <span className="gd-rcard-sub">
-                            {Math.round(
-                              (achCounts.unlocked / Math.max(1, achCounts.total)) * 100
-                            )}
-                            % complete ·{" "}
-                            {Math.max(0, achCounts.total - achCounts.unlocked)} to go
-                          </span>
-                          <span className="gd-rcard-next" data-testid="pnd-rail-next">
-                            {achNextLine}
-                          </span>
-                        </>
-                      ) : (
-                        <strong className="gd-rcard-v gd-rcard-muted">Not tracked</strong>
-                      )}
-                    </button>
-                    {hasHltb && (
-                      <HltbBar hltb={hltb} currentSeconds={game.playtimeSeconds} />
+                      </>
+                    ) : (
+                      <div className="snap-v"><span className="stat-muted">Not tracked</span></div>
                     )}
                   </div>
                 </div>
-                <div className="gd-ov-split">
-                  <div className="gd-ov-main">
-                    <MediaViewer
-                      trailers={trailers}
-                      screenshots={meta && meta.screenshots}
-                      cover={cover}
-                      background={background}
-                      title="Media"
-                    />
-                    {(aboutHtml || lede.trim() || description.trim()) && (
-                      <section className="gd-sec" data-testid="pnd-description">
-                        <h2 className="gd-sec-title">About this game</h2>
-                        {aboutHtml ? (
+                {hasHltb && (
+                  <div className="fg-hltb-wrap">
+                    <HltbBar hltb={hltb} currentSeconds={game.playtimeSeconds} />
+                  </div>
+                )}
+                {(ovShotCount > 0 || ovTrailerCount > 0) && (
+                  <section className="fg-ov-sec fg-ov-media" data-testid="pnd-media-section">
+                    <div className="sec-head fg-ov-sec-head">
+                      <h3 className="sec-title">Media</h3>
+                      <span className="sec-sub">{ovMediaSub}</span>
+                    </div>
+                    <div className="fg-media-big">
+                      <MediaViewer
+                        trailers={trailers}
+                        screenshots={meta && meta.screenshots}
+                        cover={cover}
+                        background={background}
+                        title=""
+                      />
+                    </div>
+                  </section>
+                )}
+                {(aboutHtml || lede.trim() || description.trim()) && (
+                  <section className="fg-ov-sec fg-ov-about" data-testid="pnd-description">
+                    <div className="sec-head fg-ov-sec-head">
+                      <h3 className="sec-title">About this game</h3>
+                    </div>
+                    <div className="fg-about-wrap">
+{aboutHtml ? (
                           <>
                             <div className="gd-about-card">
                               <div
@@ -2453,108 +2502,45 @@ export default function PlayniteDetail({
                             )}
                           </>
                         )}
-                      </section>
-                    )}
-                    <NewsBlock news={news} />
-                  </div>
-                  <aside className="gd-ov-side" aria-label="Game overview details">
-                    <section className="gd-ov-sec" data-testid="pnd-ov-copy">
-                      <h2 className="gd-ov-side-title">Your copy</h2>
-                      {runnerLabel && (
-                        <div className="gd-ov-kv"><span>Runner</span><strong>{runnerLabel}</strong></div>
-                      )}
-                      {game.platform && game.platform.name && (
-                        <div className="gd-ov-kv"><span>Platform</span><strong>{game.platform.name}</strong></div>
-                      )}
-                      {versionPart && (
-                        <div className="gd-ov-kv"><span>{versionPart.k}</span><strong>{versionPart.v}</strong></div>
-                      )}
-                      {sizeBytes > 0 && (
-                        <div className="gd-ov-kv"><span>Install size</span><strong>{fmtSize(sizeBytes)}</strong></div>
-                      )}
-                      {libraryName && (
-                        <div className="gd-ov-kv"><span>Library</span><strong>{libraryName}</strong></div>
-                      )}
-                      {installDir && (
-                        <div className="gd-ov-kv gd-ov-kv-path">
-                          <span>Install folder</span>
-                          <code title={installDir}>{installDir}</code>
-                        </div>
-                      )}
-                      <div className="gd-ov-acts">
-                        {installDir && (
-                          <button type="button" className="gd-ov-btn" data-testid="pnd-ov-open-folder" onClick={openInstallDir}>
-                            <FolderOpen size={13} aria-hidden="true" /> Open folder
-                          </button>
-                        )}
-                        <button type="button" className="gd-ov-btn" data-testid="pnd-ov-details" onClick={() => setDetailsOpen(true)}>
-                          <Info size={13} aria-hidden="true" /> All details
-                        </button>
-                      </div>
-                    </section>
-                {(game.genres.length > 0 ||
-                  game.tags.length > 0 ||
-                  game.features.length > 0) && (
-                  <div className="gd-chips" data-testid="pnd-chips">
-                    {game.genres.length > 0 && (
-                      <div className="gd-chip-row">
-                        <span className="gd-chip-label">Genres</span>
-                        <span className="gd-chip-list">
-                          {game.genres.map(x => (
-                            <span key={x.id} className="gd-chip gd-tag gd-tag-genre">
-                              {x.name}
-                            </span>
-                          ))}
-                        </span>
-                      </div>
-                    )}
-                    {game.tags.length > 0 && (
-                      <div className="gd-chip-row">
-                        <span className="gd-chip-label">Tags</span>
-                        <span className="gd-chip-list">
-                          {(tagsOpen ? game.tags : game.tags.slice(0, 8)).map(x => (
-                            <span key={x.id} className="gd-chip gd-tag">
-                              {x.name}
-                            </span>
-                          ))}
-                          {game.tags.length > 8 && (
-                            <button
-                              type="button"
-                              className="gd-chip-btn gd-tag-toggle"
-                              data-testid="pnd-tags-toggle"
-                              aria-expanded={tagsOpen}
-                              onClick={() => setTagsOpen(v => !v)}
-                            >
-                              {tagsOpen ? "Show fewer" : `Show all ${game.tags.length}`}
-                            </button>
-                          )}
-                        </span>
-                      </div>
-                    )}
-                    {game.features.length > 0 && (
-                      <div className="gd-chip-row">
-                        <span className="gd-chip-label">Features</span>
-                        <span className="gd-chip-list">
-                          {game.features.map(x => (
-                            <span key={x.id} className="gd-chip gd-tag">
-                              {x.name}
-                            </span>
-                          ))}
-                        </span>
-                      </div>
-                    )}
-                  </div>
+                    </div>
+                  </section>
                 )}
-                  </aside>
-                </div>
                 <RelatedSection gameId={game.id} onSelect={onSelect} />
-                <GameUpdates gameId={game.id} />
-              </>
+                <div className="fg-updates-wrap">
+                  <GameUpdates gameId={game.id} />
+                </div>
+                <NewsBlock news={news} steamAppId={meta && meta.appid} />
+                {storeLinks.length > 0 && (
+                  <section className="fg-ov-sec fg-store-sec" data-testid="pnd-store-community">
+                    <div className="sec-head fg-ov-sec-head">
+                      <h3 className="sec-title">Store &amp; community</h3>
+                    </div>
+                    <div className="fg-store-links" data-testid="pnd-links">
+                      {storeLinks.map(link => (
+                        <button
+                          key={link.url}
+                          type="button"
+                          className="btn-inline"
+                          title={link.url}
+                          onClick={() => openExternal(link.url)}
+                        >
+                          {link.label} <ExternalLink size={13} aria-hidden="true" />
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
+              </div>
             )}
             {tab === "achievements" && (
               <div className="gd-panel ach-tab-surface fg-ach-panel" data-testid="gd-ach-panel">
-                <GameAchievements variant="fieldglass" gameId={gameId} onChange={loadAch} onLinked={load} />
-                <GoldBergCard gameId={gameId} onChanged={loadAch} />
+                <GameAchievements
+                  variant="fieldglass"
+                  gameId={gameId}
+                  onChange={loadAch}
+                  onLinked={load}
+                  progressSlot={<GoldBergCard gameId={gameId} onChanged={loadAch} />}
+                />
               </div>
             )}
             {tab === "reviews" && <FieldGlassReviews reviews={d ? d.reviews : null} />}
@@ -2562,7 +2548,6 @@ export default function PlayniteDetail({
               <FieldGlassActivity
                 key={game.id}
                 game={game}
-                hltbSlot={hltb ? <HltbBar hltb={hltb} currentSeconds={game.playtimeSeconds} /> : null}
                 onReload={async () => {
                   await load();
                   onChanged?.();
@@ -2606,14 +2591,7 @@ export default function PlayniteDetail({
               <header className="gd-sheet-head">
                 <div>
                   <h2>Details</h2>
-                  <span className="gd-sheet-sub">
-                    {game.name}
-                    {game.imported
-                      ? ` · ${libraryLabel(game.imported.source)}`
-                      : game.source
-                        ? ` · ${game.source}`
-                        : ""}
-                  </span>
+                  <span className="gd-sheet-sub">{game.name}</span>
                 </div>
                 <button
                   type="button"
@@ -2630,7 +2608,41 @@ export default function PlayniteDetail({
                 <section className="gd-sec" data-testid="pnd-meta">
                   <h2 className="gd-sec-title">Your copy</h2>
                   <div className="gd-meta">
-                    <CompareBlock game={game} meta={meta} />
+                    {runnerLabel && (
+                      <div className="gd-meta-row">
+                        <span>Runner</span>
+                        <em>{runnerLabel}</em>
+                      </div>
+                    )}
+                    <div className="gd-meta-row">
+                      <span>Source</span>
+                      <em>{libraryName || "—"}</em>
+                    </div>
+                    {sizeBytes > 0 && (
+                      <div className="gd-meta-row">
+                        <span>Install size</span>
+                        <em>{fmtSize(sizeBytes)}</em>
+                      </div>
+                    )}
+                    <div className="gd-meta-row">
+                      <span>Build</span>
+                      <em data-testid="gd-compare-installed">
+                        {versionPart ? versionPart.v : "Not tracked"}
+                      </em>
+                    </div>
+                    <CompareBlock game={game} meta={meta} hideInstalled />
+                    {dataSetName && (
+                      <div className="gd-meta-row">
+                        <span>Game data</span>
+                        <em>{dataSetName}</em>
+                      </div>
+                    )}
+                    {copyFromLabel && (
+                      <div className="gd-meta-row">
+                        <span>Copied from</span>
+                        <em>{copyFromLabel}</em>
+                      </div>
+                    )}
                     <div className="gd-meta-row gd-path-row">
                       <span>Install folder</span>
                       <em>
@@ -2660,16 +2672,6 @@ export default function PlayniteDetail({
                                       : "Copy"}
                                 </span>
                               </button>
-                              <button
-                                type="button"
-                                className="gd-mini-btn"
-                                data-testid="gd-open-folder"
-                                aria-label="Open install folder"
-                                onClick={openInstallDir}
-                              >
-                                <FolderOpen size={12} aria-hidden="true" />
-                                Open
-                              </button>
                             </span>
                           </>
                         ) : (
@@ -2677,32 +2679,11 @@ export default function PlayniteDetail({
                         )}
                       </em>
                     </div>
-                    <div className="gd-meta-row">
-                      <span>Library</span>
-                      <em>
-                        {game.imported
-                          ? libraryLabel(game.imported.source)
-                          : game.source || "—"}
-                      </em>
-                    </div>
                   </div>
-                  {game.links.length > 0 && (
-                    <div className="gd-links-row">
-                      <span className="gd-links-row-label">Links</span>
-                      <div className="gd-links-list" data-testid="pnd-links">
-                        {game.links.map(link => (
-                          <button
-                            key={link.id}
-                            type="button"
-                            title={link.url}
-                            onClick={() => openExternal(link.url)}
-                          >
-                            {link.label || link.kind || "Link"}
-                            <ExternalLink size={11} aria-hidden="true" />
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                  {installDir && (
+                    <button type="button" className="gd-ov-btn fg-open-install" data-testid="gd-open-folder" onClick={openInstallDir}>
+                      <FolderOpen size={14} aria-hidden="true" /> Open install folder
+                    </button>
                   )}
                 </section>
                 <section className="gd-sec">
@@ -2730,24 +2711,12 @@ export default function PlayniteDetail({
                         )}
                       </em>
                     </div>
-                    <div className="gd-meta-row">
-                      <span>Release date</span>
-                      <em>{game.releaseDate ? fmtDate(game.releaseDate) : "—"}</em>
-                    </div>
                     {game.dlc && (
                       <div className="gd-meta-row">
                         <span>DLC</span>
                         <em>{game.dlc}</em>
                       </div>
                     )}
-                    <div className="gd-meta-row">
-                      <span>Developer</span>
-                      <em>{game.developer ? game.developer.name : "—"}</em>
-                    </div>
-                    <div className="gd-meta-row">
-                      <span>Publisher</span>
-                      <em>{game.publisher ? game.publisher.name : "—"}</em>
-                    </div>
                     {game.series && (
                       <div className="gd-meta-row">
                         <span>Series</span>
@@ -2758,7 +2727,7 @@ export default function PlayniteDetail({
                       <div className="gd-meta-row">
                         <span>Your rating</span>
                         <em>
-                          <span className="gd-stars">{stars(game.rating)}</span>{" "}
+                          <span className={"gd-stars stat-" + scoreTone(game.rating * 20)}>{stars(game.rating)}</span>{" "}
                           {game.rating}/5
                         </em>
                       </div>
@@ -2766,11 +2735,67 @@ export default function PlayniteDetail({
                     {critic !== null && (
                       <div className="gd-meta-row">
                         <span>Metacritic</span>
-                        <em>{critic}</em>
+                        <em className={"stat-" + scoreTone(critic)}>{critic}</em>
                       </div>
                     )}
                   </div>
                 </section>
+                {(game.genres.length > 0 ||
+                  game.tags.length > 0 ||
+                  game.features.length > 0) && (
+                  <section className="gd-sec" data-testid="pnd-tags-section">
+                    <h2 className="gd-sec-title">Tags</h2>
+    <div className="gd-chips" data-testid="pnd-chips">
+                        {game.genres.length > 0 && (
+                          <div className="gd-chip-row">
+                            <span className="gd-chip-label">Genres</span>
+                            <span className="gd-chip-list">
+                              {game.genres.map(x => (
+                                <span key={x.id} className="gd-chip gd-tag gd-tag-genre">
+                                  {x.name}
+                                </span>
+                              ))}
+                            </span>
+                          </div>
+                        )}
+                        {game.tags.length > 0 && (
+                          <div className="gd-chip-row">
+                            <span className="gd-chip-label">Tags</span>
+                            <span className="gd-chip-list">
+                              {(tagsOpen ? game.tags : game.tags.slice(0, 8)).map(x => (
+                                <span key={x.id} className="gd-chip gd-tag">
+                                  {x.name}
+                                </span>
+                              ))}
+                              {game.tags.length > 8 && (
+                                <button
+                                  type="button"
+                                  className="gd-chip-btn gd-tag-toggle"
+                                  data-testid="pnd-tags-toggle"
+                                  aria-expanded={tagsOpen}
+                                  onClick={() => setTagsOpen(v => !v)}
+                                >
+                                  {tagsOpen ? "Show fewer" : `Show all ${game.tags.length}`}
+                                </button>
+                              )}
+                            </span>
+                          </div>
+                        )}
+                        {game.features.length > 0 && (
+                          <div className="gd-chip-row">
+                            <span className="gd-chip-label">Features</span>
+                            <span className="gd-chip-list">
+                              {game.features.map(x => (
+                                <span key={x.id} className="gd-chip gd-tag">
+                                  {x.name}
+                                </span>
+                              ))}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                  </section>
+                )}
                 <ProtonCard meta={meta} />
                 <TechSpecs meta={meta} profile={profile} gameId={gameId} />
               </div>

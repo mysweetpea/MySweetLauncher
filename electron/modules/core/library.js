@@ -1447,7 +1447,8 @@ function relatedGames(db, id, limit = 8) {
     )
     .all(id, game.series_id, game.series_id, game.developer_id, game.developer_id, game.publisher_id, game.publisher_id,
          game.series_id, game.series_id, game.developer_id, game.developer_id, limit);
-  return rows.map(row => ({
+  // Fill remaining slots with games sharing genres so titles without series/dev/pub still get Related games.
+  const mapped = rows.map(row => ({
     id: row.id,
     name: row.name,
     seriesName: row.series_name || null,
@@ -1455,6 +1456,38 @@ function relatedGames(db, id, limit = 8) {
     hasCover: Boolean(row.cover_file),
     reason: row.series_id && row.series_id === game.series_id ? "series" : row.developer_id && row.developer_id === game.developer_id ? "developer" : "publisher",
   }));
+  if (mapped.length < limit) {
+    const have = new Set(mapped.map(item => item.id));
+    const genreRows = db
+      .prepare(
+        `SELECT g.id, g.name, g.series_id, s.name AS series_name, g.developer_id, g.publisher_id,
+                g.updated_at AS updatedAt,
+                (SELECT file FROM media WHERE game_id = g.id AND kind = 'cover') AS cover_file,
+                COUNT(DISTINCT gg.genre_id) AS shared_genres
+         FROM games g
+         JOIN game_genres gg ON gg.game_id = g.id
+         JOIN game_genres mine ON mine.genre_id = gg.genre_id AND mine.game_id = ?
+         LEFT JOIN series s ON s.id = g.series_id
+         WHERE g.id != ?
+         GROUP BY g.id
+         ORDER BY shared_genres DESC, g.name COLLATE NOCASE ASC`
+      )
+      .all(id, id);
+    for (const row of genreRows) {
+      if (mapped.length >= limit) break;
+      if (have.has(row.id)) continue;
+      have.add(row.id);
+      mapped.push({
+        id: row.id,
+        name: row.name,
+        seriesName: row.series_name || null,
+        updatedAt: row.updatedAt || "",
+        hasCover: Boolean(row.cover_file),
+        reason: "genre",
+      });
+    }
+  }
+  return mapped;
 }
 
 /**

@@ -25,6 +25,7 @@ import { getSoundtrack, getTrainers } from "./discoverApi.mjs";
 import { activityChartData, activityFacts, defaultActivityPeriod, reviewAuthor } from "./gameDetail.mjs";
 import { aggregateByDate, groupSessionsByDay, playTip } from "./playtimeStats.mjs";
 import { formatPlaytime } from "./playtimeFormat.mjs";
+import { scoreTone, playtimeTone, sessionDurationTone } from "./statColors.mjs";
 
 const openExternal = url => url && window.electron?.msp?.openExternal?.(url);
 const fmtTime = seconds => {
@@ -171,10 +172,10 @@ export function FieldGlassReviews({ reviews }) {
           <div className="rev-half">
             <span className="rev-k">{recentLabel}</span>
             <div className="rev-metric-line">
-              <span className="rev-pct">{half1.pct}%</span>
-              {reviews.summary && <span className="verdict-chip">{reviews.summary}</span>}
+              <span className={"rev-pct stat-" + scoreTone(half1.pct)}>{half1.pct}%</span>
+              {reviews.summary && <span className={"verdict-chip tone-" + scoreTone(half1.pct)}>{reviews.summary}</span>}
             </div>
-            <div className="t-progress" role="progressbar" aria-label="Recent positive reviews" aria-valuemin={0} aria-valuemax={100} aria-valuenow={half1.pct}><div className="t-progress-fill" style={{ "--value": half1.pct / 100 }} /></div>
+            <div className={"t-progress bar-" + scoreTone(half1.pct)} role="progressbar" aria-label="Recent positive reviews" aria-valuemin={0} aria-valuemax={100} aria-valuenow={half1.pct}><div className="t-progress-fill" style={{ "--value": half1.pct / 100 }} /></div>
             <span className="rev-cap">
               {recentLabel === "Recent reviews" ? `Positive reviews in the last 30 days (${half1.count || "recent"} reviews)` : `Positive reviews on Steam (${half1.count || "-"} reviews)`}
               <br />
@@ -184,17 +185,17 @@ export function FieldGlassReviews({ reviews }) {
         ) : (
           <div className="rev-half">
             <span className="rev-k">{recentLabel}</span>
-            <div className="rev-metric-line"><span className="verdict-chip">{reviews.summary}</span></div>
+            <div className="rev-metric-line"><span className={"verdict-chip tone-" + scoreTone(half1.pct)}>{reviews.summary}</span></div>
           </div>
         )}
         {half2 && (
           <div className="rev-half">
             <span className="rev-k">Overall in your language</span>
             <div className="rev-metric-line">
-              <span className="rev-pct">{half2.pct}%</span>
-              <span className="verdict-chip neutral">{verdictWord(half2.pct)}</span>
+              <span className={"rev-pct stat-" + scoreTone(half2.pct)}>{half2.pct}%</span>
+              <span className={"verdict-chip tone-" + scoreTone(half2.pct)}>{verdictWord(half2.pct)}</span>
             </div>
-            <div className="t-progress" role="progressbar" aria-label="Overall positive reviews" aria-valuemin={0} aria-valuemax={100} aria-valuenow={half2.pct}><div className="t-progress-fill" style={{ "--value": half2.pct / 100 }} /></div>
+            <div className={"t-progress bar-" + scoreTone(half2.pct)} role="progressbar" aria-label="Overall positive reviews" aria-valuemin={0} aria-valuemax={100} aria-valuenow={half2.pct}><div className="t-progress-fill" style={{ "--value": half2.pct / 100 }} /></div>
             <span className="rev-cap">
               Positive reviews in your language ({half2.count || "-"} reviews)
               {allTip && allTip.count !== half2.count ? (
@@ -221,7 +222,7 @@ export function FieldGlassReviews({ reviews }) {
                 aria-pressed={filter === id}
                 onClick={() => setFilter(id)}
               >
-                {label} <b>{n}</b>
+                {label} <b className={id === "up" ? "stat-good" : id === "down" ? "stat-bad" : undefined}>{n}</b>
               </button>
             ))}
           </div>
@@ -260,7 +261,7 @@ function clockTime(iso) {
   return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
 }
 
-export function FieldGlassActivity({ game, hltbSlot, onReload, onPlay }) {
+export function FieldGlassActivity({ game, onReload, onPlay }) {
   const [editOpen, setEditOpen] = useState(false);
   const activity = Array.isArray(game.activity) ? game.activity : [];
   const [period, setPeriod] = useState(() => defaultActivityPeriod(activity));
@@ -330,22 +331,22 @@ export function FieldGlassActivity({ game, hltbSlot, onReload, onPlay }) {
       <div className="metric-strip">
         <div className="met-col">
           <span className="met-k">Total play time</span>
-          <span className="met-v" data-testid="gd-stat-total">{formatPlaytime(game.playtimeSeconds)}</span>
+          <span className={"met-v stat-" + playtimeTone(game.playtimeSeconds)} data-testid="gd-stat-total">{formatPlaytime(game.playtimeSeconds)}</span>
           <span className="met-sub">{recorded > 0 ? `${formatPlaytime(recorded)} recorded` : "From imported hours"}</span>
         </div>
         <div className="met-col">
           <span className="met-k">Sessions</span>
-          <span className="met-v" data-testid="gd-stat-sessions">{sessionCount}</span>
+          <span className={"met-v stat-" + (sessionCount > 0 ? "info" : "muted")} data-testid="gd-stat-sessions">{sessionCount}</span>
           <span className="met-sub">{sessions.length ? `${sessions.length} recent tracked` : "No tracked sessions yet"}</span>
         </div>
         <div className="met-col">
           <span className="met-k">Average session</span>
-          <span className="met-v">{facts.averageSeconds ? formatPlaytime(facts.averageSeconds) : "No data"}</span>
+          <span className={"met-v stat-" + (facts.averageSeconds ? "info" : "muted")}>{facts.averageSeconds ? formatPlaytime(facts.averageSeconds) : "No data"}</span>
           <span className="met-sub">Per recorded session</span>
         </div>
         <div className="met-col">
           <span className="met-k">Longest session</span>
-          <span className="met-v">{facts.longestSeconds ? formatPlaytime(facts.longestSeconds) : "No data"}</span>
+          <span className={"met-v stat-" + (facts.longestSeconds ? "good" : "muted")}>{facts.longestSeconds ? formatPlaytime(facts.longestSeconds) : "No data"}</span>
           <span className="met-sub">{game.sessionLongestSeconds ? "Longest on record" : "From tracked sessions"}</span>
         </div>
       </div>
@@ -353,12 +354,14 @@ export function FieldGlassActivity({ game, hltbSlot, onReload, onPlay }) {
       <div className="fg-act-tools">
         {imported > 0 ? (
           <p className="fg-coverage muted" data-testid="pnd-activity-imported">
-            {recorded > 0
-              ? `${formatPlaytime(recorded)} recorded · ${formatPlaytime(imported)} imported with no session dates`
-              : `${formatPlaytime(imported)} imported, no sessions recorded yet`}
+            {recorded > 0 ? (
+              <><span className="stat-info">{formatPlaytime(recorded)}</span>{" recorded · "}<span className="stat-muted">{formatPlaytime(imported)}</span>{" imported with no session dates"}</>
+            ) : (
+              <><span className="stat-muted">{formatPlaytime(imported)}</span>{" imported, no sessions recorded yet"}</>
+            )}
           </p>
         ) : (
-          <p className="fg-coverage muted">{formatPlaytime(recorded)} recorded in launcher</p>
+          <p className="fg-coverage muted"><span className={"stat-" + playtimeTone(recorded)}>{formatPlaytime(recorded)}</span> recorded in launcher</p>
         )}
         <button type="button" className="btn-sec fg-btn-compact" data-testid="pnd-edit-playtime" onClick={() => setEditOpen(true)}>
           <Pencil size={13} aria-hidden="true" /> Correct playtime
@@ -402,12 +405,11 @@ export function FieldGlassActivity({ game, hltbSlot, onReload, onPlay }) {
         </div>
         <div className="fg-chart-foot">
           <span className="sec-sub">{buckets[0]?.fullLabel || ""}</span>
-          <span className="chart-summary" data-testid="gd-chart-summary">{formatPlaytime(chartTotal)} played across {activeDays} active days</span>
+          <span className="chart-summary" data-testid="gd-chart-summary"><b className="stat-info">{formatPlaytime(chartTotal)}</b> played across {activeDays} active days</span>
           <span className="sec-sub">{buckets[buckets.length - 1]?.fullLabel || ""}</span>
         </div>
       </div>
 
-      {hltbSlot ? <div className="fg-act-hltb">{hltbSlot}</div> : null}
 
       {sessions.length > 0 && (
         <>
@@ -434,7 +436,7 @@ export function FieldGlassActivity({ game, hltbSlot, onReload, onPlay }) {
                     >
                       <span className="sess-time">{clockTime(s.startedAt)}</span>
                       <span className="sess-bar"><i style={{ transform: `scaleX(${Math.max(0.04, (s.seconds || 0) / maxSession)})` }} /></span>
-                      <strong>{formatPlaytime(s.seconds)}</strong>
+                      <strong className={"stat-" + sessionDurationTone(s.seconds)}>{formatPlaytime(s.seconds)}</strong>
                     </li>
                   ))}
                 </ul>

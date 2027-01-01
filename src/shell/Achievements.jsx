@@ -8,6 +8,7 @@ import SteamMatchDialog from "./SteamMatch.jsx";
 import { GameIcon } from "./GameIcon.jsx";
 import { mergeSteamLinks } from "./steamMatch.mjs";
 import { displayName, filterAndSortAchievements, rarityLabelForPct, rarityMeta, rarityPct, rarityTitle, RARITY_FILTER_OPTIONS, matchesRarity } from "./achievementFilters.mjs";
+import { progressTone } from "./statColors.mjs";
 import { BandHead, SectionNav, useSectionNav } from "./SectionNav.jsx";
 
 const api = () => window.electron?.msp?.achievements;
@@ -1165,7 +1166,7 @@ function emulatorCardFor(sectionEl) {
   return surface ? surface.querySelector('[data-testid="goldberg-card"]') : null;
 }
 
-export function GameAchievements({ gameId, onChange, onLinked, variant = "default" }) {
+export function GameAchievements({ gameId, onChange, onLinked, variant = "default", progressSlot = null }) {
   const isFg = variant === "fieldglass";
   const [state, setState] = useState({ loading: true });
   const [busy, setBusy] = useState(false);
@@ -1955,7 +1956,7 @@ export function GameAchievements({ gameId, onChange, onLinked, variant = "defaul
           )}
           <div className="ach-badges">
             <span className={"tier-chip " + toneClass} title={rarityTitle(rarity)}>{rarity.label || "Unrated"}</span>
-            {upPct !== null && <span className="ach-pct">{upPct.toFixed(1)}%</span>}
+            {upPct !== null && <span className={"ach-pct tier-pct-" + rarity.tone}>{upPct.toFixed(1)}%</span>}
           </div>
         </div>
         <h3 className="ach-name" data-testid="ach-row-name" title={!masked && item.name !== item.apiName ? item.apiName : undefined}>{title}</h3>
@@ -2019,6 +2020,8 @@ export function GameAchievements({ gameId, onChange, onLinked, variant = "defaul
   ];
   const unratedCount = items.filter(it => matchesRarity(it, "unrated")).length;
 
+  const fgPct = counts.total ? (counts.unlocked / counts.total) * 100 : 0;
+  const fgTone = progressTone(fgPct);
   const fgSummaryEl = (
     <>
       <section className="ach-summary gda-summary" data-testid="ach-section-summary" aria-label="Achievement progress">
@@ -2027,14 +2030,14 @@ export function GameAchievements({ gameId, onChange, onLinked, variant = "defaul
           <div className="ach-sum-mid">
             <div className="fg-count-stack">
               <div className="snap-v">
-                <span>{counts.unlocked}</span>
+                <span className={"stat-" + fgTone}>{counts.unlocked}</span>
                 <small>/ {counts.total}</small>
               </div>
               <span className="fg-appid-line" data-testid="ach-count">{state.appid ? `appid ${state.appid}` : "No Steam appid"}</span>
             </div>
-            <span className="ach-pct-big">{counts.total ? ((counts.unlocked / counts.total) * 100).toFixed(1) : "0.0"}%</span>
+            <span className={"ach-pct-big stat-" + fgTone}>{counts.total ? fgPct.toFixed(1) : "0.0"}%</span>
           </div>
-          <div className="t-progress ach-bar-wide">
+          <div className={"t-progress ach-bar-wide bar-" + fgTone} role="progressbar" aria-label="Achievement progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fgPct)}>
             <div
               className="t-progress-fill"
               style={{ "--value": counts.total ? Math.min(1, counts.unlocked / counts.total) : 0 }}
@@ -2079,6 +2082,7 @@ export function GameAchievements({ gameId, onChange, onLinked, variant = "defaul
             </div>
           )}
         </div>
+        {progressSlot && <div className="fg-ach-emulator-row" data-testid="fg-ach-emulator">{progressSlot}</div>}
       </section>
       <div className="fg-ach-actions">
         <div className="fg-ach-action-btns">{actionButtonsEl}</div>

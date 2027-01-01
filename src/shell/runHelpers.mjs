@@ -103,3 +103,14 @@ export function inferRunner(exePath) {
   if (LINUX_BINARY.test(value)) return "native";
   return "";
 }
+
+export function sourceLauncherLabel(sourcePath) {
+  const raw = String(sourcePath || "").toLowerCase();
+  if (!raw) return "";
+  if (raw.includes(".ascendara")) return "Ascendara";
+  if (raw.includes("lutris")) return "Lutris";
+  if (raw.includes("heroic")) return "Heroic";
+  if (raw.includes("compatdata")) return "Steam";
+  const parts = String(sourcePath).replace(/\\/g, "/").split("/").filter(Boolean);
+  return parts.length > 2 ? parts[parts.length - 3] : "Another folder";
+}

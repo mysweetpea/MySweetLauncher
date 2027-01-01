@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { deriveInstallDir, inferRunner, normalizeSteamTarget, offerableDataHomes, validateRunTarget } from "../src/shell/runHelpers.mjs";
+import { deriveInstallDir, inferRunner, normalizeSteamTarget, offerableDataHomes, validateRunTarget, sourceLauncherLabel } from "../src/shell/runHelpers.mjs";
 
 test("offerableDataHomes hides inspected prefixes with no saved data", () => {
   const homes = [
@@ -72,4 +72,12 @@ test("validateRunTarget gates the How to run step on a launchable target", () =>
   // proton only needs the file (umu/proton runs the .exe)
   assert.equal(validateRunTarget({ runner: "proton", executable: "/x/game.exe" }, { exists: true, isFile: true, executable: false }).ok, true);
   assert.equal(validateRunTarget({ runner: "native", executable: "/x/game" }, { exists: true, isFile: true, executable: true }).ok, true);
+});
+
+test("sourceLauncherLabel maps copied-from prefix paths to launcher names", () => {
+  assert.equal(sourceLauncherLabel(""), "");
+  assert.equal(sourceLauncherLabel("/mnt/games/.ascendara/prefixes/123"), "Ascendara");
+  assert.equal(sourceLauncherLabel("/home/u/.local/share/lutris/pfx/5"), "Lutris");
+  assert.equal(sourceLauncherLabel("/mnt/games/Heroic/Prefixes/Abzu"), "Heroic");
+  assert.equal(sourceLauncherLabel("/steam/steamapps/compatdata/367520"), "Steam");
 });
