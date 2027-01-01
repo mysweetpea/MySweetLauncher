@@ -483,9 +483,7 @@ export function FieldGlassSoundtrack({ name }) {
     setErr("");
     const bridge = window.electron?.msp?.soundtrack;
     const steamPromise =
-      bridge && typeof bridge.steam === "function"
-        ? bridge.steam(name).catch(() => null)
-        : Promise.resolve(null);
+      bridge && typeof bridge.steam === "function" ? bridge.steam(name) : Promise.resolve(null);
     const [steamSettled, streamSettled] = await Promise.allSettled([
       steamPromise,
       getSoundtrack(name),
@@ -500,12 +498,9 @@ export function FieldGlassSoundtrack({ name }) {
     if (!userPickedRef.current) {
       setMode(hasSteam ? "this" : "stream");
     }
-    const steamErrText =
-      (steamRes && steamRes.error) ||
-      (steamSettled.status === "rejected" && steamSettled.reason ? String(steamSettled.reason.message || steamSettled.reason) : "");
-    const streamErrText =
-      (streamRes && streamRes.error) ||
-      (streamSettled.status === "rejected" && streamSettled.reason ? String(streamSettled.reason.message || streamSettled.reason) : "");
+    const settledErr = s => (s && s.status === "rejected" && s.reason ? String(s.reason.message || s.reason) : "");
+    const steamErrText = (steamRes && steamRes.error) || settledErr(steamSettled);
+    const streamErrText = (streamRes && streamRes.error) || settledErr(streamSettled);
     if (!hasSteam && !hasStream && (steamErrText || streamErrText)) {
       setErr(String(steamErrText || streamErrText));
     }
