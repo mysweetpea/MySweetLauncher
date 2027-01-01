@@ -1382,8 +1382,8 @@ export async function fetchArtworkForKind({
   const tryDownload = async (url, limits = constraints) => {
     if (!url) return false;
     try {
-      await api.artworkFromUrl(game.id, kind, url, limits, { automatic: true });
-      return true;
+      const saved = await api.artworkFromUrl(game.id, kind, url, limits, { automatic: true });
+      return !(saved && saved.skipped);
     } catch {
       return false;
     }
@@ -1773,6 +1773,7 @@ export async function runMetadataEnrichment({
               !fetchedKinds.has("background")
           );
           const unplannedSteamBackground =
+            Boolean(mark) &&
             !appidAtPlan &&
             !fetchedKinds.has("background") &&
             backgroundUnrefreshableWithoutSteam(game, mark, manualArtKinds);

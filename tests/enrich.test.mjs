@@ -2317,14 +2317,14 @@ test("missing localStorage mark does not re-download an existing background on a
   const game = {
     id: "g-fresh-marks",
     name: "Existing Art Game",
-    description: "desc",
-    developer: "Valve",
-    publisher: "Valve",
-    releaseDate: "2012-08-21",
-    genres: ["Action"],
-    tags: ["FPS"],
-    version: "v1",
-    links: [{ kind: "store", label: "Steam", url: "https://store.steampowered.com/app/730" }],
+    description: "",
+    developer: "",
+    publisher: "",
+    releaseDate: "",
+    genres: [],
+    tags: [],
+    version: "",
+    links: [], // no Steam link on pass 1 (unplannedSteamBackground path)
     categories: [],
     media: { background: "background.jpg", cover: "cover.jpg", icon: "icon.jpg" },
   };
@@ -2350,6 +2350,9 @@ test("missing localStorage mark does not re-download an existing background on a
   };
   try {
     await runMetadataEnrichment({ api, services, now, onChange: null });
+    // Pass 2: a Steam link has since been attached; a fresh mark must not pin artV:0 and overwrite then either.
+    game.links = [{ kind: "store", label: "Steam", url: "https://store.steampowered.com/app/730" }];
+    await runMetadataEnrichment({ api, services, now: now + 8 * 24 * 60 * 60 * 1000, onChange: null });
   } finally {
     delete globalThis.localStorage;
   }

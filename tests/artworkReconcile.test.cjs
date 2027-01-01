@@ -81,17 +81,62 @@ test("resolveArtworkFile clears a dangling media row when no file exists and nev
   assert.equal(resolveArtworkFile(db, gameId, "icon"), null, "no media row = no artwork claimed");
 });
 
-test("saveArtwork never deletes the existing artwork when automatic setMedia declines", t => {
+test("saveArtwork never touches manual-locked artwork on either same or different extensions", t => {
   const { db, dir, gameId } = setup(t);
   const original = pngHeaderBytes(1438, 810);
   fs.writeFileSync(path.join(dir, "background.jpg"), original);
   library.setMedia(db, gameId, "background", "background.jpg");
   assert.equal(library.getManualEdits(db, gameId).art.background, "set", "manual artwork lock recorded");
+  const updatedBefore = library.getGame(db, gameId).updatedAt;
 
-  assert.throws(() => saveArtwork(db, gameId, "background", pngHeaderBytes(1920, 1080), ".png", { automatic: true }), /not updated/);
+  for (const ext of [".png", ".jpg"]) {
+    const out = saveArtwork(db, gameId, "background", pngHeaderBytes(1920, 1080), ext, { automatic: true });
+    assert.deepEqual(out, { kind: "background", file: null, skipped: true });
+  }
   assert.ok(fs.existsSync(path.join(dir, "background.jpg")), "old background.jpg survives");
-  assert.ok(!fs.existsSync(path.join(dir, "background.png")), "unrecorded background.png is rolled back");
-  assert.equal(db.prepare("SELECT file FROM media WHERE game_id = ? AND kind = 'background'").get(gameId).file, "background.jpg");
+  assert.ok(!fs.existsSync(path.join(dir, "background.png")), "unrecorded background.png never written");
+  assert.ok(fs.readFileSync(path.join(dir, "background.jpg")).equals(original), "manual bytes unchanged");
+  assert.equal(library.getGame(db, gameId).updatedAt, updatedBefore);
+});
+
+test("saveArtwork rolls back files and restores previous bytes when setMedia does not record the file", t => {
+  const { db, dir, gameId } = setup(t);
+  const original = pngHeaderBytes(1438, 810);
+  fs.writeFileSync(path.join(dir, "background.jpg"), original);
+  library.setMedia(db, gameId, "background", "background.jpg", { automatic: true });
+
+  const realSetMedia = library.setMedia;
+  library.setMedia = () => library.getMedia(db, gameId); // simulated decline after the pre-check
+  t.after(() => { library.setMedia = realSetMedia; });
+
+  // Different extension: new file removed, untouched old sibling kept.
+  assert.throws(() => saveArtwork(db, gameId, "background", pngHeaderBytes(1920, 1080), ".png", { automatic: true }), /not updated/);
+  assert.ok(!fs.existsSync(path.join(dir, "background.png")));
+  assert.ok(fs.readFileSync(path.join(dir, "background.jpg")).equals(original));
+
+  // Same extension: previous file restored byte-for-byte.
+  assert.throws(() => saveArtwork(db, gameId, "background", pngHeaderBytes(1920, 1080), ".jpg", { automatic: true }), /not updated/);
+  assert.ok(fs.readFileSync(path.join(dir, "background.jpg")).equals(original));
+});
+
+test("resolveArtworkFile keeps media rows when filesystem checks fail with non-ENOENT errors", t => {
+  const { db, gameId } = setup(t);
+  library.setMedia(db, gameId, "cover", "cover.jpg", { automatic: true });
+  const realStatSync = fs.statSync;
+  fs.statSync = target => {
+    if (String(target).endsWith("cover.jpg")) {
+      const err = new Error("permission denied");
+      err.code = "EACCES";
+      throw err;
+    }
+    return realStatSync(target);
+  };
+  try {
+    assert.throws(() => resolveArtworkFile(db, gameId, "cover"), /permission denied/);
+  } finally {
+    fs.statSync = realStatSync;
+  }
+  assert.equal(library.getGame(db, gameId).media.cover, "cover.jpg", "row survives transient I/O error");
 });
 
 test("saveArtwork replaces sibling extensions once the media row points at the new file", t => {

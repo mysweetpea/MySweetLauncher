@@ -4,6 +4,7 @@
  * badge, and its detail page swaps Play for Install instead of showing Play.
  */
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -94,6 +95,11 @@ async function main() {
   for (const id of [installedId, ownedId]) {
     db.prepare("INSERT INTO game_categories (game_id, category_id) VALUES (?, ?)").run(id, category.id);
   }
+  // Give the installed fixture a real background so hub ArtCross renders an <img> to exercise onError.
+  const tinyPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+  fs.mkdirSync(path.join(dataDir, "MySweetLauncher", "artwork", installedId), { recursive: true });
+  fs.writeFileSync(path.join(dataDir, "MySweetLauncher", "artwork", installedId, "background.png"), tinyPng);
+  db.prepare("INSERT INTO media (game_id, kind, file) VALUES (?, 'background', 'background.png')").run(installedId);
   db.close();
 
   ({ app, page } = await launch());
@@ -108,6 +114,22 @@ async function main() {
     await page.waitForTimeout(250);
     assert.equal(await page.locator('[data-testid="hub-back-to-top"]').count(), 0, "back-to-top never appears on hub home");
     await cleanupHubSpacer(page, "e2e-home-spacer");
+
+    // ArtCross unmounts a failed <img> on error instead of leaving the browser's broken-image icon.
+    const crossResult = await page.evaluate(async () => {
+      const img = document.querySelector(".hub img.art-cur");
+      const layer = img && img.parentElement;
+      if (!img || !layer) return { checked: 0, curAfter: -1, imgsLeft: -1 };
+      img.dispatchEvent(new Event("error"));
+      await new Promise(r => setTimeout(r, 120));
+      const curAfter = layer.querySelectorAll("img.art-cur").length;
+      for (const prev of [...layer.querySelectorAll("img.art-prev")]) prev.dispatchEvent(new Event("error"));
+      await new Promise(r => setTimeout(r, 120));
+      return { checked: 1, curAfter, imgsLeft: layer.querySelectorAll("img").length };
+    });
+    assert.equal(crossResult.checked, 1, "hub ArtCross image is present for the error check");
+    assert.equal(crossResult.curAfter, 0, "failed ArtCross image unmounts instead of rendering a broken icon");
+    assert.equal(crossResult.imgsLeft, 0, "no leftover broken art-prev images remain after error");
 
     const storeCard = page.locator('[data-testid="hub-col-store:Steam"]');
     assert.match(await storeCard.innerText(), /1 installed · 2 owned/, "store card splits installed / owned");

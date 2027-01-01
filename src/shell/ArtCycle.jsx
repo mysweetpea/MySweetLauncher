@@ -21,30 +21,46 @@ export function ArtCross({ src, loading = "lazy", fetchPriority }) {
   const [pair, setPair] = useState({ cur: src, prev: "" });
   const [readyCur, setReadyCur] = useState("");
   const [failedCur, setFailedCur] = useState("");
-  if (pair.cur !== src) setPair({ cur: src, prev: pair.cur });
-  const curReady = readyCur === pair.cur;
+  if (pair.cur !== src) {
+    // Never carry a failed URL into `prev`; a revisited src always gets a fresh attempt.
+    setPair({ cur: src, prev: failedCur && failedCur === pair.cur ? pair.prev : pair.cur });
+    setFailedCur("");
+  }
+  const curFailed = Boolean(failedCur) && failedCur === pair.cur;
+  const curReady = !curFailed && readyCur === pair.cur;
   useEffect(() => {
     if (!pair.prev || !curReady) return undefined;
     const timer = setTimeout(() => setPair(now => (now.prev ? { cur: now.cur, prev: "" } : now)), ART_FADE_MS);
     return () => clearTimeout(timer);
   }, [pair, curReady]);
-  // A failed load renders nothing (never the browser's broken-image icon); a new src resets it.
-  if (!src || failedCur === src) return null;
+  // Keep the last good picture on screen if a swap fails; never show a broken-image icon.
+  if (!src || (curFailed && !pair.prev)) return null;
   return (
     <>
-      {pair.prev ? <img className="art-prev" src={pair.prev} alt="" draggable="false" decoding="async" /> : null}
-      <img
-        key={pair.cur}
-        className={"art-cur" + (pair.prev ? (curReady ? " art-in" : " art-wait") : "")}
-        src={pair.cur}
-        alt=""
-        loading={loading}
-        fetchPriority={fetchPriority}
-        decoding="async"
-        draggable="false"
-        onLoad={() => setReadyCur(pair.cur)}
-        onError={() => setFailedCur(pair.cur)}
-      />
+      {pair.prev ? (
+        <img
+          className="art-prev"
+          src={pair.prev}
+          alt=""
+          draggable="false"
+          decoding="async"
+          onError={() => setPair(now => (now.prev ? { ...now, prev: "" } : now))}
+        />
+      ) : null}
+      {curFailed ? null : (
+        <img
+          key={pair.cur}
+          className={"art-cur" + (pair.prev ? (curReady ? " art-in" : " art-wait") : "")}
+          src={pair.cur}
+          alt=""
+          loading={loading}
+          fetchPriority={fetchPriority}
+          decoding="async"
+          draggable="false"
+          onLoad={() => setReadyCur(pair.cur)}
+          onError={() => setFailedCur(pair.cur)}
+        />
+      )}
     </>
   );
 }

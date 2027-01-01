@@ -224,20 +224,25 @@ function resolveArtworkFile(db, gameId, kind) {
   const dir = artworkDir(gameId);
   const row = db.prepare("SELECT file FROM media WHERE game_id = ? AND kind = ?").get(gameId, kind);
   if (!row) return null;
+  // Only ENOENT/ENOTDIR mean missing: transient I/O errors (EACCES, EMFILE, unmounted volume)
+  // must propagate to callers rather than deleting a healthy media row.
+  const isMissingError = error => Boolean(error && (error.code === "ENOENT" || error.code === "ENOTDIR"));
   const isImageFile = name => {
     if (!name || path.basename(name) !== name || !TYPE_BY_EXT[path.extname(name).toLowerCase()]) return false;
     try {
       const st = fs.statSync(path.join(dir, name));
       return st.isFile() && st.size > 0;
-    } catch {
-      return false;
+    } catch (error) {
+      if (isMissingError(error)) return false;
+      throw error;
     }
   };
   if (isImageFile(row.file)) return row.file;
   let sibling = null;
   try {
     sibling = fs.readdirSync(dir).filter(name => name.startsWith(`${kind}.`) && isImageFile(name)).sort()[0] || null;
-  } catch {
+  } catch (error) {
+    if (!isMissingError(error)) throw error;
     sibling = null;
   }
   if (sibling) {
@@ -269,6 +274,11 @@ function artworkInfo(_event, gameId, kind) {
 }
 
 function saveArtwork(db, gameId, kind, bytes, ext, options = {}) {
+  // Decline before touching disk when an automatic save would replace manual artwork (same rule
+  // as removeArtwork); a post-setMedia re-check below also guards a race.
+  if (options && options.automatic === true && library.getManualEdits(db, gameId).art[kind]) {
+    return { kind, file: null, skipped: true };
+  }
   const dir = artworkDir(gameId);
   const result = optimizeArtwork(kind, bytes, ext);
   const finalBytes = result.bytes;
@@ -305,9 +315,10 @@ function saveArtwork(db, gameId, kind, bytes, ext, options = {}) {
   try {
     library.setMedia(db, gameId, kind, file, options);
     // setMedia can silently decline an automatic write (manual art lock): never delete the old
-    // files unless the media row really points at `file` now.
+    // files unless the media row really points at `file` now and is not manual-locked.
     const recorded = db.prepare("SELECT file FROM media WHERE game_id = ? AND kind = ?").get(gameId, kind);
-    if (!recorded || recorded.file !== file) throw new Error("Artwork media row was not updated");
+    const lockedNow = Boolean(options && options.automatic === true && library.getManualEdits(db, gameId).art[kind]);
+    if (lockedNow || !recorded || recorded.file !== file) throw new Error("Artwork media row was not updated");
   } catch (error) {
     // The row still points at the previous file name — put the previous artwork back.
     try {
