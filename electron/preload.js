@@ -104,6 +104,7 @@ contextBridge.exposeInMainWorld("electron", {
     },
     soundtrack: {
       get: name => ipcRenderer.invoke("msp:soundtrack:get", name),
+      steam: name => ipcRenderer.invoke("msp:soundtrack:steam", name),
     },
     updates: {
       status: gameId => ipcRenderer.invoke("msp:updates:status", gameId),

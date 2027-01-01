@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  Activity,
   AlertCircle,
   Check,
   ChevronDown,
@@ -10,31 +9,23 @@ import {
   Clock,
   Copy,
   Cpu,
-  Disc3,
   Download,
   ExternalLink,
   FolderOpen,
   Gamepad2,
   Info,
-  Laugh,
   LoaderCircle,
   Maximize2,
   Pause,
-  Pencil,
   Play,
   Square,
-  ThumbsDown,
-  ThumbsUp,
   Trophy,
-  Wrench,
   X,
 } from "lucide-react";
 import { StoreLogo } from "./wizardIcons.jsx";
 import {
   getExtras,
   getGame as getDiscoverGame,
-  getSoundtrack,
-  getTrainers,
 } from "./discoverApi.mjs";
 import { requirementVerdict } from "../lib/requirementVerdict.js";
 import { useLaunchState } from "./useLaunchState.js";
@@ -56,23 +47,18 @@ import { beginActivity } from "./integration.mjs";
 import SteamAbout from "./SteamAbout.jsx";
 import { GameUpdates } from "./GameUpdates.jsx";
 import { GameAchievements } from "./Achievements.jsx";
-import PlaytimeDialog from "./PlaytimeDialog.jsx";
-import { dateFromKey, dayLabel, groupSessionsByDay, playTip } from "./playtimeStats.mjs";
+import { FieldGlassReviews, FieldGlassActivity, FieldGlassSoundtrack, FieldGlassTrainers } from "./DetailTabs.jsx";
 import { GoldBergCard } from "./Goldberg.jsx";
 import {
-  activityChartData,
-  activityFacts,
   activityWindow,
   compareBuilds,
   decodeEntities,
-  defaultActivityPeriod,
   descriptionIsHtml,
   deckBadge,
   isInstalledBuild,
   languageRows,
   parseRequirementLines,
   resolveAppId,
-  reviewAuthor,
   screenshotItems,
 } from "./gameDetail.mjs";
 
@@ -116,12 +102,6 @@ function FactRun({ parts }) {
   ));
 }
 
-function normName(value) {
-  return String(value || "")
-    .toLowerCase()
-    .replace(/[™®©]/g, "")
-    .replace(/[^a-z0-9]+/g, "");
-}
 
 function stars(rating) {
   const n = Number(rating) || 0;
@@ -529,143 +509,7 @@ function HltbBar({ hltb, currentSeconds }) {
   );
 }
 
-const ACTIVITY_PERIODS = [
-  ["7d", "7 days"],
-  ["30d", "30 days"],
-  ["all", "All time"],
-];
 
-function activityLabelStep(chart) {
-  const count = chart.buckets.length;
-  if (count <= 8) return 1;
-  return Math.max(1, Math.ceil(count / 6));
-}
-
-/**
- * Play time chart (Playnite GameActivity's per-game "hours by day" view): a fixed period
- * selector, zero-padded days, friendly two-tick scale, hover values and a best-bucket line.
- */
-function ActivityChart({ activity, period, onPeriod }) {
-  const chart = activityChartData(activity, period);
-  const { buckets, scale, totalSeconds, best, granularity } = chart;
-  const step = activityLabelStep(chart);
-  let range = "";
-  if (buckets.length === 1) range = buckets[0].label;
-  else if (buckets.length > 1)
-    range = `${buckets[0].label} – ${buckets[buckets.length - 1].label}`;
-  let summary = "";
-  if (range)
-    summary = `${range} · ${totalSeconds > 0 ? `${formatPlaytime(totalSeconds)} played` : "no play time"}`;
-  const gap = buckets.length > 18 ? "2px" : "5px";
-  let bestLabel = "Best day";
-  if (granularity === "week") bestLabel = "Best week";
-  else if (granularity === "month") bestLabel = "Best month";
-  else if (granularity === "year") bestLabel = "Best year";
-  return (
-    <section className="gd-card gd-chart" data-testid="pnd-chart">
-      <div className="gd-chart-head">
-        <div className="gd-chart-head-text">
-          <h3 className="gd-card-title">Play time</h3>
-          {summary && (
-            <p className="gd-chart-sub" data-testid="gd-chart-summary">
-              {summary}
-            </p>
-          )}
-        </div>
-        <div className="gd-seg gd-chart-period" role="group" aria-label="Chart window">
-          {ACTIVITY_PERIODS.map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              className={"gd-seg-btn" + (period === id ? " on" : "")}
-              data-testid={`gd-chart-period-${id}`}
-              aria-pressed={period === id}
-              onClick={() => onPeriod(id)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-      {buckets.length === 0 ? (
-        <div className="gd-chart-empty" data-testid="gd-chart-empty">
-          <span className="gd-chart-empty-ico" aria-hidden="true">
-            <Activity size={17} />
-          </span>
-          <p>No play sessions recorded yet.</p>
-          <small>Playtime and sessions appear here after you launch the game.</small>
-        </div>
-      ) : (
-        <div
-          className="gd-chart-plot"
-          style={{ "--gd-chart-cols": buckets.length, "--gd-chart-gap": gap }}
-        >
-          <div className="gd-chart-y" aria-hidden="true">
-            <span>{formatPlaytime(scale.maxSeconds)}</span>
-            <span>{formatPlaytime(scale.midSeconds)}</span>
-            <span>0</span>
-          </div>
-          <div className="gd-chart-main">
-            <div className="gd-chart-grid" aria-hidden="true">
-              <i />
-              <i />
-              <i />
-            </div>
-            <div
-              className="gd-chart-bars"
-              role="img"
-              aria-label={`Play time chart, ${summary || "no play time"}`}
-            >
-              {buckets.map(bucket => {
-                const pct =
-                  scale.maxSeconds > 0
-                    ? Math.min(100, (bucket.seconds / scale.maxSeconds) * 100)
-                    : 0;
-                return (
-                  <div
-                    key={bucket.key}
-                    className={
-                      "gd-chart-col" +
-                      (bucket.seconds > 0 ? "" : " is-zero") +
-                      (bucket.isToday ? " is-today" : "")
-                    }
-                    data-tip={bucket.fullLabel}
-                    data-tip-sub={playTip(bucket.seconds, bucket.sessions)}
-                    data-date={bucket.key}
-                  >
-                    <span
-                      className="gd-chart-bar"
-                      style={{
-                        height: pct > 0 ? `${Math.max(3, Math.round(pct))}%` : "0%",
-                      }}
-                    />
-                  </div>
-                );
-              })}
-            </div>
-            <div className="gd-chart-x" aria-hidden="true">
-              {buckets.map((bucket, index) => (
-                <span key={bucket.key}>
-                  {index === buckets.length - 1 ||
-                  (buckets.length - 1 - index) % step === 0
-                    ? bucket.label
-                    : ""}
-                </span>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-      {buckets.length > 0 && (
-        <p className="gd-chart-foot" data-testid="gd-chart-foot">
-          {best
-            ? `${bestLabel}: ${best.label} · ${formatPlaytime(best.seconds)}`
-            : "No play time in this window"}
-        </p>
-      )}
-    </section>
-  );
-}
 
 /* ------------------------------------------------------------- overview bits */
 
@@ -1152,725 +996,13 @@ function CompareBlock({ game, meta }) {
 
 /* -------------------------------------------------------------------- tabs */
 
-/** Steam-style verdict tone from the summary label. */
-function reviewTone(summary) {
-  const s = String(summary || "").toLowerCase();
-  if (s.includes("mixed")) return "mixed";
-  if (s.includes("negative")) return "bad";
-  if (s.includes("positive")) return "good";
-  return "neutral";
-}
 
-/** One Steam review card; bodies that overflow six lines clamp behind a Read more toggle. */
-function ReviewCard({ review, primary }) {
-  const [open, setOpen] = useState(false);
-  const [overflowing, setOverflowing] = useState(false);
-  const textRef = useRef(null);
-  const textId = useId();
-  const text = String(review.text || "");
-  const author = reviewAuthor(review);
 
-  // the CSS clamp (6 lines) is the single source of truth: measure whether it actually overflows
-  useEffect(() => {
-    if (open) return;
-    const element = textRef.current;
-    if (element) setOverflowing(element.scrollHeight > element.clientHeight + 2);
-  }, [open, review.text]);
 
-  return (
-    <article
-      className="gd-review-card"
-      data-testid={primary ? "pnd-review-card" : undefined}
-    >
-      <header className="gd-review-top">
-        <div className="gd-rev-who">
-          <strong className="gd-rev-author">{author}</strong>
-          <span className="gd-rev-sub">
-            {review.hours ? `${review.hours} hrs on record` : "Playtime not shown"}
-          </span>
-        </div>
-        <span className={"gd-vote " + (review.votedUp ? "up" : "down")}>
-          {review.votedUp ? (
-            <ThumbsUp size={12} aria-hidden="true" />
-          ) : (
-            <ThumbsDown size={12} aria-hidden="true" />
-          )}
-          {review.votedUp ? "Recommended" : "Not recommended"}
-        </span>
-      </header>
-      <div className="gd-review-body">
-        <p
-          id={textId}
-          ref={textRef}
-          className={"gd-review-text" + (open ? "" : " is-clamped")}
-        >
-          {text}
-        </p>
-        {overflowing && (
-          <button
-            type="button"
-            className="gd-link gd-rev-expand"
-            data-testid="pnd-review-expand"
-            aria-expanded={open}
-            aria-controls={textId}
-            onClick={() => setOpen(value => !value)}
-          >
-            {open ? "Show less" : "Read more"}
-          </button>
-        )}
-      </div>
-      <footer className="gd-review-foot">
-        {review.posted && <span className="gd-rev-posted">Posted {review.posted}</span>}
-        <span className="gd-rev-foot-stats">
-          {review.helpful > 0 && (
-            <span className="gd-rev-helpful">
-              <ThumbsUp size={11} aria-hidden="true" />
-              {Number(review.helpful).toLocaleString("en-US")} found this helpful
-            </span>
-          )}
-          {review.funny > 0 && (
-            <span className="gd-rev-helpful" data-testid="pnd-review-funny">
-              <Laugh size={11} aria-hidden="true" />
-              {Number(review.funny).toLocaleString("en-US")} found this funny
-            </span>
-          )}
-        </span>
-      </footer>
-    </article>
-  );
-}
 
-/** Steam-style reviews: verdict panel with score bar, filters, and Steam-like review cards. */
-function ReviewsTab({ reviews }) {
-  const [filter, setFilter] = useState("all");
-  const [limit, setLimit] = useState(10);
-  const all = (reviews && reviews.reviews) || [];
-  const upCount = all.filter(r => r.votedUp).length;
-  const list =
-    filter === "up"
-      ? all.filter(r => r.votedUp)
-      : filter === "down"
-        ? all.filter(r => !r.votedUp)
-        : all;
-  const shown = list.slice(0, limit);
 
-  if (!reviews || (!all.length && !reviews.summary)) {
-    return (
-      <p className="gd-muted gd-empty-line">No Steam reviews for this title right now.</p>
-    );
-  }
-  const tooltips = [
-    ...new Set((Array.isArray(reviews.tooltips) ? reviews.tooltips : []).filter(Boolean)),
-  ].slice(0, 3);
-  const lead = tooltips[0] ? /^\s*(\d+(?:\.\d+)?)%\s*/.exec(tooltips[0]) : null;
-  const pct = lead ? Math.max(0, Math.min(100, Math.round(Number(lead[1])))) : null;
-  const tone = reviewTone(reviews.summary);
-  const eyebrow = /last 30 days/i.test(tooltips[0] || "") ? "Recent reviews" : "Reviews";
-  // the first tooltip's remainder keeps the sample size visible ("of the 2,994 reviews in the last 30 days")
-  const scope = lead
-    ? tooltips[0]
-        .slice(lead[0].length)
-        .replace(/\s*are positive\.?\s*$/i, "")
-        .trim()
-    : "";
-  const lines = tooltips.slice(1);
 
-  return (
-    <div className="gd-reviews" data-testid="pnd-reviews">
-      {reviews.summary && (
-        <section className={`gd-rev-hero tone-${tone}`} data-testid="pnd-review-summary">
-          <div className="gd-rev-hero-main">
-            <div className="gd-rev-headline">
-              <span className="gd-rev-eyebrow">{eyebrow}</span>
-              <span className="gd-rev-verdict">{reviews.summary}</span>
-            </div>
-            {pct !== null && (
-              <div className="gd-rev-score">
-                <strong className="gd-rev-pct">{pct}%</strong>
-                <span className="gd-rev-pct-cap">positive</span>
-              </div>
-            )}
-          </div>
-          {pct !== null && (
-            <div
-              className="gd-rev-meter"
-              role="img"
-              aria-label={`${pct}% of ${eyebrow.toLowerCase()} are positive`}
-            >
-              <span style={{ width: `${pct}%` }} />
-              <em />
-            </div>
-          )}
-          {scope && <span className="gd-rev-scope">{scope}</span>}
-          {lines.length > 0 && (
-            <ul className="gd-rev-lines">
-              {lines.map(line => {
-                const match = /^\s*(\d+(?:\.\d+)?)%\s*/.exec(line);
-                const value = match ? Number(match[1]) : null;
-                const rest = match ? line.slice(match[0].length) : line;
-                return (
-                  <li key={line}>
-                    {value !== null && <b>{value}%</b>}
-                    {rest && <span>{rest}</span>}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {all.length > 0 && (
-            <p className="gd-fine">Top {all.length} most helpful reviews on Steam</p>
-          )}
-        </section>
-      )}
-      {all.length > 0 && (
-        <div className="gd-seg gd-rev-filters" role="group" aria-label="Filter reviews">
-          {[
-            ["all", "All", all.length],
-            ["up", "Recommended", upCount],
-            ["down", "Not recommended", all.length - upCount],
-          ].map(([id, label, count]) => (
-            <button
-              key={id}
-              type="button"
-              className={"gd-seg-btn" + (filter === id ? " on" : "")}
-              data-testid={`pnd-review-filter-${id}`}
-              aria-pressed={filter === id}
-              onClick={() => {
-                setFilter(id);
-                setLimit(10);
-              }}
-            >
-              {label} <b>{count}</b>
-            </button>
-          ))}
-        </div>
-      )}
-      {list.length ? (
-        <div className="gd-review-list">
-          {shown.map((review, index) => (
-            <ReviewCard
-              key={review.profile || `${review.author}-${review.posted}-${index}`}
-              review={review}
-              primary={index === 0}
-            />
-          ))}
-          {list.length > shown.length && (
-            <button
-              type="button"
-              className="gd-rev-more"
-              data-testid="pnd-reviews-more"
-              onClick={() => setLimit(value => value + 10)}
-            >
-              Show {Math.min(10, list.length - shown.length)} more reviews
-            </button>
-          )}
-        </div>
-      ) : (
-        <p className="gd-muted gd-empty-line">No reviews in this filter.</p>
-      )}
-    </div>
-  );
-}
 
-// "Dec 28" — a YYYY-MM-DD key is a local calendar day, an ISO timestamp is converted to local first
-function shortDayLabel(value) {
-  if (!value) return "";
-  if (/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return dayLabel(dateFromKey(value));
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? "" : dayLabel(d);
-}
-
-function clockTime(value) {
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-}
-
-function ActivityTab({ game, hltb, hltbMatch, onReload }) {
-  const activity = Array.isArray(game.activity) ? game.activity : [];
-  const sessions = Array.isArray(game.sessions) ? game.sessions : [];
-  const [editOpen, setEditOpen] = useState(false);
-  // ActivityTab is keyed by game id at the call site, so switching games resets this window and
-  // opens on the window that actually holds the recorded play.
-  const [period, setPeriod] = useState(() => defaultActivityPeriod(activity));
-  const sessionCount = Number.isFinite(Number(game.sessionCount))
-    ? Number(game.sessionCount)
-    : sessions.length;
-  const facts = activityFacts(activity, {
-    sessionCount,
-    sessionLongestSeconds: game.sessionLongestSeconds,
-  });
-  const trackedSeconds = facts.trackedSeconds;
-  const importedSeconds = Math.max(0, Number(game.playtimeSeconds || 0) - trackedSeconds);
-  const groups = groupSessionsByDay(sessions);
-  const maxSessionSeconds = Math.max(
-    ...sessions.map(item => Number(item.seconds) || 0),
-    1
-  );
-  const longestAt =
-    facts.longestSeconds > 0
-      ? sessions.find(item => Number(item.seconds) === facts.longestSeconds)
-      : null;
-  const totalLabel =
-    formatPlaytime(game.playtimeSeconds) === "—"
-      ? "0 minutes"
-      : formatPlaytime(game.playtimeSeconds);
-  let totalSub = "from recorded sessions";
-  if (importedSeconds > 0) {
-    totalSub =
-      trackedSeconds > 0
-        ? `${formatPlaytime(trackedSeconds)} recorded · ${formatPlaytime(importedSeconds)} imported`
-        : "imported, no session dates";
-  }
-  let sessionsSub = "no recorded sessions";
-  if (facts.firstDate) {
-    const sameYear = facts.firstDate.slice(0, 4) === String(new Date().getFullYear());
-    sessionsSub = `since ${sameYear ? shortDayLabel(facts.firstDate) : fmtDate(facts.firstDate)}`;
-  }
-  let longestSub = sessionCount > 0 ? "all recorded sessions" : "no sessions yet";
-  const longestDay = longestAt ? shortDayLabel(longestAt.startedAt) : "";
-  if (longestDay) longestSub = `on ${longestDay}`;
-  const weekSub = `${shortDayLabel(facts.weekStartKey)} – ${shortDayLabel(facts.todayKey)}`;
-  const pctRecorded = Math.round(
-    (trackedSeconds / Math.max(1, trackedSeconds + importedSeconds)) * 100
-  );
-  return (
-    <div className="gd-activity" data-testid="pnd-activity">
-      <section className="gd-card gd-act-overview">
-        <div className="gd-act-ov-head">
-          <h3 className="gd-card-title">Play time overview</h3>
-          <button
-            type="button"
-            className="btn btn-sm"
-            data-testid="pnd-edit-playtime"
-            onClick={() => setEditOpen(true)}
-          >
-            <Pencil size={12} aria-hidden="true" /> Correct playtime
-          </button>
-        </div>
-        <div className="gd-stat-grid">
-          <div className="gd-card gd-stat">
-            <span className="gd-stat-label">Total play time</span>
-            <strong data-testid="gd-stat-total">{totalLabel}</strong>
-            <span className="gd-stat-sub">{totalSub}</span>
-          </div>
-          <div className="gd-card gd-stat">
-            <span className="gd-stat-label">Sessions</span>
-            <strong data-testid="gd-stat-sessions">{sessionCount}</strong>
-            <span className="gd-stat-sub">{sessionsSub}</span>
-          </div>
-          <div className="gd-card gd-stat">
-            <span className="gd-stat-label">Average session</span>
-            <strong>
-              {sessionCount > 0 && facts.averageSeconds === 0
-                ? "0m"
-                : formatPlaytime(facts.averageSeconds)}
-            </strong>
-            <span className="gd-stat-sub">
-              {sessionCount > 0 ? "per recorded session" : "no sessions yet"}
-            </span>
-          </div>
-          <div className="gd-card gd-stat">
-            <span className="gd-stat-label">Longest session</span>
-            <strong>
-              {sessionCount > 0 && facts.longestSeconds === 0
-                ? "0m"
-                : formatPlaytime(facts.longestSeconds)}
-            </strong>
-            <span className="gd-stat-sub">{longestSub}</span>
-          </div>
-          <div className="gd-card gd-stat">
-            <span className="gd-stat-label">Last 7 days</span>
-            <strong>
-              {facts.weekSeconds > 0 ? formatPlaytime(facts.weekSeconds) : "0m"}
-            </strong>
-            <span className="gd-stat-sub">{weekSub}</span>
-          </div>
-        </div>
-      </section>
-      {importedSeconds > 0 && (
-        <div className="gd-cov" data-testid="pnd-activity-imported">
-          <span className="gd-cov-bar" aria-hidden="true">
-            <i style={{ width: `${pctRecorded}%` }} />
-          </span>
-          <span className="gd-cov-text">
-            {trackedSeconds > 0
-              ? `${formatPlaytime(trackedSeconds)} recorded · ${formatPlaytime(importedSeconds)} imported with no session dates`
-              : `${formatPlaytime(importedSeconds)} imported, no sessions recorded yet`}
-          </span>
-        </div>
-      )}
-      <ActivityChart activity={activity} period={period} onPeriod={setPeriod} />
-      <HltbBar hltb={hltb} currentSeconds={game.playtimeSeconds} />
-      {hltbMatch && hltbMatch.timeToBeatSeconds > 0 && (
-        <p className="gd-muted gd-empty-line">
-          HLTB tracker: played {formatPlaytime(hltbMatch.currentSeconds)} · to beat{" "}
-          {formatPlaytime(hltbMatch.timeToBeatSeconds)}
-          {hltbMatch.remainingSeconds > 0
-            ? ` · ${formatPlaytime(hltbMatch.remainingSeconds)} left`
-            : ""}
-        </p>
-      )}
-      {sessions.length > 0 && (
-        <section className="gd-card gd-sess-history" data-testid="gd-sessions">
-          <div className="gd-sess-head">
-            <h3 className="gd-card-title">Recent sessions</h3>
-            <p className="gd-sess-sub">
-              {sessionCount > sessions.length
-                ? `Latest ${sessions.length} of ${sessionCount} sessions`
-                : `${sessionCount} ${sessionCount === 1 ? "session" : "sessions"}`}
-              {facts.firstDate ? ` · since ${shortDayLabel(facts.firstDate)}` : ""}
-            </p>
-          </div>
-          {groups.map(group => (
-            <div className="gd-sess-group" key={group.key}>
-              <div className="gd-sess-day">
-                <span className="gd-sess-day-label">{group.label}</span>
-                <span className="gd-sess-day-total">
-                  {group.count} {group.count === 1 ? "session" : "sessions"} ·{" "}
-                  {group.totalSeconds > 0 ? formatPlaytime(group.totalSeconds) : "0m"}
-                </span>
-              </div>
-              <ul className="gd-session-list">
-                {group.items.map(session => (
-                  <li key={session.id} data-testid="gd-session-row">
-                    <span
-                      className="gd-session-time"
-                      data-tip={`${clockTime(session.startedAt)} – ${session.endedAt ? clockTime(session.endedAt) : "in progress"}`}
-                      data-tip-sub={shortDayLabel(session.startedAt)}
-                    >
-                      {clockTime(session.startedAt)}
-                    </span>
-                    <span className="gd-session-bar" aria-hidden="true">
-                      <i
-                        style={{
-                          width: `${Math.max(2, Math.round(((Number(session.seconds) || 0) / maxSessionSeconds) * 100))}%`,
-                        }}
-                      />
-                    </span>
-                    <strong>
-                      {Number(session.seconds) > 0
-                        ? formatPlaytime(session.seconds)
-                        : "0m"}
-                    </strong>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </section>
-      )}
-      {editOpen && (
-        <PlaytimeDialog
-          game={game}
-          onClose={() => setEditOpen(false)}
-          onSaved={async () => {
-            setEditOpen(false);
-            await onReload?.();
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
-function SoundtrackTab({ name }) {
-  const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState({ loading: true });
-  const [playing, setPlaying] = useState("");
-  const [error, setError] = useState("");
-  const audioRef = useRef(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    setState({ loading: true });
-    setPlaying("");
-    // KHInsider blocks datacenter IPs (the service on the VPS gets 403), so the
-    // main process fetches it through Chromium's session; the service is a fallback.
-    const request = window.electron?.msp?.soundtrack?.get
-      ? window.electron.msp.soundtrack.get(name)
-      : getSoundtrack(name);
-    request
-      .then(data => !cancelled && setState({ loading: false, data }))
-      .catch(
-        error =>
-          !cancelled &&
-          setState({
-            loading: false,
-            error: String(error.message || error).replace(
-              /^Error invoking remote method '[^']+': (Error: )?/,
-              ""
-            ),
-          })
-      );
-    return () => {
-      cancelled = true;
-    };
-  }, [name, attempt]);
-
-  if (state.loading)
-    return (
-      <p className="gd-muted gd-loading" data-testid="gd-st-msg">
-        Searching KHInsider for this soundtrack…
-      </p>
-    );
-  if (state.error) {
-    return (
-      <div className="gd-empty" data-testid="gd-st-msg">
-        <p>Soundtrack lookup failed — {state.error}.</p>
-        <button
-          type="button"
-          className="btn btn-sm"
-          onClick={() => setAttempt(a => a + 1)}
-        >
-          Try again
-        </button>
-      </div>
-    );
-  }
-  const album = state.data && state.data.album;
-  if (!album) {
-    return (
-      <div className="gd-empty" data-testid="gd-st-msg">
-        <span className="gd-empty-ico" aria-hidden="true">
-          <Disc3 size={18} />
-        </span>
-        <p>No soundtrack found on KHInsider for “{name}”.</p>
-        <button
-          type="button"
-          className="btn btn-sm"
-          onClick={() =>
-            openExternal(
-              `https://downloads.khinsider.com/search?search=${encodeURIComponent(name)}`
-            )
-          }
-        >
-          Search KHInsider <span aria-hidden="true">↗</span>
-        </button>
-      </div>
-    );
-  }
-
-  const play = url => {
-    const audio = audioRef.current;
-    if (!audio || !url) return;
-    setError("");
-    if (playing === url) {
-      audio.pause();
-      setPlaying("");
-      return;
-    }
-    audio.src = url;
-    audio
-      .play()
-      .then(() => setPlaying(url))
-      .catch(() =>
-        setError("Could not play this track — the archive may be unreachable.")
-      );
-  };
-
-  const firstPlayable = (album.tracks.find(track => track.url) || {}).url || "";
-  const onTrackEnded = () => {
-    const audio = audioRef.current;
-    const index = album.tracks.findIndex(track => track.url === playing);
-    const next = album.tracks.slice(index + 1).find(track => track.url);
-    if (!audio || !next) {
-      setPlaying("");
-      return;
-    }
-    audio.src = next.url;
-    audio
-      .play()
-      .then(() => setPlaying(next.url))
-      .catch(() => setPlaying(""));
-  };
-
-  return (
-    <div className="gd-soundtrack" data-testid="gd-soundtrack">
-      <div className="gd-st-head">
-        {album.image && (
-          <img className="gd-st-cover" src={album.image} alt="" loading="lazy" />
-        )}
-        <div className="gd-st-meta">
-          <h3 data-testid="gd-st-album">{album.name}</h3>
-          <p className="gd-muted">
-            {[album.year, album.type, `${album.trackCount} tracks`]
-              .filter(Boolean)
-              .join(" · ")}
-            {album.truncated ? ` · showing first ${album.tracks.length}` : ""}
-          </p>
-          <p className="gd-fine">
-            Audio streams from KHInsider’s public archive.{" "}
-            <button
-              type="button"
-              className="gd-link"
-              onClick={() => openExternal(album.url)}
-            >
-              Open album <span aria-hidden="true">↗</span>
-            </button>
-          </p>
-          <div className="gd-st-actions">
-            <button
-              type="button"
-              className="gd-btn gd-btn-accent"
-              data-testid="gd-st-playall"
-              disabled={!firstPlayable}
-              onClick={() => play(firstPlayable)}
-            >
-              {playing && album.tracks[0] && playing === album.tracks[0].url ? (
-                <>
-                  <Square size={12} fill="currentColor" aria-hidden="true" /> Pause
-                </>
-              ) : (
-                <>
-                  <Play size={13} fill="currentColor" aria-hidden="true" /> Play all
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-      </div>
-      {error && <p className="gd-err">{error}</p>}
-      <ol className="gd-tracks">
-        {album.tracks.map(track => (
-          <li
-            key={track.n}
-            className={"gd-track" + (playing === track.url ? " is-active" : "")}
-          >
-            <span className="gd-track-n">{track.n}</span>
-            <button
-              type="button"
-              className="gd-track-btn"
-              data-testid="gd-track-play"
-              disabled={!track.url}
-              aria-label={`${playing === track.url ? "Stop" : "Play"} ${track.title}`}
-              onClick={() => play(track.url)}
-            >
-              {playing === track.url ? (
-                <Square size={11} fill="currentColor" />
-              ) : (
-                <Play size={11} fill="currentColor" />
-              )}
-            </button>
-            <span className="gd-track-title">{track.title}</span>
-            <span className="gd-track-dur">{track.duration}</span>
-          </li>
-        ))}
-      </ol>
-      <audio
-        ref={audioRef}
-        className="gd-audio"
-        controls
-        data-testid="gd-audio"
-        onEnded={onTrackEnded}
-      />
-    </div>
-  );
-}
-
-function TrainersTab({ name }) {
-  const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState({ loading: true });
-
-  useEffect(() => {
-    let cancelled = false;
-    setState({ loading: true });
-    getTrainers(name)
-      .then(data => !cancelled && setState({ loading: false, data }))
-      .catch(
-        error =>
-          !cancelled &&
-          setState({ loading: false, error: String(error.message || error) })
-      );
-    return () => {
-      cancelled = true;
-    };
-  }, [name, attempt]);
-
-  if (state.loading)
-    return (
-      <p className="gd-muted gd-loading" data-testid="gd-tr-msg">
-        Looking for a FLiNG trainer…
-      </p>
-    );
-  if (state.error) {
-    return (
-      <div className="gd-empty" data-testid="gd-tr-msg">
-        <p>Trainer lookup failed — {state.error}.</p>
-        <button
-          type="button"
-          className="btn btn-sm"
-          onClick={() => setAttempt(a => a + 1)}
-        >
-          Try again
-        </button>
-      </div>
-    );
-  }
-  const data = state.data || {};
-  const trainer = data.trainer;
-  if (!data.supported || !trainer) {
-    return (
-      <div className="gd-empty" data-testid="gd-tr-msg">
-        <span className="gd-empty-ico" aria-hidden="true">
-          <Wrench size={18} />
-        </span>
-        <p>No FLiNG trainer listed for “{name}” right now.</p>
-        <button
-          type="button"
-          className="btn btn-sm"
-          onClick={() =>
-            openExternal(
-              data.searchUrl || `https://flingtrainer.com/?s=${encodeURIComponent(name)}`
-            )
-          }
-        >
-          Search FLiNG <span aria-hidden="true">↗</span>
-        </button>
-      </div>
-    );
-  }
-  return (
-    <div className="gd-trainer" data-testid="gd-trainer">
-      <div className="gd-trainer-head">
-        <div>
-          <h3 data-testid="gd-trainer-title">{trainer.title}</h3>
-          <p className="gd-muted">
-            {trainer.options
-              ? `${trainer.options} options`
-              : "Options on the trainer page"}
-            {trainer.version ? ` · game version ${trainer.version}` : ""}
-          </p>
-        </div>
-        <span className="gd-chip tone-accent">FLiNG</span>
-      </div>
-      <p className="gd-fine">
-        Third-party cheat trainer from flingtrainer.com. Downloaded trainers are Windows
-        executables — point them at the game’s Proton prefix when playing the Linux/Proton
-        build.
-      </p>
-      <div className="gd-trainer-actions">
-        <button
-          type="button"
-          className="btn btn-primary btn-sm"
-          data-testid="gd-trainer-download"
-          disabled={!trainer.downloadUrl}
-          onClick={() => openExternal(trainer.downloadUrl)}
-        >
-          Download trainer <span aria-hidden="true">↗</span>
-        </button>
-        <button
-          type="button"
-          className="btn btn-sm"
-          data-testid="gd-trainer-page"
-          onClick={() => openExternal(trainer.pageUrl)}
-        >
-          Open trainer page
-        </button>
-      </div>
-    </div>
-  );
-}
 
 /* -------------------------------------------------------------------- main */
 
@@ -1918,7 +1050,6 @@ export default function PlayniteDetail({
   const [meta, setMeta] = useState(null);
   const [ach, setAch] = useState(null);
   const [profile, setProfile] = useState(null);
-  const [hltbStats, setHltbStats] = useState(null);
   const [launching, setLaunching] = useState(false);
   const [launchError, setLaunchError] = useState("");
   const [showFull, setShowFull] = useState(false);
@@ -2199,12 +1330,6 @@ export default function PlayniteDetail({
   useEffect(() => {
     let cancelled = false;
     pnApi()
-      ?.hltbUserStats?.()
-      .then(stats => {
-        if (!cancelled) setHltbStats(stats && Array.isArray(stats.titles) ? stats : null);
-      })
-      .catch(() => {});
-    pnApi()
       ?.systemProfile?.()
       .then(value => {
         if (!cancelled && value) setProfile(value);
@@ -2415,19 +1540,6 @@ export default function PlayniteDetail({
     wasRunning.current = Boolean(running);
   }, [running, load, loadAch]);
 
-  const hltbMatch = (() => {
-    if (!game || !hltbStats) return null;
-    const target = normName(game.name);
-    if (!target) return null;
-    return (
-      hltbStats.titles.find(t => normName(t.name) === target) ||
-      hltbStats.titles.find(t => {
-        const c = normName(t.name);
-        return c && (c.includes(target) || target.includes(c));
-      }) ||
-      null
-    );
-  })();
 
   if (error) {
     return (
@@ -3440,26 +2552,26 @@ export default function PlayniteDetail({
               </>
             )}
             {tab === "achievements" && (
-              <div className="gd-panel ach-tab-surface" data-testid="gd-ach-panel">
-                <GameAchievements gameId={gameId} onChange={loadAch} onLinked={load} />
+              <div className="gd-panel ach-tab-surface fg-ach-panel" data-testid="gd-ach-panel">
+                <GameAchievements variant="fieldglass" gameId={gameId} onChange={loadAch} onLinked={load} />
                 <GoldBergCard gameId={gameId} onChanged={loadAch} />
               </div>
             )}
-            {tab === "reviews" && <ReviewsTab reviews={d ? d.reviews : null} />}
+            {tab === "reviews" && <FieldGlassReviews reviews={d ? d.reviews : null} />}
             {tab === "activity" && (
-              <ActivityTab
+              <FieldGlassActivity
                 key={game.id}
                 game={game}
-                hltb={hltb}
-                hltbMatch={hltbMatch}
+                hltbSlot={hltb ? <HltbBar hltb={hltb} currentSeconds={game.playtimeSeconds} /> : null}
                 onReload={async () => {
                   await load();
                   onChanged?.();
                 }}
+                onPlay={running ? stop : play}
               />
             )}
-            {tab === "soundtrack" && <SoundtrackTab name={game.name} />}
-            {tab === "trainers" && <TrainersTab name={game.name} />}
+            {tab === "soundtrack" && <FieldGlassSoundtrack name={game.name} game={game} />}
+            {tab === "trainers" && <FieldGlassTrainers name={game.name} game={game} />}
           </div>
         </div>
       </div>

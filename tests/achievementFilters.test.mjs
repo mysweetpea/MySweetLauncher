@@ -58,3 +58,13 @@ test("custom sort keeps source order", () => {
   assert.equal(result.sorting, false);
   assert.deepEqual(result.pool.map(i => i.apiName), ["A", "B", "C", "D"]);
 });
+
+test("fieldglass hidden status filter returns only developer-hidden achievements", () => {
+  const rows = [
+    { apiName: "A", hidden: true, name: "Secret" },
+    { apiName: "B", hidden: false, name: "Public" },
+  ];
+  const out = filterAndSortAchievements(rows, { filter: "hidden" });
+  assert.equal(out.pool.length, 1);
+  assert.equal(out.pool[0].apiName, "A");
+});

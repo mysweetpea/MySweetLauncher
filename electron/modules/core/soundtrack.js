@@ -216,7 +216,8 @@ function readCache(wanted) {
 }
 
 function writeCache(wanted, data) {
-  const ttl = data && data.album ? CACHE_TTL_MS : NEGATIVE_TTL_MS;
+  const hasData = data && (data.album || (Array.isArray(data.discs) && data.discs.length > 0));
+  const ttl = hasData ? CACHE_TTL_MS : NEGATIVE_TTL_MS;
   const entry = { expires: Date.now() + ttl, data };
   memory.set(wanted, entry);
   try {
@@ -288,8 +289,150 @@ async function fetchSoundtrack(name) {
   return result;
 }
 
-function registerHandlers() {
-  ipcMain.handle("msp:soundtrack:get", async (_event, name) => fetchSoundtrack(name));
+
+
+/* ---------- Steam soundtrack store tracklist (keyless, cached) ---------- */
+
+const STEAM_BASE = "https://store.steampowered.com";
+const STEAM_PARTITION = "persist:steam-soundtrack";
+let steamCookiesReady = null;
+
+function steamSession() {
+  const ses = session.fromPartition(STEAM_PARTITION);
+  if (!steamCookiesReady) {
+    const base = { url: STEAM_BASE, path: "/", expirationDate: Math.floor(Date.now() / 1000) + 86400 * 30 };
+    steamCookiesReady = Promise.all([
+      ses.cookies.set({ ...base, name: "birthtime", value: "631152000" }),
+      ses.cookies.set({ ...base, name: "lastagecheckage", value: "1-Jan-1990" }),
+      ses.cookies.set({ ...base, name: "wants_mature_content", value: "1" }),
+    ]).catch(() => {});
+  }
+  return ses;
 }
 
-module.exports = { registerHandlers, fetchSoundtrack };
+function parseDurationSeconds(text) {
+  const m = /(\d+):(\d{1,2})/.exec(String(text || ""));
+  if (!m) return 0;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+function formatDurationTotal(totalSeconds) {
+  const s = Math.max(0, Math.round(totalSeconds));
+  const mins = Math.floor(s / 60);
+  const secs = s % 60;
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+}
+
+/** Parse music_album_track_listing_ctn disc tables from a Steam soundtrack store page. */
+function parseSteamDiscs(html) {
+  const chunks = String(html || "").split(/class="music_album_track_listing_ctn(?:\s[^"]*)?"/);
+  const discs = [];
+  for (const chunk of chunks.slice(1)) {
+    const discMatch = /data-discnumber="(\d+)"/.exec(chunk.slice(0, 300));
+    const discNum = discMatch ? Number(discMatch[1]) : discs.length + 1;
+    const re =
+      /music_album_track_ctn[\s\S]*?music_album_track_number">([\s\S]*?)<[\s\S]*?music_album_track_name">([\s\S]*?)<[\s\S]*?music_album_track_duration">([\s\S]*?)</g;
+    const tracks = [];
+    let seconds = 0;
+    let m;
+    while ((m = re.exec(chunk)) !== null) {
+      const title = textOf(m[2]);
+      const duration = textOf(m[3]);
+      const n = Number(textOf(m[1])) || tracks.length + 1;
+      if (!title) continue;
+      tracks.push({ n, title, duration });
+      seconds += parseDurationSeconds(duration);
+    }
+    if (tracks.length) discs.push({ disc: discNum, tracks, total: formatDurationTotal(seconds) });
+  }
+  return discs.sort((a, b) => a.disc - b.disc);
+}
+
+async function steamText(url) {
+  const ses = steamSession();
+  await steamCookiesReady;
+  const res = await ses.fetch(url, { headers: { "Accept-Language": "en-US,en;q=0.9" } });
+  if (!res.ok) throw new Error(`Steam responded ${res.status}`);
+  return res.text();
+}
+
+async function steamJson(url) {
+  return JSON.parse(await steamText(url));
+}
+
+function normSoundtrackName(name) {
+  return norm(String(name || "").replace(/soundtrack|original|music/gi, " "));
+}
+
+async function findSteamSoundtrackApp(name) {
+  const data = await steamJson(
+    `${STEAM_BASE}/api/storesearch/?term=${encodeURIComponent(`${name} Soundtrack`)}&cc=us&l=en`
+  );
+  const items = Array.isArray(data && data.items) ? data.items : [];
+  const target = normSoundtrackName(name);
+  let best = null;
+  let bestScore = -1;
+  for (const item of items) {
+    const title = String(item.name || "");
+    if (!/soundtrack/i.test(title)) continue;
+    const tNorm = normSoundtrackName(title);
+    let score = 0;
+    if (tNorm === target + "soundtrack" || tNorm === target) score = 100;
+    else if (target && tNorm.startsWith(target)) score = 80;
+    else if (target && tNorm.includes(target)) score = 50;
+    if (score > bestScore) {
+      bestScore = score;
+      best = item;
+    }
+  }
+  return bestScore >= 50 && best ? { appid: best.id, title: best.name } : null;
+}
+
+async function fetchSteamSoundtrack(name) {
+  const wanted = String(name || "").trim();
+  if (!wanted) return { query: wanted, discs: [] };
+  const cacheKey = `steam-v2-${norm(wanted)}`;
+  const cached = readCache(cacheKey);
+  if (cached !== undefined) return cached;
+  try {
+    const found = await findSteamSoundtrackApp(wanted);
+    if (!found) {
+      const miss = { query: wanted, discs: [] };
+      writeCache(cacheKey, miss);
+      return miss;
+    }
+    const appUrl = `${STEAM_BASE}/app/${found.appid}/`;
+    const [detailsRaw, pageHtml] = await Promise.all([
+      steamJson(`${STEAM_BASE}/api/appdetails?appids=${found.appid}`).catch(() => ({})),
+      steamText(appUrl).catch(() => ""),
+    ]);
+    const details = (detailsRaw && detailsRaw[found.appid] && detailsRaw[found.appid].data) || {};
+    const discs = parseSteamDiscs(pageHtml);
+    const releaseDate = details.release_date && details.release_date.date ? String(details.release_date.date) : "";
+    const yearMatch = /\b(19|20)\d{2}\b/.exec(releaseDate);
+    const payload = {
+      query: wanted,
+      appid: found.appid,
+      name: details.name || found.title || `${wanted} Soundtrack`,
+      url: appUrl,
+      cover: details.header_image || "",
+      year: yearMatch ? yearMatch[0] : "",
+      developers: Array.isArray(details.developers) ? details.developers.slice(0, 4) : [],
+      description: details.short_description ? textOf(String(details.short_description).replace(/<[^>]+>/g, " ")) : "",
+      discs,
+    };
+    writeCache(cacheKey, payload);
+    return payload;
+  } catch (e) {
+    return { query: wanted, discs: [], error: e && e.message ? String(e.message) : String(e) };
+  }
+}
+
+function registerHandlers() {
+  ipcMain.handle("msp:soundtrack:get", async (_event, name) => fetchSoundtrack(name));
+  ipcMain.handle("msp:soundtrack:steam", async (_event, name) =>
+    fetchSteamSoundtrack(name)
+  );
+}
+
+module.exports = { registerHandlers, fetchSoundtrack, fetchSteamSoundtrack, parseSteamDiscs };

@@ -137,6 +137,21 @@ const EXTRAS = {
   fetchedAt: "2026-12-21T12:00:00Z",
 };
 
+const SOUNDTRACK = {
+  query: "Hollow Knight",
+  album: {
+    name: "Hollow Knight Original Soundtrack",
+    url: "https://downloads.khinsider.com/game-soundtracks/album/hollow-knight",
+    type: "Original Soundtrack",
+    year: 2017,
+    image: null,
+    tracks: [
+      { n: 1, title: "Dirtmouth", duration: "1:40", url: "http://127.0.0.1:9/dirtmouth.mp3" },
+      { n: 2, title: "Falsehood", duration: "1:23", url: "http://127.0.0.1:9/falsehood.mp3" },
+    ],
+  },
+};
+
 const TRAINERS = {
   query: "Hollow Knight",
   supported: true,
@@ -159,6 +174,7 @@ function startMock() {
     if (url.pathname === "/api/game/367520/extras")
       return res.end(JSON.stringify(EXTRAS));
     if (url.pathname === "/api/trainers") return res.end(JSON.stringify(TRAINERS));
+    if (url.pathname === "/api/soundtrack") return res.end(JSON.stringify(SOUNDTRACK));
     if (url.pathname === "/api/search") {
       const port = req.headers.host;
       return res.end(
@@ -318,6 +334,41 @@ async function main() {
     XDG_CACHE_HOME: path.join(home, ".cache"),
   };
   delete env.ELECTRON_RUN_AS_NODE;
+  // Offline soundtrack cache: 2-disc Steam tracklist + 2-track KHInsider stream album
+  const stCacheDir = path.join(env.XDG_CONFIG_HOME, "MySweetLauncher", "soundtrack-cache");
+  fs.mkdirSync(stCacheDir, { recursive: true });
+  const cryptoMod = await import("node:crypto");
+  const writeStCache = (key, data) => {
+    const name = cryptoMod.createHash("sha1").update(key).digest("hex") + ".json";
+    fs.writeFileSync(path.join(stCacheDir, name), JSON.stringify({ expires: Date.now() + 3600_000, data }));
+  };
+  writeStCache("steam-v2-hollowknight", {
+    query: "Hollow Knight",
+    appid: 367520,
+    name: "Hollow Knight Soundtrack",
+    url: "https://store.steampowered.com/app/367520/",
+    year: "2017",
+    developers: ["Christopher Larkin"],
+    description: "Original soundtrack.",
+    discs: [
+      { disc: 1, tracks: [{ n: 1, title: "Intro", duration: "1:46" }, { n: 2, title: "Dirtmouth", duration: "1:40" }], total: "3:26" },
+      { disc: 2, tracks: [{ n: 1, title: "Falsehood", duration: "1:23" }], total: "1:23" },
+    ],
+  });
+  writeStCache("hollowknight", {
+    query: "Hollow Knight",
+    album: {
+      name: "Hollow Knight Original Soundtrack",
+      url: "https://downloads.khinsider.com/game-soundtracks/album/hollow-knight",
+      type: "Original Soundtrack",
+      year: 2017,
+      image: null,
+      tracks: [
+        { n: 1, title: "Dirtmouth", duration: "1:40", url: "http://127.0.0.1:9/dirtmouth.mp3" },
+        { n: 2, title: "Falsehood", duration: "1:23", url: "http://127.0.0.1:9/falsehood.mp3" },
+      ],
+    },
+  });
   const app = await electron.launch({
     args: [path.join(appRoot, "electron/app.js"), "--no-sandbox"],
     cwd: appRoot,
@@ -326,7 +377,7 @@ async function main() {
   });
   appRef = app;
   const page = await app.firstWindow({ timeout: 90000 });
-  page.on("pageerror", error => errors.push(`pageerror: ${error.message}`));
+  page.on("pageerror", error => errors.push(`pageerror: ${error.stack || error.message}`));
   page.on("console", message => {
     if (
       message.type() === "error" &&
@@ -1624,14 +1675,17 @@ async function main() {
       `${testId} keeps the detail pane open`
     );
   };
-  await pick("ach-filter-rarity", /^Ultra rare/);
+  await page.locator('[data-testid="ach-rar-ultra"]').click();
+  await page.waitForTimeout(250);
+  assert.equal(await page.evaluate(() => window.location.hash), hashBefore, "rarity pill stays in detail");
   await page.waitForFunction(
     () => document.querySelectorAll('[data-testid="ach-row"]').length === 1,
     null,
     { timeout: 4000 }
   );
   assert.match(await text('[data-testid="ach-row-name"]'), /E2E Alpha/);
-  await pick("ach-filter-rarity", /^All$/);
+  await page.locator('[data-testid="ach-rar-all"]').click();
+  await page.waitForTimeout(250);
   await page.waitForFunction(
     () => document.querySelectorAll('[data-testid="ach-row"]').length === 2,
     null,
@@ -1658,7 +1712,7 @@ async function main() {
         ? Boolean(sec.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING)
         : false,
       chipText: chip ? chip.textContent.trim() : "",
-      segButtonIds: Array.from(panel.querySelectorAll(".ach-filters > button")).map(el =>
+      segButtonIds: Array.from(panel.querySelectorAll(".fg-status-seg > button")).map(el =>
         el.getAttribute("data-testid")
       ),
     };
@@ -1776,8 +1830,8 @@ async function main() {
   );
   assert.equal(
     await page.evaluate(() => document.activeElement?.getAttribute("data-testid")),
-    "ach-filter-all",
-    "Tab from Manage menu lands on next control after trigger (not body top)"
+    "ach-rar-all",
+    "Tab from Manage menu lands on next filter control after trigger (not body top)"
   );
 
   const segRectX = () =>
@@ -2095,7 +2149,7 @@ async function main() {
   assert.match(await expand.textContent(), /Read more/);
   const clampState = () =>
     page.evaluate(() => {
-      const body = document.querySelectorAll(".gd-review-text")[1];
+      const body = document.querySelectorAll(".rev-text")[1];
       return body.scrollHeight > body.clientHeight + 2;
     });
   assert.equal(await clampState(), true, "long review is visually clamped");
@@ -2185,6 +2239,48 @@ async function main() {
     await page.locator(".gd-sess-group").count(),
     2,
     "sessions group under their local day"
+  );
+
+  // soundtrack tab: mockup Steam tracklist mode + stream player mode (offline caches above)
+  await page.locator('[data-testid="pnd-tab-soundtrack"]').click();
+  await page.waitForSelector('[data-testid="gd-track-list"]', { timeout: 10000 });
+  assert.equal(
+    await page.locator('[data-st-mode="this"]').getAttribute("aria-pressed"),
+    "true",
+    "Steam tracklist mode opens by default when a soundtrack exists"
+  );
+  assert.equal(
+    await page.locator('[data-testid="gd-track-list"] .track-row').count(),
+    2,
+    "Disc 1 tracklist renders its 2 tracks"
+  );
+  assert.match(await text('[data-testid="gd-track-list"]'), /Dirtmouth/);
+  assert.equal(
+    await page.locator('[data-testid="gd-track-play"]').count(),
+    0,
+    "Steam tracklist rows are track metadata, not fake stream buttons"
+  );
+  await page.locator('[data-disc-btn="1"]').click();
+  assert.match(await text('[data-testid="gd-track-list"]'), /Falsehood/);
+  assert.equal(
+    (await text('[data-testid="gd-track-list"]')).includes("Dirtmouth"),
+    false,
+    "switching to Disc 2 replaces track rows"
+  );
+  await page.locator('[data-st-mode="stream"]').click();
+  await page.waitForSelector('[data-testid="gd-track-play"]', { timeout: 5000 });
+  assert.equal(
+    await page.locator('[data-testid="gd-track-play"]').count(),
+    2,
+    "Stream mode renders playable KHInsider track rows"
+  );
+  await page.locator('[data-testid="gd-track-play"]').first().click();
+  await page.waitForSelector('[data-testid="gd-player-bar"]', { state: "visible", timeout: 5000 });
+  await page.locator('.fg-pb-close').click();
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="gd-player-bar"]'),
+    null,
+    { timeout: 4000 }
   );
 
   // trainers tab (mocked FLiNG endpoint)

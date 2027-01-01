@@ -277,3 +277,5 @@ Shell keys so far: `mspSidebarCollapsed` (boolean, default `false`), `mspLibrary
 | `trackingMode` | `folder` (default: session stays open while a process runs from the install folder — Wine/Proton `Z:\\...` argv matched, 2 min start-up window for steam/xdg-open handoffs), `process`, or `none`. |
 | `scripts` | `{ preLaunch, postLaunch, postExit }` — `/bin/sh -c` with `MSP_GAME_ID`, `MSP_GAME_NAME`, `MSP_INSTALL_DIR`, `MSP_RUNNER`; pre-launch blocks the launch (120 s cap). |
 | `launchConfig` | Runner `native \| proton \| wine \| command \| steam \| emulator`, executable, args, workingDir, env, prefix. `msp:launch:play` reserves the running slot before the pre-launch script so a double start or `stop()` during it is handled. |
+
+| `msp:soundtrack:steam` | `name` | Steam soundtrack tracklist (`discs`) |

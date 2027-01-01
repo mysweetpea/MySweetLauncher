@@ -668,7 +668,17 @@ function registerHandlers() {
   registerArtworkProtocol();
   const db = () => msp.getDb();
   ipcMain.handle("msp:library:list", (_event, filters) => library.listGames(db(), filters || {}));
-  ipcMain.handle("msp:library:get", (_event, id) => library.getGame(db(), id));
+  ipcMain.handle("msp:library:get", (_event, id) => {
+    const game = library.getGame(db(), id);
+    if (game && game.launchConfig) {
+      game.launchConfig.prefixPath = activeOwnPrefixRoot({
+        prefixesDir: prefixesDir(),
+        gameId: game.id,
+        launchConfig: game.launchConfig,
+      });
+    }
+    return game;
+  });
   ipcMain.handle("msp:library:create", async (_event, input) => {
     const payload = { ...(input || {}) };
     const { launchConfig, source } = normalizeCopyRequest(payload.launchConfig);

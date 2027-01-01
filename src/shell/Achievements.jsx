@@ -1,7 +1,7 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { ArrowDown, ArrowUp, Bell, Check, ChevronDown, Download, ExternalLink, Eye, EyeOff, Gamepad2, Image as ImageIcon, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Trash2, Trophy, Upload, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Bell, Check, ChevronDown, CircleHelp, Download, ExternalLink, Eye, EyeOff, Gamepad2, Image as ImageIcon, LayoutGrid, List, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Trash2, Trophy, Upload, X } from "lucide-react";
 import { shotSrc } from "./shotSrc.mjs";
 import Select from "./Select.jsx";
 import SteamMatchDialog from "./SteamMatch.jsx";
@@ -1165,7 +1165,8 @@ function emulatorCardFor(sectionEl) {
   return surface ? surface.querySelector('[data-testid="goldberg-card"]') : null;
 }
 
-export function GameAchievements({ gameId, onChange, onLinked }) {
+export function GameAchievements({ gameId, onChange, onLinked, variant = "default" }) {
+  const isFg = variant === "fieldglass";
   const [state, setState] = useState({ loading: true });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -1197,8 +1198,12 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
   const [segInd, setSegInd] = useState({ x: 0, w: 0, ready: false });
   const [badShots, setBadShots] = useState({});
   const [badIcons, setBadIcons] = useState(() => new Set());
+  const [fgView, setFgView] = useState("grid");
+  const [fgRevealed, setFgRevealed] = useState(() => new Set());
   useEffect(() => {
     setBadIcons(new Set());
+    setFgView("grid");
+    setFgRevealed(new Set());
   }, [gameId]);
   const [shot, setShot] = useState(null); // achievement whose unlock screenshot is open
 
@@ -1913,8 +1918,313 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     );
   };
 
+  const renderFgTile = item => {
+    const unlocked = Boolean(item.unlockedAt);
+    const isRevealed = fgRevealed.has(item.apiName);
+    const masked = item.hidden && !unlocked && !isRevealed;
+    const rarity = rarityMeta(item);
+    const toneClass = { common: "t-common", uncommon: "t-uncommon", rare: "t-rare", ultra: "t-ultra" }[rarity.tone] || "t-common";
+    const rowIcon = masked ? "" : (unlocked ? [item.iconUnlocked, item.iconLocked] : [item.iconLocked, item.iconUnlocked]).find(
+      src => src && !badIcons.has(src)
+    ) || "";
+    const upPct = rarityPct(item);
+    const title = masked ? "Hidden achievement" : item.name || item.apiName;
+    const desc = masked ? "Spoiler hidden by the developer until earned" : item.description || "No description provided.";
+    const showProg = !unlocked && item.progressDenom > 0;
+    return (
+      <article
+        key={item.apiName}
+        className={"ach-tile" + (unlocked ? " is-unlocked" : "")}
+        data-testid="ach-row"
+        data-api-name={item.apiName}
+        data-unlocked={unlocked ? "1" : "0"}
+      >
+        <div className="ach-top">
+          {rowIcon ? (
+            <img
+              className="ach-icon"
+              src={rowIcon}
+              alt=""
+              loading="lazy"
+              onError={() => setBadIcons(prev => new Set(prev).add(rowIcon))}
+            />
+          ) : (
+            <div className="ach-icon ach-hidden-ph" aria-hidden="true">
+              {masked ? <CircleHelp size={22} strokeWidth={1.8} /> : <Trophy size={22} strokeWidth={1.6} />}
+            </div>
+          )}
+          <div className="ach-badges">
+            <span className={"tier-chip " + toneClass} title={rarityTitle(rarity)}>{rarity.label || "Unrated"}</span>
+            {upPct !== null && <span className="ach-pct">{upPct.toFixed(1)}%</span>}
+          </div>
+        </div>
+        <h3 className="ach-name" data-testid="ach-row-name" title={!masked && item.name !== item.apiName ? item.apiName : undefined}>{title}</h3>
+        <p className="ach-desc">{desc}</p>
+        {showProg && (
+          <div className="fg-ach-prog" title={`Progress ${item.progressNum} of ${item.progressDenom}`}>
+            <span className="fg-ach-prog-track"><i style={{ transform: `scaleX(${Math.min(1, item.progressNum / item.progressDenom)})` }} /></span>
+            <span className="fg-ach-prog-n">{item.progressNum}/{item.progressDenom}</span>
+          </div>
+        )}
+        <div className="ach-foot">
+          {unlocked ? (
+            <span className="ach-unl-label" data-testid="ach-row-state">
+              Unlocked{item.unlockedAt ? ` ${formatDate(item.unlockedAt)}` : ""}
+            </span>
+          ) : (
+            <button
+              type="button"
+              className="ach-mark ach-toggle-btn"
+              data-testid="ach-toggle"
+              disabled={busy}
+              onClick={() => toggleUnlock(item)}
+            >
+              Mark unlocked
+            </button>
+          )}
+          <div className="fg-tile-acts">
+            {masked && (
+              <button
+                type="button"
+                className="mini-reveal"
+                data-testid="ach-reveal"
+                onClick={() => setFgRevealed(prev => new Set(prev).add(item.apiName))}
+              >
+                Reveal
+              </button>
+            )}
+            {!masked && item.hidden && !unlocked && <span className="mini-tag">Hidden</span>}
+            <button
+              type="button"
+              className="fg-menu-btn ach-menu-btn"
+              data-testid="ach-menu-btn"
+              aria-label={`More actions for ${title}`}
+              title="More actions"
+              onClick={event => openRowMenu(event, item)}
+            >
+              <MoreHorizontal size={15} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </article>
+    );
+  };
+
+  const fgTierPills = [
+    { value: "all", label: "All tiers", n: items.length },
+    { value: "common", label: "Common", n: items.filter(it => rarityMeta(it).tone === "common").length },
+    { value: "uncommon", label: "Uncommon", n: items.filter(it => rarityMeta(it).tone === "uncommon").length },
+    { value: "rare", label: "Rare", n: items.filter(it => rarityMeta(it).tone === "rare").length },
+    { value: "ultra", label: "Ultra Rare", n: items.filter(it => rarityMeta(it).tone === "ultra").length },
+  ];
+
+  const fgSummaryEl = (
+    <>
+      <section className="ach-summary gda-summary" data-testid="ach-section-summary" aria-label="Achievement progress">
+        <div className="ach-sum-l">
+          <span className="snap-k"><Trophy size={13} aria-hidden="true" /> Progress</span>
+          <div className="ach-sum-mid">
+            <div className="fg-count-stack">
+              <div className="snap-v">
+                <span>{counts.unlocked}</span>
+                <small>/ {counts.total}</small>
+              </div>
+              <span className="fg-appid-line" data-testid="ach-count">{state.appid ? `appid ${state.appid}` : "No Steam appid"}</span>
+            </div>
+            <span className="ach-pct-big">{counts.total ? ((counts.unlocked / counts.total) * 100).toFixed(1) : "0.0"}%</span>
+          </div>
+          <div className="t-progress ach-bar-wide">
+            <div
+              className="t-progress-fill"
+              style={{ "--value": counts.total ? Math.min(1, counts.unlocked / counts.total) : 0 }}
+            />
+          </div>
+          <div className="snap-sub">
+            <span><b>{remaining}</b> remaining</span>
+            <span>{items.filter(it => it.hidden).length} hidden achievements</span>
+            {trackingLabel && (
+              <span className={"gda-track-chip" + (manualTrack ? " is-manual" : "")} title="How unlocks for this game are recorded">{trackingLabel}</span>
+            )}
+            {state.completion?.completed && (
+              <span className={`ach-badge ach-badge-${state.completion.badge || "completed"}`} data-testid="ach-completed-badge">
+                {state.completion.badge === "prestige" ? "Prestige" : state.completion.badge === "100" ? "100%" : "Completed"}
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="ach-sum-r">
+          {nextUp ? (
+            <>
+              {(() => {
+                const nextIcon = [nextUp.iconLocked, nextUp.iconUnlocked].find(src => src && !badIcons.has(src)) || "";
+                return nextIcon ? (
+                  <img className="ach-next-img" src={nextIcon} alt="" onError={() => setBadIcons(prev => new Set(prev).add(nextIcon))} />
+                ) : (
+                  <div className="ach-next-img ach-hidden-ph" aria-hidden="true"><Trophy size={22} /></div>
+                );
+              })()}
+              <div className="ach-next-meta">
+                <div className="next-k">Closest next achievement</div>
+                <strong>{displayName(nextUp)}</strong>
+                <span className="muted">
+                  {nextUp.description || "No description"}{Number.isFinite(rarityPct(nextUp)) ? ` (${rarityPct(nextUp).toFixed(1)}% of players)` : ""}
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="ach-next-meta">
+              <div className="next-k">{counts.total && remaining === 0 ? "All achievements unlocked" : "Next achievement"}</div>
+              <span className="muted">{counts.total && remaining === 0 ? "Every listed achievement is earned." : "No remaining unlocked-track candidates right now."}</span>
+            </div>
+          )}
+        </div>
+      </section>
+      <div className="fg-ach-actions">
+        <div className="fg-ach-action-btns">{actionButtonsEl}</div>
+        {appidFormEl}
+      </div>
+    </>
+  );
+
+  const fgToolbarEl = (
+    <div className="fg-ach-toolbar">
+      <div className="ach-tiers-row" role="group" aria-label="Filter by rarity">
+        <span className="filter-group-k">Rarity</span>
+        {fgTierPills.map(pill => (
+          <button
+            key={pill.value}
+            type="button"
+            className={"rar-pill" + (rarityFilter === pill.value ? " on" : "")}
+            aria-pressed={rarityFilter === pill.value}
+            data-testid={`ach-rar-${pill.value}`}
+            onClick={() => setRarityFilter(pill.value)}
+          >
+            {pill.label}{pill.value !== "all" ? <> <b>{pill.n}</b></> : null}
+          </button>
+        ))}
+        {items.some(it => rarityMeta(it).tone === "unrated") && (
+          <button
+            type="button"
+            className={"rar-pill" + (rarityFilter === "unrated" ? " on" : "")}
+            aria-pressed={rarityFilter === "unrated"}
+            data-testid="ach-rar-unrated"
+            onClick={() => setRarityFilter("unrated")}
+          >
+            Unrated <b>{items.filter(it => rarityMeta(it).tone === "unrated").length}</b>
+          </button>
+        )}
+      </div>
+      <div className="toolbar">
+        <div className="toolbar-l">
+          <span className="filter-group-k">Status</span>
+          <div className="fg-status-seg" ref={filtersRef} role="group" aria-label="Filter achievements by status">
+            <span className="ach-filter-ind" aria-hidden="true" style={{ transform: `translate3d(${segInd.x}px, 0, 0)`, width: segInd.w || undefined, opacity: segInd.ready ? 1 : 0 }} />
+            {[
+              ["all", "All", counts.total],
+              ["unlocked", "Unlocked", counts.unlocked],
+              ["locked", "Locked", remaining],
+            ].map(([id, label, n]) => (
+              <button
+                key={id}
+                type="button"
+                className={"gda-seg-main fg-filter" + (filter === id ? " on" : "")}
+                aria-pressed={filter === id}
+                data-testid={`ach-filter-${id}`}
+                onClick={() => setFilter(id)}
+              >
+                {label} <b>{n}</b>
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className={"seg-btn hidden-toggle fg-hidden-toggle" + (filter === "hidden" ? " on" : "")}
+            aria-pressed={filter === "hidden"}
+            title="Show only hidden achievements"
+            data-testid="ach-filter-hidden"
+            onClick={() => setFilter(filter === "hidden" ? "all" : "hidden")}
+          >
+            Hidden only <b>{items.filter(it => it.hidden).length}</b>
+          </button>
+          {hasActiveFilters && (
+            <button type="button" className="gda-filter-reset fg-reset-btn" data-testid="ach-filter-reset" onClick={resetFilters}>
+              Reset
+            </button>
+          )}
+          {filteredCount > 0 && (
+            <button type="button" className={"rar-pill" + (showFiltered ? " on" : "")} aria-pressed={showFiltered} data-testid="ach-filter-filtered" onClick={() => setShowFiltered(v => !v)}>
+              {showFiltered ? "Hide filtered" : `Show filtered (${filteredCount})`}
+            </button>
+          )}
+        </div>
+        <div className="toolbar-r">
+          <div className={"search-box" + (query ? " has-val" : "")}>
+            <Search size={15} strokeWidth={1.8} aria-hidden="true" />
+            <input
+              ref={searchInputRef}
+              type="search"
+              placeholder="Search achievements"
+              aria-label="Search achievements"
+              value={query}
+              data-testid="ach-search"
+              onChange={event => setQuery(event.target.value)}
+            />
+            {query && (
+              <button type="button" className="search-clear" data-testid="ach-search-clear" aria-label="Clear search" onClick={() => setQuery("")}>
+                <X size={13} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          <div className="fg-sel">
+            <Select data-testid="ach-sort" aria-label="Sort achievements" value={sortBy} onChange={event => setSortBy(event.target.value)}>
+              <option value="custom">Custom order</option>
+              <option value="unlocked">Unlocked date</option>
+              <option value="rarity">Rarest first</option>
+              <option value="rarity-common">Most common first</option>
+              <option value="name">Name</option>
+              <option value="points">Points</option>
+            </Select>
+          </div>
+          {hasTrophyTypes && (
+            <div className="fg-sel fg-sel-narrow">
+              <Select data-testid="ach-filter-trophy" aria-label="Filter by trophy" value={trophyFilter} onChange={event => setTrophyFilter(event.target.value)}>
+                <option value="all">All</option>
+                {TROPHY_TYPES.map(t => (
+                  <option key={t} value={t}>{t[0].toUpperCase() + t.slice(1)}</option>
+                ))}
+                <option value="none">None</option>
+              </Select>
+            </div>
+          )}
+          <div className="seg fg-view-seg" role="group" aria-label="Layout">
+            <button
+              type="button"
+              className={"seg-btn" + (fgView === "grid" ? " on" : "")}
+              aria-label="Grid view"
+              aria-pressed={fgView === "grid"}
+              data-testid="ach-view-grid"
+              onClick={() => setFgView("grid")}
+            >
+              <LayoutGrid size={15} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className={"seg-btn" + (fgView === "list" ? " on" : "")}
+              aria-label="List view"
+              aria-pressed={fgView === "list"}
+              data-testid="ach-view-list"
+              onClick={() => setFgView("list")}
+            >
+              <List size={15} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
-    <div ref={sectionRootRef} className="ach-detail" data-testid="ach-section" tabIndex={-1}>
+    <div ref={sectionRootRef} className={isFg ? "ach-detail fg-tabs" : "ach-detail"} data-testid="ach-section" tabIndex={-1}>
       {error && (
         <p className="dl-error" data-testid="ach-detail-error">
           {error}
@@ -1925,6 +2235,7 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
           {csvNote}
         </p>
       )}
+{!isFg && (
       <div className="ach-detail-head gda-summary">
         {counts.total > 0 ? (
           <div className="gda-summary-body">
@@ -1969,6 +2280,10 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
           </div>
         )}
       </div>
+      )}
+      {isFg && fgSummaryEl}
+{!isFg && (
+        <>
       {counts.total > 0 && (
         <div className="gda-toolbar-card">
           <div className="ach-filters" data-testid="ach-filters" ref={filtersRef} role="group" aria-label="Filter by unlock status">
@@ -2071,6 +2386,9 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
           </div>
         </div>
       )}
+        </>
+      )}
+      {isFg && fgToolbarEl}
       {counts.total > 0 && pool.length === 0 && (
         <div className="ach-empty-block" data-testid="ach-empty-filter">
           <p className="muted-text">No achievements match these filters.</p>
@@ -2088,7 +2406,9 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
           </p>
         </div>
       )}
-      {sorting ? (
+      {!isFg ? (
+        <>
+          {sorting ? (
         pool.length > 0 && (
           <section className="ach-group" data-testid="ach-group">
             <ul className="ach-list" data-testid="ach-list">
@@ -2126,6 +2446,13 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
           </section>
         );
       })
+      )}
+        </>
+      ) : (
+        <>
+          {state.error && <p className="fg-note muted">{state.error}</p>}
+          <div className={"fg-ach-grid" + (fgView === "list" ? " list-view" : "")}>{pool.map(renderFgTile)}</div>
+        </>
       )}
       {manageOpen &&
         createPortal(

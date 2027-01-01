@@ -105,6 +105,7 @@ const SORTERS = {
 function matchesStatus(item, filter) {
   if (filter === "all") return true;
   if (filter === "unlocked") return Boolean(item.unlockedAt);
+  if (filter === "hidden") return Boolean(item.hidden);
   return !item.unlockedAt;
 }
 
