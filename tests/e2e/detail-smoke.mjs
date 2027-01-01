@@ -526,10 +526,10 @@ async function main() {
     const bg = document.querySelector('[data-testid="gd-bg-stage"]').getBoundingClientRect();
     const pane = document.querySelector('[data-testid="pnd-pane"]');
     const pr = pane.getBoundingClientRect();
-    const topDiff0 = Math.abs(bg.top - (window.__tpBgTop0 || 0));
+    const topDiff0 = window.__tpBgTop0 == null ? null : Math.abs(bg.top - window.__tpBgTop0);
+    const scrollWas = pane.scrollTop;
     const sp = document.getElementById("tp-smoke-spacer");
     sp?.remove();
-    const scrollWas = pane.scrollTop;
     pane.scrollTop = 0;
     delete window.__tpBgTop0;
     return { topDiff: Math.abs(bg.top - pr.top), hDiff: Math.abs(bg.height - pr.height), topDiff0, scrollWas };
@@ -540,22 +540,6 @@ async function main() {
     "artwork stays fixed at pane origin after scrolling"
   );
 
-  // Overview surfaces are unboxed (transparent background, zero backdrop blur)
-  const unboxed = await page.evaluate(() => {
-    const sels = [".gd-rail .gd-rcard", ".gd-rail .gd-hltb", ".gd-about-card", ".gd-news", ".gd-related"];
-    const bad = [];
-    for (const sel of sels) {
-      const el = document.querySelector(sel);
-      if (!el) {
-        bad.push(`${sel} (missing)`);
-        continue;
-      }
-      const cs = getComputedStyle(el);
-      if (cs.backgroundColor !== "rgba(0, 0, 0, 0)" || (cs.backdropFilter && cs.backdropFilter !== "none")) bad.push(sel);
-    }
-    return bad;
-  });
-  assert.deepEqual(unboxed, [], `content sections stay unboxed: ${unboxed.join(", ")}`);
 
   // clean hero: no subline (play style / play time / status line gone), favourite heart replaced by
   // the status dropdown in the action row; favourite moved into the More menu
@@ -814,6 +798,24 @@ async function main() {
   await page.waitForSelector('[data-testid="pnd-news-item"]', { timeout: 10000 });
   assert.match(await text('[data-testid="pnd-news"]'), /Silksong update/);
   await page.waitForSelector('[data-testid="pnd-related-item"]', { timeout: 8000 });
+
+  // Overview surfaces are unboxed (transparent background, zero backdrop blur)
+  const unboxed = await page.evaluate(() => {
+    const required = [".gd-rail .gd-rcard", ".gd-rail .gd-hltb", ".gd-about-card", ".gd-news", ".gd-related"];
+    const sels = required.concat([".gd-ov-side .gd-chips"]);
+    const bad = [];
+    for (const sel of sels) {
+      const el = document.querySelector(sel);
+      if (!el) {
+        if (required.includes(sel)) bad.push(`${sel} (missing)`);
+        continue;
+      }
+      const cs = getComputedStyle(el);
+      if (cs.backgroundColor !== "rgba(0, 0, 0, 0)" || (cs.backdropFilter && cs.backdropFilter !== "none")) bad.push(sel);
+    }
+    return bad;
+  });
+  assert.deepEqual(unboxed, [], `content sections stay unboxed: ${unboxed.join(", ")}`);
   assert.match(await text('[data-testid="pnd-related"]'), /Hollow Knight: Silksong/);
 
   // the old always-open sidebar now lives in a Details slide-over opened from the hero

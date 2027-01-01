@@ -18370,6 +18370,7 @@ html[data-reduce-motion="true"] .pt-page .tl-cal-cell.has-events:hover {
 .pnd.gd .gd-btn.gd-action:hover:not(:disabled), .pnd.gd .gd-statusbtn:hover, .pnd.gd .gd-back:hover, .pnd.gd .gd-ov-btn:hover {
   background: var(--tp-ctrl-hover); border-color: var(--tp-line); color: var(--tp-text); box-shadow: none;
 }
+.pnd.gd .gd-ov-btn:hover { border-color: var(--accent); }
 .pnd.gd .gd-close { border-radius: 10px; background: transparent; color: var(--tp-body); }
 .pnd.gd .gd-close:hover { background: var(--tp-ctrl-hover); color: var(--tp-text); }
 
@@ -18406,6 +18407,7 @@ html[data-reduce-motion="true"] .pt-page .tl-cal-cell.has-events:hover {
   text-transform: none; color: var(--tp-text); text-shadow: var(--tp-halo); text-align: left;
 }
 .pnd.gd .gd-ov-main > .gd-media { border-top: 1px solid var(--tp-line-soft); padding-top: 16px; text-align: left; }
+.pnd.gd .gd-media > .gd-ov-media-title { margin-bottom: 0; }
 .pnd.gd .gd-ov-kv { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--tp-line-soft); font-size: 13px; text-shadow: var(--tp-halo); }
 .pnd.gd .gd-ov-kv > span { color: var(--tp-muted); flex-shrink: 0; }
 .pnd.gd .gd-ov-kv > strong { color: var(--tp-text); font-weight: 580; text-align: right; overflow-wrap: anywhere; }
@@ -18545,7 +18547,10 @@ html[data-reduce-motion="true"] .pt-page .tl-cal-cell.has-events:hover {
   backdrop-filter: none; box-shadow: none; color: var(--tp-body);
 }
 .pnd.gd .ach-tab-surface .ach-search.gda-search:focus-within {
-  border-color: var(--accent); box-shadow: 0 0 0 3px var(--tp-accent-soft); outline: 2px solid var(--accent); outline-offset: 2px;
+  border-color: var(--accent); box-shadow: 0 0 0 3px var(--tp-accent-soft);
+}
+.pnd.gd .ach-tab-surface .ach-search.gda-search:has(input:focus-visible) {
+  outline: 2px solid var(--accent); outline-offset: 2px;
 }
 .pnd.gd .ach-tab-surface .ach-search.gda-search input { color: var(--tp-text); background: transparent; }
 .pnd.gd .ach-tab-surface .ach-search.gda-search input:focus { outline: none; box-shadow: none; }
