@@ -17733,6 +17733,7 @@ html[data-reduce-motion="true"] .gd-activity .gd-chart-col {
 .ach-notify-backdrop .ach-form-body {
   display: flex;
   flex-direction: column;
+  flex-wrap: nowrap;
   gap: 12px;
   min-height: 0;
   padding: 16px 20px;

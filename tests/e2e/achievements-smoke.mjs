@@ -323,6 +323,15 @@ async function main() {
     "hero tracks switches left and shows big percentage"
   );
   await page.locator('[data-testid="ach-notify-open"]').click();
+  assert.equal(
+    await page.evaluate(
+      () =>
+        getComputedStyle(document.querySelector(".ach-notify-backdrop .ach-form-body"))
+          .flexWrap
+    ),
+    "nowrap",
+    "notification modal body never wraps into side columns"
+  );
   await page.waitForSelector('[data-testid="ach-notify-modal"]', {
     state: "visible",
     timeout: 4000,
