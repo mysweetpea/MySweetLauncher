@@ -377,7 +377,7 @@ async function findSteamSoundtrackApp(name) {
     if (!/soundtrack/i.test(title)) continue;
     const tNorm = normSoundtrackName(title);
     let score = 0;
-    if (tNorm === target + "soundtrack" || tNorm === target) score = 100;
+    if (tNorm === target) score = 100;
     else if (target && tNorm.startsWith(target)) score = 80;
     else if (target && tNorm.includes(target)) score = 50;
     if (score > bestScore) {

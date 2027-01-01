@@ -671,7 +671,7 @@ function registerHandlers() {
   ipcMain.handle("msp:library:get", (_event, id) => {
     const game = library.getGame(db(), id);
     if (game && game.launchConfig) {
-      game.launchConfig.prefixPath = activeOwnPrefixRoot({
+      game.launchConfig.prefixPath = game.launchConfig.prefix || activeOwnPrefixRoot({
         prefixesDir: prefixesDir(),
         gameId: game.id,
         launchConfig: game.launchConfig,

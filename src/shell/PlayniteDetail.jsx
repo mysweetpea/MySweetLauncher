@@ -2570,7 +2570,7 @@ export default function PlayniteDetail({
                 onPlay={running ? stop : play}
               />
             )}
-            {tab === "soundtrack" && <FieldGlassSoundtrack name={game.name} game={game} />}
+            {tab === "soundtrack" && <FieldGlassSoundtrack name={game.name} />}
             {tab === "trainers" && <FieldGlassTrainers name={game.name} game={game} />}
           </div>
         </div>

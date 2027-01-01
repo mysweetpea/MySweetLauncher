@@ -7,7 +7,7 @@ import Select from "./Select.jsx";
 import SteamMatchDialog from "./SteamMatch.jsx";
 import { GameIcon } from "./GameIcon.jsx";
 import { mergeSteamLinks } from "./steamMatch.mjs";
-import { displayName, filterAndSortAchievements, rarityLabelForPct, rarityMeta, rarityPct, rarityTitle, RARITY_FILTER_OPTIONS } from "./achievementFilters.mjs";
+import { displayName, filterAndSortAchievements, rarityLabelForPct, rarityMeta, rarityPct, rarityTitle, RARITY_FILTER_OPTIONS, matchesRarity } from "./achievementFilters.mjs";
 import { BandHead, SectionNav, useSectionNav } from "./SectionNav.jsx";
 
 const api = () => window.electron?.msp?.achievements;
@@ -2012,11 +2012,12 @@ export function GameAchievements({ gameId, onChange, onLinked, variant = "defaul
 
   const fgTierPills = [
     { value: "all", label: "All tiers", n: items.length },
-    { value: "common", label: "Common", n: items.filter(it => rarityMeta(it).tone === "common").length },
-    { value: "uncommon", label: "Uncommon", n: items.filter(it => rarityMeta(it).tone === "uncommon").length },
-    { value: "rare", label: "Rare", n: items.filter(it => rarityMeta(it).tone === "rare").length },
-    { value: "ultra", label: "Ultra Rare", n: items.filter(it => rarityMeta(it).tone === "ultra").length },
+    { value: "common", label: "Common", n: items.filter(it => matchesRarity(it, "common")).length },
+    { value: "uncommon", label: "Uncommon", n: items.filter(it => matchesRarity(it, "uncommon")).length },
+    { value: "rare", label: "Rare", n: items.filter(it => matchesRarity(it, "rare")).length },
+    { value: "ultra", label: "Ultra Rare", n: items.filter(it => matchesRarity(it, "ultra")).length },
   ];
+  const unratedCount = items.filter(it => matchesRarity(it, "unrated")).length;
 
   const fgSummaryEl = (
     <>
@@ -2102,7 +2103,7 @@ export function GameAchievements({ gameId, onChange, onLinked, variant = "defaul
             {pill.label}{pill.value !== "all" ? <> <b>{pill.n}</b></> : null}
           </button>
         ))}
-        {items.some(it => rarityMeta(it).tone === "unrated") && (
+        {unratedCount > 0 && (
           <button
             type="button"
             className={"rar-pill" + (rarityFilter === "unrated" ? " on" : "")}
@@ -2110,7 +2111,7 @@ export function GameAchievements({ gameId, onChange, onLinked, variant = "defaul
             data-testid="ach-rar-unrated"
             onClick={() => setRarityFilter("unrated")}
           >
-            Unrated <b>{items.filter(it => rarityMeta(it).tone === "unrated").length}</b>
+            Unrated <b>{unratedCount}</b>
           </button>
         )}
       </div>

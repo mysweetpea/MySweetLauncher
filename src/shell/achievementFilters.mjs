@@ -71,7 +71,7 @@ export function achievementCategories(items) {
   return [...new Set(items.map(item => item.category).filter(name => name && name.toLowerCase() !== "default"))];
 }
 
-function matchesRarity(item, rarityFilter) {
+export function matchesRarity(item, rarityFilter) {
   if (rarityFilter === "all") return true;
   const pct = rarityPct(item);
   const hasRating = pct !== null || Boolean(item.rarityLabel);

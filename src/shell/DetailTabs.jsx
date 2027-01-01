@@ -67,10 +67,11 @@ function ReviewRow({ review }) {
     if (!el) return undefined;
     const measure = () => {
       const wasClamped = el.classList.contains("is-clamped");
+      el.classList.add("is-clamped");
+      const clampedH = el.clientHeight;
       el.classList.remove("is-clamped");
       const fullH = el.scrollHeight;
       if (wasClamped) el.classList.add("is-clamped");
-      const clampedH = el.clientHeight;
       setOverflows(fullH > clampedH + 2);
     };
     measure();
@@ -419,9 +420,9 @@ export function FieldGlassActivity({ game, hltbSlot, onReload, onPlay }) {
               <section className="sess-day gd-sess-group" key={g.key}>
                 <div className="sess-day-head">
                   <span>{g.label}</span>
-                  <span className="muted">{g.items.length} session{g.items.length === 1 ? "" : "s"}</span>
+                  <span className="muted">{g.count} session{g.count === 1 ? "" : "s"}</span>
                   <span className="sep-v"></span>
-                  <span>{formatPlaytime(g.total)}</span>
+                  <span>{formatPlaytime(g.totalSeconds)}</span>
                 </div>
                 <ul className="sess-list">
                   {g.items.map(s => (
@@ -460,7 +461,7 @@ function CoverBox({ src, className = "st-cover" }) {
   return <img className={className} src={src} alt="" onError={() => setFailed(true)} />;
 }
 
-export function FieldGlassSoundtrack({ name, game }) {
+export function FieldGlassSoundtrack({ name }) {
   const [mode, setMode] = useState("this");
   const [steam, setSteam] = useState(null);
   const [album, setAlbum] = useState(null);
@@ -499,11 +500,14 @@ export function FieldGlassSoundtrack({ name, game }) {
     if (!userPickedRef.current) {
       setMode(hasSteam ? "this" : "stream");
     }
-    if (!hasSteam && !hasStream) {
-      const msg = (steamRes && steamRes.error) || (streamRes && streamRes.error);
-      if (msg && steamSettled.status === "rejected" && streamSettled.status === "rejected") {
-        setErr(String(msg));
-      }
+    const steamErrText =
+      (steamRes && steamRes.error) ||
+      (steamSettled.status === "rejected" && steamSettled.reason ? String(steamSettled.reason.message || steamSettled.reason) : "");
+    const streamErrText =
+      (streamRes && streamRes.error) ||
+      (streamSettled.status === "rejected" && streamSettled.reason ? String(streamSettled.reason.message || streamSettled.reason) : "");
+    if (!hasSteam && !hasStream && (steamErrText || streamErrText)) {
+      setErr(String(steamErrText || streamErrText));
     }
     setLoading(false);
   }, [name]);
