@@ -297,7 +297,7 @@ export function GoldBergCard({ gameId, onChanged }) {
     emulator && emulator.id === "uplay_orbit" ? (
       <div className="gb-manual" data-testid="goldberg-manual-help">
         <p className="muted-text gb-note">
-          Track this one manually: click the check button on any earned achievement below (titled Mark unlocked).
+          Track this one manually: click the check button on any earned achievement in the checklist (titled Mark unlocked).
           It updates progress, scores and toasts right away.
         </p>
         <button

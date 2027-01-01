@@ -1158,7 +1158,7 @@ function LightboxShot({ path }) {
 }
 
 
-/** The emulator tracking card rendered alongside the detail checklist (below the list). */
+/** The emulator tracking card rendered below the detail achievement checklist. */
 function emulatorCardFor(sectionEl) {
   if (!sectionEl || !sectionEl.closest) return null;
   const surface = sectionEl.closest(".ach-tab-surface") || sectionEl.parentElement;
