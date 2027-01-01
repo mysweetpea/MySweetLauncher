@@ -18218,6 +18218,10 @@ html[data-reduce-motion="true"] .gd-activity .gd-chart-col {
     width: 100%;
     margin-left: 0;
   }
+  .ach-tab-surface .ach-detail .gda-search input {
+    flex: 1 1 auto;
+    width: auto;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

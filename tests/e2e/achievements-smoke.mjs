@@ -384,7 +384,7 @@ async function main() {
   const shotDir = path.join(home, "seeded-shots");
   fs.mkdirSync(shotDir, { recursive: true });
   const goodShotFile = path.join(shotDir, "Good Shot #1.png");
-  fs.copyFileSync(path.join(appRoot, "build", "icon.png"), goodShotFile);
+  fs.copyFileSync(path.join(appRoot, "src", "public", "icon.png"), goodShotFile);
   const missingShotFile = path.join(shotDir, "Missing Shot #2.png");
   const dbFile = path.join(dataDir, "mysweetlauncher.db");
   let originalRow = null;
