@@ -16154,6 +16154,16 @@ html[data-reduce-motion="true"] .ach-modal-backdrop .ach-modal .ach-flag-dot::af
   font-size: 12px;
   color: color-mix(in srgb, var(--text) 84%, transparent);
 }
+.pt-page .ga-imported span {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+.pt-page .ga-imported span svg {
+  flex: none;
+  opacity: 0.65;
+}
 
 .pt-page .ga-period {
   display: flex;
@@ -16697,8 +16707,7 @@ html[data-reduce-motion="true"] .ach-modal-backdrop .ach-modal .ach-flag-dot::af
   .gd-activity .gd-stat-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-@media (max-width: 860px) {
+
   .gd-activity .gd-stat-grid .gd-stat:nth-child(odd) {
     border-left: 0;
   }
@@ -18126,8 +18135,6 @@ html[data-reduce-motion="true"] .gd-activity .gd-chart-col {
 @media (max-width: 900px) {
   .ach-page .card.ach-hero {
     grid-template-columns: 1fr;
-  }
-  .ach-page .card.ach-hero {
     column-gap: 0;
   }
   .ach-page .ach-hero-lead {

@@ -1452,14 +1452,22 @@ function ActivityTab({ game, hltb, hltbMatch, onReload }) {
           </div>
           <div className="gd-card gd-stat">
             <span className="gd-stat-label">Average session</span>
-            <strong>{formatPlaytime(facts.averageSeconds)}</strong>
+            <strong>
+              {sessionCount > 0 && facts.averageSeconds === 0
+                ? "0m"
+                : formatPlaytime(facts.averageSeconds)}
+            </strong>
             <span className="gd-stat-sub">
               {sessionCount > 0 ? "per recorded session" : "no sessions yet"}
             </span>
           </div>
           <div className="gd-card gd-stat">
             <span className="gd-stat-label">Longest session</span>
-            <strong>{formatPlaytime(facts.longestSeconds)}</strong>
+            <strong>
+              {sessionCount > 0 && facts.longestSeconds === 0
+                ? "0m"
+                : formatPlaytime(facts.longestSeconds)}
+            </strong>
             <span className="gd-stat-sub">{longestSub}</span>
           </div>
           <div className="gd-card gd-stat">

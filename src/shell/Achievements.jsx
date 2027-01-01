@@ -1568,11 +1568,12 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
     const lockedPool = ratedLocked.length ? ratedLocked : lockedItems;
     nextUp = lockedPool.reduce((best, item) => ((rarityPct(item) ?? -1) > (rarityPct(best) ?? -1) ? item : best), lockedPool[0]);
   }
-  const manualTrack = !state.retro && (!state.watched || state.trackable === false);
+  const isLocalLink = state.emulator === "manual" || state.emulator === "linked";
+  const manualTrack = !state.retro && !isLocalLink && (!state.watched || state.trackable === false);
   let trackingLabel = "";
   if (state.retro) trackingLabel = "Console trophy files";
   else if (manualTrack) trackingLabel = "Manual checklist";
-  else if (state.emulator === "manual" || state.emulator === "linked") trackingLabel = "Local tracking";
+  else if (isLocalLink) trackingLabel = "Local tracking";
   else if (state.emulatorLabel) trackingLabel = `${state.emulatorLabel} tracking`;
 
   let heroSub = "";
@@ -1706,7 +1707,11 @@ export function GameAchievements({ gameId, onChange, onLinked }) {
           className="btn btn-sm gda-refresh-btn"
           data-testid="ach-refresh"
           disabled={busy || Boolean(state.meta && state.meta.excluded)}
-          onClick={() => { setBadShots({}); refreshInfo(); }}
+          onClick={() => {
+                setBadShots({});
+                setBadIcons(new Set());
+                refreshInfo();
+              }}
         >
           <RefreshCw size={14} aria-hidden="true" className={busy ? "gda-spin" : undefined} />{" "}
           {busy ? "Fetching…" : counts.total > 0 ? "Refresh info" : "Fetch achievement info"}

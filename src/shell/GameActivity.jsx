@@ -87,9 +87,7 @@ export default function GameActivity({ gameId, onBack, onChanged }) {
   const playableMonths = useMemo(() => new Set(played.map(item => item.key)), [played]);
   const current = played.some(item => item.key === month)
     ? month
-    : played.length
-      ? played[played.length - 1].key
-      : "";
+    : played[played.length - 1]?.key || "";
   const curMonth = Number(current.split("-")[1]) || 0;
   const chart = useMemo(() => monthDays(activity, current), [activity, current]);
   const strip = useMemo(() => monthStrip(activity, current), [activity, current]);
