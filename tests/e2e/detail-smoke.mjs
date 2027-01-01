@@ -479,41 +479,79 @@ async function main() {
     "six detail tabs"
   );
 
-  // banner art paints a 16:9 band at the top of the pane (never a full-pane cover background that
-  // stretches 16:9 art past its pixels on a tall scrolling pane)
-  const band = await page.evaluate(() => {
-    const bg = document.querySelector(".gd-bg");
+  // background art is a full-pane fixed stage that stays present while the pane scrolls
+  await page.waitForFunction(() => {
+    const bg = document.querySelector('[data-testid="gd-bg-stage"]');
     const pane = document.querySelector('[data-testid="pnd-pane"]');
-    if (!bg) return null;
-    const rect = bg.getBoundingClientRect();
+    if (!bg || !pane) return false;
+    const r = bg.getBoundingClientRect();
+    const p = pane.getBoundingClientRect();
+    return r.height > 100 && Math.abs(r.height - p.height) <= 2 && Math.abs(r.top - p.top) <= 2;
+  }, null, { timeout: 8000 });
+  const band = await page.evaluate(() => {
+    const bg = document.querySelector('[data-testid="gd-bg-stage"]');
+    const pane = document.querySelector('[data-testid="pnd-pane"]');
+    const b0 = bg.getBoundingClientRect();
+    const p0 = pane.getBoundingClientRect();
+    pane.scrollTop = 600;
+    pane.dispatchEvent(new Event("scroll"));
+    const b1 = bg.getBoundingClientRect();
+    pane.scrollTop = 0;
+    pane.dispatchEvent(new Event("scroll"));
     return {
-      w: rect.width,
-      h: rect.height,
-      paneH: pane.clientHeight,
+      w: b0.width,
+      h: b0.height,
+      paneW: p0.width,
+      paneH: p0.height,
+      stayedFixed: Math.abs(b1.top - b0.top) < 1 && Math.abs(b1.height - b0.height) < 1,
       paneBg: getComputedStyle(pane).backgroundImage,
       mainPosition: getComputedStyle(document.querySelector(".gd-main")).position,
     };
   });
-  assert.ok(band, "detail background renders a .gd-bg band");
-  assert.ok(
-    band.w > 0 && band.h > 0,
-    `banner band paints a visible 16:9 layer (got ${band.w}×${band.h})`
-  );
-  const expectedBand = Math.min((band.w * 9) / 16, band.paneH);
-  assert.ok(
-    Math.abs(band.h - expectedBand) <= 3,
-    `banner band is 16:9 or pane-tall (got ${band.h}, expected ${expectedBand})`
-  );
-  assert.equal(
-    band.paneBg,
-    "none",
-    "the tall pane no longer paints the banner as a cover background"
-  );
-  assert.notEqual(
-    band.mainPosition,
-    "static",
-    ".gd-main stays positioned above the .gd-bg band"
-  );
+  assert.ok(Math.abs(band.h - band.paneH) <= 2 && Math.abs(band.w - band.paneW) <= 2, "artwork stage covers the full detail pane, not a 16:9 top band");
+  assert.ok(band.stayedFixed, "artwork stage stays pinned while pane content scrolls");
+  assert.equal(band.paneBg, "none", "pane background image stays none so the art stage paints it");
+  assert.notEqual(band.mainPosition, "static", ".gd-main stays positioned above the artwork stage");
+  await page.evaluate(() => {
+    const pane = document.querySelector('[data-testid="pnd-pane"]');
+    const sp = document.createElement("div");
+    sp.id = "tp-smoke-spacer";
+    sp.style.height = "1600px";
+    sp.style.flexShrink = "0";
+    pane.querySelector(".gd-body").appendChild(sp);
+    pane.scrollTop = 480;
+  });
+  await page.waitForFunction(() => {
+    const pane = document.querySelector('[data-testid="pnd-pane"]');
+    return (
+      pane.classList.contains("is-scrolled") &&
+      Number(getComputedStyle(document.querySelector(".gd-bg-scrim"), "::after").opacity) > 0.95
+    );
+  }, null, { timeout: 4000 });
+  const stayedAfterScroll = await page.evaluate(() => {
+    const bg = document.querySelector('[data-testid="gd-bg-stage"]').getBoundingClientRect();
+    const pane = document.querySelector('[data-testid="pnd-pane"]');
+    const pr = pane.getBoundingClientRect();
+    const sp = document.getElementById("tp-smoke-spacer");
+    sp?.remove();
+    pane.scrollTop = 0;
+    return { topDiff: Math.abs(bg.top - pr.top), hDiff: Math.abs(bg.height - pr.height), scrollWas: pane.scrollTop };
+  });
+  assert.ok(stayedAfterScroll.topDiff < 2 && stayedAfterScroll.hDiff < 2, "artwork stays fixed at pane origin after scrolling");
+
+  // Overview surfaces are unboxed (transparent background, zero backdrop blur)
+  const unboxed = await page.evaluate(() => {
+    const sels = [".gd-rail .gd-rcard", ".gd-rail .gd-hltb", ".gd-about-card", ".gd-news", ".gd-related", ".gd-ov-side .gd-chips"];
+    const bad = [];
+    for (const sel of sels) {
+      const el = document.querySelector(sel);
+      if (!el) continue;
+      const cs = getComputedStyle(el);
+      if (cs.backgroundColor !== "rgba(0, 0, 0, 0)" || (cs.backdropFilter && cs.backdropFilter !== "none")) bad.push(sel);
+    }
+    return bad;
+  });
+  assert.deepEqual(unboxed, [], `content sections stay unboxed: ${unboxed.join(", ")}`);
 
   // clean hero: no subline (play style / play time / status line gone), favourite heart replaced by
   // the status dropdown in the action row; favourite moved into the More menu
@@ -676,6 +714,11 @@ async function main() {
     await page.locator('.gd-rail [data-testid="pnd-hltb"]').count(),
     1,
     "HLTB lives in the stats rail"
+  );
+  assert.equal(
+    await page.locator('[data-testid="pnd-ov-copy"]').count(),
+    1,
+    "Your copy side rail block renders on Overview"
   );
 
   // overview: Steam "About this game" (headings + clip), HLTB bar, news, related

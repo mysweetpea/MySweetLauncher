@@ -157,6 +157,8 @@ function libraryLabel(source) {
   return STORE_LABELS[s] || map[s] || s;
 }
 
+const RUNNER_LABELS = { native: "Native", proton: "Proton", steam: "Steam", command: "Command", wine: "Wine", emulator: "Emulator" };
+
 /* ------------------------------------------------------------------ media */
 
 function TrailerFrame({ trailer, poster }) {
@@ -2309,6 +2311,85 @@ export default function PlayniteDetail({
     };
   }, [detailsOpen]);
 
+  // full-pane artwork stage: fixed to the pane box so art stays present at every scroll depth
+  const [bgScrolled, setBgScrolled] = useState(false);
+  const [bgRect, setBgRect] = useState(null);
+  useLayoutEffect(() => {
+    const el = scrollerRef.current;
+    if (!el || !game) return undefined;
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      setBgRect(prev =>
+        prev &&
+        Math.abs(prev.top - r.top) < 0.5 &&
+        Math.abs(prev.left - r.left) < 0.5 &&
+        Math.abs(prev.width - r.width) < 0.5 &&
+        Math.abs(prev.height - r.height) < 0.5
+          ? prev
+          : { top: r.top, left: r.left, width: r.width, height: r.height }
+      );
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [game, gameId, tab]);
+
+  // Steam's logo_2x wordmark is often dark ink for light store pages: invert only dark-ink logos
+  const [logoInvert, setLogoInvert] = useState(false);
+  useEffect(() => {
+    if (!game || logoBroken) {
+      setLogoInvert(false);
+      return undefined;
+    }
+    let src = "";
+    if (game.media && game.media.logo) src = artUrl(game.id, "logo", game);
+    else if (appid) src = `https://cdn.cloudflare.steamstatic.com/steam/apps/${appid}/logo_2x.png`;
+    if (!src) {
+      setLogoInvert(false);
+      return undefined;
+    }
+    let cancelled = false;
+    const im = new Image();
+    im.crossOrigin = "anonymous";
+    im.onload = () => {
+      if (cancelled) return;
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = 64;
+        canvas.height = 36;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(im, 0, 0, 64, 36);
+        const { data } = ctx.getImageData(0, 0, 64, 36);
+        let sum = 0;
+        let count = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] > 128) {
+            sum += 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+            count += 1;
+          }
+        }
+        const mean = count ? sum / count : 255;
+        setLogoInvert(mean < 115);
+      } catch {
+        setLogoInvert(false);
+      }
+    };
+    im.onerror = () => {
+      if (!cancelled) setLogoInvert(false);
+    };
+    im.src = src;
+    return () => {
+      cancelled = true;
+      im.onload = null;
+      im.onerror = null;
+    };
+  }, [game, appid, logoBroken]);
+
   // switching tabs starts at the top of the pane
   const firstTab = useRef(true);
   useEffect(() => {
@@ -2381,19 +2462,7 @@ export default function PlayniteDetail({
     meta && meta.ratings && meta.ratings.metacritic ? meta.ratings.metacritic : null;
   const background = game.media.background ? artUrl(game.id, "background", game) : "";
   const cover = game.media.cover ? artUrl(game.id, "cover", game) : "";
-  // Banner art lives in its own 16:9 band (see .gd-bg) instead of `background-size: cover` on the
-  // whole detail pane: a tall pane stretched the 16:9 artwork past its stored pixels (a 1369×1413
-  // pane upscaled a 2560×1440 background 1.3× — the pixelated/grainy banner).
-  const bannerBg = background
-    ? {
-        // centred hero needs a centred scrim: top-down fade + a soft dark pool behind the wordmark
-        // (the old left-heavy horizontal gradient belonged to the left-aligned layout)
-        backgroundImage: `linear-gradient(180deg, color-mix(in srgb, var(--bg) 16%, transparent) 0%, color-mix(in srgb, var(--bg) 30%, transparent) 26%, color-mix(in srgb, var(--bg) 78%, transparent) 56%, var(--bg) 100%), radial-gradient(86% 58% at 50% 21%, color-mix(in srgb, var(--bg) 78%, transparent) 0%, color-mix(in srgb, var(--bg) 52%, transparent) 52%, transparent 82%), url(${JSON.stringify(background)})`,
-        backgroundSize: "cover",
-        backgroundPosition: "center 45%",
-        backgroundRepeat: "no-repeat",
-      }
-    : undefined;
+  // Artwork paints in a fixed full-pane stage (.gd-bg) with a crossfading CSS scrim (.gd-bg-scrim).
   const localLogo = game.media.logo ? artUrl(game.id, "logo", game) : "";
   // Playnite backups rarely carry logos — fall back to Steam's transparent title logo
   const steamLogo = appid
@@ -2625,14 +2694,33 @@ export default function PlayniteDetail({
     }
   };
 
+  const runnerRaw = game.launchConfig && game.launchConfig.runner ? String(game.launchConfig.runner) : "";
+  const runnerLabel = runnerRaw ? RUNNER_LABELS[runnerRaw] || runnerRaw : "";
+  const libraryName = game.imported ? libraryLabel(game.imported.source) : game.source || "";
+  const bgStageStyle = bgRect
+    ? {
+        top: `${bgRect.top}px`,
+        left: `${bgRect.left}px`,
+        width: `${bgRect.width}px`,
+        height: `${bgRect.height}px`,
+      }
+    : undefined;
+
   return (
     <aside
-      className="pnd gd"
+      className={"pnd gd" + (bgScrolled ? " is-scrolled" : "")}
       data-testid="pnd-pane"
       ref={scrollerRef}
       aria-label={`${game.name} details`}
+      onScroll={event => {
+        const next = event.currentTarget.scrollTop > 120;
+        setBgScrolled(prev => (prev === next ? prev : next));
+      }}
     >
-      {bannerBg && <div className="gd-bg" aria-hidden="true" style={bannerBg} />}
+      <div className="gd-bg" aria-hidden="true" data-testid="gd-bg-stage" style={bgStageStyle}>
+        {background && <img className="gd-bg-img" src={background} alt="" />}
+      </div>
+      <div className="gd-bg-scrim" aria-hidden="true" style={bgStageStyle} />
       <header className="gd-hero">
         <div className="gd-topbar">
           {onBack && (
@@ -2689,7 +2777,7 @@ export default function PlayniteDetail({
             <div className="gd-title-row">
               {logo && (
                 <img
-                  className="gd-logo"
+                  className={"gd-logo" + (logoInvert ? " is-invert-white" : "")}
                   src={logo}
                   alt=""
                   data-testid="pnd-logo"
@@ -3084,7 +3172,20 @@ export default function PlayniteDetail({
             aria-selected={tab === id}
             className={"gd-tab" + (tab === id ? " active" : "")}
             data-testid={`pnd-tab-${id}`}
+            tabIndex={tab === id ? 0 : -1}
             onClick={() => setTab(id)}
+            onKeyDown={event => {
+              if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+              event.preventDefault();
+              const ids = TABS.map(([tid]) => tid);
+              const step = event.key === "ArrowRight" ? 1 : -1;
+              const next = ids[(ids.indexOf(id) + step + ids.length) % ids.length];
+              setTab(next);
+              const nextBtn = event.currentTarget.parentElement?.querySelector(
+                `[data-testid="pnd-tab-${next}"]`
+              );
+              nextBtn?.focus?.();
+            }}
           >
             {label}
             {id === "achievements" && ach && ach.counts && ach.counts.total > 0 && (
@@ -3179,13 +3280,18 @@ export default function PlayniteDetail({
                       <HltbBar hltb={hltb} currentSeconds={game.playtimeSeconds} />
                     )}
                   </div>
-                  <MediaViewer
-                    trailers={trailers}
-                    screenshots={meta && meta.screenshots}
-                    cover={cover}
-                    background={background}
-                  />
                 </div>
+                <div className="gd-ov-split">
+                  <div className="gd-ov-main">
+                    <section className="gd-ov-media-sec" aria-label="Media">
+                      <h2 className="gd-ov-media-title">Media</h2>
+                      <MediaViewer
+                        trailers={trailers}
+                        screenshots={meta && meta.screenshots}
+                        cover={cover}
+                        background={background}
+                      />
+                    </section>
                 {(aboutHtml || lede.trim() || description.trim()) && (
                   <section className="gd-sec" data-testid="pnd-description">
                     <h2 className="gd-sec-title">About this game</h2>
@@ -3251,6 +3357,43 @@ export default function PlayniteDetail({
                     )}
                   </section>
                 )}
+                    <NewsBlock news={news} />
+                  </div>
+                  <aside className="gd-ov-side" aria-label="Game overview details">
+                    <section className="gd-ov-sec" data-testid="pnd-ov-copy">
+                      <h2 className="gd-ov-side-title">Your copy</h2>
+                      {runnerLabel && (
+                        <div className="gd-ov-kv"><span>Runner</span><strong>{runnerLabel}</strong></div>
+                      )}
+                      {game.platform && game.platform.name && (
+                        <div className="gd-ov-kv"><span>Platform</span><strong>{game.platform.name}</strong></div>
+                      )}
+                      {game.version && (
+                        <div className="gd-ov-kv"><span>Version</span><strong>{game.version}</strong></div>
+                      )}
+                      {sizeBytes > 0 && (
+                        <div className="gd-ov-kv"><span>Install size</span><strong>{fmtSize(sizeBytes)}</strong></div>
+                      )}
+                      {libraryName && (
+                        <div className="gd-ov-kv"><span>Library</span><strong>{libraryName}</strong></div>
+                      )}
+                      {installDir && (
+                        <div className="gd-ov-kv gd-ov-kv-path">
+                          <span>Install folder</span>
+                          <code title={installDir}>{installDir}</code>
+                        </div>
+                      )}
+                      <div className="gd-ov-acts">
+                        {installDir && (
+                          <button type="button" className="gd-ov-btn" data-testid="pnd-ov-open-folder" onClick={openInstallDir}>
+                            <FolderOpen size={13} aria-hidden="true" /> Open folder
+                          </button>
+                        )}
+                        <button type="button" className="gd-ov-btn" data-testid="pnd-ov-details" onClick={() => setDetailsOpen(true)}>
+                          <Info size={13} aria-hidden="true" /> All details
+                        </button>
+                      </div>
+                    </section>
                 {(game.genres.length > 0 ||
                   game.tags.length > 0 ||
                   game.features.length > 0) && (
@@ -3304,7 +3447,8 @@ export default function PlayniteDetail({
                     )}
                   </div>
                 )}
-                <NewsBlock news={news} />
+                  </aside>
+                </div>
                 <RelatedSection gameId={game.id} onSelect={onSelect} />
                 <GameUpdates gameId={game.id} />
               </>
