@@ -1165,13 +1165,31 @@ async function main() {
     const master = await loadImg(`msp-artwork://art/${id}/cover?v=${tag}`);
     const resized160 = await loadImg(`msp-artwork://art/${id}/cover?v=${tag}&w=160`);
     const noUpscale500 = await loadImg(`msp-artwork://art/${id}/cover?v=${tag}&w=500`);
-    const cached160Again = await loadImg(`msp-artwork://art/${id}/cover?v=${tag}&w=160`);
-    return { master, resized160, noUpscale500, cached160Again };
+    return { master, resized160, noUpscale500, tag };
   }, hk.id);
   assert.deepEqual(variantCheck.master, { w: 320, h: 480 }, 'seeded 320x480 master saved and served at master width');
   assert.deepEqual(variantCheck.resized160, { w: 160, h: 240 }, 'w=160 resizes 320x480 master down to 160x240 Lanczos variant');
-  assert.deepEqual(variantCheck.cached160Again, { w: 160, h: 240 }, 'second w=160 request serves cached variant');
   assert.deepEqual(variantCheck.noUpscale500, { w: 320, h: 480 }, 'w=500 larger than master serves master at 320px (never upscaled)');
+
+  // Repeat request with a fresh URL (?v changes so Chromium image cache cannot serve it) reuses the
+  // on-disk .variants artifact without rebuilding (file mtime unchanged).
+  const variantsDir = path.join(home, '.local', 'share', 'MySweetLauncher', 'artwork', hk.id, '.variants');
+  const variantFiles = fs.readdirSync(variantsDir).filter(n => n.startsWith('cover-w160-'));
+  assert.equal(variantFiles.length, 1, 'w=160 created one cached variant file on disk');
+  const variantFilePath = path.join(variantsDir, variantFiles[0]);
+  const mtimeBeforeRepeat = fs.statSync(variantFilePath).mtimeMs;
+  await new Promise(r => setTimeout(r, 40));
+  const cached160Again = await page.evaluate(async ({ id, tag }) => {
+    const img = new Image();
+    const done = new Promise((resolve, reject) => {
+      img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
+      img.onerror = () => reject(new Error('variant repeat failed'));
+    });
+    img.src = `msp-artwork://art/${id}/cover?v=${tag}-repeat&w=160`;
+    return done;
+  }, { id: hk.id, tag: variantCheck.tag });
+  assert.deepEqual(cached160Again, { w: 160, h: 240 }, 'repeat request with fresh URL serves the 160x240 variant');
+  assert.equal(fs.statSync(variantFilePath).mtimeMs, mtimeBeforeRepeat, 'repeat variant request reuses cached file without rebuilding (mtime unchanged)');
 
   // Overview 7-day sparkline columns: focusable buttons, no dark column pillar on hover, date-title + play-sub tooltip, bar brightens only on played bars
   const sparkCols = page.locator('[data-testid="pnd-spark"] .gd-spark-col');
