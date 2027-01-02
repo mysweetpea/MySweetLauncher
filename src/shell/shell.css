@@ -19857,14 +19857,12 @@ html[data-reduce-motion="true"] .fg-tabs *, html[data-reduce-motion="true"] .fg-
   color: var(--fg-acc);
   background: var(--fg-ctrl-hover);
 }
-.pnd.gd .fg-ov .fg-updates-wrap .gd-updates-sec {
-  background: transparent;
-  background-color: transparent;
-  border: 0;
-  border-top: 1px solid var(--fg-hairline);
-  border-radius: 0;
-  box-shadow: none;
-  backdrop-filter: none;
+.pnd.gd .fg-ov > .gd-updates-sec {
+  position: relative;
+  border-top: 0;
+  border-bottom: 0;
+  margin-top: 32px;
+  padding-top: 28px;
 }
 
 /* Steam emulator integrated into Achievements Progress section */
@@ -20376,8 +20374,7 @@ html[data-reduce-motion="true"] .pnd.gd .fg-ov .fg-snapshot .gd-spark-col { tran
   margin-top: 32px;
   padding-top: 28px;
 }
-.pnd.gd .fg-ov .fg-updates-wrap { position: relative; }
-.pnd.gd .fg-ov .fg-updates-wrap:empty { display: none; }
+.pnd.gd .fg-ov > :last-child { position: relative; padding-bottom: 20px; }
 
 .pnd.gd .fg-ov .fg-snapshot::before,
 .pnd.gd .fg-ov .fg-latest::before,
@@ -20385,6 +20382,7 @@ html[data-reduce-motion="true"] .pnd.gd .fg-ov .fg-snapshot .gd-spark-col { tran
 .pnd.gd .fg-ov > .fg-ov-media::before,
 .pnd.gd .fg-ov > [data-testid="pnd-related"]::before,
 .pnd.gd .fg-ov > .fg-store-sec::before,
+.pnd.gd .fg-ov > .gd-updates-sec::before,
 .pnd.gd .fg-ov .fg-snapshot::after,
 .pnd.gd .fg-ov .fg-latest::after,
 .pnd.gd .fg-ov .fg-about-wrap::after,
@@ -20403,7 +20401,8 @@ html[data-reduce-motion="true"] .pnd.gd .fg-ov .fg-snapshot .gd-spark-col { tran
 .pnd.gd .fg-ov .fg-about-wrap::before,
 .pnd.gd .fg-ov > .fg-ov-media::before,
 .pnd.gd .fg-ov > [data-testid="pnd-related"]::before,
-.pnd.gd .fg-ov > .fg-store-sec::before {
+.pnd.gd .fg-ov > .fg-store-sec::before,
+.pnd.gd .fg-ov > .gd-updates-sec::before {
   top: 0;
   background-image: var(--ef-top-l), var(--ef-top-r), linear-gradient(var(--fg-hairline-strong), var(--fg-hairline-strong));
   background-position: left top, right top, center 2px;

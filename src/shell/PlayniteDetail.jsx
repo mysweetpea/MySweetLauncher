@@ -2540,9 +2540,7 @@ export default function PlayniteDetail({
                   </section>
                 )}
                 <RelatedSection gameId={game.id} onSelect={onSelect} />
-                <div className="fg-updates-wrap">
-                  <GameUpdates gameId={game.id} />
-                </div>
+                <GameUpdates gameId={game.id} />
                 <NewsBlock news={news} steamAppId={meta && meta.appid} />
                 {storeLinks.length > 0 && (
                   <section className="fg-ov-sec fg-store-sec" data-testid="pnd-store-community">

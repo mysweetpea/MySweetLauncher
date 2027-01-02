@@ -1008,13 +1008,24 @@ async function main() {
   assert.equal(flickMetrics.wrapTopBorder, '0px', 'About outer wrapper uses end-flick instead of straight border');
   assert.equal(flickMetrics.innerCardTopBorder, '0px', 'About inner card duplicate border removed');
   assert.equal(flickMetrics.innerCardBg, 'rgba(0, 0, 0, 0)', 'About inner card stays Pure Transparent');
-  const lastChildEdgeSafe = await page.evaluate(() => {
+  const lastChildEdge = await page.evaluate(() => {
     const ov = document.querySelector('[data-testid="pnd-overview"]');
     const last = ov.lastElementChild;
-    if (!last) return false;
-    return getComputedStyle(last).position !== 'static' || getComputedStyle(last).display === 'none';
+    const lastRect = last.getBoundingClientRect();
+    const kids = Array.from(last.querySelectorAll('button, a')).map(el => el.getBoundingClientRect().bottom);
+    const contentBottom = kids.length ? Math.max(...kids) : lastRect.top;
+    const after = getComputedStyle(last, '::after');
+    return {
+      pos: getComputedStyle(last).position,
+      padBottom: parseFloat(getComputedStyle(last).paddingBottom),
+      afterBg: after.backgroundImage,
+      clearance: Math.round(lastRect.bottom - contentBottom),
+    };
   });
-  assert.ok(lastChildEdgeSafe, 'any Overview last child drawing a bottom end-flick is positioned (or an empty hidden wrapper)');
+  assert.notEqual(lastChildEdge.pos, 'static', 'last visible Overview section is positioned for its bottom end-flick');
+  assert.ok(lastChildEdge.padBottom >= 16, `last visible Overview section has bottom padding clearing 16px flick band (${lastChildEdge.padBottom}px)`);
+  assert.ok(lastChildEdge.afterBg.includes('data:image/svg'), 'last visible Overview section renders a bottom end-flick');
+  assert.ok(lastChildEdge.clearance >= 16, `bottom end-flick band sits clear below last content (${lastChildEdge.clearance}px clearance)`);
   if (flickMetrics.innerRowBorderBottom !== 'none') {
     assert.equal(flickMetrics.innerRowBorderBottom, '1px', 'interior row dividers stay straight 1px hairlines');
     assert.equal(flickMetrics.innerRowPseudo, 'none', 'interior rows never get curve pseudos');
