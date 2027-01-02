@@ -19481,7 +19481,7 @@ html[data-reduce-motion="true"] .fg-tabs *, html[data-reduce-motion="true"] .fg-
 .pnd.gd .fg-ov .sec-title { margin: 0; font-size: 24px; font-weight: 680; letter-spacing: -0.015em; text-align: center; color: var(--fg-text); text-shadow: var(--fg-text-halo); }
 .pnd.gd .fg-ov .sec-sub { color: var(--fg-text-muted); font-size: 13.5px; text-shadow: var(--fg-text-halo); }
 .pnd.gd .fg-ov .fg-news-all { color: var(--fg-acc); font-size: 13px; padding: 4px 8px; }
-.pnd.gd .fg-ov .news-list, .pnd.gd .fg-ov .gd-news { 
+.pnd.gd .fg-ov .news-list, .pnd.gd .fg-ov .gd-news {
   display: flex;
   flex-direction: column;
   background: transparent;

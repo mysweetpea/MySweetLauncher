@@ -216,9 +216,9 @@ export function SteamExtras({ appid }) {
   );
 }
 
-/** "Related in your library" — same series → same developer → same publisher (offline, from the DB). */
 const RELATED_REASON_LABELS = { series: "Same series", developer: "Same developer", publisher: "Same publisher", genre: "Shared genre" };
 
+/** "Related in your library" — same series → same developer → same publisher → shared genre (offline, from the DB). */
 export function RelatedGames({ gameId }) {
   const [items, setItems] = useState(null);
 

@@ -2617,7 +2617,7 @@ export default function PlayniteDetail({
                     )}
                     <div className="gd-meta-row">
                       <span>Source</span>
-                      <em>{libraryName || "—"}</em>
+                      <em>{libraryName}</em>
                     </div>
                     {sizeBytes > 0 && (
                       <div className="gd-meta-row">

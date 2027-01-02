@@ -1490,8 +1490,6 @@ function relatedGames(db, id, limit = 8) {
       .all(...params);
     for (const row of genreRows) {
       if (mapped.length >= limit) break;
-      if (have.has(row.id)) continue;
-      have.add(row.id);
       mapped.push(toRelated(row, "genre"));
     }
   }
