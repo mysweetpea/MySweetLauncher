@@ -20376,26 +20376,15 @@ html[data-reduce-motion="true"] .pnd.gd .fg-ov .fg-snapshot .gd-spark-col { tran
   margin-top: 32px;
   padding-top: 28px;
 }
-.pnd.gd .fg-ov > :last-child { padding-bottom: 20px; }
+.pnd.gd .fg-ov .fg-updates-wrap { position: relative; }
+.pnd.gd .fg-ov .fg-updates-wrap:empty { display: none; }
 
 .pnd.gd .fg-ov .fg-snapshot::before,
 .pnd.gd .fg-ov .fg-latest::before,
 .pnd.gd .fg-ov .fg-about-wrap::before,
 .pnd.gd .fg-ov > .fg-ov-media::before,
 .pnd.gd .fg-ov > [data-testid="pnd-related"]::before,
-.pnd.gd .fg-ov > .fg-store-sec::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 16px;
-  pointer-events: none;
-  background-image: var(--ef-top-l), var(--ef-top-r), linear-gradient(var(--fg-hairline-strong), var(--fg-hairline-strong));
-  background-repeat: no-repeat, no-repeat, no-repeat;
-  background-position: left top, right top, center 2px;
-  background-size: 32px 16px, 32px 16px, calc(100% - 60px) 1.5px;
-}
+.pnd.gd .fg-ov > .fg-store-sec::before,
 .pnd.gd .fg-ov .fg-snapshot::after,
 .pnd.gd .fg-ov .fg-latest::after,
 .pnd.gd .fg-ov .fg-about-wrap::after,
@@ -20404,13 +20393,28 @@ html[data-reduce-motion="true"] .pnd.gd .fg-ov .fg-snapshot .gd-spark-col { tran
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 0;
   height: 16px;
   pointer-events: none;
-  background-image: var(--ef-bot-l), var(--ef-bot-r), linear-gradient(var(--fg-hairline-strong), var(--fg-hairline-strong));
   background-repeat: no-repeat, no-repeat, no-repeat;
-  background-position: left bottom, right bottom, center 12px;
   background-size: 32px 16px, 32px 16px, calc(100% - 60px) 1.5px;
+}
+.pnd.gd .fg-ov .fg-snapshot::before,
+.pnd.gd .fg-ov .fg-latest::before,
+.pnd.gd .fg-ov .fg-about-wrap::before,
+.pnd.gd .fg-ov > .fg-ov-media::before,
+.pnd.gd .fg-ov > [data-testid="pnd-related"]::before,
+.pnd.gd .fg-ov > .fg-store-sec::before {
+  top: 0;
+  background-image: var(--ef-top-l), var(--ef-top-r), linear-gradient(var(--fg-hairline-strong), var(--fg-hairline-strong));
+  background-position: left top, right top, center 2px;
+}
+.pnd.gd .fg-ov .fg-snapshot::after,
+.pnd.gd .fg-ov .fg-latest::after,
+.pnd.gd .fg-ov .fg-about-wrap::after,
+.pnd.gd .fg-ov > :last-child::after {
+  bottom: 0;
+  background-image: var(--ef-bot-l), var(--ef-bot-r), linear-gradient(var(--fg-hairline-strong), var(--fg-hairline-strong));
+  background-position: left bottom, right bottom, center 12px;
 }
 
 /* Sticky collapse pill: only while expanded (Read more stays in normal flow) */

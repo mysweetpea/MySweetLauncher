@@ -1008,6 +1008,13 @@ async function main() {
   assert.equal(flickMetrics.wrapTopBorder, '0px', 'About outer wrapper uses end-flick instead of straight border');
   assert.equal(flickMetrics.innerCardTopBorder, '0px', 'About inner card duplicate border removed');
   assert.equal(flickMetrics.innerCardBg, 'rgba(0, 0, 0, 0)', 'About inner card stays Pure Transparent');
+  const lastChildEdgeSafe = await page.evaluate(() => {
+    const ov = document.querySelector('[data-testid="pnd-overview"]');
+    const last = ov.lastElementChild;
+    if (!last) return false;
+    return getComputedStyle(last).position !== 'static' || getComputedStyle(last).display === 'none';
+  });
+  assert.ok(lastChildEdgeSafe, 'any Overview last child drawing a bottom end-flick is positioned (or an empty hidden wrapper)');
   if (flickMetrics.innerRowBorderBottom !== 'none') {
     assert.equal(flickMetrics.innerRowBorderBottom, '1px', 'interior row dividers stay straight 1px hairlines');
     assert.equal(flickMetrics.innerRowPseudo, 'none', 'interior rows never get curve pseudos');
