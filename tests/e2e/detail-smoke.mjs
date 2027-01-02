@@ -884,8 +884,11 @@ async function main() {
     const stageEl = document.querySelector(".fg-media-big .gd-media-stage");
     const news = document.querySelector('[data-testid="pnd-news"]');
     const store = document.querySelector('[data-testid="pnd-store-community"]');
-    if (!pane || !ov || !stageEl || !news || !store) {
-      return { missing: { pane: !pane, ov: !ov, stage: !stageEl, news: !news, store: !store } };
+    const z1 = document.querySelector('[data-testid="pnd-rail-playtime"]');
+    const z2 = document.querySelector('[data-testid="pnd-rail-ach"]');
+    const z3 = document.querySelector(".fg-hltb-zone");
+    if (!pane || !ov || !stageEl || !news || !store || !z1 || !z2 || !z3) {
+      return { missing: { pane: !pane, ov: !ov, stage: !stageEl, news: !news, store: !store, z1: !z1, z2: !z2, z3: !z3 } };
     }
     const pr = pane.getBoundingClientRect();
     const or = ov.getBoundingClientRect();
@@ -909,6 +912,19 @@ async function main() {
       storeText: store.innerText,
       linkIcons: store.querySelectorAll('[data-testid="pnd-links"] button svg').length,
       statColorDiffers: Boolean(stat && label) && getComputedStyle(stat).color !== getComputedStyle(label).color,
+      zonesSideBySide3: (() => {
+        const r1 = z1.getBoundingClientRect(), r2 = z2.getBoundingClientRect(), r3 = z3.getBoundingClientRect();
+        return Math.abs(r1.top - r2.top) < 2 && Math.abs(r2.top - r3.top) < 2 && r1.left < r2.left && r2.left < r3.left;
+      })(),
+      hltbInsideSnapshot: Boolean(ov.querySelector('[data-testid="pnd-rail"] [data-testid="pnd-hltb"]')),
+      totalHltbOnPage: document.querySelectorAll('[data-testid="pnd-hltb"]').length,
+      relatedFlexDir: (() => { const g = document.querySelector(".fg-ov .fg-related-grid"); return g ? getComputedStyle(g).flexDirection : "missing"; })(),
+      logoMetric: (() => {
+        const img = document.querySelector(".pnd.gd .gd-logo");
+        if (img) return { kind: "img", px: parseFloat(getComputedStyle(img).maxHeight) };
+        const t = document.querySelector(".pnd.gd .gd-title");
+        return t ? { kind: "text", px: parseFloat(getComputedStyle(t).fontSize) } : { kind: "none", px: 0 };
+      })(),
     };
   });
   assert.ok(!ovLayout.missing, `Overview expected blocks present: ${JSON.stringify(ovLayout.missing || {})}`);
@@ -925,6 +941,14 @@ async function main() {
   assert.match(ovLayout.storeText, /Community Hub/);
   assert.ok(ovLayout.linkIcons >= 2, "Store & community buttons carry external-link icons");
   assert.ok(ovLayout.statColorDiffers, "overview statistical numbers use conditional colour distinct from labels");
+  assert.equal(ovLayout.zonesSideBySide3, true, "Play time, Achievements and How long to beat sit side by side in one 3-column band");
+  assert.ok(ovLayout.hltbInsideSnapshot && ovLayout.totalHltbOnPage === 1, "HLTB renders once, inside the 3-column stats band");
+  assert.equal(ovLayout.relatedFlexDir, "row", "Related games grid lays covers out horizontally, not a vertical column");
+  if (ovLayout.logoMetric.kind === "img") {
+    assert.ok(ovLayout.logoMetric.px >= 240, `game logo max-height enlarged (${ovLayout.logoMetric.px}px)`);
+  } else {
+    assert.ok(ovLayout.logoMetric.px >= 48, `text game title enlarged (${ovLayout.logoMetric.px}px)`);
+  }
 
   // the old always-open sidebar now lives in a Details slide-over opened from the hero
   await page.locator('[data-testid="pnd-details-open"]').click();
@@ -2217,6 +2241,13 @@ async function main() {
     await text('[data-testid="pnd-review-summary"]'),
     /Overwhelmingly Positive/
   );
+  assert.equal(
+    await page.locator('[data-testid="pnd-review-summary"] > .rev-half').count(),
+    2,
+    "Reviews summary renders both Recent and Overall columns"
+  );
+  assert.match(await text('[data-testid="pnd-review-overall"]'), /Overall in your language/);
+  assert.ok((await text('[data-testid="pnd-review-recent"]')).length > 10, "Recent reviews column is populated");
   assert.match(await text('[data-testid="pnd-review-card"]'), /great game/);
   assert.equal(
     await page.locator('[data-testid="pnd-review-filter-all"]').count(),

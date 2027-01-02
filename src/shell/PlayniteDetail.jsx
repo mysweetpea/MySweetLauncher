@@ -379,15 +379,15 @@ function relativeDays(value) {
   return `${Math.floor(days / 365)} yr ago`;
 }
 
-function ActivitySpark({ activity }) {
-  const rows = activityWindow(activity, 14);
+function ActivitySpark({ activity, days = 7 }) {
+  const rows = activityWindow(activity, days);
   const total = rows.reduce((sum, row) => sum + row.seconds, 0);
-  if (!total) return null;
+  if (!rows.length) return null;
   const max = Math.max(...rows.map(row => row.seconds), 1);
   const range = `${rows[0].date} to ${rows[rows.length - 1].date}`;
   return (
     <span className="gd-spark-wrap">
-      <span className="gd-spark-cap">Last 14 days</span>
+      <span className="gd-spark-cap">{total > 0 ? `Last ${days} days` : `Last ${days} days · no sessions`}</span>
       <span
         className="gd-spark"
         data-testid="pnd-spark"
@@ -399,7 +399,8 @@ function ActivitySpark({ activity }) {
           <i
             key={row.date}
             className={row.seconds > 0 ? "is-on" : ""}
-            style={{ height: `${Math.max(8, Math.round((row.seconds / max) * 100))}%` }}
+            title={`${row.date} · ${row.seconds > 0 ? formatPlaytime(row.seconds) : "No play"}`}
+            style={{ height: `${Math.max(14, Math.round((row.seconds / max) * 100))}%` }}
           />
         ))}
       </span>
@@ -545,6 +546,21 @@ function HltbBar({ hltb, currentSeconds }) {
 
 /* ------------------------------------------------------------- overview bits */
 
+function RelatedCover({ item }) {
+  const [failed, setFailed] = useState(false);
+  if (!item.hasCover || failed) {
+    return <span className="gd-related-ph">{item.name.slice(0, 1)}</span>;
+  }
+  return (
+    <img
+      src={`msp-artwork://art/${item.id}/cover?v=${encodeURIComponent(item.updatedAt || "")}`}
+      alt=""
+      loading="lazy"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 function RelatedSection({ gameId, onSelect }) {
   const [items, setItems] = useState(null);
   useEffect(() => {
@@ -564,7 +580,7 @@ function RelatedSection({ gameId, onSelect }) {
     if (!item || seen.has(item.id)) return false;
     seen.add(item.id);
     return true;
-  }).slice(0, 10);
+  }).slice(0, 8);
   if (!unique.length) return null;
 
   return (
@@ -573,7 +589,7 @@ function RelatedSection({ gameId, onSelect }) {
         <h3 className="sec-title">Related games</h3>
         <span className="sec-sub">{unique.length} in your library</span>
       </div>
-      <div className="gd-related fg-related-grid">
+      <div className="fg-related-grid">
         {unique.map(item => (
           <button
             key={item.id}
@@ -582,15 +598,7 @@ function RelatedSection({ gameId, onSelect }) {
             data-testid="pnd-related-item"
             onClick={() => onSelect && onSelect(item.id)}
           >
-            {item.hasCover ? (
-              <img
-                src={`msp-artwork://art/${item.id}/cover?v=${encodeURIComponent(item.updatedAt || "")}`}
-                alt=""
-                loading="lazy"
-              />
-            ) : (
-              <span className="gd-related-ph">{item.name.slice(0, 1)}</span>
-            )}
+            <RelatedCover key={item.id} item={item} />
             <span className="gd-related-name">{item.name}</span>
           </button>
         ))}
@@ -1879,6 +1887,16 @@ export default function PlayniteDetail({
   } else if (game.source && !/^folder( scan)?$/i.test(String(game.source))) {
     libraryName = game.source;
   }
+  let snapPlaySub = "Not installed on this PC";
+  let snapPlaySubTitle = "Not played yet";
+  if (game.lastPlayedAt) {
+    const countPart = game.playCount > 0 ? `${game.playCount} ${game.playCount === 1 ? "launch" : "launches"} · ` : "";
+    snapPlaySub = `${countPart}${relativeDays(game.lastPlayedAt)}`;
+    snapPlaySubTitle = `Last played ${fmtDate(game.lastPlayedAt)} · ${relativeDays(game.lastPlayedAt)}`;
+  } else if (game.installed !== false) {
+    snapPlaySub = "Installed on this PC";
+    snapPlaySubTitle = "Installed on this PC";
+  }
   const bgStageStyle = bgRect
     ? {
         top: `${bgRect.top}px`,
@@ -2379,22 +2397,20 @@ export default function PlayniteDetail({
           <div className="gd-tabpane" key={tab}>
             {tab === "overview" && (
               <div className="fg-tabs fg-ov" data-testid="pnd-overview">
-                <div className="snapshot fg-snapshot" data-testid="pnd-rail" role="region" aria-label="Play statistics">
+                <div
+                  className={"snapshot fg-snapshot" + (hasHltb ? " fg-snap-3" : "")}
+                  data-testid="pnd-rail"
+                  role="region"
+                  aria-label="Play statistics"
+                >
                   <div className="snap-zone" data-testid="pnd-rail-playtime">
                     <span className="snap-k"><Clock size={14} aria-hidden="true" /> Play time</span>
                     <div className={"snap-v stat-" + playtimeTone(game.playtimeSeconds)}>
                       <NumUnit text={playtimeLabel(game) || "Not played"} />
                     </div>
                     <span className="snap-sub">
-                      <span data-testid="pnd-rail-lastplayed">
-                        {game.playCount > 0
-                          ? `${game.playCount} ${game.playCount === 1 ? "launch" : "launches"} · `
-                          : ""}
-                        {game.lastPlayedAt
-                          ? `Last played ${fmtDate(game.lastPlayedAt)} · ${relativeDays(game.lastPlayedAt)}`
-                          : game.installed !== false
-                            ? "Installed on this PC"
-                            : "Not installed on this PC"}
+                      <span className="snap-sub-text" data-testid="pnd-rail-lastplayed" title={snapPlaySubTitle}>
+                        {snapPlaySub}
                       </span>
                     </span>
                     {game.playtimeSeconds > 0 && <ActivitySpark activity={game.activity} />}
@@ -2406,7 +2422,7 @@ export default function PlayniteDetail({
                         <div className="snap-v">
                           <span className={"stat-" + ovAchTone}>{achCounts.unlocked}</span>
                           <small>/ {achCounts.total}</small>
-                          <small className={"stat-" + ovAchTone}>{Math.round(ovAchPct)}%</small>
+                          <small className={"stat-" + ovAchTone}>· {Math.round(ovAchPct)}%</small>
                         </div>
                         <div
                           className={"t-progress bar-" + ovAchTone}
@@ -2419,20 +2435,20 @@ export default function PlayniteDetail({
                           <div className="t-progress-fill" style={{ "--value": Math.min(1, ovAchPct / 100) }} />
                         </div>
                         <span className="snap-sub">
-                          <span>{achNextLine || "Open checklist"}</span>
-                          <button type="button" className="text-btn" onClick={() => setTab("achievements")}>View</button>
+                          <span className="snap-sub-text">{achNextLine || "Open checklist"}</span>
+                          <button type="button" className="text-btn snap-view-btn" onClick={() => setTab("achievements")}>View</button>
                         </span>
                       </>
                     ) : (
                       <div className="snap-v"><span className="stat-muted">Not tracked</span></div>
                     )}
                   </div>
+                  {hasHltb && (
+                    <div className="snap-zone fg-hltb-zone fg-hltb-wrap">
+                      <HltbBar hltb={hltb} currentSeconds={game.playtimeSeconds} />
+                    </div>
+                  )}
                 </div>
-                {hasHltb && (
-                  <div className="fg-hltb-wrap">
-                    <HltbBar hltb={hltb} currentSeconds={game.playtimeSeconds} />
-                  </div>
-                )}
                 {(ovShotCount > 0 || ovTrailerCount > 0) && (
                   <section className="fg-ov-sec fg-ov-media" data-testid="pnd-media-section">
                     <div className="sec-head fg-ov-sec-head">

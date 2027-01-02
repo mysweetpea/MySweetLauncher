@@ -50,6 +50,18 @@ function pickReviewTip(str) {
   };
 }
 
+function summaryBlockFrom(obj, tipText, fallbackVerdict, defaultLabel) {
+  if (obj && typeof obj === "object") {
+    const raw = obj.pct === null || obj.pct === undefined || obj.pct === "" ? null : Number(obj.pct);
+    const pct = raw !== null && Number.isFinite(raw) ? raw : null;
+    const verdict = obj.verdict || fallbackVerdict || (pct !== null ? verdictWord(pct) : "");
+    return { pct, count: obj.count || "", verdict, label: obj.label || defaultLabel };
+  }
+  const tip = pickReviewTip(tipText);
+  if (!tip) return null;
+  return { pct: tip.pct, count: tip.count, verdict: fallbackVerdict || verdictWord(tip.pct), label: defaultLabel };
+}
+
 function verdictWord(pct) {
   if (pct === null || pct === undefined) return "Steam";
   return pct >= 70 ? "Positive" : pct >= 40 ? "Mixed" : "Negative";
@@ -158,56 +170,108 @@ export function FieldGlassReviews({ reviews }) {
   }
 
   const tips = Array.isArray(reviews.tooltips) ? reviews.tooltips : [];
-  const rawRecent = tips.find(t => /last 30 days/i.test(String(t))) || tips[0] || "";
-  const rawLang = tips.find(t => /in your language/i.test(String(t))) || "";
-  const rawAll = tips.find(t => /all languages/i.test(String(t))) || "";
-  const half1 = pickReviewTip(rawRecent);
-  const half2 = pickReviewTip(rawLang);
-  const allTip = rawAll ? pickReviewTip(rawAll) : null;
-  const recentLabel = /last 30 days/i.test(rawRecent) ? "Recent reviews" : "Reviews";
+  const structRecent = reviews.recent && typeof reviews.recent === "object" ? reviews.recent : null;
+  const structOverall = reviews.overall && typeof reviews.overall === "object" ? reviews.overall : null;
+  const structAll = reviews.all && typeof reviews.all === "object" ? reviews.all : null;
+
+  const recentSpecificTip = tips.find(t => /last 30 days/i.test(String(t))) || "";
+  const hasRecentInfo = Boolean((structRecent && (structRecent.pct !== null || structRecent.verdict)) || recentSpecificTip);
+  const recentFallbackTip = recentSpecificTip || (!structRecent ? tips[0] || "" : "");
+  const recent = summaryBlockFrom(
+    structRecent,
+    recentFallbackTip,
+    hasRecentInfo && !recentSpecificTip ? reviews.summary || "" : "",
+    hasRecentInfo ? "Recent reviews" : "Reviews on Steam"
+  );
+
+  const overallSpecificTip = tips.find(t => /in your language/i.test(String(t))) || "";
+  const overallFallbackTip = overallSpecificTip || tips.find(t => /for this game are positive|all languages/i.test(String(t))) || tips[0] || "";
+  const overall = summaryBlockFrom(
+    structOverall,
+    overallFallbackTip,
+    reviews.summary || "",
+    "Overall in your language"
+  );
+
+  const rawAll = structAll && structAll.count ? `${structAll.pct || 0}% of the ${structAll.count} user reviews` : "";
+  const allTip = structAll
+    ? { pct: structAll.pct, count: structAll.count, raw: rawAll }
+    : (pickReviewTip(tips.find(t => /all languages/i.test(String(t))) || ""));
 
   return (
     <div className="fg-tabs fg-reviews" data-testid="pnd-reviews">
-      <section className={"rev-hero" + (half2 ? "" : " fg-rev-single")} data-testid="pnd-review-summary">
-        {half1 ? (
-          <div className="rev-half">
-            <span className="rev-k">{recentLabel}</span>
+      <section className="rev-hero" data-testid="pnd-review-summary">
+        <div className="rev-half" data-testid="pnd-review-recent">
+          <span className="rev-k">{recent ? recent.label : "Recent reviews"}</span>
+          {recent && recent.pct !== null ? (
+            <>
+              <div className="rev-metric-line">
+                <span className={"rev-pct stat-" + scoreTone(recent.pct)}>{recent.pct}%</span>
+                {recent.verdict && <span className={"verdict-chip tone-" + scoreTone(recent.pct)}>{recent.verdict}</span>}
+              </div>
+              <div
+                className={"t-progress bar-" + scoreTone(recent.pct)}
+                role="progressbar"
+                aria-label="Recent positive reviews"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={recent.pct}
+              >
+                <div className="t-progress-fill" style={{ "--value": recent.pct / 100 }} />
+              </div>
+              <span className="rev-cap">
+                {recent.label === "Recent reviews"
+                  ? `Positive reviews in the last 30 days (${recent.count || "recent"} reviews)`
+                  : `Positive reviews on Steam (${recent.count || "—"} reviews)`}
+              </span>
+            </>
+          ) : (
+            <>
+              <div className="rev-metric-line">
+                <span className="rev-pct stat-muted">—</span>
+                {recent && recent.verdict ? (
+                  <span className="verdict-chip tone-muted">{recent.verdict}</span>
+                ) : (
+                  <span className="verdict-chip tone-muted">No recent reviews</span>
+                )}
+              </div>
+              <span className="rev-cap">
+                {recent && recent.label !== "Recent reviews" ? "Steam player reviews" : "No Steam reviews in the last 30 days"}
+              </span>
+            </>
+          )}
+        </div>
+        <div className="rev-half" data-testid="pnd-review-overall">
+          <span className="rev-k">Overall in your language</span>
+          {overall && overall.pct !== null ? (
+            <>
+              <div className="rev-metric-line">
+                <span className={"rev-pct stat-" + scoreTone(overall.pct)}>{overall.pct}%</span>
+                <span className={"verdict-chip tone-" + scoreTone(overall.pct)}>{overall.verdict}</span>
+              </div>
+              <div
+                className={"t-progress bar-" + scoreTone(overall.pct)}
+                role="progressbar"
+                aria-label="Overall positive reviews"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={overall.pct}
+              >
+                <div className="t-progress-fill" style={{ "--value": overall.pct / 100 }} />
+              </div>
+              <span className="rev-cap">
+                {`Positive reviews in your language (${overall.count || "—"} reviews)`}
+                {allTip && allTip.pct !== null && allTip.count !== overall.count ? (
+                  <span className="muted fg-cap-sub">{`Across all languages: ${allTip.count} reviews (${allTip.pct}% positive)`}</span>
+                ) : null}
+              </span>
+            </>
+          ) : (
             <div className="rev-metric-line">
-              <span className={"rev-pct stat-" + scoreTone(half1.pct)}>{half1.pct}%</span>
-              {reviews.summary && <span className={"verdict-chip tone-" + scoreTone(half1.pct)}>{reviews.summary}</span>}
+              <span className="verdict-chip tone-muted">{reviews.summary || "Steam"}</span>
             </div>
-            <div className={"t-progress bar-" + scoreTone(half1.pct)} role="progressbar" aria-label="Recent positive reviews" aria-valuemin={0} aria-valuemax={100} aria-valuenow={half1.pct}><div className="t-progress-fill" style={{ "--value": half1.pct / 100 }} /></div>
-            <span className="rev-cap">
-              {recentLabel === "Recent reviews" ? `Positive reviews in the last 30 days (${half1.count || "recent"} reviews)` : `Positive reviews on Steam (${half1.count || "-"} reviews)`}
-              <br />
-              <span className="muted fg-cap-sub">From Steam recent player reviews</span>
-            </span>
-          </div>
-        ) : (
-          <div className="rev-half">
-            <span className="rev-k">{recentLabel}</span>
-            <div className="rev-metric-line"><span className={"verdict-chip tone-" + scoreTone(half1?.pct)}>{reviews.summary}</span></div>
-          </div>
-        )}
-        {half2 && (
-          <div className="rev-half">
-            <span className="rev-k">Overall in your language</span>
-            <div className="rev-metric-line">
-              <span className={"rev-pct stat-" + scoreTone(half2.pct)}>{half2.pct}%</span>
-              <span className={"verdict-chip tone-" + scoreTone(half2.pct)}>{verdictWord(half2.pct)}</span>
-            </div>
-            <div className={"t-progress bar-" + scoreTone(half2.pct)} role="progressbar" aria-label="Overall positive reviews" aria-valuemin={0} aria-valuemax={100} aria-valuenow={half2.pct}><div className="t-progress-fill" style={{ "--value": half2.pct / 100 }} /></div>
-            <span className="rev-cap">
-              Positive reviews in your language ({half2.count || "-"} reviews)
-              {allTip && allTip.count !== half2.count ? (
-                <>
-                  <br />
-                  <span className="muted fg-cap-sub">Across all languages: {allTip.count} Steam recommendations ({allTip.pct}% positive)</span>
-                </>
-              ) : null}
-            </span>
-          </div>
-        )}
+          )}
+        </div>
       </section>
 
       <div className="sec-head fg-rev-bar">

@@ -336,3 +336,19 @@ test("descriptionIsHtml tells Steam about HTML from plain blurbs", () => {
   assert.equal(descriptionIsHtml("Use the <Enter> key to confirm"), false, "a bare angle-bracket word is not HTML");
   assert.equal(descriptionIsHtml(""), false);
 });
+
+test("activityWindow returns 7 day buckets when Overview sparkline asks for 7 days", async () => {
+  const { activityWindow } = await import("../src/shell/gameDetail.mjs");
+  const now = new Date("2027-01-02T12:00:00");
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const activity = [
+    { date: iso(new Date(2026, 11, 27)), seconds: 60 }, // start of the 7-day window ending Jan 2
+    { date: iso(new Date(2026, 11, 26)), seconds: 120 }, // outside the 7d window -> excluded
+    { date: iso(new Date(2027, 0, 1)), seconds: 600 },
+  ];
+  const rows = activityWindow(activity, 7, now);
+  assert.equal(rows.length, 7);
+  assert.equal(rows[0].date, iso(new Date(2026, 11, 27)));
+  assert.equal(rows[rows.length - 1].date, iso(new Date(2027, 0, 2)));
+  assert.equal(rows.reduce((s, r) => s + r.seconds, 0), 660);
+});
