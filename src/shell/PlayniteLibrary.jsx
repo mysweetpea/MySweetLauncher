@@ -30,7 +30,8 @@ import LibraryHub from "./LibraryHub.jsx";
 import { COVER_ZOOM, HUB_ZOOM, RECOMP_ZOOM, clampZoom } from "./libraryZoom.mjs";
 import { COLLECTION_ORDER_EVENT, hubViewKey, orderGames, readCollectionOrder, smartOrderScope } from "./hubOrder.mjs";
 import { artworkUrl, byPlaytime, collectionByKey, deriveHub, filterGames, normalizeSmartMatch, smartGames, smartPool, smartRulesText } from "./smartCollections.mjs";
-import { customStoreKeyExists } from "./customStores.mjs";
+import { customStoreKeyExists, listCustomStores, storeCategoryFor } from "./customStores.mjs";
+import { STORES, isStoreCategory, storeCategory } from "./categories.mjs";
 import { isFormTarget } from "../utils/dom.js";
 import { nextGridIndex, rangeIds, rectFromPoints, tilesInMarquee } from "./gameSelection.mjs";
 import { markNewGames } from "./newMarks.mjs";
@@ -45,6 +46,11 @@ const SECTIONS = [
 ];
 
 const api = () => window.electron?.msp?.library;
+
+/** Comma-separated tag text → deduped trimmed tag list (max 20 per bulk action). */
+function parseBulkTags(text) {
+  return [...new Set(String(text || "").split(",").map(part => part.trim()).filter(Boolean))].slice(0, 20);
+}
 
 /** Monochrome glyph per canonical status; custom statuses fall back to the hollow circle. */
 const STATUS_ICONS = new Map([
@@ -128,6 +134,15 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
   const [adding, setAdding] = useState(false);
   const [statuses, setStatuses] = useState(null);
   const [bulkStatus, setBulkStatus] = useState("");
+  const [bulkMoreOpen, setBulkMoreOpen] = useState(false);
+  const [bulkStore, setBulkStore] = useState("");
+  const [bulkTagText, setBulkTagText] = useState("");
+  const [bulkPlatform, setBulkPlatform] = useState("");
+  const [bulkCategoryText, setBulkCategoryText] = useState("");
+  const [bulkLookups, setBulkLookups] = useState(null);
+  const [bulkNotice, setBulkNotice] = useState("");
+  const bulkMoreBtnRef = useRef(null);
+  const bulkPanelRef = useRef(null);
   const [bulkPeriod, setBulkPeriod] = useState(currentPeriod);
   const [ctxPeriod, setCtxPeriod] = useState(currentPeriod);
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -338,15 +353,50 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
     };
   }, [section, reloadKey]);
 
-  // Load completion statuses lazily when the bulk bar or the tile menu first needs them
+  // Load completion statuses, platforms and categories lazily when bulk bar or tile menu first needs them
   useEffect(() => {
-    if ((selection.size > 1 || menu) && !statuses) {
+    if ((selection.size > 1 || menu) && (!statuses || !bulkLookups)) {
       api()
         ?.lookups?.()
-        .then(result => setStatuses((result && result.completionStatuses) || []))
-        .catch(() => setStatuses([]));
+        .then(result => {
+          setStatuses((result && result.completionStatuses) || []);
+          setBulkLookups(result || { platforms: [], categories: [] });
+        })
+        .catch(() => {
+          setStatuses([]);
+          setBulkLookups({ platforms: [], categories: [] });
+        });
     }
-  }, [selection.size, statuses, menu]);
+  }, [selection.size, statuses, bulkLookups, menu]);
+
+  // Collapse the More fields panel when multi-selection ends
+  useEffect(() => {
+    if (selection.size < 2) {
+      setBulkMoreOpen(false);
+      setBulkNotice("");
+    }
+  }, [selection.size]);
+
+  // Close More fields on outside pointer or Escape (without clearing the selection; leave open Select menus alone)
+  useEffect(() => {
+    if (!bulkMoreOpen) return undefined;
+    const onPointer = event => {
+      if (bulkPanelRef.current?.contains(event.target) || bulkMoreBtnRef.current?.contains(event.target)) return;
+      if (event.target instanceof Element && event.target.closest(".msp-select-menu")) return;
+      setBulkMoreOpen(false);
+    };
+    const onKey = event => {
+      if (event.key !== "Escape" || document.querySelector(".msp-select-menu")) return;
+      event.stopPropagation();
+      setBulkMoreOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointer, true);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer, true);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, [bulkMoreOpen]);
 
   // Games on screen right now — the Ctrl+A target (search results, the open collection, recomp list)
   const recompGames = useMemo(() => (recomps || []).filter(game => !q || game.name.toLowerCase().includes(q)), [recomps, q]);
@@ -628,16 +678,21 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
     setBulkConfirm(false);
     setBulkStatus("");
     setBulkPeriod(currentPeriod());
+    setBulkMoreOpen(false);
+    setBulkNotice("");
   };
 
-  const runBulk = async patch => {
+  const runBulk = async (patch, { keepSelection = false } = {}) => {
     const ids = [...selection];
     if (!ids.length) return;
     setBulkBusy(true);
     setError("");
+    setBulkNotice("");
     try {
-      await api().bulkUpdate(ids, patch);
-      clearSelection();
+      const result = await api().bulkUpdate(ids, patch);
+      if (keepSelection) setBulkNotice(`Updated ${result?.updated ?? ids.length} games`);
+      else clearSelection();
+      setBulkLookups(null);
       window.dispatchEvent(new Event(LIBRARY_CHANGED_EVENT));
     } catch (e) {
       setError(cleanError(e));
@@ -645,6 +700,16 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
       setBulkBusy(false);
     }
   };
+
+  const bulkTags = parseBulkTags(bulkTagText);
+  const bulkCategory = bulkCategoryText.trim();
+  const customStoreOptions = bulkMoreOpen ? listCustomStores().filter(item => item.id !== "folder-scan") : [];
+  const bulkPlatformOptions = Array.from(
+    new Map(
+      ["PC", "Windows", "Linux", "macOS", "PlayStation 5", "PlayStation 4", "Xbox Series X|S", "Nintendo Switch", ...(bulkLookups?.platforms || []).map(p => p.name)]
+        .map(name => [String(name).toLowerCase(), String(name)])
+    ).values()
+  ).sort((a, b) => a.localeCompare(b));
 
   const deleteGamesById = async ids => {
     const targets = Array.isArray(ids) ? ids.filter(Boolean) : [];
@@ -1266,6 +1331,175 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
           >
             Apply
           </button>
+          <button
+            ref={bulkMoreBtnRef}
+            type="button"
+            className="btn btn-sm"
+            data-testid="pnl-bulk-more"
+            aria-expanded={bulkMoreOpen}
+            aria-controls="pnl-bulk-more-panel"
+            onClick={() => {
+              setBulkMoreOpen(prev => !prev);
+              setBulkNotice("");
+            }}
+          >
+            More fields
+          </button>
+          {bulkMoreOpen && (
+            <div
+              ref={bulkPanelRef}
+              id="pnl-bulk-more-panel"
+              className="pnl-bulk-panel"
+              data-testid="pnl-bulk-more-panel"
+              role="region"
+              aria-label="More bulk edit fields"
+            >
+              <div className="pnl-bulk-field">
+                <span className="pnl-bulk-label">Store</span>
+                <div className="pnl-bulk-row">
+                  <Select
+                    className="pnl-bulk-status"
+                    data-testid="pnl-bulk-store"
+                    aria-label="Store for selected games"
+                    value={bulkStore}
+                    onChange={event => setBulkStore(event.target.value)}
+                  >
+                    <option value="">Change store…</option>
+                    <option value="__none">No store</option>
+                    {STORES.map(item => (
+                      <option key={item.id} value={storeCategory(item.id)}>{item.label}</option>
+                    ))}
+                    {customStoreOptions.map(item => (
+                      <option key={item.id} value={storeCategoryFor(item.label)}>{item.label}</option>
+                    ))}
+                  </Select>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    data-testid="pnl-bulk-store-apply"
+                    disabled={bulkBusy || !bulkStore}
+                    onClick={() => runBulk({ store: bulkStore === "__none" ? "" : bulkStore }, { keepSelection: true })}
+                  >
+                    Apply
+                  </button>
+                </div>
+              </div>
+              <div className="pnl-bulk-field">
+                <span className="pnl-bulk-label">Tags</span>
+                <div className="pnl-bulk-row">
+                  <input
+                    type="text"
+                    className="pnl-bulk-input"
+                    data-testid="pnl-bulk-tags"
+                    aria-label="Tags to add or remove"
+                    placeholder="Tag name, or comma-separated"
+                    value={bulkTagText}
+                    onChange={event => setBulkTagText(event.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    data-testid="pnl-bulk-tag-add"
+                    disabled={bulkBusy || !bulkTags.length}
+                    onClick={() => {
+                      runBulk({ tags: bulkTags }, { keepSelection: true });
+                      setBulkTagText("");
+                    }}
+                  >
+                    Add
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    data-testid="pnl-bulk-tag-remove"
+                    disabled={bulkBusy || !bulkTags.length}
+                    onClick={() => {
+                      runBulk({ removeTags: bulkTags }, { keepSelection: true });
+                      setBulkTagText("");
+                    }}
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+              <div className="pnl-bulk-field">
+                <span className="pnl-bulk-label">Platform</span>
+                <div className="pnl-bulk-row">
+                  <Select
+                    className="pnl-bulk-status"
+                    data-testid="pnl-bulk-platform"
+                    aria-label="Platform for selected games"
+                    value={bulkPlatform}
+                    onChange={event => setBulkPlatform(event.target.value)}
+                  >
+                    <option value="">Set platform…</option>
+                    {bulkPlatformOptions.map(name => (
+                      <option key={name} value={name}>{name}</option>
+                    ))}
+                  </Select>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    data-testid="pnl-bulk-platform-apply"
+                    disabled={bulkBusy || !bulkPlatform}
+                    onClick={() => runBulk({ platform: bulkPlatform }, { keepSelection: true })}
+                  >
+                    Apply
+                  </button>
+                </div>
+              </div>
+              <div className="pnl-bulk-field">
+                <span className="pnl-bulk-label">Category</span>
+                <div className="pnl-bulk-row">
+                  <input
+                    type="text"
+                    className="pnl-bulk-input"
+                    data-testid="pnl-bulk-category"
+                    aria-label="Category to add to selected games"
+                    placeholder="Add an existing or new category (use Store above for store)"
+                    value={bulkCategoryText}
+                    onChange={event => setBulkCategoryText(event.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    data-testid="pnl-bulk-category-apply"
+                    disabled={bulkBusy || !bulkCategory || isStoreCategory(bulkCategory)}
+                    onClick={() => {
+                      runBulk({ category: bulkCategory }, { keepSelection: true });
+                      setBulkCategoryText("");
+                    }}
+                  >
+                    Add
+                  </button>
+                </div>
+              </div>
+              <div className="pnl-bulk-field">
+                <span className="pnl-bulk-label">Visibility</span>
+                <div className="pnl-bulk-row">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    data-testid="pnl-bulk-hide"
+                    disabled={bulkBusy}
+                    onClick={() => runBulk({ hidden: true }, { keepSelection: true })}
+                  >
+                    Hide from library
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    data-testid="pnl-bulk-unhide"
+                    disabled={bulkBusy}
+                    onClick={() => runBulk({ hidden: false }, { keepSelection: true })}
+                  >
+                    Unhide
+                  </button>
+                </div>
+              </div>
+              {bulkNotice && <span className="pnl-bulk-note" data-testid="pnl-bulk-notice" role="status">{bulkNotice}</span>}
+            </div>
+          )}
           <button type="button" className="btn btn-sm pnl-bulk-danger" data-testid="pnl-bulk-delete" disabled={bulkBusy} onClick={bulkDelete}>
             {bulkConfirm ? "Click again to delete" : "Delete"}
           </button>

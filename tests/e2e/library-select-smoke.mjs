@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
+import { pickSelect } from "./select.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const configDir = mkdtempSync(path.join(tmpdir(), "msp-e2e-sel-config-"));
@@ -120,6 +121,125 @@ async function main() {
     // Normal click still opens details after a drag (the drag-swallow flag is gone).
     await page.locator(".hub-tiles .pnl-tile[data-game-id]").first().click();
     await page.waitForSelector(".pnd", { timeout: 5000 });
+
+    // Bulk "More fields" edit: Ctrl+click multi-select, Change Store (built-in + custom + clear), tags, platform, category, hide/unhide.
+    if (await page.locator('[data-testid="pnd-back"]').count()) {
+      await page.locator('[data-testid="pnd-back"]').first().click();
+      await page.waitForSelector(".pnd", { state: "detached", timeout: 5000 });
+    }
+    const token = `BulkPick${Date.now()}`;
+    const ids = await page.evaluate(async prefix => {
+      const a = await window.electron.msp.library.create({
+        name: `${prefix} Alpha`,
+        platform: "PC",
+        categories: ["Store: 🔵Steam🔵", "Playable: 👤Singleplayer"],
+        tags: ["seed-tag"],
+      });
+      const b = await window.electron.msp.library.create({
+        name: `${prefix} Beta`,
+        categories: ["Store: 📦Old Store📦"],
+      });
+      localStorage.setItem("msp:customStores:v1", JSON.stringify([{ id: "custom-itch", label: "Itch Shelf", icon: "" }]));
+      return [a.id, b.id];
+    }, token);
+    await page.reload();
+    await page.waitForSelector('[data-testid="pnl-page"]', { timeout: 30000 });
+    await page.locator('[data-testid="pnl-search"]').fill(token);
+    for (const id of ids) {
+      await page.waitForSelector(`[data-testid="pnl-tile-${id}"]`, { state: "attached", timeout: 10000 });
+    }
+    for (const id of ids) {
+      await page.locator(`[data-testid="pnl-tile-${id}"]`).first().click({ modifiers: ["Control"] });
+    }
+    await page.waitForSelector('[data-testid="pnl-bulk"]', { timeout: 5000 });
+    assert.equal(await page.locator('[data-testid="pnl-bulk-count"]').innerText(), "2 selected");
+    await page.locator('[data-testid="pnl-bulk-more"]').click();
+    await page.waitForSelector('[data-testid="pnl-bulk-more-panel"]', { timeout: 3000 });
+
+    await page.setViewportSize({ width: 1097, height: 800 });
+    await page.waitForTimeout(250);
+    const fits = await page.evaluate(() => {
+      const rect = sel => {
+        const r = document.querySelector(sel).getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      };
+      return { bar: rect('[data-testid="pnl-bulk"]'), panel: rect('[data-testid="pnl-bulk-more-panel"]'), vw: window.innerWidth, vh: window.innerHeight };
+    });
+    for (const [name, r] of [["bar", fits.bar], ["panel", fits.panel]]) {
+      assert.ok(r.left >= 0 && r.right <= fits.vw, `bulk ${name} fits horizontally at 1097px (${JSON.stringify(r)})`);
+      assert.ok(r.top >= 0 && r.bottom <= fits.vh, `bulk ${name} fits vertically at 1097px (${JSON.stringify(r)})`);
+    }
+
+    const pollGames = async (check, label) => {
+      let last = null;
+      for (let i = 0; i < 50; i += 1) {
+        last = await page.evaluate(gameIds => Promise.all(gameIds.map(id => window.electron.msp.library.get(id))), ids);
+        if (last.every(check)) return last;
+        await new Promise(r => setTimeout(r, 100));
+      }
+      assert.fail(`${label}: last=${JSON.stringify(last)}`);
+    };
+
+    // Change Store to built-in GOG: replaces each game's Store categories, keeps Playable/category/tags, selection stays
+    await pickSelect(page, "pnl-bulk-store", "GOG");
+    await page.click('[data-testid="pnl-bulk-store-apply"]');
+    await pollGames(
+      g => {
+        const cats = g.categories.map(c => c.name);
+        return cats.filter(n => /^Store\s*:/i.test(n)).join("|") === "Store: 🔵GOG🔵" && !g.hidden;
+      },
+      "both games switched to Store: GOG"
+    );
+    const alphaAfterStore = await page.evaluate(id => window.electron.msp.library.get(id), ids[0]);
+    assert.ok(alphaAfterStore.categories.some(c => c.name === "Playable: 👤Singleplayer"), "Playable category untouched by store change");
+    assert.ok(alphaAfterStore.tags.some(t => t.name === "seed-tag"), "tags untouched by store change");
+    assert.ok(await page.locator('[data-testid="pnl-bulk-more-panel"]').isVisible(), "More fields stays open to chain edits");
+
+    // Custom store from localStorage appears in picker and applies Store: 📦Itch Shelf📦
+    await pickSelect(page, "pnl-bulk-store", "Itch Shelf");
+    await page.click('[data-testid="pnl-bulk-store-apply"]');
+    await pollGames(
+      g => g.categories.map(c => c.name).filter(n => /^Store\s*:/i.test(n)).join("|") === "Store: 📦Itch Shelf📦",
+      "custom store applied"
+    );
+
+    // No store clears Store categories
+    await pickSelect(page, "pnl-bulk-store", "No store");
+    await page.click('[data-testid="pnl-bulk-store-apply"]');
+    await pollGames(g => !g.categories.some(c => /^Store\s*:/i.test(c.name)), "store cleared");
+
+    // Tags add (comma-separated) and remove
+    await page.fill('[data-testid="pnl-bulk-tags"]', "bulk-one, bulk-two");
+    await page.click('[data-testid="pnl-bulk-tag-add"]');
+    await pollGames(g => ["bulk-one", "bulk-two"].every(tag => g.tags.some(t => t.name === tag)), "bulk tags added");
+    await page.fill('[data-testid="pnl-bulk-tags"]', "bulk-one");
+    await page.click('[data-testid="pnl-bulk-tag-remove"]');
+    await pollGames(g => !g.tags.some(t => t.name === "bulk-one") && g.tags.some(t => t.name === "bulk-two"), "bulk tag removed");
+
+    // Platform
+    await pickSelect(page, "pnl-bulk-platform", "Linux");
+    await page.click('[data-testid="pnl-bulk-platform-apply"]');
+    await pollGames(g => g.platform && g.platform.name === "Linux", "bulk platform set to Linux");
+
+    // Category add
+    await page.fill('[data-testid="pnl-bulk-category"]', "Bulk Shelf X");
+    await page.click('[data-testid="pnl-bulk-category-apply"]');
+    await pollGames(g => g.categories.some(c => c.name === "Bulk Shelf X"), "bulk category added");
+
+    // Hide then Unhide keeps selection + panel open so Unhide can be applied right after
+    await page.click('[data-testid="pnl-bulk-hide"]');
+    await pollGames(g => g.hidden === true, "bulk hide");
+    assert.ok(await page.locator('[data-testid="pnl-bulk"]').isVisible(), "bulk bar still visible while hidden games selected");
+    await page.click('[data-testid="pnl-bulk-unhide"]');
+    await pollGames(g => g.hidden === false, "bulk unhide");
+
+    // Escape closes only the More fields panel (selection intact); second Escape clears selection
+    await page.locator('[data-testid="pnl-bulk-more"]').focus();
+    await page.keyboard.press("Escape");
+    await page.waitForSelector('[data-testid="pnl-bulk-more-panel"]', { state: "detached", timeout: 3000 });
+    assert.ok(await page.locator('[data-testid="pnl-bulk"]').isVisible(), "selection kept after Escape closes panel");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector('[data-testid="pnl-bulk"]', { state: "detached", timeout: 3000 });
 
     assert.deepEqual(errors, [], "no console or page errors");
     console.log("library-select smoke: PASS — drag marquee, Delete confirm/delete, arrow + Shift selection, Enter detail");

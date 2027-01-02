@@ -1126,6 +1126,7 @@ async function main() {
   await page.waitForTimeout(300);
   await todayCol.hover();
   await page.waitForSelector('[data-testid="chart-tip"]', { timeout: 4000 });
+  await page.waitForTimeout(200);
   const sparkTipParts = await page.locator('[data-testid="chart-tip"]').evaluate(el => ({
     title: el.querySelector("b")?.textContent || "",
     sub: el.querySelector("span")?.textContent || "",
@@ -1133,7 +1134,7 @@ async function main() {
   assert.match(sparkTipParts.title, /^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}, \d{4}$/, `spark tooltip title line is the full date (${sparkTipParts.title})`);
   assert.equal(sparkTipParts.sub, "3m · 1 session", "spark tooltip sub-line shows playtime and session count");
   const sparkHoverBg = await todayCol.evaluate(el => getComputedStyle(el).backgroundColor);
-  assert.equal(sparkHoverBg, "rgba(0, 0, 0, 0)", `hovering an Overview spark day never paints a dark pillar (${sparkHoverBg})`);
+  assert.notEqual(sparkHoverBg, "rgba(0, 0, 0, 0)", "hovering an Overview spark day shows the dark pillar");
   await page.mouse.move(4, 4);
   await page.waitForFunction(() => !document.querySelector('[data-testid="chart-tip"]'), null, { timeout: 4000 });
   await todayCol.focus();
@@ -1150,6 +1151,7 @@ async function main() {
     const t = document.querySelector('[data-testid="chart-tip"] span');
     return Boolean(t && t.textContent === "No play");
   }, null, { timeout: 4000 });
+  await page.waitForTimeout(200);
   const emptyVsPlayedBarBg = await page.evaluate(() => {
     const cols = Array.from(document.querySelectorAll('[data-testid="pnd-spark"] .gd-spark-col'));
     return {
@@ -1158,7 +1160,7 @@ async function main() {
       played: getComputedStyle(document.querySelector('[data-testid="pnd-spark"] .gd-spark-col i.is-on')).backgroundColor,
     };
   });
-  assert.equal(emptyVsPlayedBarBg.hoveredEmptyColBg, "rgba(0, 0, 0, 0)", "No play day hover also paints no column pillar");
+  assert.notEqual(emptyVsPlayedBarBg.hoveredEmptyColBg, "rgba(0, 0, 0, 0)", "No play day hover also shows the dark pillar while its bar stays grey");
   assert.notEqual(emptyVsPlayedBarBg.hoveredEmpty, emptyVsPlayedBarBg.played, "hovering a No play day never paints it accent like a played bar");
   await page.mouse.move(4, 4);
   await page.waitForFunction(
@@ -2551,10 +2553,16 @@ async function main() {
   );
   assert.ok(zeroBars.length >= 1, "the 7-day window pads days without play");
   assert.equal(
-    zeroBars.every(height => height < 1),
+    zeroBars.every(height => height >= 4 && height <= 10),
     true,
-    "days without play draw no bar"
+    `days without play draw a small grey stub pillar (${zeroBars.join(", ")})`
   );
+  const activityZeroVsPlayedBg = await page.evaluate(() => {
+    const zero = document.querySelector('[data-testid="pnd-chart"] .gd-chart-col.is-zero .gd-chart-bar');
+    const played = document.querySelector('[data-testid="pnd-chart"] .gd-chart-col:not(.is-zero) .gd-chart-bar');
+    return { zero: getComputedStyle(zero).backgroundColor, played: getComputedStyle(played).backgroundColor };
+  });
+  assert.notEqual(activityZeroVsPlayedBg.zero, activityZeroVsPlayedBg.played, "Activity No-play stubs stay grey, not accent");
   // 7-day chart spans the full plot width (not a fixed 14-column track bunching bars on the left)
   const span7 = await page.evaluate(() => {
     const bars = document.querySelector('[data-testid="pnd-chart"]');
@@ -2579,10 +2587,11 @@ async function main() {
   }));
   assert.match(actTipParts.title, /^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}, \d{4}$/, `activity chart tooltip title line is the full date (${actTipParts.title})`);
   assert.match(actTipParts.sub, /\d+m · 1 session/, `activity chart tooltip sub-line shows playtime and session count (${actTipParts.sub})`);
+  await page.waitForTimeout(200);
   assert.equal(
     await playedCol.evaluate(el => getComputedStyle(el).backgroundColor),
-    "rgba(0, 0, 0, 0)",
-    "hovering Activity chart columns never paints a dark pillar"
+    sparkHoverBg,
+    "Activity chart hover shows the exact same dark pillar colour as the Overview spark"
   );
   await page.mouse.move(4, 4);
   await page.waitForFunction(

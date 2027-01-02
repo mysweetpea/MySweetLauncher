@@ -202,6 +202,20 @@ test("bulk edit, tag add/remove, category and delete", async t => {
   assert.equal(removed.removedTags, 1);
   assert.deepEqual(library.getGame(db, a.id).tags.map(x => x.name), ["keep"]);
 
+  // bulk Change Store replaces all Store: categories without touching Playable/custom categories or tags
+  library.updateMany(db, [b.id], { category: "Store: 📦Old📦" });
+  library.updateMany(db, [a.id, b.id], { store: "Store: 🔵GOG🔵" });
+  for (const id of [a.id, b.id]) {
+    const cats = library.getGame(db, id).categories.map(x => x.name);
+    assert.deepEqual(cats.filter(n => /^Store\s*:/i.test(n)), ["Store: 🔵GOG🔵"], "only one Store: category after bulk store change");
+  }
+  assert.ok(library.getGame(db, b.id).categories.some(x => x.name === "singleplayer"), "non-store category survives store change");
+  assert.ok(!library.lookups(db).categories.some(x => x.name === "Store: 📦Old📦"), "orphan Store category pruned");
+  library.updateMany(db, [a.id], { store: "" });
+  assert.deepEqual(library.getGame(db, a.id).categories.map(x => x.name).filter(n => /^Store\s*:/i.test(n)), [], "empty store clears store");
+  assert.throws(() => library.updateMany(db, [a.id], { store: "Steam" }), /Store: category/);
+  assert.throws(() => library.updateMany(db, [a.id], { store: 42 }), /Store must be text/);
+
   const del = library.deleteMany(db, [b.id, c.id]);
   assert.equal(del.removed, 2);
   assert.equal(library.listGames(db, {}).length, 1);

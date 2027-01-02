@@ -492,7 +492,7 @@ export function FieldGlassActivity({ game, onReload, onPlay }) {
               >
                 <span
                   className="chart-bar gd-chart-bar"
-                  style={{ transform: `scaleY(${b.seconds > 0 ? Math.max(0.06, b.seconds / maxBucket) : 0})` }}
+                  style={{ transform: b.seconds > 0 ? `scaleY(${Math.max(0.06, b.seconds / maxBucket)})` : "none" }}
                 />
               </button>
             );

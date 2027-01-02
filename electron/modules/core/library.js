@@ -306,6 +306,7 @@ function currentQuarter(now = new Date()) {
 }
 
 const STATE_CATEGORY_RE = /^\s*(Completed|Abandoned)\s*:/i;
+const STORE_CATEGORY_RE = /^\s*Store\s*:/i;
 
 function completedCategoryName(year, quarter) {
   return `Completed: 🏆(${year} | Q${quarter})🏆`;
@@ -372,6 +373,30 @@ function syncStateCategories(db, gameId, state) {
     const cid = lookupId(db, "categories", desired, "Categories");
     db.prepare("INSERT OR IGNORE INTO game_categories (game_id, category_id) VALUES (?, ?)").run(gameId, cid);
   }
+}
+
+/** Replace all Store: categories with one canonical store category ("" clears store; other categories untouched). */
+function syncStoreCategories(db, gameId, storeCategoryName) {
+  const desired = String(storeCategoryName || "").trim();
+  const rows = db
+    .prepare(
+      `SELECT c.id AS id, c.name AS name FROM categories c
+       JOIN game_categories gc ON gc.category_id = c.id WHERE gc.game_id = ?`
+    )
+    .all(gameId);
+  let changed = false;
+  for (const row of rows) {
+    const name = String(row.name || "");
+    if (!STORE_CATEGORY_RE.test(name) || name === desired) continue;
+    db.prepare("DELETE FROM game_categories WHERE game_id = ? AND category_id = ?").run(gameId, row.id);
+    changed = true;
+  }
+  if (desired) {
+    const cid = lookupId(db, "categories", desired, "Categories");
+    const info = db.prepare("INSERT OR IGNORE INTO game_categories (game_id, category_id) VALUES (?, ?)").run(gameId, cid);
+    if (Number(info.changes) > 0) changed = true;
+  }
+  return changed;
 }
 
 /** Normalize the writable game fields. `partial` keeps only the keys provided. */
@@ -1747,6 +1772,14 @@ function updateMany(db, ids, patch = {}) {
   const out = { updated: 0, addedTags: 0, removedTags: 0 };
   const now = nowIso();
   const clean = readInput(patch, true);
+  let storePatch = null;
+  if (patch.store !== undefined) {
+    if (typeof patch.store !== "string") fail("Store must be text");
+    const wanted = patch.store.trim();
+    if (wanted.length > LOOKUP_NAME_MAX) fail(`Store category is too long (max ${LOOKUP_NAME_MAX} characters)`);
+    if (wanted && !STORE_CATEGORY_RE.test(wanted)) fail("Store must be a Store: category");
+    storePatch = wanted;
+  }
   db.exec("BEGIN");
   try {
     for (const id of list) {
@@ -1821,6 +1854,9 @@ function updateMany(db, ids, patch = {}) {
         const info = db.prepare("INSERT OR IGNORE INTO game_categories (game_id, category_id) VALUES (?, ?)").run(id, cid);
         if (Number(info.changes) > 0) manualKeys.push("categories");
       }
+      if (storePatch !== null && syncStoreCategories(db, id, storePatch)) {
+        manualKeys.push("categories");
+      }
       if (manualKeys.length) {
         const edits = readManualEdits(db, id);
         for (const key of manualKeys) edits.fields[key] = true;
@@ -1828,6 +1864,7 @@ function updateMany(db, ids, patch = {}) {
       }
       out.updated += 1;
     }
+    if (storePatch !== null) pruneLookups(db);
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
