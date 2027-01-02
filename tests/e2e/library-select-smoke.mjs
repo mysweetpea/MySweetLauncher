@@ -233,6 +233,44 @@ async function main() {
     await page.click('[data-testid="pnl-bulk-unhide"]');
     await pollGames(g => g.hidden === false, "bulk unhide");
 
+    // Failed bulk update surfaces inline in the bar (grid stays mounted), keeps typed input and selection
+    await page.fill('[data-testid="pnl-bulk-tags"]', "x".repeat(120));
+    await page.click('[data-testid="pnl-bulk-tag-add"]');
+    await page.waitForSelector('[data-testid="pnl-bulk-error"]', { timeout: 4000 });
+    assert.ok((await page.locator('[data-testid="pnl-bulk-error"]').innerText()).trim().length > 0, "bulk error message shown inline");
+    assert.equal(await page.inputValue('[data-testid="pnl-bulk-tags"]'), "x".repeat(120), "typed tags preserved on failure");
+    assert.equal(await page.locator('[data-testid="pnl-error"]').count(), 0, "page-level error screen not shown");
+    assert.ok(await page.locator('[data-testid="pnl-bulk-count"]').isVisible(), "selection kept on bulk failure");
+
+    // Boundary layout: clicking bar Status outside the panel closes it; reopen with Completed controls added and test 360px width
+    await pickSelect(page, "pnl-bulk-status", "Completed");
+    await page.waitForSelector('[data-testid="pnl-bulk-more-panel"]', { state: "detached", timeout: 3000 });
+    await page.click('[data-testid="pnl-bulk-more"]');
+    await page.waitForSelector('[data-testid="pnl-bulk-more-panel"]', { timeout: 3000 });
+    await page.setViewportSize({ width: 360, height: 700 });
+    await page.waitForTimeout(300);
+    const narrowFit = await page.evaluate(() => {
+      const r = sel => {
+        const b = document.querySelector(sel).getBoundingClientRect();
+        return { l: b.left, r: b.right, t: b.top, b: b.bottom };
+      };
+      return {
+        bar: r('[data-testid="pnl-bulk"]'),
+        panel: r('[data-testid="pnl-bulk-more-panel"]'),
+        store: r('[data-testid="pnl-bulk-store"]'),
+        vw: window.innerWidth,
+        vh: window.innerHeight,
+      };
+    });
+    for (const key of ["bar", "panel", "store"]) {
+      const b = narrowFit[key];
+      assert.ok(
+        b.l >= 0 && b.r <= narrowFit.vw && b.t >= 0 && b.b <= narrowFit.vh,
+        `${key} stays fully inside 360x700 viewport even with wrapped bar (${JSON.stringify(b)})`
+      );
+    }
+    await page.fill('[data-testid="pnl-bulk-tags"]', "");
+
     // Escape closes only the More fields panel (selection intact); second Escape clears selection
     await page.locator('[data-testid="pnl-bulk-more"]').focus();
     await page.keyboard.press("Escape");

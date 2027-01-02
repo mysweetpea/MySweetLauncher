@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Circle, CircleSlash, LayoutGrid, Pause, Pin, Plus, RefreshCw, Search, Trophy, X } from "lucide-react";
 import { useSetting } from "./useSetting.js";
@@ -141,6 +141,8 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
   const [bulkCategoryText, setBulkCategoryText] = useState("");
   const [bulkLookups, setBulkLookups] = useState(null);
   const [bulkNotice, setBulkNotice] = useState("");
+  const [bulkError, setBulkError] = useState("");
+  const bulkBarRef = useRef(null);
   const bulkMoreBtnRef = useRef(null);
   const bulkPanelRef = useRef(null);
   const [bulkPeriod, setBulkPeriod] = useState(currentPeriod);
@@ -376,6 +378,17 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
       setBulkNotice("");
     }
   }, [selection.size]);
+
+  // Track wrapped bulk bar height so the More fields panel never extends above the viewport top
+  useLayoutEffect(() => {
+    const bar = bulkBarRef.current;
+    if (!bar || !bulkMoreOpen) return undefined;
+    const sync = () => bar.style.setProperty("--pnl-bulk-bar-h", `${bar.offsetHeight}px`);
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(bar);
+    return () => ro.disconnect();
+  }, [bulkMoreOpen]);
 
   // Close More fields on outside pointer or Escape (without clearing the selection; leave open Select menus alone)
   useEffect(() => {
@@ -680,13 +693,14 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
     setBulkPeriod(currentPeriod());
     setBulkMoreOpen(false);
     setBulkNotice("");
+    setBulkError("");
   };
 
   const runBulk = async (patch, { keepSelection = false } = {}) => {
     const ids = [...selection];
-    if (!ids.length) return;
+    if (!ids.length) return false;
     setBulkBusy(true);
-    setError("");
+    setBulkError("");
     setBulkNotice("");
     try {
       const result = await api().bulkUpdate(ids, patch);
@@ -694,8 +708,10 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
       else clearSelection();
       setBulkLookups(null);
       window.dispatchEvent(new Event(LIBRARY_CHANGED_EVENT));
+      return true;
     } catch (e) {
-      setError(cleanError(e));
+      setBulkError(cleanError(e));
+      return false;
     } finally {
       setBulkBusy(false);
     }
@@ -1273,8 +1289,9 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
       )}
 
       {selection.size > 1 && !focusMode && section === "games" && !pendingDelete && (
-        <div className="pnl-bulk" data-testid="pnl-bulk" role="toolbar" aria-label="Selection actions">
+        <div ref={bulkBarRef} className="pnl-bulk" data-testid="pnl-bulk" role="toolbar" aria-label="Selection actions">
           <b data-testid="pnl-bulk-count">{selection.size} selected</b>
+          {bulkError && <span className="pnl-bulk-error" data-testid="pnl-bulk-error" role="alert">{bulkError}</span>}
           <button type="button" className="btn btn-sm" data-testid="pnl-bulk-fav" disabled={bulkBusy} onClick={() => runBulk({ favorite: true })}>
             ★ Favorite
           </button>
@@ -1401,9 +1418,8 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
                     className="btn btn-sm"
                     data-testid="pnl-bulk-tag-add"
                     disabled={bulkBusy || !bulkTags.length}
-                    onClick={() => {
-                      runBulk({ tags: bulkTags }, { keepSelection: true });
-                      setBulkTagText("");
+                    onClick={async () => {
+                      if (await runBulk({ tags: bulkTags }, { keepSelection: true })) setBulkTagText("");
                     }}
                   >
                     Add
@@ -1413,9 +1429,8 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
                     className="btn btn-sm"
                     data-testid="pnl-bulk-tag-remove"
                     disabled={bulkBusy || !bulkTags.length}
-                    onClick={() => {
-                      runBulk({ removeTags: bulkTags }, { keepSelection: true });
-                      setBulkTagText("");
+                    onClick={async () => {
+                      if (await runBulk({ removeTags: bulkTags }, { keepSelection: true })) setBulkTagText("");
                     }}
                   >
                     Remove
@@ -1465,9 +1480,8 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
                     className="btn btn-sm"
                     data-testid="pnl-bulk-category-apply"
                     disabled={bulkBusy || !bulkCategory || isStoreCategory(bulkCategory)}
-                    onClick={() => {
-                      runBulk({ category: bulkCategory }, { keepSelection: true });
-                      setBulkCategoryText("");
+                    onClick={async () => {
+                      if (await runBulk({ category: bulkCategory }, { keepSelection: true })) setBulkCategoryText("");
                     }}
                   >
                     Add

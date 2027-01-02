@@ -378,6 +378,7 @@ function syncStateCategories(db, gameId, state) {
 /** Replace all Store: categories with one canonical store category ("" clears store; other categories untouched). */
 function syncStoreCategories(db, gameId, storeCategoryName) {
   const desired = String(storeCategoryName || "").trim();
+  const cid = desired ? lookupId(db, "categories", desired, "Categories") : null;
   const rows = db
     .prepare(
       `SELECT c.id AS id, c.name AS name FROM categories c
@@ -386,13 +387,12 @@ function syncStoreCategories(db, gameId, storeCategoryName) {
     .all(gameId);
   let changed = false;
   for (const row of rows) {
-    const name = String(row.name || "");
-    if (!STORE_CATEGORY_RE.test(name) || name === desired) continue;
+    if (!STORE_CATEGORY_RE.test(String(row.name || ""))) continue;
+    if (cid !== null && Number(row.id) === Number(cid)) continue;
     db.prepare("DELETE FROM game_categories WHERE game_id = ? AND category_id = ?").run(gameId, row.id);
     changed = true;
   }
-  if (desired) {
-    const cid = lookupId(db, "categories", desired, "Categories");
+  if (cid !== null) {
     const info = db.prepare("INSERT OR IGNORE INTO game_categories (game_id, category_id) VALUES (?, ?)").run(gameId, cid);
     if (Number(info.changes) > 0) changed = true;
   }

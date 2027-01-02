@@ -216,6 +216,13 @@ test("bulk edit, tag add/remove, category and delete", async t => {
   assert.ok(library.getGame(db, a.id).tags.some(x => x.name === "keep"), "tags on a survive store change");
   assert.ok(library.getGame(db, b.id).tags.some(x => x.name === "bulk-tag"), "tags on b survive store change");
   assert.ok(!library.lookups(db).categories.some(x => x.name === "Store: 📦Old📦"), "orphan Store category pruned");
+  // casing twin: linking a differently-cased Store category row keeps only the canonical target id
+  library.updateMany(db, [b.id], { category: "store: 🔵gog🔵" });
+  library.updateMany(db, [b.id], { store: "Store: 🔵GOG🔵" });
+  const bStoreCats = library.getGame(db, b.id).categories.map(x => x.name).filter(n => /^Store\s*:/i.test(n));
+  assert.equal(bStoreCats.length, 1, "case twin leaves exactly one Store link");
+  assert.ok(!bStoreCats.includes("store: 🔵gog🔵"), "non-canonical case twin link removed");
+  assert.ok(library.getGame(db, b.id).categories.some(x => x.name === "singleplayer"), "Playable category still intact");
   library.updateMany(db, [a.id], { store: "" });
   assert.deepEqual(library.getGame(db, a.id).categories.map(x => x.name).filter(n => /^Store\s*:/i.test(n)), [], "empty store clears store");
   const bStoreBeforeInvalid = library.getGame(db, b.id).categories.map(x => x.name);

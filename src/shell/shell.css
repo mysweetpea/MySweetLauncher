@@ -2990,7 +2990,7 @@ html[data-theme="mythic"] .sidebar { background: linear-gradient(180deg, #191c22
   transform: translateX(-50%);
   width: 420px;
   max-width: 100%;
-  max-height: calc(100vh - 130px);
+  max-height: max(96px, calc(100vh - var(--pnl-bulk-bar-h, 48px) - 40px));
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -3022,6 +3022,7 @@ html[data-theme="mythic"] .sidebar { background: linear-gradient(180deg, #191c22
 }
 .pnl-bulk-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .pnl-bulk-note { font-size: 11.5px; color: var(--accent); }
+.pnl-bulk-error { flex-basis: 100%; text-align: center; font-size: 11.5px; color: var(--danger); }
 
 
 /* Wizard theme tokens (Hallmark polish): every wizard colour resolves through these or the app tokens */
