@@ -25,7 +25,8 @@ import { getSoundtrack, getTrainers } from "./discoverApi.mjs";
 import { activityChartData, activityFacts, defaultActivityPeriod, reviewAuthor } from "./gameDetail.mjs";
 import { aggregateByDate, groupSessionsByDay, playTip } from "./playtimeStats.mjs";
 import { formatPlaytime } from "./playtimeFormat.mjs";
-import { scoreTone, playtimeTone, sessionDurationTone } from "./statColors.mjs";
+import { scoreTone, playtimeTone, sessionDurationTone, presenceTone } from "./statColors.mjs";
+const REVIEW_FILTER_TONE = { up: "stat-good", down: "stat-bad" };
 
 const openExternal = url => url && window.electron?.msp?.openExternal?.(url);
 const fmtTime = seconds => {
@@ -185,7 +186,7 @@ export function FieldGlassReviews({ reviews }) {
         ) : (
           <div className="rev-half">
             <span className="rev-k">{recentLabel}</span>
-            <div className="rev-metric-line"><span className={"verdict-chip tone-" + scoreTone(half1.pct)}>{reviews.summary}</span></div>
+            <div className="rev-metric-line"><span className={"verdict-chip tone-" + scoreTone(half1?.pct)}>{reviews.summary}</span></div>
           </div>
         )}
         {half2 && (
@@ -222,7 +223,7 @@ export function FieldGlassReviews({ reviews }) {
                 aria-pressed={filter === id}
                 onClick={() => setFilter(id)}
               >
-                {label} <b className={id === "up" ? "stat-good" : id === "down" ? "stat-bad" : undefined}>{n}</b>
+                {label} <b className={REVIEW_FILTER_TONE[id]}>{n}</b>
               </button>
             ))}
           </div>
@@ -336,17 +337,17 @@ export function FieldGlassActivity({ game, onReload, onPlay }) {
         </div>
         <div className="met-col">
           <span className="met-k">Sessions</span>
-          <span className={"met-v stat-" + (sessionCount > 0 ? "info" : "muted")} data-testid="gd-stat-sessions">{sessionCount}</span>
+          <span className={"met-v stat-" + presenceTone(sessionCount)} data-testid="gd-stat-sessions">{sessionCount}</span>
           <span className="met-sub">{sessions.length ? `${sessions.length} recent tracked` : "No tracked sessions yet"}</span>
         </div>
         <div className="met-col">
           <span className="met-k">Average session</span>
-          <span className={"met-v stat-" + (facts.averageSeconds ? "info" : "muted")}>{facts.averageSeconds ? formatPlaytime(facts.averageSeconds) : "No data"}</span>
+          <span className={"met-v stat-" + presenceTone(facts.averageSeconds)}>{facts.averageSeconds ? formatPlaytime(facts.averageSeconds) : "No data"}</span>
           <span className="met-sub">Per recorded session</span>
         </div>
         <div className="met-col">
           <span className="met-k">Longest session</span>
-          <span className={"met-v stat-" + (facts.longestSeconds ? "good" : "muted")}>{facts.longestSeconds ? formatPlaytime(facts.longestSeconds) : "No data"}</span>
+          <span className={"met-v stat-" + presenceTone(facts.longestSeconds, "good")}>{facts.longestSeconds ? formatPlaytime(facts.longestSeconds) : "No data"}</span>
           <span className="met-sub">{game.sessionLongestSeconds ? "Longest on record" : "From tracked sessions"}</span>
         </div>
       </div>

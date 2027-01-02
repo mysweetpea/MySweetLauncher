@@ -80,4 +80,7 @@ test("sourceLauncherLabel maps copied-from prefix paths to launcher names", () =
   assert.equal(sourceLauncherLabel("/home/u/.local/share/lutris/pfx/5"), "Lutris");
   assert.equal(sourceLauncherLabel("/mnt/games/Heroic/Prefixes/Abzu"), "Heroic");
   assert.equal(sourceLauncherLabel("/steam/steamapps/compatdata/367520"), "Steam");
+  assert.equal(sourceLauncherLabel("/mnt/games/prefixes/123"), "Another folder");
+  assert.equal(sourceLauncherLabel("/prefix"), "Another folder");
+  assert.equal(sourceLauncherLabel("/custom/p", [{ path: "/custom/p", launcher: "Bottles" }]), "Bottles");
 });

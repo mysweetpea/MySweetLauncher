@@ -104,13 +104,17 @@ export function inferRunner(exePath) {
   return "";
 }
 
-export function sourceLauncherLabel(sourcePath) {
-  const raw = String(sourcePath || "").toLowerCase();
-  if (!raw) return "";
-  if (raw.includes(".ascendara")) return "Ascendara";
-  if (raw.includes("lutris")) return "Lutris";
-  if (raw.includes("heroic")) return "Heroic";
-  if (raw.includes("compatdata")) return "Steam";
-  const parts = String(sourcePath).replace(/\\/g, "/").split("/").filter(Boolean);
-  return parts.length > 2 ? parts[parts.length - 3] : "Another folder";
+export function sourceLauncherLabel(sourcePath, candidates = [], fallbackLabel = "Another folder") {
+  const p = String(sourcePath || "");
+  if (!p) return "";
+  if (Array.isArray(candidates)) {
+    const hit = candidates.find(c => c && c.path === p);
+    if (hit && hit.launcher) return hit.launcher;
+  }
+  const lower = p.toLowerCase();
+  if (lower.includes(".ascendara")) return "Ascendara";
+  if (lower.includes("lutris")) return "Lutris";
+  if (lower.includes("heroic")) return "Heroic";
+  if (lower.includes("compatdata")) return "Steam";
+  return fallbackLabel;
 }

@@ -19,7 +19,7 @@ import {
   Terminal,
   Wine,
 } from "lucide-react";
-import { deriveInstallDir, inferRunner, normalizeSteamTarget, offerableDataHomes, validateRunTarget } from "./runHelpers.mjs";
+import { deriveInstallDir, inferRunner, normalizeSteamTarget, offerableDataHomes, sourceLauncherLabel, validateRunTarget } from "./runHelpers.mjs";
 import Select from "./Select.jsx";
 import { StoreLogo } from "./wizardIcons.jsx";
 
@@ -400,16 +400,7 @@ export default function RunFields({
     return parts.join(" · ");
   };
   const activeSetData = dataInfo && dataInfo.sets ? dataInfo.sets.find(set => set.active) : null;
-  const launcherForPath = sourcePath => {
-    const hit = homes.candidates.find(candidate => candidate.path === sourcePath);
-    if (hit) return hit.launcher;
-    const raw = String(sourcePath || "").toLowerCase();
-    if (raw.includes(".ascendara")) return "Ascendara";
-    if (raw.includes("lutris")) return "Lutris";
-    if (raw.includes("heroic")) return "Heroic";
-    if (raw.includes("compatdata")) return "Steam";
-    return "another launcher";
-  };
+  const launcherForPath = (sourcePath) => sourceLauncherLabel(sourcePath, homes.candidates, "another launcher");
   const copiedWhen = v.prefixCopiedAt
     ? new Date(v.prefixCopiedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
     : "";

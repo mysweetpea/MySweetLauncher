@@ -6,6 +6,7 @@ import {
   playtimeTone,
   hltbPlayTone,
   sessionDurationTone,
+  presenceTone,
 } from "../src/shell/statColors.mjs";
 
 test("progressTone maps 0 → muted, low → info, mid → mid, high/complete → good", () => {
@@ -26,6 +27,11 @@ test("scoreTone maps review-style positive percentages to good/mid/bad", () => {
   assert.equal(scoreTone(40), "mid");
   assert.equal(scoreTone(25), "bad");
   assert.equal(scoreTone(null), "muted");
+  assert.equal(scoreTone(undefined), "muted");
+  assert.equal(scoreTone(NaN), "muted");
+  assert.equal(scoreTone(""), "muted");
+  assert.equal(scoreTone(false), "muted");
+  assert.equal(scoreTone(-5), "bad");
 });
 
 test("playtimeTone, hltbPlayTone and sessionDurationTone colour by real value", () => {
@@ -38,4 +44,18 @@ test("playtimeTone, hltbPlayTone and sessionDurationTone colour by real value", 
   assert.equal(sessionDurationTone(120), "muted");
   assert.equal(sessionDurationTone(1200), "info"); // 20m
   assert.equal(sessionDurationTone(5000), "good"); // 1h+
+});
+
+test("presenceTone and edge negative/missing inputs behave consistently", () => {
+  assert.equal(progressTone(""), "muted");
+  assert.equal(progressTone(-5), "muted");
+  assert.equal(progressTone(false), "muted");
+  assert.equal(playtimeTone(undefined), "muted");
+  assert.equal(playtimeTone(NaN), "muted");
+  assert.equal(hltbPlayTone(3600, 0), "info");
+  assert.equal(hltbPlayTone(3600, undefined), "info");
+  assert.equal(presenceTone(10), "info");
+  assert.equal(presenceTone(0), "muted");
+  assert.equal(presenceTone("", "good"), "muted");
+  assert.equal(presenceTone(5, "good"), "good");
 });

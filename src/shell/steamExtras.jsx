@@ -247,7 +247,7 @@ export function RelatedGames({ gameId }) {
                 <img src={`msp-artwork://art/${item.id}/cover`} alt="" loading="lazy" onError={event => { event.currentTarget.style.display = "none"; }} />
               ) : null}
               <span className="detail-related-name">{item.name}</span>
-              <span className="detail-related-reason muted-text">{item.reason}</span>
+              <span className="detail-related-reason muted-text">{({ series: "Same series", developer: "Same developer", publisher: "Same publisher", genre: "Shared genre" })[item.reason] || item.reason}</span>
             </Link>
           </li>
         ))}

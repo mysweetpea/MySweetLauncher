@@ -892,6 +892,9 @@ async function main() {
     const store = document.querySelector('[data-testid="pnd-store-community"]');
     const stat = document.querySelector(".fg-ov .snap-v [class*='stat-']");
     const label = document.querySelector(".fg-ov .snap-k");
+    if (!pane || !ov || !stage || !news || !store) {
+      return { missing: { pane: !pane, ov: !ov, stage: !stage, news: !news, store: !store } };
+    }
     return {
       centeredDelta: Math.abs((or.left - pr.left) - (pr.right - or.right)),
       titles,
@@ -907,6 +910,7 @@ async function main() {
       statColorDiffers: Boolean(stat && label) && getComputedStyle(stat).color !== getComputedStyle(label).color,
     };
   });
+  assert.ok(!ovLayout.missing, `Overview expected blocks present: ${JSON.stringify(ovLayout.missing || {})}`);
   assert.ok(ovLayout.centeredDelta < 32, `Overview column centered within pane (delta ${ovLayout.centeredDelta})`);
   assert.deepEqual(ovLayout.titles.map(t => t.text), ["Media", "About this game", "Latest updates"]);
   for (const t of ovLayout.titles) assert.equal(t.align, "center", `${t.tid} heading centered`);

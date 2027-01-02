@@ -436,11 +436,9 @@ function collectStoreLinks(game, meta, hltb) {
   for (const l of links) {
     if (l === steamFromLinks) continue;
     if (/howlongtobeat\.com/i.test(l.url)) continue;
-    const label = /store\.steampowered\.com/i.test(l.url)
-      ? "Steam store"
-      : /ign\.com/i.test(l.url)
-        ? "IGN game page"
-        : l.label || "Store link";
+    let label = l.label || "Store link";
+    if (/store\.steampowered\.com/i.test(l.url)) label = "Steam store";
+    else if (/ign\.com/i.test(l.url)) label = "IGN game page";
     push(label, l.url);
   }
   const hltbLink = links.find(l => /howlongtobeat\.com/i.test(l.url));
@@ -602,6 +600,7 @@ function RelatedSection({ gameId, onSelect }) {
 
 function NewsBlock({ news, steamAppId }) {
   const list = (Array.isArray(news) ? news : []).slice(0, 6);
+  if (!list.length && !steamAppId) return null;
   return (
     <section className="fg-ov-sec fg-latest" data-testid="pnd-news">
       <div className="sec-head fg-ov-sec-head">
@@ -617,13 +616,13 @@ function NewsBlock({ news, steamAppId }) {
         ) : null}
       </div>
       <div className="news-list gd-news">
-        {list.length === 0 && (
+        {list.length === 0 && steamAppId ? (
           <div className="news-row fg-news-empty">
             <span className="news-date">Steam</span>
             <span className="news-main"><span>No Steam news updates available right now.</span></span>
             <span />
           </div>
-        )}
+        ) : null}
         {list.map((item, index) => {
           const snippet = String(item.summary || item.description || item.contents || "")
             .replace(/<[^>]+>/g, " ")
@@ -1872,12 +1871,14 @@ export default function PlayniteDetail({
 
   const runnerRaw = game.launchConfig && game.launchConfig.runner ? String(game.launchConfig.runner) : "";
   const runnerLabel = runnerRaw ? RUNNER_LABELS[runnerRaw] || runnerRaw : "";
-  const importedLabel = game.imported ? libraryLabel(game.imported.source) : "";
-  const libraryName = game.imported
-    ? (importedLabel === "Folder" ? "Folder scan" : importedLabel)
-    : !game.source || /^folder( scan)?$/i.test(String(game.source))
-      ? "Folder scan"
-      : game.source;
+  const FOLDER_SCAN_LABEL = "Folder scan";
+  let libraryName = game.source || FOLDER_SCAN_LABEL;
+  if (game.imported) {
+    const importedLabel = libraryLabel(game.imported.source);
+    if (importedLabel && importedLabel !== "Folder") libraryName = importedLabel;
+  } else if (game.source && !/^folder( scan)?$/i.test(String(game.source))) {
+    libraryName = game.source;
+  }
   const bgStageStyle = bgRect
     ? {
         top: `${bgRect.top}px`,
@@ -2624,12 +2625,12 @@ export default function PlayniteDetail({
                         <em>{fmtSize(sizeBytes)}</em>
                       </div>
                     )}
-                    <div className="gd-meta-row">
-                      <span>Build</span>
-                      <em data-testid="gd-compare-installed">
-                        {versionPart ? versionPart.v : "Not tracked"}
-                      </em>
-                    </div>
+                    {versionPart && (
+                      <div className="gd-meta-row">
+                        <span>{versionPart.k}</span>
+                        <em data-testid="gd-compare-installed">{versionPart.v}</em>
+                      </div>
+                    )}
                     <CompareBlock game={game} meta={meta} hideInstalled />
                     {dataSetName && (
                       <div className="gd-meta-row">
