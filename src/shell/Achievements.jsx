@@ -1392,14 +1392,11 @@ export function GameAchievements({ gameId, onChange, onLinked, variant = "defaul
     if (state.loading) return undefined;
     const root = filtersRef.current;
     if (!root) return undefined;
-    let raf = 0;
+    let active = true;
     const measure = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        const active = root.querySelector(".gda-seg-main.on");
-        if (!active) return;
-        setSegInd({ x: active.offsetLeft, w: active.offsetWidth, ready: true });
-      });
+      const btn = root.querySelector(".gda-seg-main.on");
+      if (!active || !btn) return;
+      setSegInd(prev => (prev.ready && prev.x === btn.offsetLeft && prev.w === btn.offsetWidth ? prev : { x: btn.offsetLeft, w: btn.offsetWidth, ready: true }));
     };
     measure();
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
@@ -1407,7 +1404,7 @@ export function GameAchievements({ gameId, onChange, onLinked, variant = "defaul
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure).catch(() => {});
     window.addEventListener("resize", measure);
     return () => {
-      cancelAnimationFrame(raf);
+      active = false;
       if (ro) ro.disconnect();
       window.removeEventListener("resize", measure);
     };

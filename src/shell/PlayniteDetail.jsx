@@ -2505,7 +2505,7 @@ export default function PlayniteDetail({
                               {aboutTall && (
                                 <button
                                   type="button"
-                                  className="gd-about-more"
+                                  className={"gd-about-more" + (showFull ? " is-sticky-more" : "")}
                                   data-testid="pnd-desc-more"
                                   aria-expanded={showFull}
                                   onClick={() => setShowFull(v => !v)}
@@ -2527,7 +2527,7 @@ export default function PlayniteDetail({
                             {description.length > 620 && (
                               <button
                                 type="button"
-                                className="gd-link"
+                                className={"gd-link" + (showFull ? " is-sticky-more" : "")}
                                 data-testid="pnd-desc-more"
                                 onClick={() => setShowFull(v => !v)}
                               >

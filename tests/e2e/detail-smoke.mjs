@@ -43,9 +43,9 @@ const DETAIL = {
     '<source src="https://cdn.example/clip.mp4" type="video/mp4"></video></span>Watch the trailer.</p>' +
     '<ul class="bb_ul"><li><p>Explore twisting caverns.</p></li><li>Battle tainted creatures.</li></ul>' +
     Array.from(
-      { length: 8 },
+      { length: 120 },
       (_, i) =>
-        `<p class="bb_paragraph">Lore paragraph ${i + 1} fills the page so the About clamp engages.</p>`
+        `<p class="bb_paragraph">Lore paragraph ${i + 1} fills the page so the About clamp engages and expanded About scrolls well past a tall window.</p>`
     ).join(""),
   releaseDate: "Feb 24, 2017",
   developers: ["Team Cherry"],
@@ -377,6 +377,10 @@ async function main() {
   });
   appRef = app;
   const page = await app.firstWindow({ timeout: 90000 });
+  await app.evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows()[0];
+    if (w) { w.webContents.setBackgroundThrottling(false); w.show(); w.focus(); }
+  });
   page.on("pageerror", error => errors.push(`pageerror: ${error.stack || error.message}`));
   page.on("console", message => {
     if (
@@ -839,11 +843,35 @@ async function main() {
     false,
     "expanded about is unclamped"
   );
+  // Sticky Show less floats inside viewport from near the top of expanded About and collapses without reaching the bottom
+  const stickyInfo = await page.evaluate(() => {
+    const btn = document.querySelector('[data-testid="pnd-desc-more"]');
+    const pane = document.querySelector('[data-testid="pnd-pane"]');
+    const sec = document.querySelector('[data-testid="pnd-description"]');
+    pane.scrollTop = sec.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop - 24;
+    const r = btn.getBoundingClientRect();
+    const pr = pane.getBoundingClientRect();
+    return {
+      pos: getComputedStyle(btn).position,
+      insidePane: r.top >= pr.top && r.bottom <= pr.bottom,
+      aboveEndBy: Math.round(sec.getBoundingClientRect().bottom - r.bottom),
+      bottomOffset: Math.round(pr.bottom - r.bottom),
+    };
+  });
+  assert.equal(stickyInfo.pos, "sticky", `expanded Show less is position:sticky (${JSON.stringify(stickyInfo)})`);
+  assert.ok(stickyInfo.insidePane, `Show less floats inside viewport near top of expanded About (${JSON.stringify(stickyInfo)})`);
+  assert.ok(stickyInfo.aboveEndBy > 1200, `Show less floats well above bottom of long About (${stickyInfo.aboveEndBy}px above bottom)`);
+  assert.ok(stickyInfo.bottomOffset >= 16 && stickyInfo.bottomOffset <= 64, `Show less pins near bottom of pane via sticky bottom inset (offset ${stickyInfo.bottomOffset}px)`);
   await page.locator('[data-testid="pnd-desc-more"]').click();
   assert.equal(
     await page.locator('[data-testid="pnd-desc-more"]').getAttribute("aria-expanded"),
     "false",
     "Show less re-clamps"
+  );
+  assert.notEqual(
+    await page.locator('[data-testid="pnd-desc-more"]').evaluate(el => getComputedStyle(el).position),
+    "sticky",
+    "collapsed Read more returns to normal flow"
   );
   assert.equal(
     await page
@@ -949,6 +977,40 @@ async function main() {
     assert.ok(ovLayout.logoMetric.px >= ovLayout.logoMetric.minPx, `game logo max-height enlarged (${ovLayout.logoMetric.px}px, expected >= ${ovLayout.logoMetric.minPx.toFixed(1)})`);
   } else {
     assert.ok(ovLayout.logoMetric.px >= 47.5, `text game title enlarged (${ovLayout.logoMetric.px}px)`);
+  }
+
+  const flickMetrics = await page.evaluate(() => {
+    const ov = document.querySelector('[data-testid="pnd-overview"]');
+    const snap = ov.querySelector('[data-testid="pnd-rail"]');
+    const wrap = ov.querySelector('.fg-about-wrap');
+    const innerCard = wrap.querySelector('.gd-about-card');
+    const innerRow = ov.querySelector('.news-row:not(:last-child)');
+    const snapBefore = getComputedStyle(snap, '::before');
+    const snapAfter = getComputedStyle(snap, '::after');
+    return {
+      snapTopBorder: getComputedStyle(snap).borderTopWidth,
+      snapBotBorder: getComputedStyle(snap).borderBottomWidth,
+      snapTopBg: snapBefore.backgroundImage,
+      snapBotBg: snapAfter.backgroundImage,
+      snapBg: getComputedStyle(snap).backgroundColor,
+      innerRowBorderBottom: innerRow ? getComputedStyle(innerRow).borderBottomWidth : 'none',
+      innerRowPseudo: innerRow ? getComputedStyle(innerRow, '::before').content : 'none',
+      wrapTopBorder: getComputedStyle(wrap).borderTopWidth,
+      innerCardTopBorder: innerCard ? getComputedStyle(innerCard).borderTopWidth : 'none',
+      innerCardBg: innerCard ? getComputedStyle(innerCard).backgroundColor : 'rgba(0, 0, 0, 0)',
+    };
+  });
+  assert.equal(flickMetrics.snapTopBorder, '0px', 'stats band straight top border replaced by end-flick pseudo');
+  assert.equal(flickMetrics.snapBotBorder, '0px', 'stats band straight bottom border replaced by end-flick pseudo');
+  assert.ok(flickMetrics.snapTopBg.includes('url("data:image/svg+xml') && flickMetrics.snapTopBg.includes('linear-gradient'), 'top end-flick draws curved tips + straight center');
+  assert.ok(flickMetrics.snapBotBg.includes('url("data:image/svg+xml') && flickMetrics.snapBotBg.includes('linear-gradient'), 'bottom end-flick draws curled-up tips + straight center');
+  assert.equal(flickMetrics.snapBg, 'rgba(0, 0, 0, 0)', 'end-flick band stays Pure Transparent');
+  assert.equal(flickMetrics.wrapTopBorder, '0px', 'About outer wrapper uses end-flick instead of straight border');
+  assert.equal(flickMetrics.innerCardTopBorder, '0px', 'About inner card duplicate border removed');
+  assert.equal(flickMetrics.innerCardBg, 'rgba(0, 0, 0, 0)', 'About inner card stays Pure Transparent');
+  if (flickMetrics.innerRowBorderBottom !== 'none') {
+    assert.equal(flickMetrics.innerRowBorderBottom, '1px', 'interior row dividers stay straight 1px hairlines');
+    assert.equal(flickMetrics.innerRowPseudo, 'none', 'interior rows never get curve pseudos');
   }
 
   // Overview 7-day sparkline bars show shared tooltip on hover (today = 3m seeded session, 6 days ago = No play) and clear on leave
@@ -1991,7 +2053,7 @@ async function main() {
       return el ? Math.abs(el.getBoundingClientRect().x - prevX) > 4 : false;
     },
     segAllX,
-    { timeout: 4000 }
+    { polling: 100, timeout: 4000 }
   );
   await page.locator('[data-testid="ach-filter-all"]').click();
   await page.waitForFunction(
@@ -2000,7 +2062,7 @@ async function main() {
       return el ? Math.abs(el.getBoundingClientRect().x - prevX) <= 2 : false;
     },
     segAllX,
-    { timeout: 4000 }
+    { polling: 100, timeout: 4000 }
   );
 
   await page.locator('[data-testid="ach-search"]').fill("zzz-nothing-matches");
