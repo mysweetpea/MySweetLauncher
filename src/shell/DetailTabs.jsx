@@ -70,7 +70,7 @@ function summaryBlockFrom(obj, tipText, fallbackVerdict, defaultLabel) {
         return {
           pct: tip.pct,
           count: obj.count || tip.count,
-          verdict: obj.verdict || fallbackVerdict || verdictWord(tip.pct),
+          verdict: fallbackVerdict || verdictWord(tip.pct),
           label: obj.label || defaultLabel,
         };
       }
