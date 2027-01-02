@@ -20376,6 +20376,59 @@ html[data-reduce-motion="true"] .pnd.gd .fg-ov .fg-snapshot .gd-spark-col { tran
 }
 .pnd.gd .fg-ov > :last-child { position: relative; padding-bottom: 20px; }
 
+/* Non-Overview Gentle end-flicks clearances & straight interior row dividers */
+.pnd.gd .fg-ach-panel .gda-summary { padding-top: 26px; padding-bottom: 26px; }
+.pnd.gd .fg-ach-panel .fg-ach-toolbar { margin-top: 22px; padding-top: 20px; }
+.pnd.gd .fg-ach-panel .ach-empty-block { padding-top: 30px; padding-bottom: 30px; margin-top: 24px; }
+.pnd.gd .fg-reviews .rev-hero { padding-top: 26px; padding-bottom: 26px; }
+.pnd.gd .fg-reviews .fg-rev-bar { margin-top: 22px; padding-top: 20px; border-bottom: 0; }
+.pnd.gd .fg-reviews .review-list { margin-top: 10px; padding-bottom: 20px; }
+.pnd.gd .fg-activity .metric-strip { padding-top: 22px; padding-bottom: 22px; }
+.pnd.gd .fg-activity .chart-wrap { margin-top: 24px; padding-top: 24px; padding-bottom: 16px; }
+.pnd.gd .fg-activity .fg-sec-head { margin-top: 26px; padding-top: 22px; padding-bottom: 10px; }
+.pnd.gd .fg-activity .sess-wrap { padding-top: 12px; padding-bottom: 20px; gap: 12px; }
+.pnd.gd .fg-activity .sess-row { border-bottom: 1px solid var(--fg-line-soft); padding-bottom: 8px; }
+.pnd.gd .fg-activity .how-strip { margin-top: 28px; padding-top: 24px; }
+.pnd.gd .fg-soundtrack .st-album { padding-top: 26px; padding-bottom: 26px; }
+.pnd.gd .fg-soundtrack .tracks-card { margin-top: 20px; padding-top: 20px; padding-bottom: 20px; }
+.pnd.gd .fg-soundtrack .tracks-card .tracks-head { border-bottom: 1px solid var(--fg-line-soft); }
+.pnd.gd .fg-soundtrack .tracks-card .track-row,
+.pnd.gd .fg-soundtrack .tracks-card .st-track-btn { border-bottom: 1px solid var(--fg-line-soft); }
+.pnd.gd .fg-tabs .empty-hero { padding-top: 30px; padding-bottom: 30px; }
+.pnd.gd .fg-trainers .trainer-found { padding-top: 26px; padding-bottom: 26px; }
+.pnd.gd .fg-trainers .tr-empty { padding-top: 26px; padding-bottom: 26px; }
+.pnd.gd .fg-trainers .info-strip { margin-top: 28px; padding-top: 24px; padding-bottom: 20px; }
+
+.pnd.gd .fg-ov .fg-snapshot,
+.pnd.gd .fg-ov .fg-latest,
+.pnd.gd .fg-ov .fg-about-wrap,
+.pnd.gd .fg-ov > .fg-ov-media,
+.pnd.gd .fg-ov > .fg-related-sec,
+.pnd.gd .fg-ov > .fg-store-sec,
+.pnd.gd .fg-ov > .gd-updates-sec,
+.pnd.gd .gd-panel.fg-ach-panel .gda-summary,
+.pnd.gd .fg-tabs.fg-reviews .rev-hero,
+.pnd.gd .fg-tabs.fg-activity .metric-strip,
+.pnd.gd .fg-tabs.fg-soundtrack .tracks-card,
+.pnd.gd .fg-tabs.fg-trainers .trainer-found,
+.pnd.gd .fg-tabs.fg-trainers .tr-empty,
+.pnd.gd .fg-tabs .empty-hero,
+.pnd.gd .gd-panel.fg-ach-panel .fg-ach-toolbar,
+.pnd.gd .gd-panel.fg-ach-panel .ach-empty-block,
+.pnd.gd .fg-tabs.fg-reviews .fg-rev-bar,
+.pnd.gd .fg-tabs.fg-activity .chart-wrap,
+.pnd.gd .fg-tabs.fg-activity .fg-sec-head,
+.pnd.gd .fg-tabs.fg-activity .how-strip,
+.pnd.gd .fg-tabs.fg-soundtrack .st-album,
+.pnd.gd .fg-tabs.fg-trainers .info-strip,
+.pnd.gd .fg-ov > :last-child,
+.pnd.gd .fg-tabs.fg-reviews .review-list,
+.pnd.gd .fg-tabs.fg-activity .sess-wrap {
+  position: relative;
+  border-top: 0;
+  border-bottom: 0;
+}
+
 .pnd.gd .fg-ov .fg-snapshot::before,
 .pnd.gd .fg-ov .fg-latest::before,
 .pnd.gd .fg-ov .fg-about-wrap::before,
@@ -20383,11 +20436,36 @@ html[data-reduce-motion="true"] .pnd.gd .fg-ov .fg-snapshot .gd-spark-col { tran
 .pnd.gd .fg-ov > .fg-related-sec::before,
 .pnd.gd .fg-ov > .fg-store-sec::before,
 .pnd.gd .fg-ov > .gd-updates-sec::before,
+.pnd.gd .gd-panel.fg-ach-panel .gda-summary::before,
+.pnd.gd .fg-tabs.fg-reviews .rev-hero::before,
+.pnd.gd .fg-tabs.fg-activity .metric-strip::before,
+.pnd.gd .fg-tabs.fg-soundtrack .tracks-card::before,
+.pnd.gd .fg-tabs.fg-trainers .trainer-found::before,
+.pnd.gd .fg-tabs.fg-trainers .tr-empty::before,
+.pnd.gd .fg-tabs .empty-hero::before,
+.pnd.gd .gd-panel.fg-ach-panel .fg-ach-toolbar::before,
+.pnd.gd .gd-panel.fg-ach-panel .ach-empty-block::before,
+.pnd.gd .fg-tabs.fg-reviews .fg-rev-bar::before,
+.pnd.gd .fg-tabs.fg-activity .chart-wrap::before,
+.pnd.gd .fg-tabs.fg-activity .fg-sec-head::before,
+.pnd.gd .fg-tabs.fg-activity .how-strip::before,
+.pnd.gd .fg-tabs.fg-soundtrack .st-album::before,
+.pnd.gd .fg-tabs.fg-trainers .info-strip::before,
 .pnd.gd .fg-ov .fg-snapshot::after,
 .pnd.gd .fg-ov .fg-latest::after,
 .pnd.gd .fg-ov .fg-about-wrap::after,
-.pnd.gd .fg-ov > :last-child::after {
+.pnd.gd .fg-ov > :last-child::after,
+.pnd.gd .gd-panel.fg-ach-panel .gda-summary::after,
+.pnd.gd .fg-tabs.fg-reviews .rev-hero::after,
+.pnd.gd .fg-tabs.fg-activity .metric-strip::after,
+.pnd.gd .fg-tabs.fg-soundtrack .tracks-card::after,
+.pnd.gd .fg-tabs.fg-trainers .trainer-found::after,
+.pnd.gd .fg-tabs.fg-trainers .tr-empty::after,
+.pnd.gd .fg-tabs .empty-hero::after,
+.pnd.gd .fg-tabs.fg-reviews .review-list::after,
+.pnd.gd .fg-tabs.fg-activity .sess-wrap::after {
   content: "";
+  display: block;
   position: absolute;
   left: 0;
   right: 0;
@@ -20396,26 +20474,51 @@ html[data-reduce-motion="true"] .pnd.gd .fg-ov .fg-snapshot .gd-spark-col { tran
   background-repeat: no-repeat, no-repeat, no-repeat;
   background-size: 32px 16px, 32px 16px, calc(100% - 60px) 1.5px;
 }
+
 .pnd.gd .fg-ov .fg-snapshot::before,
 .pnd.gd .fg-ov .fg-latest::before,
 .pnd.gd .fg-ov .fg-about-wrap::before,
 .pnd.gd .fg-ov > .fg-ov-media::before,
 .pnd.gd .fg-ov > .fg-related-sec::before,
 .pnd.gd .fg-ov > .fg-store-sec::before,
-.pnd.gd .fg-ov > .gd-updates-sec::before {
+.pnd.gd .fg-ov > .gd-updates-sec::before,
+.pnd.gd .gd-panel.fg-ach-panel .gda-summary::before,
+.pnd.gd .fg-tabs.fg-reviews .rev-hero::before,
+.pnd.gd .fg-tabs.fg-activity .metric-strip::before,
+.pnd.gd .fg-tabs.fg-soundtrack .tracks-card::before,
+.pnd.gd .fg-tabs.fg-trainers .trainer-found::before,
+.pnd.gd .fg-tabs.fg-trainers .tr-empty::before,
+.pnd.gd .fg-tabs .empty-hero::before,
+.pnd.gd .gd-panel.fg-ach-panel .fg-ach-toolbar::before,
+.pnd.gd .gd-panel.fg-ach-panel .ach-empty-block::before,
+.pnd.gd .fg-tabs.fg-reviews .fg-rev-bar::before,
+.pnd.gd .fg-tabs.fg-activity .chart-wrap::before,
+.pnd.gd .fg-tabs.fg-activity .fg-sec-head::before,
+.pnd.gd .fg-tabs.fg-activity .how-strip::before,
+.pnd.gd .fg-tabs.fg-soundtrack .st-album::before,
+.pnd.gd .fg-tabs.fg-trainers .info-strip::before {
   top: 0;
   background-image: var(--ef-top-l), var(--ef-top-r), linear-gradient(var(--fg-hairline-strong), var(--fg-hairline-strong));
   background-position: left top, right top, center 2px;
 }
+
 .pnd.gd .fg-ov .fg-snapshot::after,
 .pnd.gd .fg-ov .fg-latest::after,
 .pnd.gd .fg-ov .fg-about-wrap::after,
-.pnd.gd .fg-ov > :last-child::after {
+.pnd.gd .fg-ov > :last-child::after,
+.pnd.gd .gd-panel.fg-ach-panel .gda-summary::after,
+.pnd.gd .fg-tabs.fg-reviews .rev-hero::after,
+.pnd.gd .fg-tabs.fg-activity .metric-strip::after,
+.pnd.gd .fg-tabs.fg-soundtrack .tracks-card::after,
+.pnd.gd .fg-tabs.fg-trainers .trainer-found::after,
+.pnd.gd .fg-tabs.fg-trainers .tr-empty::after,
+.pnd.gd .fg-tabs .empty-hero::after,
+.pnd.gd .fg-tabs.fg-reviews .review-list::after,
+.pnd.gd .fg-tabs.fg-activity .sess-wrap::after {
   bottom: 0;
   background-image: var(--ef-bot-l), var(--ef-bot-r), linear-gradient(var(--fg-hairline-strong), var(--fg-hairline-strong));
   background-position: left bottom, right bottom, center 12px;
 }
-
 /* Sticky collapse pill: only while expanded (Read more stays in normal flow) */
 .pnd.gd .fg-ov .gd-about-card .gd-about-more.is-sticky-more,
 .pnd.gd .fg-ov .fg-about-wrap > .gd-link.is-sticky-more {
