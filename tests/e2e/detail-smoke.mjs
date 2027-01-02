@@ -1013,7 +1013,8 @@ async function main() {
     const last = ov.lastElementChild;
     const lastRect = last.getBoundingClientRect();
     const kids = Array.from(last.querySelectorAll('button, a')).map(el => el.getBoundingClientRect().bottom);
-    const contentBottom = kids.length ? Math.max(...kids) : lastRect.top;
+    const childElBottoms = Array.from(last.children).filter(el => getComputedStyle(el).display !== 'none').map(el => el.getBoundingClientRect().bottom);
+    const contentBottom = Math.max(0, ...kids, ...childElBottoms) || (lastRect.top + parseFloat(getComputedStyle(last).paddingTop));
     const after = getComputedStyle(last, '::after');
     return {
       pos: getComputedStyle(last).position,
