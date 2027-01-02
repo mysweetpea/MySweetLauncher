@@ -2426,7 +2426,6 @@ async function main() {
   );
 
   // reviews tab
-
   await page.locator('[data-testid="pnd-tab-reviews"]').click();
   await page.waitForSelector('[data-testid="pnd-review-summary"]', { timeout: 8000 });
   assert.match(
@@ -2482,7 +2481,6 @@ async function main() {
   );
 
   // activity tab: stat sub-lines, recorded/imported split, period chart and day-grouped sessions
-
   await page.locator('[data-testid="pnd-tab-activity"]').click();
   await page.waitForSelector('[data-testid="pnd-activity"]', { timeout: 8000 });
   assert.match(
@@ -2574,7 +2572,6 @@ async function main() {
   );
 
   // soundtrack tab: mockup Steam tracklist mode + stream player mode (offline caches above)
-
   await page.locator('[data-testid="pnd-tab-soundtrack"]').click();
   await page.waitForSelector('[data-testid="gd-track-list"]', { timeout: 10000 });
   assert.equal(
