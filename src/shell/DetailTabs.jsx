@@ -407,6 +407,7 @@ export function FieldGlassActivity({ game, onReload, onPlay }) {
   const maxBucket = Math.max(1, ...buckets.map(b => b.seconds || 0));
   const chartTotal = buckets.reduce((sum, b) => sum + (b.seconds || 0), 0);
   const activeDays = buckets.filter(b => b.seconds > 0).length;
+  const chartColumnGap = buckets.length > 24 ? "2px" : "8px";
   const groups = groupSessionsByDay(sessions).slice(0, 10);
   const maxSession = Math.max(1, ...sessions.map(s => s.seconds || 0));
 
@@ -473,7 +474,10 @@ export function FieldGlassActivity({ game, onReload, onPlay }) {
         <div
           className="chart-bars"
           data-testid="pnd-chart"
-          style={{ gridTemplateColumns: `repeat(${Math.max(1, buckets.length)}, minmax(0, 1fr))` }}
+          style={{
+            gridTemplateColumns: `repeat(${Math.max(1, buckets.length)}, minmax(0, 1fr))`,
+            columnGap: chartColumnGap,
+          }}
         >
           {buckets.map(b => {
             const tip = playTip(b.seconds, b.sessions);

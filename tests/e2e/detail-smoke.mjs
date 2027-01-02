@@ -2600,6 +2600,29 @@ async function main() {
     actTipParts,
     "keyboard focus shows the same tooltip on Activity chart days"
   );
+  // denser windows also fit on one row with non-zero bars and no horizontal overflow
+  await page.locator('.fg-activity .seg-btn', { hasText: "30 days" }).click();
+  await page.waitForFunction(
+    () => document.querySelectorAll('[data-testid="pnd-chart"] .gd-chart-col').length === 30,
+    null,
+    { timeout: 4000 }
+  );
+  const fitsPlot = () => {
+    const bars = document.querySelector('[data-testid="pnd-chart"]');
+    const cols = Array.from(bars.querySelectorAll(".gd-chart-col"));
+    const r = bars.getBoundingClientRect();
+    const last = cols[cols.length - 1].getBoundingClientRect();
+    return {
+      minColWidth: Math.min(...cols.map(c => c.getBoundingClientRect().width)),
+      rightOverflow: last.right - r.right,
+      scrollOverflow: bars.scrollWidth - bars.clientWidth,
+    };
+  };
+  const fit30 = await page.evaluate(fitsPlot);
+  assert.ok(
+    fit30.minColWidth > 2 && fit30.rightOverflow < 1 && fit30.scrollOverflow <= 1,
+    `30-day bars stay non-zero and inside the plot (${JSON.stringify(fit30)})`
+  );
   await page.locator('[data-testid="gd-chart-period-all"]').click();
   await page.waitForFunction(
     () =>
@@ -2608,6 +2631,11 @@ async function main() {
     {
       timeout: 4000,
     }
+  );
+  const fitAll = await page.evaluate(fitsPlot);
+  assert.ok(
+    fitAll.minColWidth > 2 && fitAll.rightOverflow < 1 && fitAll.scrollOverflow <= 1,
+    `All-time bars stay non-zero and inside the plot (${JSON.stringify(fitAll)})`
   );
   assert.match(await text('[data-testid="gd-chart-summary"]'), /played/);
   assert.equal(
