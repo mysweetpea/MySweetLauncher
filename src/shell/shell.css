@@ -20349,13 +20349,7 @@ html[data-reduce-motion="true"] .pnd.gd .fg-ov .fg-related-grid .gd-related-card
 }
 html[data-reduce-motion="true"] .pnd.gd .fg-ov .fg-snapshot .gd-spark-col { transition: none; }
 /* ---- Gentle end-flicks outer borders (curled outer tips, straight centers) + sticky About Show less ---- */
-.pnd.gd .fg-ov .fg-snapshot,
-.pnd.gd .fg-ov .fg-latest,
-.pnd.gd .fg-ov .fg-about-wrap {
-  position: relative;
-  border-top: 0;
-  border-bottom: 0;
-}
+
 .pnd.gd .fg-ov .fg-snapshot { padding: 0; }
 .pnd.gd .fg-ov .fg-latest { padding-top: 20px; padding-bottom: 16px; }
 .pnd.gd .fg-ov .fg-latest .news-list { border-top: 0; border-bottom: 0; }
@@ -20369,17 +20363,15 @@ html[data-reduce-motion="true"] .pnd.gd .fg-ov .fg-snapshot .gd-spark-col { tran
 .pnd.gd .fg-ov > .fg-ov-media,
 .pnd.gd .fg-ov > .fg-related-sec,
 .pnd.gd .fg-ov > .fg-store-sec {
-  position: relative;
-  border-top: 0;
   margin-top: 32px;
   padding-top: 28px;
 }
-.pnd.gd .fg-ov > :last-child { position: relative; padding-bottom: 20px; }
+.pnd.gd .fg-ov > :last-child { padding-bottom: 20px; }
 
 /* Non-Overview Gentle end-flicks clearances & straight interior row dividers */
-.pnd.gd .fg-ach-panel .gda-summary { padding-top: 26px; padding-bottom: 26px; }
-.pnd.gd .fg-ach-panel .fg-ach-toolbar { margin-top: 22px; padding-top: 20px; }
-.pnd.gd .fg-ach-panel .ach-empty-block { padding-top: 30px; padding-bottom: 30px; margin-top: 24px; }
+.pnd.gd .gd-panel.fg-ach-panel .gda-summary { padding-top: 26px; padding-bottom: 26px; }
+.pnd.gd .gd-panel.fg-ach-panel .fg-ach-toolbar { margin-top: 22px; padding-top: 20px; }
+.pnd.gd .gd-panel.fg-ach-panel .ach-empty-block { padding-top: 30px; padding-bottom: 30px; margin-top: 24px; }
 .pnd.gd .fg-reviews .rev-hero { padding-top: 26px; padding-bottom: 26px; }
 .pnd.gd .fg-reviews .fg-rev-bar { margin-top: 22px; padding-top: 20px; border-bottom: 0; }
 .pnd.gd .fg-reviews .review-list { margin-top: 10px; padding-bottom: 20px; }

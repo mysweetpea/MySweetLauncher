@@ -310,6 +310,67 @@ async function openLibraryTile(page, gameId, searchText) {
   throw lastErr;
 }
 
+async function assertFlickTab(page, label, bands, straightRows = []) {
+  const res = await page.evaluate(({ bands, straightRows }) => {
+    const missing = [];
+    const bandInfo = bands.map(b => {
+      const el = document.querySelector(b.sel);
+      if (!el) { missing.push(b.sel); return null; }
+      const cs = getComputedStyle(el);
+      const bf = getComputedStyle(el, '::before');
+      const af = getComputedStyle(el, '::after');
+      return {
+        sel: b.sel,
+        top: b.top !== false,
+        bottom: b.bottom !== false,
+        pos: cs.position,
+        bg: cs.backgroundColor,
+        topBorder: cs.borderTopWidth,
+        botBorder: cs.borderBottomWidth,
+        beforeContent: bf.content,
+        beforeDisplay: bf.display,
+        beforeBg: bf.backgroundImage,
+        afterContent: af.content,
+        afterDisplay: af.display,
+        afterBg: af.backgroundImage,
+      };
+    }).filter(Boolean);
+    const rowInfo = straightRows.map(sel => {
+      const row = document.querySelector(sel);
+      if (!row) { missing.push(sel); return null; }
+      const cs = getComputedStyle(row);
+      return { sel, style: cs.borderBottomStyle, width: cs.borderBottomWidth, beforeContent: getComputedStyle(row, '::before').content };
+    }).filter(Boolean);
+    return { missing, bandInfo, rowInfo };
+  }, { bands, straightRows });
+
+  assert.deepEqual(res.missing, [], `${label}: all expected end-flick hosts/rows rendered (${res.missing.join(', ')})`);
+  for (const b of res.bandInfo) {
+    assert.notEqual(b.pos, 'static', `${label}: ${b.sel} positioned for its end-flick pseudos`);
+    assert.equal(b.bg, 'rgba(0, 0, 0, 0)', `${label}: ${b.sel} stays Pure Transparent`);
+    if (b.top) {
+      assert.equal(b.beforeDisplay, 'block', `${label}: ${b.sel} ::before end-flick is displayed (never display:none)`);
+      assert.equal(b.topBorder, '0px', `${label}: ${b.sel} straight top border replaced by top end-flick`);
+      assert.ok(b.beforeBg.includes('data:image/svg') && b.beforeBg.includes('linear-gradient'), `${label}: ${b.sel} renders curved tips + straight center on top`);
+    } else {
+      assert.equal(b.beforeContent, 'none', `${label}: bottom-only ${b.sel} has no ::before curve`);
+    }
+    if (b.bottom) {
+      assert.equal(b.afterDisplay, 'block', `${label}: ${b.sel} ::after end-flick is displayed (never display:none)`);
+      assert.equal(b.botBorder, '0px', `${label}: ${b.sel} straight bottom border replaced by bottom end-flick`);
+      assert.ok(b.afterBg.includes('data:image/svg') && b.afterBg.includes('linear-gradient'), `${label}: ${b.sel} renders curled-up tips + straight center on bottom`);
+    } else {
+      assert.equal(b.afterContent, 'none', `${label}: top-only ${b.sel} has no ::after bottom curve`);
+    }
+  }
+  for (const r of res.rowInfo) {
+    assert.equal(r.style, 'solid', `${label}: interior divider ${r.sel} stays a solid border`);
+    assert.ok(parseFloat(r.width) >= 1, `${label}: interior divider ${r.sel} has 1px+ width (${r.width})`);
+    assert.equal(r.beforeContent, 'none', `${label}: interior divider ${r.sel} never gets a curve pseudo`);
+  }
+}
+
+
 async function main() {
   fs.mkdirSync(home, { recursive: true });
   // A detected other-launcher prefix must not block saving metadata edits on existing entries
@@ -1034,66 +1095,6 @@ async function main() {
   assert.ok(lastChildEdge.padBottom >= 16, `last visible Overview section has bottom padding clearing 16px flick band (${lastChildEdge.padBottom}px)`);
   assert.ok(lastChildEdge.afterBg.includes('data:image/svg'), 'last visible Overview section renders a bottom end-flick');
   assert.ok(lastChildEdge.clearance >= 16, `bottom end-flick band sits clear below last content (${lastChildEdge.clearance}px clearance)`);
-  async function assertFlickTab(label, bands, straightRows = []) {
-    const res = await page.evaluate(({ bands, straightRows }) => {
-      const missing = [];
-      const bandInfo = bands.map(b => {
-        const el = document.querySelector(b.sel);
-        if (!el) { missing.push(b.sel); return null; }
-        const cs = getComputedStyle(el);
-        const bf = getComputedStyle(el, '::before');
-        const af = getComputedStyle(el, '::after');
-        return {
-          sel: b.sel,
-          top: b.top !== false,
-          bottom: b.bottom !== false,
-          pos: cs.position,
-          bg: cs.backgroundColor,
-          topBorder: cs.borderTopWidth,
-          botBorder: cs.borderBottomWidth,
-          beforeContent: bf.content,
-          beforeDisplay: bf.display,
-          beforeBg: bf.backgroundImage,
-          afterContent: af.content,
-          afterDisplay: af.display,
-          afterBg: af.backgroundImage,
-        };
-      }).filter(Boolean);
-      const rowInfo = straightRows.map(sel => {
-        const row = document.querySelector(sel);
-        if (!row) { missing.push(sel); return null; }
-        const cs = getComputedStyle(row);
-        return { sel, style: cs.borderBottomStyle, width: cs.borderBottomWidth, beforeContent: getComputedStyle(row, '::before').content };
-      }).filter(Boolean);
-      return { missing, bandInfo, rowInfo };
-    }, { bands, straightRows });
-
-    assert.deepEqual(res.missing, [], `${label}: all expected end-flick hosts/rows rendered (${res.missing.join(', ')})`);
-    for (const b of res.bandInfo) {
-      assert.notEqual(b.pos, 'static', `${label}: ${b.sel} positioned for its end-flick pseudos`);
-      assert.equal(b.bg, 'rgba(0, 0, 0, 0)', `${label}: ${b.sel} stays Pure Transparent`);
-      if (b.top) {
-        assert.equal(b.beforeDisplay, 'block', `${label}: ${b.sel} ::before end-flick is displayed (never display:none)`);
-        assert.equal(b.topBorder, '0px', `${label}: ${b.sel} straight top border replaced by top end-flick`);
-        assert.ok(b.beforeBg.includes('data:image/svg') && b.beforeBg.includes('linear-gradient'), `${label}: ${b.sel} renders curved tips + straight center on top`);
-      } else {
-        assert.equal(b.beforeContent, 'none', `${label}: bottom-only ${b.sel} has no ::before curve`);
-      }
-      if (b.bottom) {
-        assert.equal(b.afterDisplay, 'block', `${label}: ${b.sel} ::after end-flick is displayed (never display:none)`);
-        assert.equal(b.botBorder, '0px', `${label}: ${b.sel} straight bottom border replaced by bottom end-flick`);
-        assert.ok(b.afterBg.includes('data:image/svg') && b.afterBg.includes('linear-gradient'), `${label}: ${b.sel} renders curled-up tips + straight center on bottom`);
-      } else {
-        assert.equal(b.afterContent, 'none', `${label}: top-only ${b.sel} has no ::after bottom curve`);
-      }
-    }
-    for (const r of res.rowInfo) {
-      assert.equal(r.style, 'solid', `${label}: interior divider ${r.sel} stays a solid border`);
-      assert.ok(parseFloat(r.width) >= 1, `${label}: interior divider ${r.sel} has 1px+ width (${r.width})`);
-      assert.equal(r.beforeContent, 'none', `${label}: interior divider ${r.sel} never gets a curve pseudo`);
-    }
-  }
-
   if (flickMetrics.innerRowBorderBottom !== 'none') {
     assert.equal(flickMetrics.innerRowBorderBottom, '1px', 'interior row dividers stay straight 1px hairlines');
     assert.equal(flickMetrics.innerRowPseudo, 'none', 'interior rows never get curve pseudos');
@@ -2414,8 +2415,8 @@ async function main() {
     );
   }
 
-  // reviews tab
-  await assertFlickTab(
+  // achievements tab: end-flick replaces straight borders, interior rows keep hairlines
+  await assertFlickTab(page,
     'Achievements',
     [
       { sel: '.fg-ach-panel .gda-summary', top: true, bottom: true },
@@ -2423,6 +2424,8 @@ async function main() {
     ],
     ['.fg-ach-panel .fg-ach-grid .ach-tile']
   );
+
+  // reviews tab
 
   await page.locator('[data-testid="pnd-tab-reviews"]').click();
   await page.waitForSelector('[data-testid="pnd-review-summary"]', { timeout: 8000 });
@@ -2469,7 +2472,7 @@ async function main() {
   assert.match(await expand.textContent(), /Read more/);
 
   // activity tab: stat sub-lines, recorded/imported split, period chart and day-grouped sessions
-  await assertFlickTab(
+  await assertFlickTab(page,
     'Reviews',
     [
       { sel: '.fg-reviews .rev-hero', top: true, bottom: true },
@@ -2559,7 +2562,7 @@ async function main() {
   );
 
   // soundtrack tab: mockup Steam tracklist mode + stream player mode (offline caches above)
-  await assertFlickTab(
+  await assertFlickTab(page,
     'Activity',
     [
       { sel: '.fg-activity .metric-strip', top: true, bottom: true },
@@ -2611,7 +2614,7 @@ async function main() {
     { timeout: 4000 }
   );
 
-  await assertFlickTab(
+  await assertFlickTab(page,
     'Soundtrack',
     [
       { sel: '.fg-soundtrack .st-album', top: true, bottom: false },
@@ -2629,7 +2632,7 @@ async function main() {
     await text(".gd-trainer, [data-testid='gd-trainer']"),
     /Hollow Knight Trainer/
   );
-  await assertFlickTab(
+  await assertFlickTab(page,
     'Trainers',
     [
       { sel: '.fg-trainers .trainer-found', top: true, bottom: true },
