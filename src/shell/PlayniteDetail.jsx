@@ -30,7 +30,7 @@ import {
 import { requirementVerdict } from "../lib/requirementVerdict.js";
 import { useLaunchState } from "./useLaunchState.js";
 import { formatPlaytime, playtimeLabel } from "./playtimeFormat.mjs";
-import { playTip, dateFromKey, dayFullLabel } from "./playtimeStats.mjs";
+import { playTip, dateFromKey, dayFullLabel, aggregateByDate } from "./playtimeStats.mjs";
 import {
   QUARTER_LABELS,
   completionYearOptions,
@@ -384,10 +384,7 @@ function ActivitySpark({ activity, days = 7 }) {
   const rows = activityWindow(activity, days);
   const total = rows.reduce((sum, row) => sum + row.seconds, 0);
   if (!rows.length) return null;
-  const sessionsByDay = new Map();
-  for (const item of Array.isArray(activity) ? activity : []) {
-    if (item && item.date) sessionsByDay.set(item.date, (sessionsByDay.get(item.date) || 0) + (Number(item.sessions) || 0));
-  }
+  const sessionsByDay = aggregateByDate(activity, "sessions");
   const max = Math.max(...rows.map(row => row.seconds), 1);
   const range = `${rows[0].date} to ${rows[rows.length - 1].date}`;
   return (

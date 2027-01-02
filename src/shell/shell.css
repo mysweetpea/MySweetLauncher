@@ -20328,7 +20328,6 @@ html[data-reduce-motion="true"] .pnd.gd .fg-ov .fg-related-grid .gd-related-card
   padding: 0 1px;
   cursor: default;
   border-radius: 4px;
-  outline: none;
   transition: background-color 120ms ease;
 }
 .pnd.gd .fg-ov .fg-snapshot .gd-spark-col i {
@@ -20338,16 +20337,8 @@ html[data-reduce-motion="true"] .pnd.gd .fg-ov .fg-related-grid .gd-related-card
   min-height: 3px;
   border-radius: 2px;
 }
-.pnd.gd .fg-ov .fg-snapshot .gd-spark-col:hover,
-.pnd.gd .fg-ov .fg-snapshot .gd-spark-col:focus-visible {
+.pnd.gd .fg-ov .fg-snapshot .gd-spark-col:hover {
   background: var(--fg-ctrl-hover);
-}
-.pnd.gd .fg-ov .fg-snapshot .gd-spark-col:hover i.is-on,
-.pnd.gd .fg-ov .fg-snapshot .gd-spark-col:focus-visible i.is-on {
-  background: var(--fg-acc);
-}
-.pnd.gd .fg-ov .fg-snapshot .gd-spark-col:focus-visible {
-  box-shadow: 0 0 0 1px var(--fg-acc);
 }
 @media (prefers-reduced-motion: reduce) {
   .pnd.gd .fg-ov .fg-snapshot .gd-spark-col { transition: none; }
