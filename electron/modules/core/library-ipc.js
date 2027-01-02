@@ -572,74 +572,103 @@ function removeArtwork(_event, gameId, kind, options = {}) {
 }
 
 /**
- * Serve a pre-filtered Lanczos variant at `widthParam` (`?w=`) when the master is wider than needed
- * and the caller asked for a smaller width. Tiles and banners would otherwise downscale a 1062–3840px
- * master 2–7× in software raster (bilinear without mipmaps), which aliases fine grain into visible
- * film-grain speckle and rough letter edges. Variants are cached on disk keyed by master mtime/size
- * (never upscale; max 4 files per game's .variants dir). Falls back to master bytes on any decode error.
+ * Serve a pre-filtered Lanczos variant at `widthParam` (`?w=`) when the master is wider than needed.
+ * Tiles and banners would otherwise downscale a 1062–3840px master 2–7× in software raster (bilinear
+ * without mipmaps), which aliases fine grain into visible film-grain speckle and rough letter edges.
+ * Variants apply only to PNG/JPEG masters (GIF/WebP pass through untouched so animation and alpha survive),
+ * respect MAX_DECODE_PIXELS, are cached on disk keyed by master mtime/size (never upscaled; max 4 files per
+ * game's .variants dir), and fall back to master bytes on any error.
  */
+const VARIANT_MAX_BUILDS = 2;
+let activeVariantBuilds = 0;
+
 async function loadArtworkBytes(gameId, kind, file, widthParam) {
   const dir = artworkDir(gameId);
-  const masterBytes = await fs.promises.readFile(path.join(dir, file));
+  const masterPath = path.join(dir, file);
   const masterExt = path.extname(file).toLowerCase();
-  const requestedW = Math.floor(Number(widthParam));
-  if (!Number.isFinite(requestedW) || requestedW < 64 || requestedW > 3840) {
-    return { bytes: masterBytes, type: TYPE_BY_EXT[masterExt] || "application/octet-stream" };
+  const masterType = TYPE_BY_EXT[masterExt] || "application/octet-stream";
+  const requestedW = Math.round(Number(widthParam));
+  const variantSupported = masterExt === ".png" || masterExt === ".jpg" || masterExt === ".jpeg";
+  if (!variantSupported || !Number.isFinite(requestedW) || requestedW < 64 || requestedW > 3840) {
+    return { bytes: await fs.promises.readFile(masterPath), type: masterType };
   }
-  const dims = imageDimensions(masterBytes);
-  if (!dims || !dims.width || dims.width <= requestedW) {
-    return { bytes: masterBytes, type: TYPE_BY_EXT[masterExt] || "application/octet-stream" };
+
+  let st = null;
+  try {
+    st = await fs.promises.stat(masterPath);
+  } catch {
+    return { bytes: await fs.promises.readFile(masterPath), type: masterType };
   }
   const ext = masterExt === ".png" ? ".png" : ".jpg";
   const type = TYPE_BY_EXT[ext] || "image/jpeg";
-  let st = null;
-  try {
-    st = await fs.promises.stat(path.join(dir, file));
-  } catch {
-    return { bytes: masterBytes, type: TYPE_BY_EXT[masterExt] || "application/octet-stream" };
-  }
   const variantDir = path.join(dir, ".variants");
-  const variantName = `${kind}-w${requestedW}-${Math.round(st.mtimeMs)}-${st.size}${ext}`;
-  const variantPath = path.join(variantDir, variantName);
+  const variantPath = path.join(variantDir, `${kind}-w${requestedW}-${Math.round(st.mtimeMs)}-${st.size}${ext}`);
+
+  // Fast path: variant already cached — never read the master file at all.
   try {
-    if (fs.existsSync(variantPath)) {
-      return { bytes: await fs.promises.readFile(variantPath), type };
+    return { bytes: await fs.promises.readFile(variantPath), type };
+  } catch {
+    // cache miss — build below
+  }
+
+  // ponytail: nativeImage decode/resize only runs in Electron's main process, so cap concurrent builds at
+  // 2 and yield between phases instead of bursting many Skia resizes in one IPC tick.
+  while (activeVariantBuilds >= VARIANT_MAX_BUILDS) {
+    await new Promise(resolve => setTimeout(resolve, 12));
+  }
+  activeVariantBuilds += 1;
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    const masterBytes = await fs.promises.readFile(masterPath);
+    // Ensure bytes read match the stat we keyed variantPath by (avoid naming v2 bytes with v1's mtime).
+    const stAfterRead = await fs.promises.stat(masterPath).catch(() => null);
+    if (!stAfterRead || stAfterRead.ino !== st.ino || stAfterRead.mtimeMs !== st.mtimeMs || stAfterRead.size !== st.size) {
+      return { bytes: masterBytes, type: masterType };
     }
+    const dims = imageDimensions(masterBytes);
+    if (!dims || !dims.width || !dims.height || dims.width <= requestedW || dims.width * dims.height > MAX_DECODE_PIXELS) {
+      return { bytes: masterBytes, type: masterType };
+    }
+    await new Promise(resolve => setImmediate(resolve));
     const image = nativeImage.createFromBuffer(masterBytes);
-    if (image.isEmpty()) return { bytes: masterBytes, type: TYPE_BY_EXT[masterExt] || "application/octet-stream" };
+    if (image.isEmpty()) return { bytes: masterBytes, type: masterType };
     const size = image.getSize();
     if (!size.width || !size.height || size.width <= requestedW) {
-      return { bytes: masterBytes, type: TYPE_BY_EXT[masterExt] || "application/octet-stream" };
+      return { bytes: masterBytes, type: masterType };
     }
     const targetH = Math.max(1, Math.round(size.height * (requestedW / size.width)));
     const resized = image.resize({ width: requestedW, height: targetH, quality: "best" });
+    await new Promise(resolve => setImmediate(resolve));
     const encoded = ext === ".png" ? resized.toPNG() : resized.toJPEG(94);
-    if (!encoded || !encoded.length) return { bytes: masterBytes, type: TYPE_BY_EXT[masterExt] || "application/octet-stream" };
-    fs.mkdirSync(variantDir, { recursive: true });
+    if (!encoded || !encoded.length) return { bytes: masterBytes, type: masterType };
+
+    await fs.promises.mkdir(variantDir, { recursive: true });
     const tmp = path.join(variantDir, `.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`);
-    fs.writeFileSync(tmp, encoded);
-    fs.renameSync(tmp, variantPath);
+    try {
+      await fs.promises.writeFile(tmp, encoded);
+      await fs.promises.rename(tmp, variantPath);
+    } catch {
+      await fs.promises.rm(tmp, { force: true }).catch(() => {});
+    }
+
     // Keep at most 4 cached variants per game (current + recent widths) — never unbounded growth.
-    const entries = fs.readdirSync(variantDir).filter(name => !name.startsWith("."));
-    const withMtime = entries.map(name => {
+    const names = await fs.promises.readdir(variantDir);
+    const entries = names.filter(name => !name.startsWith("."));
+    const withMtime = await Promise.all(entries.map(async name => {
       const p = path.join(variantDir, name);
       try {
-        return { p, mtime: fs.statSync(p).mtimeMs };
+        return { p, mtime: (await fs.promises.stat(p)).mtimeMs };
       } catch {
         return { p, mtime: 0 };
       }
-    });
+    }));
     withMtime.sort((a, b) => b.mtime - a.mtime);
-    for (const old of withMtime.slice(4)) {
-      try {
-        fs.rmSync(old.p, { force: true });
-      } catch {
-        // best-effort cache prune
-      }
-    }
+    await Promise.all(withMtime.slice(4).map(old => fs.promises.rm(old.p, { force: true }).catch(() => {})));
     return { bytes: encoded, type };
   } catch {
-    return { bytes: masterBytes, type: TYPE_BY_EXT[masterExt] || "application/octet-stream" };
+    return { bytes: await fs.promises.readFile(masterPath), type: masterType };
+  } finally {
+    activeVariantBuilds -= 1;
   }
 }
 

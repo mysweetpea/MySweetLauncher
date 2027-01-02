@@ -340,11 +340,10 @@ async function assertBorderContract(page, label, expectedFramed, unframed = [], 
       const bf = getComputedStyle(el, '::before');
       const af = getComputedStyle(el, '::after');
       return {
-        tag: el.tagName.toLowerCase(),
         cls: String(el.className).slice(0, 60),
         styles: [cs.borderTopStyle, cs.borderRightStyle, cs.borderBottomStyle, cs.borderLeftStyle],
         widths: [cs.borderTopWidth, cs.borderRightWidth, cs.borderBottomWidth, cs.borderLeftWidth],
-        radius: parseFloat(cs.borderTopLeftRadius) || 0,
+        radius: Math.min(...[cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius].map(v => parseFloat(v) || 0)),
         bg: cs.backgroundColor,
         beforeContent: bf.content,
         afterContent: af.content,
@@ -358,20 +357,27 @@ async function assertBorderContract(page, label, expectedFramed, unframed = [], 
       }
     }
     const missingExpected = expectedFramed.filter(sel => !document.querySelector(sel));
-    const unframedFound = unframed.map(sel => {
+    const missingUnframed = [];
+    const unframedFound = [];
+    for (const sel of unframed) {
       const el = document.querySelector(sel);
-      return el ? { sel, ...inspectBorders(el) } : null;
-    }).filter(Boolean);
-    const rowInfo = straightRows.map(sel => {
+      if (!el) missingUnframed.push(sel);
+      else unframedFound.push({ sel, ...inspectBorders(el) });
+    }
+    const missingRows = [];
+    const rowInfo = [];
+    for (const sel of straightRows) {
       const row = document.querySelector(sel);
-      if (!row) return null;
+      if (!row) { missingRows.push(sel); continue; }
       const cs = getComputedStyle(row);
-      return { sel, style: cs.borderBottomStyle, width: cs.borderBottomWidth, beforeContent: getComputedStyle(row, '::before').content };
-    }).filter(Boolean);
-    return { foundFramed, missingExpected, unframedFound, rowInfo };
+      rowInfo.push({ sel, style: cs.borderBottomStyle, width: cs.borderBottomWidth, beforeContent: getComputedStyle(row, '::before').content });
+    }
+    return { foundFramed, missingExpected, missingUnframed, missingRows, unframedFound, rowInfo };
   }, { framedSelectors: FRAMED_BORDER_SELECTORS, expectedFramed, unframed, straightRows });
 
   assert.deepEqual(res.missingExpected, [], `${label}: expected framed bands rendered (${res.missingExpected.join(', ')})`);
+  assert.deepEqual(res.missingUnframed, [], `${label}: unframed selectors all rendered (${res.missingUnframed.join(', ')})`);
+  assert.deepEqual(res.missingRows, [], `${label}: interior divider selectors all rendered (${res.missingRows.join(', ')})`);
   assert.ok(res.foundFramed.length >= expectedFramed.length, `${label}: framed bands found (${res.foundFramed.length})`);
   for (const b of res.foundFramed) {
     const name = `${label}: ${b.cls || b.sel}`;
@@ -1090,7 +1096,7 @@ async function main() {
         topStyle: cs.borderTopStyle, botStyle: cs.borderBottomStyle,
         topWidth: cs.borderTopWidth, botWidth: cs.borderBottomWidth,
         leftWidth: cs.borderLeftWidth, rightWidth: cs.borderRightWidth,
-        radius: parseFloat(cs.borderTopLeftRadius) || 0,
+        radius: Math.min(...[cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius].map(v => parseFloat(v) || 0)),
         bg: cs.backgroundColor,
         beforeContent: getComputedStyle(el, '::before').content,
         afterContent: getComputedStyle(el, '::after').content,
@@ -1107,7 +1113,6 @@ async function main() {
       wrap: inspect(wrap),
       section: inspect(section),
       ovLast: inspect(ovLast),
-      ovLastChildFramed: ovLast.firstElementChild ? inspect(ovLast.firstElementChild) : null,
       innerCardTopBorder: innerCard ? getComputedStyle(innerCard).borderTopWidth : 'none',
       innerCardBg: innerCard ? getComputedStyle(innerCard).backgroundColor : 'rgba(0, 0, 0, 0)',
       innerRowBorderBottom: innerRow ? getComputedStyle(innerRow).borderBottomWidth : 'none',
@@ -1139,22 +1144,34 @@ async function main() {
     assert.equal(borderMetrics.innerRowBorderBottom, '1px', 'interior row dividers stay straight 1px hairlines');
     assert.equal(borderMetrics.innerRowPseudo, 'none', 'interior rows never get curve pseudos');
   }
-  // Artwork protocol ?w= serves a pre-filtered Lanczos variant (never upscaled) without touching master bytes.
+  // Artwork protocol ?w= serves a pre-filtered Lanczos variant (resized, never upscaled) for PNG masters.
   const variantCheck = await page.evaluate(async id => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 480;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#223344';
+    ctx.fillRect(0, 0, 320, 480);
+    ctx.fillStyle = '#ffcc66';
+    ctx.fillRect(40, 60, 240, 360);
+    await window.electron.msp.library.artworkFromUrl(id, 'cover', canvas.toDataURL('image/png'));
     const loadImg = src => new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
       img.onerror = () => reject(new Error('image failed: ' + src));
       img.src = src;
     });
-    const master = await loadImg(`msp-artwork://art/${id}/cover`);
-    const variant = await loadImg(`msp-artwork://art/${id}/cover?v=check&w=160`);
-    const masterAgain = await loadImg(`msp-artwork://art/${id}/cover`);
-    return { master, variant, masterAgain };
+    const tag = Date.now();
+    const master = await loadImg(`msp-artwork://art/${id}/cover?v=${tag}`);
+    const resized160 = await loadImg(`msp-artwork://art/${id}/cover?v=${tag}&w=160`);
+    const noUpscale500 = await loadImg(`msp-artwork://art/${id}/cover?v=${tag}&w=500`);
+    const cached160Again = await loadImg(`msp-artwork://art/${id}/cover?v=${tag}&w=160`);
+    return { master, resized160, noUpscale500, cached160Again };
   }, hk.id);
-  assert.ok(variantCheck.variant.w > 0 && variantCheck.variant.h > 0, 'w=160 cover variant loads as a valid image');
-  assert.equal(variantCheck.variant.w, Math.min(160, variantCheck.master.w), 'w=160 variant is 160px wide (or master width when smaller — never upscaled)');
-  assert.equal(variantCheck.masterAgain.w, variantCheck.master.w, 'master artwork without w= stays unchanged');
+  assert.deepEqual(variantCheck.master, { w: 320, h: 480 }, 'seeded 320x480 master saved and served at master width');
+  assert.deepEqual(variantCheck.resized160, { w: 160, h: 240 }, 'w=160 resizes 320x480 master down to 160x240 Lanczos variant');
+  assert.deepEqual(variantCheck.cached160Again, { w: 160, h: 240 }, 'second w=160 request serves cached variant');
+  assert.deepEqual(variantCheck.noUpscale500, { w: 320, h: 480 }, 'w=500 larger than master serves master at 320px (never upscaled)');
 
   // Overview 7-day sparkline columns: focusable buttons, no dark column pillar on hover, date-title + play-sub tooltip, bar brightens only on played bars
   const sparkCols = page.locator('[data-testid="pnd-spark"] .gd-spark-col');

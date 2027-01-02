@@ -406,10 +406,19 @@ function GameGrid({ games, selection, onTileClick, onMenu, zoom, updates, dragFo
   const listIds = useMemo(() => games.map(game => game.id), [games]);
   const win = useTileWindow(gridRef, games.length, zoom, inline ? INLINE_TILE_CAPTION_HEIGHT : TILE_CAPTION_HEIGHT);
   // Pre-filtered cover width sized to the tile track + DPR (~1.4x browser downscale instead of 2–5x software bilinear).
-  const variantWidth = useMemo(
-    () => coverVariantWidth(zoom, typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1),
-    [zoom]
-  );
+  // Track DPR changes (moving window between 1x and 2x monitors or changing OS scaling) so variants stay sharp.
+  const [dpr, setDpr] = useState(() => (typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1));
+  useEffect(() => {
+    const updateDpr = () => setDpr(window.devicePixelRatio || 1);
+    const mql = window.matchMedia?.(`(resolution: ${dpr}dppx)`);
+    window.addEventListener("resize", updateDpr);
+    mql?.addEventListener?.("change", updateDpr);
+    return () => {
+      window.removeEventListener("resize", updateDpr);
+      mql?.removeEventListener?.("change", updateDpr);
+    };
+  }, [dpr]);
+  const variantWidth = useMemo(() => coverVariantWidth(zoom, dpr), [zoom, dpr]);
   // Stable tile dispatchers: read the latest props through a ref so the memoised tiles never re-render
   // just because the parent created fresh closures.
   const live = useRef({});

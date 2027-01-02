@@ -320,6 +320,13 @@ test("rule helpers: defaults, labels, completeness, pick options", () => {
   );
   assert.equal(artworkUrl({ id: "abc", updatedAt: "t 1" }, "cover"), "msp-artwork://art/abc/cover?v=t%201");
   assert.equal(artworkUrl({ id: "abc", updatedAt: "t 1" }, "cover", 640), "msp-artwork://art/abc/cover?v=t%201&w=640");
+  assert.equal(artworkUrl({ id: "abc", updatedAt: "t 1" }, "cover", 0.4), "msp-artwork://art/abc/cover?v=t%201");
+  assert.equal(artworkUrl({ id: "abc", updatedAt: "t 1" }, "cover", 32), "msp-artwork://art/abc/cover?v=t%201");
+  assert.equal(artworkUrl({ id: "abc", updatedAt: "t 1" }, "cover", 63.6), "msp-artwork://art/abc/cover?v=t%201&w=64");
+  assert.equal(artworkUrl({ id: "abc", updatedAt: "t 1" }, "cover", 3840), "msp-artwork://art/abc/cover?v=t%201&w=3840");
+  assert.equal(artworkUrl({ id: "abc", updatedAt: "t 1" }, "cover", 3840.4), "msp-artwork://art/abc/cover?v=t%201&w=3840");
+  assert.equal(artworkUrl({ id: "abc", updatedAt: "t 1" }, "cover", 3841), "msp-artwork://art/abc/cover?v=t%201");
+  assert.equal(artworkUrl({ id: "abc", updatedAt: "t 1" }, "cover", 5000), "msp-artwork://art/abc/cover?v=t%201");
   assert.equal(artworkUrl({ id: "abc" }, "cover", "bad"), "msp-artwork://art/abc/cover?v=");
   assert.deepEqual([...hub.games].sort(byPlaytime).map(g => g.name).slice(0, 3), ["Alpha", "Bravo", "Delta"]);
 });
