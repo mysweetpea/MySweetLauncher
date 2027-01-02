@@ -170,15 +170,20 @@ async function main() {
       window.electron.msp.achievements.testToast(),
     ]));
     let twoStack = 0;
+    let stackedH = 0;
     for (let i = 0; i < 60; i += 1) {
-      state = await overlayState(app);
-      twoStack = await app.evaluate(async ({ BrowserWindow }) => {
+      const snap = await app.evaluate(async ({ BrowserWindow }) => {
         const win = BrowserWindow.getAllWindows().find(item => item.mspOverlay && !item.isDestroyed());
-        return win ? win.webContents.executeJavaScript("Math.ceil(document.getElementById('stack').getBoundingClientRect().height)") : 0;
+        if (!win || win.isDestroyed() || !win.isVisible()) return { visible: false, h: 0, winH: 0 };
+        const h = await win.webContents.executeJavaScript("Math.ceil(document.getElementById('stack').getBoundingClientRect().height)");
+        return { visible: true, h, winH: win.getBounds().height };
       });
-      if (state.some(win => win.visible && twoStack > singleStack + 40)) break;
+      twoStack = snap.h || 0;
+      stackedH = snap.winH || 0;
+      if (snap.visible && twoStack > singleStack + 40 && Math.abs(stackedH - twoStack) <= 2) break;
       await sleep(100);
     }
+    state = await overlayState(app);
     const stackedWin = state.find(win => win.visible);
     assert.ok(stackedWin && twoStack > singleStack + 40, `stacked toasts grow the surface (${singleStack} → ${twoStack})`);
     assert.ok(
