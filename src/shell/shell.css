@@ -20254,6 +20254,7 @@ html[data-reduce-motion="true"] .pnd.gd .fg-ov .fg-related-grid .gd-related-card
   color: var(--fg-text-muted);
 }
 .pnd.gd .fg-ov .fg-related-grid .gd-related-card .gd-related-ph {
+  aspect-ratio: auto;
   width: 160px;
   height: 240px;
   border-radius: 12px;
