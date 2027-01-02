@@ -2471,7 +2471,6 @@ async function main() {
   assert.equal(await expand.getAttribute("aria-expanded"), "false");
   assert.match(await expand.textContent(), /Read more/);
 
-  // activity tab: stat sub-lines, recorded/imported split, period chart and day-grouped sessions
   await assertFlickTab(page,
     'Reviews',
     [
@@ -2481,6 +2480,8 @@ async function main() {
     ],
     ['.fg-reviews .review-list .review-item']
   );
+
+  // activity tab: stat sub-lines, recorded/imported split, period chart and day-grouped sessions
 
   await page.locator('[data-testid="pnd-tab-activity"]').click();
   await page.waitForSelector('[data-testid="pnd-activity"]', { timeout: 8000 });
@@ -2561,7 +2562,6 @@ async function main() {
     "sessions group under their local day"
   );
 
-  // soundtrack tab: mockup Steam tracklist mode + stream player mode (offline caches above)
   await assertFlickTab(page,
     'Activity',
     [
@@ -2572,6 +2572,8 @@ async function main() {
     ],
     ['.fg-activity .sess-row']
   );
+
+  // soundtrack tab: mockup Steam tracklist mode + stream player mode (offline caches above)
 
   await page.locator('[data-testid="pnd-tab-soundtrack"]').click();
   await page.waitForSelector('[data-testid="gd-track-list"]', { timeout: 10000 });
