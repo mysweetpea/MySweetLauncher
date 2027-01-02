@@ -255,8 +255,22 @@ export function bucketSessionSlices(bucket, granularity = "day", sessions = []) 
   const known = matched.slice(0, count);
   const missing = Math.max(0, count - known.length);
   const knownSum = known.reduce((sum, item) => sum + item.sec, 0);
-  const rest = Math.max(1, ((Number(bucket.seconds) || 0) - knownSum) / (missing || 1));
-  return [...known.map(item => item.sec), ...Array.from({ length: missing }, () => rest)];
+  const remaining = Math.max(0, (Number(bucket.seconds) || 0) - knownSum);
+  const rest = missing > 0 ? remaining / missing : 0;
+  // Missing sessions come from outside the recent-sessions window (older than `known`), so prepend them
+  // to keep chronological (earliest first) order while slices still sum exactly to bucket.seconds.
+  return [...Array.from({ length: missing }, () => rest), ...known.map(item => item.sec)];
+}
+
+/** Cap a long slice list into at most `maxSegments` contiguous groups (sums) so narrow bars never cram. */
+export function visualSessionSegments(slices, maxSegments = 8) {
+  const list = Array.isArray(slices) ? slices : [];
+  if (list.length <= maxSegments || maxSegments < 1) return list;
+  const out = Array.from({ length: maxSegments }, () => 0);
+  list.forEach((sec, i) => {
+    out[Math.floor((i * maxSegments) / list.length)] += sec;
+  });
+  return out;
 }
 
 /**

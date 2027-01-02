@@ -24,7 +24,7 @@ import {
 import Select from "./Select.jsx";
 import PlaytimeDialog from "./PlaytimeDialog.jsx";
 import { getSoundtrack, getTrainers, peekCache, subscribeCache, trainerCacheKey } from "./discoverApi.mjs";
-import { activityChartData, activityFacts, bucketSessionSlices, defaultActivityPeriod, reviewAuthor } from "./gameDetail.mjs";
+import { activityChartData, activityFacts, bucketSessionSlices, defaultActivityPeriod, reviewAuthor, visualSessionSegments } from "./gameDetail.mjs";
 import { groupSessionsByDay, playTip } from "./playtimeStats.mjs";
 import { formatPlaytime } from "./playtimeFormat.mjs";
 import { scoreTone, playtimeTone, sessionDurationTone, presenceTone } from "./statColors.mjs";
@@ -482,9 +482,9 @@ export function FieldGlassActivity({ game, onReload, onPlay }) {
           }}
         >
           {buckets.map(b => {
-            const slices = bucketSessionSlices(b, chartData.granularity, sessions);
+            const slices = visualSessionSegments(bucketSessionSlices(b, chartData.granularity, sessions), 8);
             const tip = playTip(b.seconds, b.sessions);
-            const tipSub = slices.length > 1 ? `${tip} (${slices.map(sec => formatPlaytime(sec)).join(" + ")})` : tip;
+            const tipSub = b.seconds > 0 && slices.length > 1 ? `${tip} (${slices.map(sec => formatPlaytime(sec)).join(" + ")})` : tip;
             const segments = slices.map((sec, idx) => ({ sec, idx })).reverse();
             return (
               <button
@@ -499,7 +499,7 @@ export function FieldGlassActivity({ game, onReload, onPlay }) {
                 {b.seconds > 0 && slices.length > 1 ? (
                   <span
                     className="chart-bar gd-chart-bar gd-seg-stack"
-                    style={{ height: `${Math.max(8, (b.seconds / maxBucket) * 100)}%`, transform: "none" }}
+                    style={{ height: `${Math.max(12, (b.seconds / maxBucket) * 100)}%`, transform: "none" }}
                   >
                     {segments.map(({ sec, idx }) => (
                       <span key={idx} className={`seg-tone-${idx % 4}`} style={{ flexGrow: Math.max(1, sec) }} />
@@ -598,7 +598,6 @@ export function FieldGlassSoundtrack({ name }) {
   const audioRef = useRef(null);
   const loadedUrlRef = useRef("");
   const tracksRef = useRef([]);
-  const playRef = useRef(null);
 
   const load = useCallback(async () => {
     const cached = soundtrackCombinedCache.get(name);
@@ -652,6 +651,35 @@ export function FieldGlassSoundtrack({ name }) {
     load();
   }, [load, attempt]);
 
+  const tracks = useMemo(() => (album && Array.isArray(album.tracks) ? album.tracks : []), [album]);
+  useEffect(() => {
+    tracksRef.current = tracks;
+  }, [tracks]);
+
+  const play = useCallback(url => {
+    const el = audioRef.current;
+    if (!el || !url) return;
+    setPlayErr("");
+    loadedUrlRef.current = url;
+    setScrubbing(false);
+    setCurTime(0);
+    setDurTime(0);
+    el.src = url;
+    el.load();
+    setPlaying(url);
+    setPlayerOpen(true);
+    const p = el.play();
+    if (p && typeof p.catch === "function") {
+      p.catch(err => {
+        if (err && err.name === "AbortError") return;
+        if (loadedUrlRef.current === url) {
+          setAudioPlaying(false);
+          setPlayErr("This track could not be streamed right now.");
+        }
+      });
+    }
+  }, []);
+
   useEffect(() => {
     const el = audioRef.current;
     if (!el) return undefined;
@@ -679,10 +707,10 @@ export function FieldGlassSoundtrack({ name }) {
       stopLoop();
       setAudioPlaying(false);
       const list = tracksRef.current || [];
-      if (list.length > 1 && playRef.current) {
-        const idx = Math.max(0, list.findIndex(t => t.url === loadedUrlRef.current));
+      if (list.length > 1) {
+        const idx = list.findIndex(t => t.url === loadedUrlRef.current);
         const next = list[(idx + 1) % list.length];
-        if (next) playRef.current(next.url);
+        if (next) play(next.url);
       } else {
         setCurTime(0);
       }
@@ -710,36 +738,10 @@ export function FieldGlassSoundtrack({ name }) {
       el.removeEventListener("ended", onEnded);
       el.removeEventListener("error", onError);
     };
-  }, []);
+  }, [play]);
 
-  const tracks = album && Array.isArray(album.tracks) ? album.tracks : [];
-  tracksRef.current = tracks;
   const currentIdx = Math.max(0, tracks.findIndex(t => t.url === playing));
   const currentTrack = tracks[currentIdx] || null;
-
-  const play = useCallback(url => {
-    const el = audioRef.current;
-    if (!el || !url) return;
-    setPlayErr("");
-    loadedUrlRef.current = url;
-    setCurTime(0);
-    setDurTime(0);
-    el.src = url;
-    el.load();
-    setPlaying(url);
-    setPlayerOpen(true);
-    const p = el.play();
-    if (p && typeof p.catch === "function") {
-      p.catch(err => {
-        if (err && err.name === "AbortError") return;
-        if (loadedUrlRef.current === url) {
-          setAudioPlaying(false);
-          setPlayErr("This track could not be streamed right now.");
-        }
-      });
-    }
-  }, []);
-  playRef.current = play;
 
   const seekTo = useCallback(sec => {
     const el = audioRef.current;
@@ -1021,7 +1023,6 @@ export function FieldGlassSoundtrack({ name }) {
                 }}
                 onChange={e => {
                   const next = Number(e.target.value);
-                  setScrubbing(true);
                   setScrubValue(next);
                   seekTo(next);
                 }}

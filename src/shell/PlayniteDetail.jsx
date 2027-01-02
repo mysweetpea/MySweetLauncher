@@ -57,6 +57,7 @@ import { GoldBergCard } from "./Goldberg.jsx";
 import {
   activityChartData,
   bucketSessionSlices,
+  visualSessionSegments,
   compareBuilds,
   decodeEntities,
   descriptionIsHtml,
@@ -423,10 +424,10 @@ function ActivitySpark({ activity, sessions = [] }) {
         aria-label={`Play activity, ${range}: ${formatPlaytime(total)} played`}
       >
         {rows.map(row => {
-          const slices = bucketSessionSlices(row, chartData.granularity, sessions);
+          const slices = visualSessionSegments(bucketSessionSlices(row, chartData.granularity, sessions), 6);
           const playText = playTip(row.seconds, row.sessions);
-          const tipSub = slices.length > 1 ? `${playText} (${slices.map(sec => formatPlaytime(sec)).join(" + ")})` : playText;
-          const height = `${Math.max(14, Math.round((row.seconds / max) * 100))}%`;
+          const tipSub = row.seconds > 0 && slices.length > 1 ? `${playText} (${slices.map(sec => formatPlaytime(sec)).join(" + ")})` : playText;
+          const height = `${Math.max(slices.length > 1 ? 22 : 14, Math.round((row.seconds / max) * 100))}%`;
           const segments = slices.map((sec, idx) => ({ sec, idx })).reverse();
           return (
             <button

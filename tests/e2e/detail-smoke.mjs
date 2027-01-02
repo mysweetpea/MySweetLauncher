@@ -1250,13 +1250,19 @@ async function main() {
   await page.waitForTimeout(300);
   await todayCol.hover();
   await page.waitForSelector('[data-testid="chart-tip"]', { timeout: 4000 });
-  const waitHoverBg = loc => loc.evaluate(el => new Promise(resolve => {
+  const waitHoverBg = loc => loc.evaluate(el => new Promise((resolve, reject) => {
     const probe = document.createElement('div');
     probe.style.cssText = 'position:absolute;width:0;height:0;pointer-events:none;background:var(--fg-ctrl-hover)';
     el.appendChild(probe);
     const target = getComputedStyle(probe).backgroundColor;
     probe.remove();
-    const tick = () => (getComputedStyle(el).backgroundColor === target ? resolve() : setTimeout(tick, 25));
+    const deadline = Date.now() + 4000;
+    const tick = () => {
+      const current = getComputedStyle(el).backgroundColor;
+      if (current === target) return resolve();
+      if (Date.now() >= deadline) return reject(new Error(`hover background never reached ${target} (stuck at ${current})`));
+      return setTimeout(tick, 25);
+    };
     tick();
   }));
   await waitHoverBg(todayCol);
@@ -2898,14 +2904,16 @@ async function main() {
   assert.ok(barMetrics.backPresent && barMetrics.fwdPresent, "±15s forward/backward skip controls render");
 
   // Scrub to 2s via slider → forward 15s → back 15s, verifying currentTime moves both ways
-  const scrubTo2 = await page.evaluate(() => {
+  const rangeAfterScrub = await page.evaluate(() => {
     const input = document.querySelector('[data-testid="gd-seek-range"]');
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    input.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     setter.call(input, "2");
     input.dispatchEvent(new Event("input", { bubbles: true }));
-    return true;
+    input.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    return Number(input.value);
   });
-  assert.ok(scrubTo2);
+  assert.ok(Math.abs(rangeAfterScrub - 2) < 0.1, `range thumb value tracked scrub without getting stuck (${rangeAfterScrub})`);
   await page.waitForTimeout(200);
   let curAfter = await page.evaluate(() => document.querySelector('[data-testid="gd-audio"]').currentTime);
   assert.ok(Math.abs(curAfter - 2) < 0.1, `slider scrub set position at 2s (${curAfter})`);
@@ -3211,6 +3219,9 @@ async function main() {
   await page.waitForTimeout(300);
 
   // Sticky Back to Library stays pinned inside the viewport at deep scroll and never overlaps the tabs capsule.
+  // Pin an explicit 1280px window width first to verify side-by-side top placement deterministically.
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 860, deviceScaleFactor: 1, mobile: false });
+  await page.waitForTimeout(200);
   await page.evaluate(() => {
     const scroller = document.querySelector('.pnd.gd');
     const spacer = document.createElement('div');
@@ -3245,18 +3256,23 @@ async function main() {
   // Intermediate width (~980px) used to place the centered capsule near the Back pill: must stack without overlap.
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 980, height: 860, deviceScaleFactor: 1, mobile: false });
   await page.waitForTimeout(250);
+  await page.evaluate(() => { document.querySelector('.pnd.gd').scrollTop = 900; });
+  await page.waitForTimeout(150);
   const midWidth = await page.evaluate(() => {
     const btn = document.querySelector('[data-testid="pnd-back"]');
     const tabs = document.querySelector('.pnd.gd .gd-tabs');
+    const sc = document.querySelector('.pnd.gd');
     const b = btn.getBoundingClientRect();
     const t = tabs.getBoundingClientRect();
     return {
       overlap: !(b.right <= t.left || b.left >= t.right || b.bottom <= t.top || b.top >= t.bottom),
-      inPane: b.top >= document.querySelector('.pnd.gd').getBoundingClientRect().top - 1,
+      inPane: b.top >= sc.getBoundingClientRect().top - 1,
+      offset: b.top - sc.getBoundingClientRect().top,
     };
   });
   assert.equal(midWidth.overlap, false, "sticky Back never overlaps the tabs capsule at 980px width");
   assert.equal(midWidth.inPane, true, "sticky Back stays inside detail pane at 980px width");
+  assert.ok(Math.abs(midWidth.offset - 64) < 8, `sticky Back stacks below the capsule at narrow width (offset ${midWidth.offset}px)`);
   await cdp.send("Emulation.clearDeviceMetricsOverride");
   await page.waitForTimeout(250);
   await page.evaluate(() => document.getElementById('pnd-sticky-spacer')?.remove());

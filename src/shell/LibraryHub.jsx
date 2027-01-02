@@ -198,7 +198,7 @@ const HubTile = memo(
         aria-pressed={selected}
         onPointerDown={event => {
           if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-          const appId = resolveAppId(game);
+          const appId = game.steamAppId || resolveAppId(game);
           if (appId) prefetchGameDetail(appId);
         }}
         onClick={event => handlers.click(event, game)}
@@ -772,8 +772,8 @@ export default function LibraryHub({
   // settles over a few frames, so a single assignment can clamp to 0 → retry until it sticks.
   useEffect(() => {
     if (suspended) {
+      if (!wasSuspendedRef.current) lastSuspendedViewKeyRef.current = viewKey;
       wasSuspendedRef.current = true;
-      lastSuspendedViewKeyRef.current = viewKey;
       return undefined;
     }
     const scroller = scrollRef.current;

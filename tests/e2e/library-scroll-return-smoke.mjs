@@ -84,7 +84,8 @@ function waitForTop(page, scrollerSelector, expected) {
     ({ scrollerSelector, expected }) =>
       Math.abs((document.querySelector(scrollerSelector)?.scrollTop || 0) - expected) <= 8,
     { scrollerSelector, expected },
-    { timeout: 5000 }
+    // interval polling instead of default rAF: on a real X display an occluded window pauses rAF
+    { timeout: 5000, polling: 50 }
   );
 }
 

@@ -426,32 +426,40 @@ export function DiscoverDetailPage() {
   const { has, add, remove } = useWishlist();
   const [state, setState] = useState({ loading: true });
   const [showFull, setShowFull] = useState(false);
+  const loadSeqRef = useRef(0);
 
   // Discover prices/statuses are live data: fetch fresh when online and fall back to cache only on failure
   // (cachedFetch's fallback sets cached: true + error, which drives the Offline banner).
   const load = useCallback(async () => {
-    setState(prev => (prev && prev.data ? prev : { loading: true }));
+    const seq = ++loadSeqRef.current;
+    setState(prev => (prev && prev.appid === appid && prev.data ? prev : { loading: true, appid }));
     try {
       const result = await getGame(appid, { fresh: true });
-      setState({ loading: false, ...result });
+      if (loadSeqRef.current !== seq) return;
+      setState({ loading: false, appid, ...result });
     } catch (e) {
-      setState(prev => (prev && prev.data ? prev : { loading: false, error: e.message || String(e) }));
+      if (loadSeqRef.current !== seq) return;
+      setState(prev => (prev && prev.appid === appid && prev.data ? prev : { loading: false, appid, error: e.message || String(e) }));
     }
   }, [appid]);
 
   useEffect(() => {
     let cancelled = false;
     const unsub = subscribeCache(`game:${appid}`, data => {
-      if (!cancelled) setState(prev => ({ ...prev, loading: false, data, cached: false, error: "" }));
+      if (!cancelled) setState(prev => (prev && prev.appid === appid && prev.data ? { loading: false, appid, data, cached: false, error: "" } : prev));
     });
     load();
     return () => {
       cancelled = true;
+      loadSeqRef.current += 1;
       unsub();
     };
   }, [load, appid]);
 
-  if (state.loading) {
+  // Never render a previous route app's data while this appid loads or errors.
+  const viewState = state.appid === appid ? state : { loading: true, appid };
+
+  if (viewState.loading) {
     return (
       <article className="page page-wide dd-page" data-testid="dd-page">
         <div className="dd-top">
@@ -471,7 +479,7 @@ export function DiscoverDetailPage() {
     );
   }
 
-  if (!state.data) {
+  if (!viewState.data) {
     return (
       <article className="page page-wide dd-page" data-testid="dd-page">
         <div className="dd-top">
@@ -485,7 +493,7 @@ export function DiscoverDetailPage() {
             <CloudOff size={21} aria-hidden="true" />
           </span>
           <h2 className="card-title">Could not load this game</h2>
-          <p className="muted-text">{state.error}. Nothing is cached for it yet.</p>
+          <p className="muted-text">{viewState.error}. Nothing is cached for it yet.</p>
           <button type="button" className="btn" data-testid="dd-retry" onClick={() => load()}>
             Retry
           </button>
@@ -494,7 +502,7 @@ export function DiscoverDetailPage() {
     );
   }
 
-  const g = state.data;
+  const g = viewState.data;
   const prices = g.prices || {};
   const proton = g.proton;
   const hltb = g.hltb;
@@ -527,11 +535,11 @@ export function DiscoverDetailPage() {
         </button>
       </div>
 
-      {state.cached && (
+      {viewState.cached && (
         <div className="dd-cached" data-testid="dd-cached">
           <CloudOff size={15} aria-hidden="true" />
           <span>
-            Offline. Showing cached data from {formatTimestamp(state.at)} ({state.error}).
+            Offline. Showing cached data from {formatTimestamp(viewState.at)} ({viewState.error}).
           </span>
         </div>
       )}

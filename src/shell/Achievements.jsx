@@ -1169,6 +1169,7 @@ function emulatorCardFor(sectionEl) {
 const gameDetailCache = new Map(); // gameId -> detail (bounded to 40 recent games) so reopening paints instantly
 
 function achCachePut(gameId, detail) {
+  gameDetailCache.delete(gameId); // refresh recency on update
   gameDetailCache.set(gameId, detail);
   while (gameDetailCache.size > 40) gameDetailCache.delete(gameDetailCache.keys().next().value);
 }
@@ -1230,8 +1231,8 @@ export function GameAchievements({ gameId, onChange, onLinked, variant = "defaul
     const forGame = gameId;
     try {
       const detail = await api().game(forGame);
-      achCachePut(forGame, detail);
       if (gameIdRef.current !== forGame || seq !== requestSeqRef.current) return;
+      achCachePut(forGame, detail);
       const unlocked = detail.counts ? Number(detail.counts.unlocked) || 0 : 0;
       const externalUnlock = unlockedCountRef.current !== null && unlockedCountRef.current !== unlocked;
       unlockedCountRef.current = unlocked;
@@ -1471,10 +1472,13 @@ export function GameAchievements({ gameId, onChange, onLinked, variant = "defaul
 
   const applyDetail = useCallback(
     detail => {
+      achCachePut(gameId, detail);
+      lastJsonRef.current = JSON.stringify(detail);
+      unlockedCountRef.current = detail.counts ? Number(detail.counts.unlocked) || 0 : 0;
       setState({ loading: false, ...detail });
       if (onChange) onChange();
     },
-    [onChange]
+    [gameId, onChange]
   );
 
   const run = useCallback(

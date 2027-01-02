@@ -18,6 +18,7 @@ import {
   reviewAuthor,
   screenshotItems,
   steamThumb,
+  visualSessionSegments,
 } from "../src/shell/gameDetail.mjs";
 
 test("resolveAppId: steam import beats links, links beat the achievements link", () => {
@@ -353,8 +354,20 @@ test("bucketSessionSlices: exact session count, chronological real durations, an
   // More sessions on the day than the loaded session list holds → exact count, known real durations kept
   const partial = bucketSessionSlices({ key: localDay, seconds: 1200, sessions: 4 }, "day", [mk(9, 100), mk(10, 200)]);
   assert.equal(partial.length, 4);
-  assert.equal(partial[0], 100);
-  assert.equal(partial[1], 200);
+  assert.deepEqual(partial.slice(-2), [100, 200], "known real durations stay last (chronological order)");
+  assert.ok(Math.abs(partial.reduce((a, b) => a + b, 0) - 1200) < 1e-6, "slices sum exactly to bucket total");
+
+  // Zero-second sessions never fabricate durations and slices never exceed total
+  assert.deepEqual(bucketSessionSlices({ key: localDay, seconds: 0, sessions: 2 }, "day", []), [0, 0]);
+  const withZero = bucketSessionSlices({ key: localDay, seconds: 600, sessions: 3 }, "day", [mk(9, 600)]);
+  assert.ok(Math.abs(withZero.reduce((a, b) => a + b, 0) - 600) < 1e-6);
+
+  // Long stacks cap to at most maxSegments contiguous groups while preserving total time
+  const many = Array.from({ length: 25 }, (_, i) => (i + 1) * 10);
+  const capped = visualSessionSegments(many, 8);
+  assert.equal(capped.length, 8);
+  assert.ok(Math.abs(capped.reduce((a, b) => a + b, 0) - many.reduce((a, b) => a + b, 0)) < 1e-6);
+  assert.deepEqual(visualSessionSegments([10, 20], 8), [10, 20]);
 
   // Missing from sessions list entirely (older than recent-10) → even split by exact session count
   const fallback = bucketSessionSlices({ key: "2000-01-05", seconds: 600, sessions: 3 }, "day", []);
