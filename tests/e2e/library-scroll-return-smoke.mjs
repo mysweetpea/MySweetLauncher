@@ -188,14 +188,7 @@ async function main() {
     });
     assert.ok(storeScrolled > 200, `store view itself is scrollable (storeScrolled=${storeScrolled})`);
     await page.waitForTimeout(200);
-    await page.evaluate(() => {
-      const box = document.querySelector(".hub-scroll").getBoundingClientRect();
-      const tile = [...document.querySelectorAll(".hub-scroll .pnl-tile[data-game-id]")].find(el => {
-        const r = el.getBoundingClientRect();
-        return r.top >= box.top + 10 && r.bottom <= box.bottom - 10;
-      });
-      tile.click();
-    });
+    assert.ok(await clickVisible(page, ".hub-scroll", ".pnl-tile[data-game-id]"), "clicked a visible tile inside the Store view");
     await page.waitForSelector('[data-testid="pnd-pane"]', { timeout: 10000 });
     await page.locator('[data-testid="pnd-back"]').click();
     await page.waitForSelector('[data-testid="hub-collection"]', { timeout: 8000 });
@@ -205,7 +198,7 @@ async function main() {
     await page.locator('[data-testid="hub-back"]').click();
     await page.waitForSelector('[data-testid="hub"]', { timeout: 8000 });
     await waitForTop(page, ".hub-scroll", homeBeforeStore);
-    assert.equal(await page.locator('[data-testid="pnl-back"]').count(), 0, "returned to main Library hub home");
+    await page.waitForSelector('[data-testid="pnl-search"]', { state: "visible", timeout: 5000 });
 
     // Hub home → genre Collection full view → Back to Library also restores where home was
     await page.evaluate(prevTop => {
