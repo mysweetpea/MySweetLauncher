@@ -951,6 +951,29 @@ async function main() {
     assert.ok(ovLayout.logoMetric.px >= 47.5, `text game title enlarged (${ovLayout.logoMetric.px}px)`);
   }
 
+  // Overview 7-day sparkline bars show shared tooltip on hover (today = 3m seeded session, 6 days ago = No play) and clear on leave
+  const sparkCols = page.locator('[data-testid="pnd-spark"] .gd-spark-col');
+  assert.equal(await sparkCols.count(), 7, "Overview 7-day spark renders 7 hoverable day columns");
+  const todayCol = sparkCols.nth(6);
+  await todayCol.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  await todayCol.hover();
+  await page.waitForSelector('[data-testid="chart-tip"]', { timeout: 4000 });
+  const sparkTipText = await page.locator('[data-testid="chart-tip"]').innerText();
+  assert.match(sparkTipText, /, [A-Z][a-z]{2} \d{1,2}, \d{4}/, `spark tooltip shows full date (${sparkTipText})`);
+  assert.match(sparkTipText, /3m/, `spark tooltip shows today's recorded playtime (${sparkTipText})`);
+  await sparkCols.nth(0).hover();
+  await page.waitForFunction(prev => {
+    const t = document.querySelector('[data-testid="chart-tip"]');
+    return Boolean(t && t.innerText !== prev && /No play/.test(t.innerText));
+  }, sparkTipText, { timeout: 4000 });
+  await page.mouse.move(4, 4);
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="chart-tip"]'),
+    null,
+    { timeout: 4000 }
+  );
+
   // the old always-open sidebar now lives in a Details slide-over opened from the hero
   await page.locator('[data-testid="pnd-details-open"]').click();
   await page.waitForSelector('[data-testid="gd-sheet"]', { timeout: 5000 });

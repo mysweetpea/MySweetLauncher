@@ -30,6 +30,7 @@ import {
 import { requirementVerdict } from "../lib/requirementVerdict.js";
 import { useLaunchState } from "./useLaunchState.js";
 import { formatPlaytime, playtimeLabel } from "./playtimeFormat.mjs";
+import { playTip, dateFromKey, dayFullLabel } from "./playtimeStats.mjs";
 import {
   QUARTER_LABELS,
   completionYearOptions,
@@ -391,18 +392,28 @@ function ActivitySpark({ activity, days = 7 }) {
       <span
         className="gd-spark"
         data-testid="pnd-spark"
-        role="img"
+        role="group"
         aria-label={`Play activity, ${range}: ${formatPlaytime(total)} played`}
-        title={`${range} · ${formatPlaytime(total)} played`}
       >
-        {rows.map(row => (
-          <i
-            key={row.date}
-            className={row.seconds > 0 ? "is-on" : ""}
-            title={`${row.date} · ${row.seconds > 0 ? formatPlaytime(row.seconds) : "No play"}`}
-            style={{ height: `${Math.max(14, Math.round((row.seconds / max) * 100))}%` }}
-          />
-        ))}
+        {rows.map(row => {
+          const dayText = dayFullLabel(dateFromKey(row.date));
+          const playText = playTip(row.seconds, 0);
+          return (
+            <span
+              key={row.date}
+              className="gd-spark-col"
+              data-tip={dayText}
+              data-tip-sub={playText}
+              aria-label={`${dayText}: ${playText}`}
+              tabIndex={0}
+            >
+              <i
+                className={row.seconds > 0 ? "is-on" : ""}
+                style={{ height: `${Math.max(14, Math.round((row.seconds / max) * 100))}%` }}
+              />
+            </span>
+          );
+        })}
       </span>
     </span>
   );

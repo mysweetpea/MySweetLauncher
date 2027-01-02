@@ -20316,3 +20316,40 @@ html[data-reduce-motion="true"] .pnd.gd .fg-ov .fg-related-grid .gd-related-card
   align-items: center;
   justify-content: center;
 }
+/* ---- Overview 7-day sparkline hover columns & shared ChartTip ---- */
+.pnd.gd .fg-ov .fg-snapshot .gd-spark { align-items: stretch; gap: 5px; height: 32px; }
+.pnd.gd .fg-ov .fg-snapshot .gd-spark-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  padding: 0 1px;
+  cursor: pointer;
+  border-radius: 4px;
+  outline: none;
+  transition: background-color 120ms ease;
+}
+.pnd.gd .fg-ov .fg-snapshot .gd-spark-col i {
+  flex: 0 0 auto;
+  display: block;
+  width: 100%;
+  min-height: 3px;
+  border-radius: 2px;
+}
+.pnd.gd .fg-ov .fg-snapshot .gd-spark-col:hover,
+.pnd.gd .fg-ov .fg-snapshot .gd-spark-col:focus-visible {
+  background: color-mix(in srgb, var(--fg-acc) 10%, transparent);
+}
+.pnd.gd .fg-ov .fg-snapshot .gd-spark-col:hover i,
+.pnd.gd .fg-ov .fg-snapshot .gd-spark-col:focus-visible i {
+  background: var(--fg-acc);
+}
+.pnd.gd .fg-ov .fg-snapshot .gd-spark-col:focus-visible {
+  box-shadow: 0 0 0 1px var(--fg-acc);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pnd.gd .fg-ov .fg-snapshot .gd-spark-col { transition: none; }
+}
+html[data-reduce-motion="true"] .pnd.gd .fg-ov .fg-snapshot .gd-spark-col { transition: none; }
