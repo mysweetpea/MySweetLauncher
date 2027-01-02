@@ -961,12 +961,20 @@ async function main() {
   await page.waitForSelector('[data-testid="chart-tip"]', { timeout: 4000 });
   const sparkTipText = await page.locator('[data-testid="chart-tip"]').innerText();
   assert.match(sparkTipText, /, [A-Z][a-z]{2} \d{1,2}, \d{4}/, `spark tooltip shows full date (${sparkTipText})`);
-  assert.match(sparkTipText, /3m/, `spark tooltip shows today's recorded playtime (${sparkTipText})`);
+  assert.match(sparkTipText, /3m · 1 session/, `spark tooltip shows today's playtime and session count (${sparkTipText})`);
   await sparkCols.nth(0).hover();
   await page.waitForFunction(prev => {
     const t = document.querySelector('[data-testid="chart-tip"]');
     return Boolean(t && t.innerText !== prev && /No play/.test(t.innerText));
   }, sparkTipText, { timeout: 4000 });
+  const emptyVsPlayedBarBg = await page.evaluate(() => {
+    const cols = Array.from(document.querySelectorAll('[data-testid="pnd-spark"] .gd-spark-col'));
+    return {
+      hoveredEmpty: getComputedStyle(cols[0].querySelector("i")).backgroundColor,
+      played: getComputedStyle(document.querySelector('[data-testid="pnd-spark"] .gd-spark-col i.is-on')).backgroundColor,
+    };
+  });
+  assert.notEqual(emptyVsPlayedBarBg.hoveredEmpty, emptyVsPlayedBarBg.played, "hovering a No play day never paints it accent like a played bar");
   await page.mouse.move(4, 4);
   await page.waitForFunction(
     () => !document.querySelector('[data-testid="chart-tip"]'),

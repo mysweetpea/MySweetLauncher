@@ -384,6 +384,10 @@ function ActivitySpark({ activity, days = 7 }) {
   const rows = activityWindow(activity, days);
   const total = rows.reduce((sum, row) => sum + row.seconds, 0);
   if (!rows.length) return null;
+  const sessionsByDay = new Map();
+  for (const item of Array.isArray(activity) ? activity : []) {
+    if (item && item.date) sessionsByDay.set(item.date, (sessionsByDay.get(item.date) || 0) + (Number(item.sessions) || 0));
+  }
   const max = Math.max(...rows.map(row => row.seconds), 1);
   const range = `${rows[0].date} to ${rows[rows.length - 1].date}`;
   return (
@@ -397,15 +401,17 @@ function ActivitySpark({ activity, days = 7 }) {
       >
         {rows.map(row => {
           const dayText = dayFullLabel(dateFromKey(row.date));
-          const playText = playTip(row.seconds, 0);
+          const playText = playTip(row.seconds, sessionsByDay.get(row.date) || 0);
           return (
             <span
               key={row.date}
               className="gd-spark-col"
+              role="img"
+              data-date={row.date}
+              data-seconds={row.seconds}
               data-tip={dayText}
               data-tip-sub={playText}
               aria-label={`${dayText}: ${playText}`}
-              tabIndex={0}
             >
               <i
                 className={row.seconds > 0 ? "is-on" : ""}
