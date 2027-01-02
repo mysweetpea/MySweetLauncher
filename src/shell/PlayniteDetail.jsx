@@ -145,6 +145,7 @@ function libraryLabel(source) {
   return STORE_LABELS[s] || map[s] || s;
 }
 
+const FOLDER_SCAN_LABEL = "Folder scan";
 const RUNNER_LABELS = { native: "Native", proton: "Proton", steam: "Steam", command: "Command", wine: "Wine", emulator: "Emulator" };
 
 /* ------------------------------------------------------------------ media */
@@ -1871,8 +1872,7 @@ export default function PlayniteDetail({
 
   const runnerRaw = game.launchConfig && game.launchConfig.runner ? String(game.launchConfig.runner) : "";
   const runnerLabel = runnerRaw ? RUNNER_LABELS[runnerRaw] || runnerRaw : "";
-  const FOLDER_SCAN_LABEL = "Folder scan";
-  let libraryName = game.source || FOLDER_SCAN_LABEL;
+  let libraryName = FOLDER_SCAN_LABEL;
   if (game.imported) {
     const importedLabel = libraryLabel(game.imported.source);
     if (importedLabel && importedLabel !== "Folder") libraryName = importedLabel;

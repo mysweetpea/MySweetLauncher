@@ -25,8 +25,7 @@ export function scoreTone(pct) {
 }
 
 export function playtimeTone(seconds) {
-  const v = toFiniteNumber(seconds);
-  return v !== null && v > 0 ? "info" : "muted";
+  return presenceTone(seconds);
 }
 
 export function presenceTone(value, tone = "info") {

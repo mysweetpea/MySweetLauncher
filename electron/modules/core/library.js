@@ -1465,6 +1465,14 @@ function relatedGames(db, id, limit = 8) {
   });
   if (mapped.length < limit) {
     const have = new Set(mapped.map(item => item.id));
+    const needed = limit - mapped.length;
+    const params = [id, id];
+    let excludeSql = "";
+    if (have.size > 0) {
+      excludeSql = ` AND g.id NOT IN (${Array.from(have).map(() => "?").join(",")})`;
+      for (const gid of have) params.push(gid);
+    }
+    params.push(needed);
     const genreRows = db
       .prepare(
         `SELECT g.id, g.name, s.name AS series_name,
@@ -1474,12 +1482,12 @@ function relatedGames(db, id, limit = 8) {
          JOIN game_genres gg ON gg.game_id = g.id
          JOIN game_genres mine ON mine.genre_id = gg.genre_id AND mine.game_id = ?
          LEFT JOIN series s ON s.id = g.series_id
-         WHERE g.id != ?
+         WHERE g.id != ?${excludeSql}
          GROUP BY g.id
          ORDER BY COUNT(DISTINCT gg.genre_id) DESC, g.name COLLATE NOCASE ASC
          LIMIT ?`
       )
-      .all(id, id, limit);
+      .all(...params);
     for (const row of genreRows) {
       if (mapped.length >= limit) break;
       if (have.has(row.id)) continue;

@@ -19481,14 +19481,14 @@ html[data-reduce-motion="true"] .fg-tabs *, html[data-reduce-motion="true"] .fg-
 .pnd.gd .fg-ov .sec-title { margin: 0; font-size: 24px; font-weight: 680; letter-spacing: -0.015em; text-align: center; color: var(--fg-text); text-shadow: var(--fg-text-halo); }
 .pnd.gd .fg-ov .sec-sub { color: var(--fg-text-muted); font-size: 13.5px; text-shadow: var(--fg-text-halo); }
 .pnd.gd .fg-ov .fg-news-all { color: var(--fg-acc); font-size: 13px; padding: 4px 8px; }
-.pnd.gd .fg-ov .news-list, .pnd.gd .fg-ov .gd-news { border-top-color: var(--fg-hairline-strong);
+.pnd.gd .fg-ov .news-list, .pnd.gd .fg-ov .gd-news { 
   display: flex;
   flex-direction: column;
   background: transparent;
   background-color: transparent;
   background-image: none;
   border: 0;
-  border-top: 1px solid var(--fg-hairline);
+  border-top: 1px solid var(--fg-hairline); border-top-color: var(--fg-hairline-strong);
   border-bottom: 1px solid var(--fg-hairline);
   border-radius: 0;
   box-shadow: none;
@@ -19513,7 +19513,7 @@ html[data-reduce-motion="true"] .fg-tabs *, html[data-reduce-motion="true"] .fg-
 .pnd.gd .fg-ov .fg-media-big .gd-media-shot { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
 .pnd.gd .fg-ov .fg-media-big .gd-media-shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .pnd.gd .fg-ov .fg-media-big .gd-media-stage video { width: 100%; height: 100%; object-fit: cover; display: block; }
-.pnd.gd .fg-ov .fg-media-big .gd-media-strip { flex-wrap: wrap; overflow: visible; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; justify-content: stretch; margin-top: 12px; }
+.pnd.gd .fg-ov .fg-media-big .gd-media-strip { overflow: visible; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
 .pnd.gd .fg-ov .fg-media-big .gd-thumb { flex: 0 0 auto; width: 100%; height: auto; aspect-ratio: 16 / 9; min-height: 0; }
 
 /* Centered About this game */

@@ -881,20 +881,21 @@ async function main() {
   const ovLayout = await page.evaluate(() => {
     const pane = document.querySelector('[data-testid="pnd-pane"]');
     const ov = document.querySelector('[data-testid="pnd-overview"]');
+    const stageEl = document.querySelector(".fg-media-big .gd-media-stage");
+    const news = document.querySelector('[data-testid="pnd-news"]');
+    const store = document.querySelector('[data-testid="pnd-store-community"]');
+    if (!pane || !ov || !stageEl || !news || !store) {
+      return { missing: { pane: !pane, ov: !ov, stage: !stageEl, news: !news, store: !store } };
+    }
     const pr = pane.getBoundingClientRect();
     const or = ov.getBoundingClientRect();
+    const stage = stageEl.getBoundingClientRect();
+    const stat = document.querySelector(".fg-ov .snap-v [class*='stat-']");
+    const label = document.querySelector(".fg-ov .snap-k");
     const titles = ["pnd-media-section", "pnd-description", "pnd-news"].map(tid => {
       const t = document.querySelector(`[data-testid="${tid}"] .sec-title`);
       return { tid, align: t ? getComputedStyle(t).textAlign : "missing", text: t ? t.innerText : "" };
     });
-    const stage = document.querySelector(".fg-media-big .gd-media-stage").getBoundingClientRect();
-    const news = document.querySelector('[data-testid="pnd-news"]');
-    const store = document.querySelector('[data-testid="pnd-store-community"]');
-    const stat = document.querySelector(".fg-ov .snap-v [class*='stat-']");
-    const label = document.querySelector(".fg-ov .snap-k");
-    if (!pane || !ov || !stage || !news || !store) {
-      return { missing: { pane: !pane, ov: !ov, stage: !stage, news: !news, store: !store } };
-    }
     return {
       centeredDelta: Math.abs((or.left - pr.left) - (pr.right - or.right)),
       titles,
