@@ -18,7 +18,7 @@ import { ArtCross, ArtFan, reduceMotion, useArtCycle, useArtWarm } from "./ArtCy
 import BannerStack from "./BannerStack.jsx";
 import { cardKeyDown, cardShortcuts } from "./cardKeys.mjs";
 import { COLLECTION_CYCLE_DEFAULT_SEC, COLLECTION_CYCLE_MIN_SEC, COLLECTION_CYCLE_MS, HOME_HERO_CYCLE_MS } from "./artCycle.mjs";
-import { HUB_ZOOM, COVER_ZOOM, COVER_TILE_SCALE, COVER_TILE_GAP } from "./libraryZoom.mjs";
+import { HUB_ZOOM, COVER_ZOOM, COVER_TILE_SCALE, COVER_TILE_GAP, coverVariantWidth } from "./libraryZoom.mjs";
 import { useSetting } from "./useSetting.js";
 import { INLINE_TILE_CAPTION_HEIGHT, TILE_CAPTION_HEIGHT, inlineTrayPlacement, tileColumns, tileWindow } from "./tileWindow.mjs";
 import StoreBanner from "./StoreBanner.jsx";
@@ -44,7 +44,7 @@ import {
   smartRuleText,
 } from "./smartCollections.mjs";
 
-const coverUrl = game => artworkUrl(game, "cover");
+const coverUrl = (game, width) => artworkUrl(game, "cover", width);
 
 /** Emulation (ROM scan) tiles: libretro box art is not always 2:3 (SNES wide, PS1 square). */
 const isRomGame = game => /^rom:/i.test(String((game && game.source) || "")) || /^rom scan$/i.test(String((game && game.source) || ""));
@@ -182,7 +182,7 @@ const sameUpdate = (a, b) => a === b || (Boolean(a) && Boolean(b) && a.buildId =
  * `handlers` is a stable dispatcher (GameGrid keeps it in a ref) so the memo holds.
  */
 const HubTile = memo(
-  function HubTile({ game, lead, enter, selected, update, handlers }) {
+  function HubTile({ game, lead, enter, selected, update, handlers, variantWidth }) {
     const status = tileStatus(game);
     const played = playtimeLabel(game);
     return (
@@ -199,7 +199,7 @@ const HubTile = memo(
       >
         <span className="hub-tile-art">
           {game.cover ? (
-            <img src={coverUrl(game)} alt="" loading={lead ? "eager" : "lazy"} decoding="async" />
+            <img src={coverUrl(game, variantWidth)} alt="" loading={lead ? "eager" : "lazy"} decoding="async" />
           ) : (
             <span className="pnl-tile-letter">{game.name.slice(0, 1)}</span>
           )}
@@ -247,7 +247,8 @@ const HubTile = memo(
     prev.enter === next.enter &&
     prev.selected === next.selected &&
     sameUpdate(prev.update, next.update) &&
-    prev.handlers === next.handlers
+    prev.handlers === next.handlers &&
+    prev.variantWidth === next.variantWidth
 );
 
 /** Column count + unused right space of a CSS grid (positions the full-width inline view). */
@@ -404,6 +405,11 @@ function GameGrid({ games, selection, onTileClick, onMenu, zoom, updates, dragFo
   const gridRef = useRef(null);
   const listIds = useMemo(() => games.map(game => game.id), [games]);
   const win = useTileWindow(gridRef, games.length, zoom, inline ? INLINE_TILE_CAPTION_HEIGHT : TILE_CAPTION_HEIGHT);
+  // Pre-filtered cover width sized to the tile track + DPR (~1.4x browser downscale instead of 2–5x software bilinear).
+  const variantWidth = useMemo(
+    () => coverVariantWidth(zoom, typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1),
+    [zoom]
+  );
   // Stable tile dispatchers: read the latest props through a ref so the memoised tiles never re-render
   // just because the parent created fresh closures.
   const live = useRef({});
@@ -431,6 +437,7 @@ function GameGrid({ games, selection, onTileClick, onMenu, zoom, updates, dragFo
             enter={index < GRID_ANIMATED_TILES ? Math.min(index, 16) : null}
             selected={selection.has(game.id)}
             update={(updates && updates.get(game.id)) || null}
+            variantWidth={variantWidth}
             handlers={handlers}
           />
         );

@@ -117,7 +117,7 @@ export function ArtFan({ games = [], intervalMs = HERO_CYCLE_MS, className = "hu
     () =>
       Array.from({ length: slots }, (_, slot) => {
         const next = covers[(index + slots + slot) % covers.length];
-        return next ? artworkUrl(next, "cover") : "";
+        return next ? artworkUrl(next, "cover", 360) : "";
       }).filter(Boolean),
     [index, covers, slots]
   );
@@ -128,7 +128,7 @@ export function ArtFan({ games = [], intervalMs = HERO_CYCLE_MS, className = "hu
       {Array.from({ length: slots }, (_, slot) => (
         <span className="fan-slot" key={slot}>
           <ArtCross
-            src={artworkUrl(covers[(index + slot) % covers.length], "cover")}
+            src={artworkUrl(covers[(index + slot) % covers.length], "cover", 360)}
             loading={slot === 0 ? "eager" : "lazy"}
             fetchPriority={slot === 0 ? "high" : undefined}
           />

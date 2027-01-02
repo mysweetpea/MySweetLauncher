@@ -39,6 +39,10 @@ const {
   session,
 } = require("electron");
 
+// Keep in-flight ipcMain.handle Promises rooted until they settle so V8 GC cannot collect an
+// unrooted pending Promise and reject renderer invokes with "reply was never sent" (Electron 42).
+require("./modules/core/ipc-handle-guard").installIpcHandleGuard(require("electron").ipcMain);
+
 // MySweetLauncher identity — must be set before anything reads app.getPath("userData").
 app.setName("MySweetLauncher");
 const http = require("http");

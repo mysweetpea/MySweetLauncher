@@ -354,9 +354,12 @@ export function filterGames(games, query) {
   return games.filter(game => game.name.toLowerCase().includes(q) || String(game.source || "").toLowerCase().includes(q));
 }
 
-/** Artwork URL for a game media kind ("cover" / "background" / …), cache-busted by updatedAt. */
-export function artworkUrl(game, kind) {
-  return `msp-artwork://art/${game.id}/${kind}?v=${encodeURIComponent(game.updatedAt || "")}`;
+/** Artwork URL for a game media kind ("cover" / "background" / …), cache-busted by updatedAt.
+ *  Optional `width` asks main for a pre-filtered Lanczos variant (`?w=`) for cards/tiles/fans. */
+export function artworkUrl(game, kind, width) {
+  const w = Number(width);
+  const variant = Number.isFinite(w) && w > 0 ? `&w=${Math.round(w)}` : "";
+  return `msp-artwork://art/${game.id}/${kind}?v=${encodeURIComponent(game.updatedAt || "")}${variant}`;
 }
 
 /* ---------- hub derivation ---------- */

@@ -319,6 +319,8 @@ test("rule helpers: defaults, labels, completeness, pick options", () => {
     "source is searchable too"
   );
   assert.equal(artworkUrl({ id: "abc", updatedAt: "t 1" }, "cover"), "msp-artwork://art/abc/cover?v=t%201");
+  assert.equal(artworkUrl({ id: "abc", updatedAt: "t 1" }, "cover", 640), "msp-artwork://art/abc/cover?v=t%201&w=640");
+  assert.equal(artworkUrl({ id: "abc" }, "cover", "bad"), "msp-artwork://art/abc/cover?v=");
   assert.deepEqual([...hub.games].sort(byPlaytime).map(g => g.name).slice(0, 3), ["Alpha", "Bravo", "Delta"]);
 });
 

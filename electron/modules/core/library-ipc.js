@@ -111,7 +111,7 @@ function optimizeArtwork(kind, bytes, ext) {
     if (fit.width >= decoded.width && fit.height >= decoded.height) return { bytes, ext: actualExt };
     const resized = image.resize({ width: fit.width, height: fit.height, quality: "best" });
     const keepPng = actualExt === ".png"; // PNG stays PNG so transparency never flattens to black
-    const encoded = keepPng ? resized.toPNG() : resized.toJPEG(92);
+    const encoded = keepPng ? resized.toPNG() : resized.toJPEG(95);
     if (!encoded || !encoded.length) return { bytes, ext: actualExt };
     return { bytes: encoded, ext: keepPng ? ".png" : ".jpg" };
   } catch {
@@ -571,6 +571,78 @@ function removeArtwork(_event, gameId, kind, options = {}) {
   return { kind, file: null };
 }
 
+/**
+ * Serve a pre-filtered Lanczos variant at `widthParam` (`?w=`) when the master is wider than needed
+ * and the caller asked for a smaller width. Tiles and banners would otherwise downscale a 1062–3840px
+ * master 2–7× in software raster (bilinear without mipmaps), which aliases fine grain into visible
+ * film-grain speckle and rough letter edges. Variants are cached on disk keyed by master mtime/size
+ * (never upscale; max 4 files per game's .variants dir). Falls back to master bytes on any decode error.
+ */
+async function loadArtworkBytes(gameId, kind, file, widthParam) {
+  const dir = artworkDir(gameId);
+  const masterBytes = await fs.promises.readFile(path.join(dir, file));
+  const masterExt = path.extname(file).toLowerCase();
+  const requestedW = Math.floor(Number(widthParam));
+  if (!Number.isFinite(requestedW) || requestedW < 64 || requestedW > 3840) {
+    return { bytes: masterBytes, type: TYPE_BY_EXT[masterExt] || "application/octet-stream" };
+  }
+  const dims = imageDimensions(masterBytes);
+  if (!dims || !dims.width || dims.width <= requestedW) {
+    return { bytes: masterBytes, type: TYPE_BY_EXT[masterExt] || "application/octet-stream" };
+  }
+  const ext = masterExt === ".png" ? ".png" : ".jpg";
+  const type = TYPE_BY_EXT[ext] || "image/jpeg";
+  let st = null;
+  try {
+    st = await fs.promises.stat(path.join(dir, file));
+  } catch {
+    return { bytes: masterBytes, type: TYPE_BY_EXT[masterExt] || "application/octet-stream" };
+  }
+  const variantDir = path.join(dir, ".variants");
+  const variantName = `${kind}-w${requestedW}-${Math.round(st.mtimeMs)}-${st.size}${ext}`;
+  const variantPath = path.join(variantDir, variantName);
+  try {
+    if (fs.existsSync(variantPath)) {
+      return { bytes: await fs.promises.readFile(variantPath), type };
+    }
+    const image = nativeImage.createFromBuffer(masterBytes);
+    if (image.isEmpty()) return { bytes: masterBytes, type: TYPE_BY_EXT[masterExt] || "application/octet-stream" };
+    const size = image.getSize();
+    if (!size.width || !size.height || size.width <= requestedW) {
+      return { bytes: masterBytes, type: TYPE_BY_EXT[masterExt] || "application/octet-stream" };
+    }
+    const targetH = Math.max(1, Math.round(size.height * (requestedW / size.width)));
+    const resized = image.resize({ width: requestedW, height: targetH, quality: "best" });
+    const encoded = ext === ".png" ? resized.toPNG() : resized.toJPEG(94);
+    if (!encoded || !encoded.length) return { bytes: masterBytes, type: TYPE_BY_EXT[masterExt] || "application/octet-stream" };
+    fs.mkdirSync(variantDir, { recursive: true });
+    const tmp = path.join(variantDir, `.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`);
+    fs.writeFileSync(tmp, encoded);
+    fs.renameSync(tmp, variantPath);
+    // Keep at most 4 cached variants per game (current + recent widths) — never unbounded growth.
+    const entries = fs.readdirSync(variantDir).filter(name => !name.startsWith("."));
+    const withMtime = entries.map(name => {
+      const p = path.join(variantDir, name);
+      try {
+        return { p, mtime: fs.statSync(p).mtimeMs };
+      } catch {
+        return { p, mtime: 0 };
+      }
+    });
+    withMtime.sort((a, b) => b.mtime - a.mtime);
+    for (const old of withMtime.slice(4)) {
+      try {
+        fs.rmSync(old.p, { force: true });
+      } catch {
+        // best-effort cache prune
+      }
+    }
+    return { bytes: encoded, type };
+  } catch {
+    return { bytes: masterBytes, type: TYPE_BY_EXT[masterExt] || "application/octet-stream" };
+  }
+}
+
 function registerArtworkProtocol() {
   protocol.handle(PROTOCOL, async request => {
     try {
@@ -599,8 +671,7 @@ function registerArtworkProtocol() {
       const db = msp.getDb();
       const file = resolveArtworkFile(db, gameId, kind);
       if (!file) return new Response("Not found", { status: 404 });
-      const type = TYPE_BY_EXT[path.extname(file).toLowerCase()] || "application/octet-stream";
-      const bytes = await fs.promises.readFile(path.join(artworkDir(gameId), file));
+      const { bytes, type } = await loadArtworkBytes(gameId, kind, file, url.searchParams.get("w"));
       return new Response(bytes, {
         headers: { "content-type": type, "cache-control": "no-cache" },
       });

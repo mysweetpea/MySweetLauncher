@@ -310,58 +310,83 @@ async function openLibraryTile(page, gameId, searchText) {
   throw lastErr;
 }
 
-async function assertFlickTab(page, label, bands, straightRows = []) {
-  const res = await page.evaluate(({ bands, straightRows }) => {
-    const missing = [];
-    const bandInfo = bands.map(b => {
-      const el = document.querySelector(b.sel);
-      if (!el) { missing.push(b.sel); return null; }
+const FRAMED_BORDER_SELECTORS = [
+  '.fg-ov .fg-snapshot',
+  '.fg-ov .fg-latest',
+  '.fg-ov .fg-about-wrap',
+  '.fg-ov .card.game-updates',
+  '.fg-ach-panel .gda-summary',
+  '.fg-ach-panel .ach-empty-block',
+  '.fg-reviews .rev-hero',
+  '.fg-reviews .review-list',
+  '.fg-activity .metric-strip',
+  '.fg-activity .chart-wrap',
+  '.fg-activity .sess-wrap',
+  '.fg-activity .how-strip',
+  '.fg-soundtrack .st-album',
+  '.fg-soundtrack .tracks-card',
+  '.fg-trainers .trainer-found',
+  '.fg-trainers .tr-empty',
+  '.fg-trainers .info-strip',
+  '.empty-hero',
+];
+
+// Every framed band draws ONE complete closed rounded outline (top curves connected by sides to
+// bottom curves), zero curve pseudos, and parent sections never add an extra outline around it.
+async function assertBorderContract(page, label, expectedFramed, unframed = [], straightRows = []) {
+  const res = await page.evaluate(({ framedSelectors, expectedFramed, unframed, straightRows }) => {
+    const inspectBorders = el => {
       const cs = getComputedStyle(el);
       const bf = getComputedStyle(el, '::before');
       const af = getComputedStyle(el, '::after');
       return {
-        sel: b.sel,
-        top: b.top !== false,
-        bottom: b.bottom !== false,
-        pos: cs.position,
+        tag: el.tagName.toLowerCase(),
+        cls: String(el.className).slice(0, 60),
+        styles: [cs.borderTopStyle, cs.borderRightStyle, cs.borderBottomStyle, cs.borderLeftStyle],
+        widths: [cs.borderTopWidth, cs.borderRightWidth, cs.borderBottomWidth, cs.borderLeftWidth],
+        radius: parseFloat(cs.borderTopLeftRadius) || 0,
         bg: cs.backgroundColor,
-        topBorder: cs.borderTopWidth,
-        botBorder: cs.borderBottomWidth,
         beforeContent: bf.content,
-        beforeDisplay: bf.display,
-        beforeBg: bf.backgroundImage,
         afterContent: af.content,
-        afterDisplay: af.display,
-        afterBg: af.backgroundImage,
       };
+    };
+    const foundFramed = [];
+    const seen = new Set();
+    for (const sel of framedSelectors) {
+      for (const el of document.querySelectorAll(sel)) {
+        if (!seen.has(el)) { seen.add(el); foundFramed.push({ sel, ...inspectBorders(el) }); }
+      }
+    }
+    const missingExpected = expectedFramed.filter(sel => !document.querySelector(sel));
+    const unframedFound = unframed.map(sel => {
+      const el = document.querySelector(sel);
+      return el ? { sel, ...inspectBorders(el) } : null;
     }).filter(Boolean);
     const rowInfo = straightRows.map(sel => {
       const row = document.querySelector(sel);
-      if (!row) { missing.push(sel); return null; }
+      if (!row) return null;
       const cs = getComputedStyle(row);
       return { sel, style: cs.borderBottomStyle, width: cs.borderBottomWidth, beforeContent: getComputedStyle(row, '::before').content };
     }).filter(Boolean);
-    return { missing, bandInfo, rowInfo };
-  }, { bands, straightRows });
+    return { foundFramed, missingExpected, unframedFound, rowInfo };
+  }, { framedSelectors: FRAMED_BORDER_SELECTORS, expectedFramed, unframed, straightRows });
 
-  assert.deepEqual(res.missing, [], `${label}: all expected end-flick hosts/rows rendered (${res.missing.join(', ')})`);
-  for (const b of res.bandInfo) {
-    assert.notEqual(b.pos, 'static', `${label}: ${b.sel} positioned for its end-flick pseudos`);
-    assert.equal(b.bg, 'rgba(0, 0, 0, 0)', `${label}: ${b.sel} stays Pure Transparent`);
-    if (b.top) {
-      assert.equal(b.beforeDisplay, 'block', `${label}: ${b.sel} ::before end-flick is displayed (never display:none)`);
-      assert.equal(b.topBorder, '0px', `${label}: ${b.sel} straight top border replaced by top end-flick`);
-      assert.ok(b.beforeBg.includes('data:image/svg') && b.beforeBg.includes('linear-gradient'), `${label}: ${b.sel} renders curved tips + straight center on top`);
-    } else {
-      assert.equal(b.beforeContent, 'none', `${label}: bottom-only ${b.sel} has no ::before curve`);
-    }
-    if (b.bottom) {
-      assert.equal(b.afterDisplay, 'block', `${label}: ${b.sel} ::after end-flick is displayed (never display:none)`);
-      assert.equal(b.botBorder, '0px', `${label}: ${b.sel} straight bottom border replaced by bottom end-flick`);
-      assert.ok(b.afterBg.includes('data:image/svg') && b.afterBg.includes('linear-gradient'), `${label}: ${b.sel} renders curled-up tips + straight center on bottom`);
-    } else {
-      assert.equal(b.afterContent, 'none', `${label}: top-only ${b.sel} has no ::after bottom curve`);
-    }
+  assert.deepEqual(res.missingExpected, [], `${label}: expected framed bands rendered (${res.missingExpected.join(', ')})`);
+  assert.ok(res.foundFramed.length >= expectedFramed.length, `${label}: framed bands found (${res.foundFramed.length})`);
+  for (const b of res.foundFramed) {
+    const name = `${label}: ${b.cls || b.sel}`;
+    assert.deepEqual(b.styles, ['solid', 'solid', 'solid', 'solid'], `${name} has all four sides solid (closed border, never open curves)`);
+    assert.ok(b.widths.every(w => parseFloat(w) >= 1), `${name} has 1px+ border on every side (${b.widths.join('/')})`);
+    assert.ok(b.radius >= 8, `${name} has a real corner radius on all corners (${b.radius})`);
+    assert.equal(b.bg, 'rgba(0, 0, 0, 0)', `${name} stays Pure Transparent`);
+    assert.equal(b.beforeContent, 'none', `${name} has no ::before curve pseudo`);
+    assert.equal(b.afterContent, 'none', `${name} has no ::after curve pseudo`);
+  }
+  for (const u of res.unframedFound) {
+    const name = `${label}: unframed ${u.cls || u.sel}`;
+    assert.deepEqual(u.widths, ['0px', '0px', '0px', '0px'], `${name} has no outer border around already-framed/toolbar content`);
+    assert.equal(u.beforeContent, 'none', `${name} has no ::before curve pseudo`);
+    assert.equal(u.afterContent, 'none', `${name} has no ::after curve pseudo`);
   }
   for (const r of res.rowInfo) {
     assert.equal(r.style, 'solid', `${label}: interior divider ${r.sel} stays a solid border`);
@@ -369,7 +394,6 @@ async function assertFlickTab(page, label, bands, straightRows = []) {
     assert.equal(r.beforeContent, 'none', `${label}: interior divider ${r.sel} never gets a curve pseudo`);
   }
 }
-
 
 async function main() {
   fs.mkdirSync(home, { recursive: true });
@@ -1057,65 +1081,80 @@ async function main() {
     assert.ok(ovLayout.logoMetric.px >= 47.5, `text game title enlarged (${ovLayout.logoMetric.px}px)`);
   }
 
-  const flickMetrics = await page.evaluate(() => {
+  const borderMetrics = await page.evaluate(() => {
     const ov = document.querySelector('[data-testid="pnd-overview"]');
+    const inspect = el => {
+      if (!el) return null;
+      const cs = getComputedStyle(el);
+      return {
+        topStyle: cs.borderTopStyle, botStyle: cs.borderBottomStyle,
+        topWidth: cs.borderTopWidth, botWidth: cs.borderBottomWidth,
+        leftWidth: cs.borderLeftWidth, rightWidth: cs.borderRightWidth,
+        radius: parseFloat(cs.borderTopLeftRadius) || 0,
+        bg: cs.backgroundColor,
+        beforeContent: getComputedStyle(el, '::before').content,
+        afterContent: getComputedStyle(el, '::after').content,
+      };
+    };
     const snap = ov.querySelector('[data-testid="pnd-rail"]');
     const wrap = ov.querySelector('.fg-about-wrap');
     const innerCard = wrap.querySelector('.gd-about-card');
+    const section = wrap.closest('section');
+    const ovLast = ov.lastElementChild;
     const innerRow = ov.querySelector('.news-row:not(:last-child)');
-    const snapBefore = getComputedStyle(snap, '::before');
-    const snapAfter = getComputedStyle(snap, '::after');
     return {
-      snapTopBorder: getComputedStyle(snap).borderTopWidth,
-      snapBotBorder: getComputedStyle(snap).borderBottomWidth,
-      snapBeforeDisplay: snapBefore.display,
-      snapAfterDisplay: snapAfter.display,
-      snapTopBg: snapBefore.backgroundImage,
-      snapBotBg: snapAfter.backgroundImage,
-      snapBg: getComputedStyle(snap).backgroundColor,
-      innerRowBorderBottom: innerRow ? getComputedStyle(innerRow).borderBottomWidth : 'none',
-      innerRowPseudo: innerRow ? getComputedStyle(innerRow, '::before').content : 'none',
-      wrapTopBorder: getComputedStyle(wrap).borderTopWidth,
+      snap: inspect(snap),
+      wrap: inspect(wrap),
+      section: inspect(section),
+      ovLast: inspect(ovLast),
+      ovLastChildFramed: ovLast.firstElementChild ? inspect(ovLast.firstElementChild) : null,
       innerCardTopBorder: innerCard ? getComputedStyle(innerCard).borderTopWidth : 'none',
       innerCardBg: innerCard ? getComputedStyle(innerCard).backgroundColor : 'rgba(0, 0, 0, 0)',
+      innerRowBorderBottom: innerRow ? getComputedStyle(innerRow).borderBottomWidth : 'none',
+      innerRowPseudo: innerRow ? getComputedStyle(innerRow, '::before').content : 'none',
     };
   });
-  assert.equal(flickMetrics.snapBeforeDisplay, 'block', 'stats band top end-flick pseudo displayed');
-  assert.equal(flickMetrics.snapAfterDisplay, 'block', 'stats band bottom end-flick pseudo displayed');
-  assert.equal(flickMetrics.snapTopBorder, '0px', 'stats band straight top border replaced by end-flick pseudo');
-  assert.equal(flickMetrics.snapBotBorder, '0px', 'stats band straight bottom border replaced by end-flick pseudo');
-  assert.ok(flickMetrics.snapTopBg.includes('url("data:image/svg+xml') && flickMetrics.snapTopBg.includes('linear-gradient'), 'top end-flick draws curved tips + straight center');
-  assert.ok(flickMetrics.snapBotBg.includes('url("data:image/svg+xml') && flickMetrics.snapBotBg.includes('linear-gradient'), 'bottom end-flick draws curled-up tips + straight center');
-  assert.equal(flickMetrics.snapBg, 'rgba(0, 0, 0, 0)', 'end-flick band stays Pure Transparent');
-  assert.equal(flickMetrics.wrapTopBorder, '0px', 'About outer wrapper uses end-flick instead of straight border');
-  assert.equal(flickMetrics.innerCardTopBorder, '0px', 'About inner card duplicate border removed');
-  assert.equal(flickMetrics.innerCardBg, 'rgba(0, 0, 0, 0)', 'About inner card stays Pure Transparent');
-  const lastChildEdge = await page.evaluate(() => {
-    const ov = document.querySelector('[data-testid="pnd-overview"]');
-    const last = ov.lastElementChild;
-    const lastRect = last.getBoundingClientRect();
-    const kids = Array.from(last.querySelectorAll('button, a')).map(el => el.getBoundingClientRect().bottom);
-    const childElBottoms = Array.from(last.children).filter(el => getComputedStyle(el).display !== 'none').map(el => el.getBoundingClientRect().bottom);
-    const measured = [...kids, ...childElBottoms];
-    const contentBottom = measured.length ? Math.max(...measured) : lastRect.top + parseFloat(getComputedStyle(last).paddingTop);
-    const after = getComputedStyle(last, '::after');
-    return {
-      measuredCount: measured.length,
-      pos: getComputedStyle(last).position,
-      padBottom: parseFloat(getComputedStyle(last).paddingBottom),
-      afterBg: after.backgroundImage,
-      clearance: Math.round(lastRect.bottom - contentBottom),
-    };
-  });
-  assert.ok(lastChildEdge.measuredCount > 0, 'last Overview section contains measurable content for clearance check');
-  assert.notEqual(lastChildEdge.pos, 'static', 'last visible Overview section is positioned for its bottom end-flick');
-  assert.ok(lastChildEdge.padBottom >= 16, `last visible Overview section has bottom padding clearing 16px flick band (${lastChildEdge.padBottom}px)`);
-  assert.ok(lastChildEdge.afterBg.includes('data:image/svg'), 'last visible Overview section renders a bottom end-flick');
-  assert.ok(lastChildEdge.clearance >= 16, `bottom end-flick band sits clear below last content (${lastChildEdge.clearance}px clearance)`);
-  if (flickMetrics.innerRowBorderBottom !== 'none') {
-    assert.equal(flickMetrics.innerRowBorderBottom, '1px', 'interior row dividers stay straight 1px hairlines');
-    assert.equal(flickMetrics.innerRowPseudo, 'none', 'interior rows never get curve pseudos');
+  for (const [name, m] of [['stats band', borderMetrics.snap], ['About band', borderMetrics.wrap]]) {
+    assert.ok(m, `${name} rendered`);
+    assert.equal(m.topStyle, 'solid', `${name} top border closed solid`);
+    assert.equal(m.botStyle, 'solid', `${name} bottom border closed solid`);
+    assert.ok(parseFloat(m.topWidth) >= 1 && parseFloat(m.botWidth) >= 1 && parseFloat(m.leftWidth) >= 1 && parseFloat(m.rightWidth) >= 1, `${name} has border on all 4 sides`);
+    assert.ok(m.radius >= 8, `${name} corner radius applied`);
+    assert.equal(m.bg, 'rgba(0, 0, 0, 0)', `${name} stays Pure Transparent`);
+    assert.equal(m.beforeContent, 'none', `${name} has no curve pseudo`);
+    assert.equal(m.afterContent, 'none', `${name} has no bottom curve pseudo`);
   }
+  // Regression for stacked outlines around About: parent <section> (even as :last-child) never adds a border or pseudo.
+  assert.ok(borderMetrics.section, 'About parent section rendered');
+  assert.equal(borderMetrics.section.topWidth, '0px', 'About parent section adds no top border around .fg-about-wrap');
+  assert.equal(borderMetrics.section.botWidth, '0px', 'About parent section adds no extra bottom border below .fg-about-wrap');
+  assert.equal(borderMetrics.section.beforeContent, 'none', 'About parent section has no ::before curve');
+  assert.equal(borderMetrics.section.afterContent, 'none', 'About parent section has no ::after curve (no stacked bottom lines)');
+  assert.ok(borderMetrics.ovLast, 'last Overview element exists');
+  assert.equal(borderMetrics.ovLast.afterContent, 'none', 'last Overview element never draws an extra ::after flourish');
+  assert.equal(borderMetrics.ovLast.beforeContent, 'none', 'last Overview element never draws an extra ::before flourish');
+  assert.equal(borderMetrics.innerCardTopBorder, '0px', 'About inner card duplicate border removed');
+  assert.equal(borderMetrics.innerCardBg, 'rgba(0, 0, 0, 0)', 'About inner card stays Pure Transparent');
+  if (borderMetrics.innerRowBorderBottom !== 'none') {
+    assert.equal(borderMetrics.innerRowBorderBottom, '1px', 'interior row dividers stay straight 1px hairlines');
+    assert.equal(borderMetrics.innerRowPseudo, 'none', 'interior rows never get curve pseudos');
+  }
+  // Artwork protocol ?w= serves a pre-filtered Lanczos variant (never upscaled) without touching master bytes.
+  const variantCheck = await page.evaluate(async id => {
+    const loadImg = src => new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
+      img.onerror = () => reject(new Error('image failed: ' + src));
+      img.src = src;
+    });
+    const master = await loadImg(`msp-artwork://art/${id}/cover`);
+    const variant = await loadImg(`msp-artwork://art/${id}/cover?v=check&w=160`);
+    const masterAgain = await loadImg(`msp-artwork://art/${id}/cover`);
+    return { master, variant, masterAgain };
+  }, hk.id);
+  assert.ok(variantCheck.variant.w > 0 && variantCheck.variant.h > 0, 'w=160 cover variant loads as a valid image');
+  assert.equal(variantCheck.variant.w, Math.min(160, variantCheck.master.w), 'w=160 variant is 160px wide (or master width when smaller — never upscaled)');
+  assert.equal(variantCheck.masterAgain.w, variantCheck.master.w, 'master artwork without w= stays unchanged');
 
   // Overview 7-day sparkline columns: focusable buttons, no dark column pillar on hover, date-title + play-sub tooltip, bar brightens only on played bars
   const sparkCols = page.locator('[data-testid="pnd-spark"] .gd-spark-col');
@@ -2453,13 +2492,12 @@ async function main() {
     );
   }
 
-  // achievements tab: end-flick replaces straight borders, interior rows keep hairlines
-  await assertFlickTab(page,
+  // achievements tab: summary has one closed border, toolbar unframed, interior rows keep hairlines
+  await assertBorderContract(
+    page,
     'Achievements',
-    [
-      { sel: '.fg-ach-panel .gda-summary', top: true, bottom: true },
-      { sel: '.fg-ach-panel .fg-ach-toolbar', top: true, bottom: false },
-    ],
+    ['.fg-ach-panel .gda-summary'],
+    ['.fg-ach-panel .fg-ach-toolbar'],
     ['.fg-ach-panel .fg-ach-grid .ach-tile']
   );
 
@@ -2508,13 +2546,11 @@ async function main() {
   assert.equal(await expand.getAttribute("aria-expanded"), "false");
   assert.match(await expand.textContent(), /Read more/);
 
-  await assertFlickTab(page,
+  await assertBorderContract(
+    page,
     'Reviews',
-    [
-      { sel: '.fg-reviews .rev-hero', top: true, bottom: true },
-      { sel: '.fg-reviews .fg-rev-bar', top: true, bottom: false },
-      { sel: '.fg-reviews .review-list', top: false, bottom: true },
-    ],
+    ['.fg-reviews .rev-hero', '.fg-reviews .review-list'],
+    ['.fg-reviews .fg-rev-bar'],
     ['.fg-reviews .review-list .review-item']
   );
 
@@ -2658,14 +2694,11 @@ async function main() {
     "sessions group under their local day"
   );
 
-  await assertFlickTab(page,
+  await assertBorderContract(
+    page,
     'Activity',
-    [
-      { sel: '.fg-activity .metric-strip', top: true, bottom: true },
-      { sel: '.fg-activity .chart-wrap', top: true, bottom: false },
-      { sel: '.fg-activity .fg-sec-head', top: true, bottom: false },
-      { sel: '.fg-activity .sess-wrap', top: false, bottom: true },
-    ],
+    ['.fg-activity .metric-strip', '.fg-activity .chart-wrap', '.fg-activity .sess-wrap'],
+    ['.fg-activity .fg-sec-head'],
     ['.fg-activity .sess-row']
   );
 
@@ -2711,12 +2744,11 @@ async function main() {
     { timeout: 4000 }
   );
 
-  await assertFlickTab(page,
+  await assertBorderContract(
+    page,
     'Soundtrack',
-    [
-      { sel: '.fg-soundtrack .st-album', top: true, bottom: false },
-      { sel: '.fg-soundtrack .tracks-card', top: true, bottom: true },
-    ],
+    ['.fg-soundtrack .st-album', '.fg-soundtrack .tracks-card'],
+    [],
     ['.fg-soundtrack .tracks-card .st-track-btn']
   );
 
@@ -2729,12 +2761,10 @@ async function main() {
     await text(".gd-trainer, [data-testid='gd-trainer']"),
     /Hollow Knight Trainer/
   );
-  await assertFlickTab(page,
+  await assertBorderContract(
+    page,
     'Trainers',
-    [
-      { sel: '.fg-trainers .trainer-found', top: true, bottom: true },
-      { sel: '.fg-trainers .info-strip', top: true, bottom: false },
-    ]
+    ['.fg-trainers .trainer-found', '.fg-trainers .info-strip']
   );
 
   // More menu is portalled above the hero stats: items must be hit-testable, not covered
