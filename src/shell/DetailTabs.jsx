@@ -23,7 +23,7 @@ import Select from "./Select.jsx";
 import PlaytimeDialog from "./PlaytimeDialog.jsx";
 import { getSoundtrack, getTrainers } from "./discoverApi.mjs";
 import { activityChartData, activityFacts, defaultActivityPeriod, reviewAuthor } from "./gameDetail.mjs";
-import { aggregateByDate, groupSessionsByDay, playTip } from "./playtimeStats.mjs";
+import { groupSessionsByDay, playTip } from "./playtimeStats.mjs";
 import { formatPlaytime } from "./playtimeFormat.mjs";
 import { scoreTone, playtimeTone, sessionDurationTone, presenceTone } from "./statColors.mjs";
 const REVIEW_FILTER_TONE = { up: "stat-good", down: "stat-bad" };
@@ -407,7 +407,6 @@ export function FieldGlassActivity({ game, onReload, onPlay }) {
   const maxBucket = Math.max(1, ...buckets.map(b => b.seconds || 0));
   const chartTotal = buckets.reduce((sum, b) => sum + (b.seconds || 0), 0);
   const activeDays = buckets.filter(b => b.seconds > 0).length;
-  const sessByDay = aggregateByDate(activity, "sessions");
   const groups = groupSessionsByDay(sessions).slice(0, 10);
   const maxSession = Math.max(1, ...sessions.map(s => s.seconds || 0));
 
@@ -471,22 +470,29 @@ export function FieldGlassActivity({ game, onReload, onPlay }) {
             ))}
           </div>
         </div>
-        <div className="chart-bars" data-testid="pnd-chart">
-          {buckets.map(b => (
-            <button
-              key={b.key}
-              type="button"
-              className={"chart-col gd-chart-col" + (b.seconds > 0 ? "" : " is-zero")}
-              data-tip={playTip(b.seconds, sessByDay.get(b.key) || 0)}
-              data-tip-sub={b.fullLabel}
-              aria-label={`${b.fullLabel}: ${formatPlaytime(b.seconds)}`}
-            >
-              <span
-                className="chart-bar gd-chart-bar"
-                style={{ transform: `scaleY(${b.seconds > 0 ? Math.max(0.06, b.seconds / maxBucket) : 0})` }}
-              />
-            </button>
-          ))}
+        <div
+          className="chart-bars"
+          data-testid="pnd-chart"
+          style={{ gridTemplateColumns: `repeat(${Math.max(1, buckets.length)}, minmax(0, 1fr))` }}
+        >
+          {buckets.map(b => {
+            const tip = playTip(b.seconds, b.sessions);
+            return (
+              <button
+                key={b.key}
+                type="button"
+                className={"chart-col gd-chart-col" + (b.seconds > 0 ? "" : " is-zero")}
+                data-tip={b.fullLabel}
+                data-tip-sub={tip}
+                aria-label={`${b.fullLabel}: ${tip}`}
+              >
+                <span
+                  className="chart-bar gd-chart-bar"
+                  style={{ transform: `scaleY(${b.seconds > 0 ? Math.max(0.06, b.seconds / maxBucket) : 0})` }}
+                />
+              </button>
+            );
+          })}
         </div>
         <div className="fg-chart-foot">
           <span className="sec-sub">{buckets[0]?.fullLabel || ""}</span>

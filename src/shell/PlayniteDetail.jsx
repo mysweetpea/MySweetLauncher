@@ -30,7 +30,7 @@ import {
 import { requirementVerdict } from "../lib/requirementVerdict.js";
 import { useLaunchState } from "./useLaunchState.js";
 import { formatPlaytime, playtimeLabel } from "./playtimeFormat.mjs";
-import { playTip, dateFromKey, dayFullLabel, aggregateByDate } from "./playtimeStats.mjs";
+import { playTip } from "./playtimeStats.mjs";
 import {
   QUARTER_LABELS,
   completionYearOptions,
@@ -53,7 +53,7 @@ import { scoreTone, progressTone, playtimeTone, hltbPlayTone } from "./statColor
 import { FieldGlassReviews, FieldGlassActivity, FieldGlassSoundtrack, FieldGlassTrainers } from "./DetailTabs.jsx";
 import { GoldBergCard } from "./Goldberg.jsx";
 import {
-  activityWindow,
+  activityChartData,
   compareBuilds,
   decodeEntities,
   descriptionIsHtml,
@@ -380,16 +380,15 @@ function relativeDays(value) {
   return `${Math.floor(days / 365)} yr ago`;
 }
 
-function ActivitySpark({ activity, days = 7 }) {
-  const rows = activityWindow(activity, days);
+function ActivitySpark({ activity }) {
+  const rows = activityChartData(activity, "7d").buckets;
   const total = rows.reduce((sum, row) => sum + row.seconds, 0);
   if (!rows.length) return null;
-  const sessionsByDay = aggregateByDate(activity, "sessions");
-  const max = Math.max(...rows.map(row => row.seconds), 1);
-  const range = `${rows[0].date} to ${rows[rows.length - 1].date}`;
+  const max = Math.max(1, ...rows.map(row => row.seconds));
+  const range = `${rows[0].key} to ${rows[rows.length - 1].key}`;
   return (
     <span className="gd-spark-wrap">
-      <span className="gd-spark-cap">{total > 0 ? `Last ${days} days` : `Last ${days} days · no sessions`}</span>
+      <span className="gd-spark-cap">{total > 0 ? "Last 7 days" : "Last 7 days · no sessions"}</span>
       <span
         className="gd-spark"
         data-testid="pnd-spark"
@@ -397,24 +396,23 @@ function ActivitySpark({ activity, days = 7 }) {
         aria-label={`Play activity, ${range}: ${formatPlaytime(total)} played`}
       >
         {rows.map(row => {
-          const dayText = dayFullLabel(dateFromKey(row.date));
-          const playText = playTip(row.seconds, sessionsByDay.get(row.date) || 0);
+          const playText = playTip(row.seconds, row.sessions);
           return (
-            <span
-              key={row.date}
+            <button
+              key={row.key}
+              type="button"
               className="gd-spark-col"
-              role="img"
-              data-date={row.date}
+              data-date={row.key}
               data-seconds={row.seconds}
-              data-tip={dayText}
+              data-tip={row.fullLabel}
               data-tip-sub={playText}
-              aria-label={`${dayText}: ${playText}`}
+              aria-label={`${row.fullLabel}: ${playText}`}
             >
               <i
                 className={row.seconds > 0 ? "is-on" : ""}
                 style={{ height: `${Math.max(14, Math.round((row.seconds / max) * 100))}%` }}
               />
-            </span>
+            </button>
           );
         })}
       </span>
@@ -1518,7 +1516,6 @@ export default function PlayniteDetail({
   }, [detailsOpen]);
 
   // full-pane artwork stage: fixed to the pane box so art stays present at every scroll depth
-  const [bgScrolled, setBgScrolled] = useState(false);
   const [bgRect, setBgRect] = useState(null);
   useLayoutEffect(() => {
     const el = scrollerRef.current;
@@ -1653,7 +1650,7 @@ export default function PlayniteDetail({
     meta && meta.ratings && meta.ratings.metacritic ? meta.ratings.metacritic : null;
   const background = game.media.background ? artUrl(game.id, "background", game) : "";
   const cover = game.media.cover ? artUrl(game.id, "cover", game) : "";
-  // Artwork paints in a fixed full-pane stage (.gd-bg) with a crossfading CSS scrim (.gd-bg-scrim).
+  // Artwork paints in a fixed full-pane stage (.gd-bg) under one constant light scrim (.gd-bg-scrim).
   // Playnite backups rarely carry logos — logoUrlFor falls back to Steam's title logo
   const logo = logoBroken ? "" : logoUrlFor(game, appid);
   const achCounts = ach && ach.counts && ach.counts.total > 0 ? ach.counts : null;
@@ -1925,14 +1922,10 @@ export default function PlayniteDetail({
 
   return (
     <aside
-      className={"pnd gd" + (bgScrolled ? " is-scrolled" : "")}
+      className="pnd gd"
       data-testid="pnd-pane"
       ref={scrollerRef}
       aria-label={`${game.name} details`}
-      onScroll={event => {
-        const next = event.currentTarget.scrollTop > 120;
-        setBgScrolled(prev => (prev === next ? prev : next));
-      }}
     >
       <div className="gd-bg" aria-hidden="true" data-testid="gd-bg-stage" style={bgStageStyle}>
         {background && <img className="gd-bg-img" src={background} alt="" />}

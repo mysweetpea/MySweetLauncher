@@ -625,6 +625,19 @@ async function main() {
   assert.ok(Math.abs(band.h - band.paneH) <= 2 && Math.abs(band.w - band.paneW) <= 2, "artwork stage covers the full detail pane, not a 16:9 top band");
   assert.equal(band.paneBg, "none", "pane background image stays none so the art stage paints it");
   assert.notEqual(band.mainPosition, "static", ".gd-main stays positioned above the artwork stage");
+  const scrimStyle = () => {
+    const pane = document.querySelector('[data-testid="pnd-pane"]');
+    const scrim = document.querySelector(".gd-bg-scrim");
+    const tabs = document.querySelector(".gd-tabs");
+    return {
+      isScrolledClass: pane.classList.contains("is-scrolled"),
+      beforeOpacity: getComputedStyle(scrim, "::before").opacity,
+      beforeBg: getComputedStyle(scrim, "::before").backgroundImage,
+      afterContent: getComputedStyle(scrim, "::after").content,
+      tabsBg: getComputedStyle(tabs).backgroundColor,
+    };
+  };
+  const scrimAtTop = await page.evaluate(scrimStyle);
   await page.evaluate(() => {
     const pane = document.querySelector('[data-testid="pnd-pane"]');
     const sp = document.createElement("div");
@@ -635,13 +648,16 @@ async function main() {
     window.__tpBgTop0 = document.querySelector('[data-testid="gd-bg-stage"]').getBoundingClientRect().top;
     pane.scrollTop = 480;
   });
-  await page.waitForFunction(() => {
-    const pane = document.querySelector('[data-testid="pnd-pane"]');
-    return (
-      pane.classList.contains("is-scrolled") &&
-      Number(getComputedStyle(document.querySelector(".gd-bg-scrim"), "::after").opacity) > 0.95
-    );
-  }, null, { timeout: 4000 });
+  await page.waitForFunction(() => document.querySelector('[data-testid="pnd-pane"]').scrollTop === 480, null, { timeout: 4000 });
+  await page.waitForTimeout(400);
+  const scrimScrolled = await page.evaluate(scrimStyle);
+  assert.equal(scrimAtTop.beforeOpacity, "1", "scrim starts at full opacity for the light hero veil");
+  assert.equal(scrimAtTop.afterContent, "none", "no dark reading veil pseudo element exists");
+  assert.deepEqual(
+    scrimScrolled,
+    { isScrolledClass: false, beforeOpacity: "1", beforeBg: scrimAtTop.beforeBg, afterContent: "none", tabsBg: scrimAtTop.tabsBg },
+    "detail page scrim and tab bar stay consistently light when scrolling down"
+  );
   const stayedAfterScroll = await page.evaluate(() => {
     const bg = document.querySelector('[data-testid="gd-bg-stage"]').getBoundingClientRect();
     const pane = document.querySelector('[data-testid="pnd-pane"]');
@@ -659,6 +675,7 @@ async function main() {
     stayedAfterScroll.topDiff0 !== null && stayedAfterScroll.topDiff0 < 2 && stayedAfterScroll.topDiff < 2 && stayedAfterScroll.hDiff < 2,
     "artwork stays fixed at pane origin after scrolling"
   );
+  assert.deepEqual(await page.evaluate(scrimStyle), scrimScrolled, "scrim stays light after scrolling back to top");
 
 
   // clean hero: no subline (play style / play time / status line gone), favourite heart replaced by
@@ -1100,29 +1117,48 @@ async function main() {
     assert.equal(flickMetrics.innerRowPseudo, 'none', 'interior rows never get curve pseudos');
   }
 
-  // Overview 7-day sparkline bars show shared tooltip on hover (today = 3m seeded session, 6 days ago = No play) and clear on leave
+  // Overview 7-day sparkline columns: focusable buttons, no dark column pillar on hover, date-title + play-sub tooltip, bar brightens only on played bars
   const sparkCols = page.locator('[data-testid="pnd-spark"] .gd-spark-col');
   assert.equal(await sparkCols.count(), 7, "Overview 7-day spark renders 7 hoverable day columns");
+  assert.equal(await sparkCols.nth(0).evaluate(el => el.tagName), "BUTTON", "spark day columns are keyboard-focusable buttons");
   const todayCol = sparkCols.nth(6);
   await todayCol.scrollIntoViewIfNeeded();
   await page.waitForTimeout(300);
   await todayCol.hover();
   await page.waitForSelector('[data-testid="chart-tip"]', { timeout: 4000 });
-  const sparkTipText = await page.locator('[data-testid="chart-tip"]').innerText();
-  assert.match(sparkTipText, /, [A-Z][a-z]{2} \d{1,2}, \d{4}/, `spark tooltip shows full date (${sparkTipText})`);
-  assert.match(sparkTipText, /3m · 1 session/, `spark tooltip shows today's playtime and session count (${sparkTipText})`);
+  const sparkTipParts = await page.locator('[data-testid="chart-tip"]').evaluate(el => ({
+    title: el.querySelector("b")?.textContent || "",
+    sub: el.querySelector("span")?.textContent || "",
+  }));
+  assert.match(sparkTipParts.title, /^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}, \d{4}$/, `spark tooltip title line is the full date (${sparkTipParts.title})`);
+  assert.equal(sparkTipParts.sub, "3m · 1 session", "spark tooltip sub-line shows playtime and session count");
+  const sparkHoverBg = await todayCol.evaluate(el => getComputedStyle(el).backgroundColor);
+  assert.equal(sparkHoverBg, "rgba(0, 0, 0, 0)", `hovering an Overview spark day never paints a dark pillar (${sparkHoverBg})`);
+  await page.mouse.move(4, 4);
+  await page.waitForFunction(() => !document.querySelector('[data-testid="chart-tip"]'), null, { timeout: 4000 });
+  await todayCol.focus();
+  await page.waitForSelector('[data-testid="chart-tip"]', { timeout: 4000 });
+  const sparkFocusParts = await page.locator('[data-testid="chart-tip"]').evaluate(el => ({
+    title: el.querySelector("b")?.textContent || "",
+    sub: el.querySelector("span")?.textContent || "",
+  }));
+  assert.deepEqual(sparkFocusParts, sparkTipParts, "keyboard focus shows the same tooltip on Overview spark days");
+  await page.locator('[data-testid="pnd-tab-overview"]').focus();
+  await page.waitForFunction(() => !document.querySelector('[data-testid="chart-tip"]'), null, { timeout: 4000 });
   await sparkCols.nth(0).hover();
-  await page.waitForFunction(prev => {
-    const t = document.querySelector('[data-testid="chart-tip"]');
-    return Boolean(t && t.innerText !== prev && /No play/.test(t.innerText));
-  }, sparkTipText, { timeout: 4000 });
+  await page.waitForFunction(() => {
+    const t = document.querySelector('[data-testid="chart-tip"] span');
+    return Boolean(t && t.textContent === "No play");
+  }, null, { timeout: 4000 });
   const emptyVsPlayedBarBg = await page.evaluate(() => {
     const cols = Array.from(document.querySelectorAll('[data-testid="pnd-spark"] .gd-spark-col'));
     return {
+      hoveredEmptyColBg: getComputedStyle(cols[0]).backgroundColor,
       hoveredEmpty: getComputedStyle(cols[0].querySelector("i")).backgroundColor,
       played: getComputedStyle(document.querySelector('[data-testid="pnd-spark"] .gd-spark-col i.is-on')).backgroundColor,
     };
   });
+  assert.equal(emptyVsPlayedBarBg.hoveredEmptyColBg, "rgba(0, 0, 0, 0)", "No play day hover also paints no column pillar");
   assert.notEqual(emptyVsPlayedBarBg.hoveredEmpty, emptyVsPlayedBarBg.played, "hovering a No play day never paints it accent like a played bar");
   await page.mouse.move(4, 4);
   await page.waitForFunction(
@@ -2519,7 +2555,16 @@ async function main() {
     true,
     "days without play draw no bar"
   );
-  // hovering a day bar names the day plus playtime and session count in the shared tooltip
+  // 7-day chart spans the full plot width (not a fixed 14-column track bunching bars on the left)
+  const span7 = await page.evaluate(() => {
+    const bars = document.querySelector('[data-testid="pnd-chart"]');
+    const cols = Array.from(bars.querySelectorAll(".gd-chart-col"));
+    const r = bars.getBoundingClientRect();
+    return { left: cols[0].getBoundingClientRect().left - r.left, right: r.right - cols[cols.length - 1].getBoundingClientRect().right };
+  });
+  assert.ok(span7.left < 2 && span7.right < 2, `7-day bars span the full chart width (${JSON.stringify(span7)})`);
+
+  // hovering a day column matches Overview spark semantics: no column pillar, date title + playtime/session sub-line
   // (the tooltip hides on scroll, so bring the bar into view and let the scroll settle first)
   const playedCol = page
     .locator('[data-testid="pnd-chart"] .gd-chart-col:not(.is-zero)')
@@ -2528,16 +2573,32 @@ async function main() {
   await page.waitForTimeout(300);
   await playedCol.hover();
   await page.waitForSelector('[data-testid="chart-tip"]', { timeout: 4000 });
-  assert.match(
-    await page.locator('[data-testid="chart-tip"]').innerText(),
-    /\d+m · 1 session/,
-    "activity chart tooltip shows playtime and the session count"
+  const actTipParts = await page.locator('[data-testid="chart-tip"]').evaluate(el => ({
+    title: el.querySelector("b")?.textContent || "",
+    sub: el.querySelector("span")?.textContent || "",
+  }));
+  assert.match(actTipParts.title, /^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}, \d{4}$/, `activity chart tooltip title line is the full date (${actTipParts.title})`);
+  assert.match(actTipParts.sub, /\d+m · 1 session/, `activity chart tooltip sub-line shows playtime and session count (${actTipParts.sub})`);
+  assert.equal(
+    await playedCol.evaluate(el => getComputedStyle(el).backgroundColor),
+    "rgba(0, 0, 0, 0)",
+    "hovering Activity chart columns never paints a dark pillar"
   );
   await page.mouse.move(4, 4);
   await page.waitForFunction(
     () => !document.querySelector('[data-testid="chart-tip"]'),
     null,
     { timeout: 4000 }
+  );
+  await playedCol.focus();
+  await page.waitForSelector('[data-testid="chart-tip"]', { timeout: 4000 });
+  assert.deepEqual(
+    await page.locator('[data-testid="chart-tip"]').evaluate(el => ({
+      title: el.querySelector("b")?.textContent || "",
+      sub: el.querySelector("span")?.textContent || "",
+    })),
+    actTipParts,
+    "keyboard focus shows the same tooltip on Activity chart days"
   );
   await page.locator('[data-testid="gd-chart-period-all"]').click();
   await page.waitForFunction(

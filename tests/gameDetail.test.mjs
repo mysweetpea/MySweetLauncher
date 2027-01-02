@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import {
   activityChartData,
   activityFacts,
-  activityWindow,
   compareBuilds,
   decodeEntities,
   defaultActivityPeriod,
@@ -126,17 +125,18 @@ test("decodeEntities decodes named and numeric entities", () => {
   assert.equal(decodeEntities(""), "");
 });
 
-test("activityWindow pads LOCAL days and anchors on the latest recorded day", () => {
-  const rows = activityWindow([{ date: "2026-12-20", seconds: 3600 }], 14, new Date(2026, 11, 21, 15));
-  assert.equal(rows.length, 14);
-  assert.equal(rows[13].date, "2026-12-21");
-  assert.equal(rows[13].seconds, 0);
-  assert.equal(rows[12].date, "2026-12-20");
-  assert.equal(rows[12].seconds, 3600);
-  const ahead = activityWindow([{ date: "2026-12-22", seconds: 60 }], 14, new Date(2026, 11, 21, 15));
-  assert.equal(ahead[13].date, "2026-12-22");
-  assert.equal(ahead[13].seconds, 60);
-  assert.deepEqual(activityWindow([], 14, new Date(2026, 11, 21)), []);
+test("activityChartData pads LOCAL days and anchors on the latest recorded day", () => {
+  const now = new Date(2026, 11, 21, 15);
+  const { buckets: rows } = activityChartData([{ date: "2026-12-20", seconds: 3600 }], "7d", now);
+  assert.equal(rows.length, 7);
+  assert.equal(rows[6].key, "2026-12-21");
+  assert.equal(rows[6].seconds, 0);
+  assert.equal(rows[5].key, "2026-12-20");
+  assert.equal(rows[5].seconds, 3600);
+  const { buckets: ahead } = activityChartData([{ date: "2026-12-22", seconds: 60 }], "7d", now);
+  assert.equal(ahead[6].key, "2026-12-22");
+  assert.equal(ahead[6].seconds, 60);
+  assert.deepEqual(activityChartData([], "7d", now).buckets, []);
 });
 
 test("activityChartData builds padded daily windows and an all-time range", () => {
@@ -335,19 +335,4 @@ test("descriptionIsHtml tells Steam about HTML from plain blurbs", () => {
   assert.equal(descriptionIsHtml("Deadlock is a multiplayer game by Valve."), false);
   assert.equal(descriptionIsHtml("Use the <Enter> key to confirm"), false, "a bare angle-bracket word is not HTML");
   assert.equal(descriptionIsHtml(""), false);
-});
-
-test("activityWindow returns 7 day buckets when Overview sparkline asks for 7 days", () => {
-  const now = new Date("2027-01-02T12:00:00");
-  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  const activity = [
-    { date: iso(new Date(2026, 11, 27)), seconds: 60 }, // start of the 7-day window ending Jan 2
-    { date: iso(new Date(2026, 11, 26)), seconds: 120 }, // outside the 7d window -> excluded
-    { date: iso(new Date(2027, 0, 1)), seconds: 600 },
-  ];
-  const rows = activityWindow(activity, 7, now);
-  assert.equal(rows.length, 7);
-  assert.equal(rows[0].date, iso(new Date(2026, 11, 27)));
-  assert.equal(rows[rows.length - 1].date, iso(new Date(2027, 0, 2)));
-  assert.equal(rows.reduce((s, r) => s + r.seconds, 0), 660);
 });

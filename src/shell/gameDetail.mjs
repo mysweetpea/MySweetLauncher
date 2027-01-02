@@ -204,26 +204,6 @@ export function compareBuilds(installed, latest) {
   return { state: "untracked", label: "Installed build not tracked" };
 }
 
-/**
- * Zero-padded day window for the Overview sparkline. Buckets use the same LOCAL calendar days
- * as the main process records activity under (date(started_at, 'localtime')); the window ends
- * today or on the latest recorded day, whichever is later.
- */
-export function activityWindow(activity, days = 14, now = new Date()) {
-  const byDate = aggregateByDate(activity);
-  if (!byDate.size) return [];
-  const today = localStart(now);
-  const todayKey = localKey(today);
-  const latest = [...byDate.keys()].sort().pop();
-  const end = latest > todayKey ? keyToDate(latest) : today;
-  const rows = [];
-  for (let back = days - 1; back >= 0; back -= 1) {
-    const key = localKey(shiftDays(end, -back));
-    rows.push({ date: key, seconds: byDate.get(key) || 0 });
-  }
-  return rows;
-}
-
 const CHART_STEPS_MINUTES = [
   1, 2, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480, 600, 720, 900, 1080, 1440, 2160, 2880,
   4320, 5760, 7200, 10080, 14400, 20160, 30240, 43200, 60480, 86400, 129600, 259200, 525600,
@@ -249,9 +229,9 @@ function dayBucket(key, date, seconds, sessions, todayKey) {
 }
 
 /**
- * Bars for the detail Activity chart. `period`: "7d" | "30d" (daily, padded to today) or
- * "all" (first recorded day → latest recorded day; daily, weekly, monthly or yearly depending
- * on the span, so the chart never grows past ~80 columns).
+ * Shared buckets for the detail Play time charts ("7d" feeds both the Overview sparkline and the
+ * Activity tab's 7-day view). `period`: "7d" | "30d" (daily, padded to today) or "all" (first recorded
+ * day → latest recorded day, bucketed by day/week/month/year so the chart stays under ~80 columns).
  */
 export function activityChartData(activity, period = "30d", now = new Date()) {
   const byDate = aggregateByDate(activity);
