@@ -26,6 +26,8 @@ import { StoreLogo } from "./wizardIcons.jsx";
 import {
   getExtras,
   getGame as getDiscoverGame,
+  peekCache,
+  subscribeCache,
 } from "./discoverApi.mjs";
 import { requirementVerdict } from "../lib/requirementVerdict.js";
 import { useLaunchState } from "./useLaunchState.js";
@@ -133,6 +135,29 @@ function fmtSize(bytes) {
 
 /** Store names as members see them on the stores card — one map for chips, menus and labels. */
 const STORE_LABELS = { steam: "Steam", epic: "Epic Games", gog: "GOG" };
+
+// Session caches so revisiting a game renders its hero, achievements, related cards and metadata on
+// the first frame while fresh data refreshes quietly in the background (SWR).
+const detailGameCache = new Map();
+const relatedCache = new Map();
+let systemProfileCache = null;
+
+function cacheMapPut(map, key, value, max = 200) {
+  map.set(key, value);
+  while (map.size > max) map.delete(map.keys().next().value);
+}
+
+function cachedExtrasEnvelope(appid) {
+  if (!appid) return null;
+  const hit = peekCache(`extras:${appid}`);
+  return hit ? { data: hit.data, cached: true } : null;
+}
+
+function cachedMetaData(appid) {
+  if (!appid) return null;
+  const hit = peekCache(`game:${appid}`);
+  return hit ? hit.data : null;
+}
 
 function installStoreName(store) {
   return STORE_LABELS[store] || libraryLabel(store);
@@ -276,7 +301,7 @@ function MediaViewer({ trailers, screenshots, cover, background, title }) {
             onClick={() => setZoom(current.shot.full)}
             aria-label={`View ${current.label} full size`}
           >
-            <img src={current.shot.full} alt="" loading="lazy" />
+            <img src={current.shot.full} alt="" decoding="async" />
             <span className="gd-media-zoom" aria-hidden="true">
               <Maximize2 size={15} />
             </span>
@@ -574,13 +599,18 @@ function RelatedCover({ item }) {
 }
 
 function RelatedSection({ gameId, onSelect }) {
-  const [items, setItems] = useState(null);
+  const [itemsState, setItemsState] = useState(() => ({ id: gameId, list: relatedCache.get(gameId) || null }));
+  const items = itemsState.id === gameId ? itemsState.list : (relatedCache.get(gameId) || null);
   useEffect(() => {
     let cancelled = false;
     api()
       ?.related?.(gameId)
-      .then(list => !cancelled && setItems(Array.isArray(list) ? list : []))
-      .catch(() => !cancelled && setItems([]));
+      .then(list => {
+        const clean = Array.isArray(list) ? list : [];
+        cacheMapPut(relatedCache, gameId, clean);
+        if (!cancelled) setItemsState({ id: gameId, list: clean });
+      })
+      .catch(() => !cancelled && setItemsState(prev => (prev.id === gameId && prev.list ? prev : { id: gameId, list: [] })));
     return () => {
       cancelled = true;
     };
@@ -1097,7 +1127,8 @@ export default function PlayniteDetail({
   editRequest = null,
   onEditHandled,
 }) {
-  const [game, setGame] = useState(null);
+  const [gameState, setGameState] = useState(() => ({ id: gameId, value: detailGameCache.get(gameId) || null }));
+  const game = gameState.id === gameId ? gameState.value : (detailGameCache.get(gameId) || null);
   const [editOpen, setEditOpen] = useState(false);
   const handledEdit = useRef(null);
   const [lookups, setLookups] = useState(null);
@@ -1118,10 +1149,14 @@ export default function PlayniteDetail({
   const [deleteError, setDeleteError] = useState("");
   const [error, setError] = useState("");
   const [tab, setTab] = useState("overview");
-  const [extras, setExtras] = useState(null);
-  const [meta, setMeta] = useState(null);
+  const [extrasState, setExtrasState] = useState({ appid: null, data: null });
+  const [metaState, setMetaState] = useState({ appid: null, data: null });
   const [ach, setAch] = useState(null);
-  const [profile, setProfile] = useState(null);
+  const [profile, setProfile] = useState(() => systemProfileCache);
+  const appid = resolveAppId(game, ach);
+  const extras = extrasState.appid === appid ? extrasState.data : cachedExtrasEnvelope(appid);
+  const meta = metaState.appid === appid ? metaState.data : cachedMetaData(appid);
+  const d = extras && extras.data ? extras.data : null;
   const [launching, setLaunching] = useState(false);
   const [launchError, setLaunchError] = useState("");
   const [showFull, setShowFull] = useState(false);
@@ -1276,7 +1311,8 @@ export default function PlayniteDetail({
     if (!gameId) return;
     try {
       const result = await api().get(gameId);
-      setGame(result);
+      if (result) cacheMapPut(detailGameCache, gameId, result);
+      setGameState({ id: gameId, value: result });
       setError("");
     } catch (e) {
       setError(cleanError(e));
@@ -1381,13 +1417,10 @@ export default function PlayniteDetail({
   }, [editRequest, game, onEditHandled]);
 
   useEffect(() => {
-    setGame(null);
     setTab("overview");
     setMenuOpen(false);
     setConfirmDelete(false);
     setDeleteError("");
-    setExtras(null);
-    setMeta(null);
     setAch(null);
     setProfile(null);
     setShowFull(false);
@@ -1400,11 +1433,18 @@ export default function PlayniteDetail({
   }, [load]);
 
   useEffect(() => {
+    if (systemProfileCache) {
+      setProfile(systemProfileCache);
+      return undefined;
+    }
     let cancelled = false;
     pnApi()
       ?.systemProfile?.()
       .then(value => {
-        if (!cancelled && value) setProfile(value);
+        if (!cancelled && value) {
+          systemProfileCache = value;
+          setProfile(value);
+        }
       })
       .catch(() => {});
     return () => {
@@ -1412,7 +1452,6 @@ export default function PlayniteDetail({
     };
   }, []);
 
-  const appid = resolveAppId(game, ach);
   const pluginActions = usePluginActions(game || null);
   useEffect(() => {
     setLogoBroken(false);
@@ -1420,7 +1459,7 @@ export default function PlayniteDetail({
 
   useEffect(() => {
     loadAch();
-  }, [loadAch, tab]);
+  }, [loadAch]);
 
   // Steam about: clamp with "Read more" only when the content is actually taller than the fold
   useEffect(() => {
@@ -1439,14 +1478,24 @@ export default function PlayniteDetail({
   useEffect(() => {
     if (!appid) return undefined;
     let cancelled = false;
+    // Cached copies seed synchronously at render time; subscribeCache delivers background SWR refreshes
+    // so players count / news / HLTB update in place without ever blanking the panel.
+    const unsubExtras = subscribeCache(`extras:${appid}`, data => {
+      if (!cancelled) setExtrasState({ appid, data: { data, cached: false } });
+    });
+    const unsubMeta = subscribeCache(`game:${appid}`, data => {
+      if (!cancelled) setMetaState({ appid, data });
+    });
     getExtras(appid)
-      .then(result => !cancelled && setExtras(result))
+      .then(result => !cancelled && setExtrasState({ appid, data: result }))
       .catch(() => {});
     getDiscoverGame(appid)
-      .then(result => !cancelled && setMeta(result && result.data))
+      .then(result => !cancelled && setMetaState({ appid, data: result && result.data }))
       .catch(() => {});
     return () => {
       cancelled = true;
+      unsubExtras();
+      unsubMeta();
     };
   }, [appid]);
 
@@ -1632,7 +1681,6 @@ export default function PlayniteDetail({
     );
   }
 
-  const d = extras && extras.data ? extras.data : null;
   const hltb = meta && meta.hltb ? meta.hltb : null;
   // HltbBar renders nothing without data; the rail uses the same flag to drop its empty third track.
   const hasHltb = Boolean(hltb);
@@ -1792,7 +1840,10 @@ export default function PlayniteDetail({
     setLaunchError("");
     try {
       const updated = await api().update(gameId, patch);
-      if (updated) setGame(updated);
+      if (updated) {
+        cacheMapPut(detailGameCache, gameId, updated);
+        setGameState({ id: gameId, value: updated });
+      }
       setStatusDraft({ year, quarter });
       if (name !== "Completed") setStatusOpen(false);
       window.dispatchEvent(new Event(LIBRARY_CHANGED_EVENT));
@@ -1931,19 +1982,21 @@ export default function PlayniteDetail({
         {background && <img className="gd-bg-img" src={background} alt="" />}
       </div>
       <div className="gd-bg-scrim" aria-hidden="true" style={bgStageStyle} />
+      {onBack && (
+        <div className="gd-sticky-back">
+          <button
+            type="button"
+            className="gd-back gd-back-sticky"
+            data-testid="pnd-back"
+            onClick={onBack}
+          >
+            <ChevronLeft size={16} aria-hidden="true" />
+            <span>Library</span>
+          </button>
+        </div>
+      )}
       <header className="gd-hero">
         <div className="gd-topbar">
-          {onBack && (
-            <button
-              type="button"
-              className="gd-back"
-              data-testid="pnd-back"
-              onClick={onBack}
-            >
-              <ChevronLeft size={16} aria-hidden="true" />
-              <span>Library</span>
-            </button>
-          )}
           <div className="gd-topbar-r">
             <button
               type="button"

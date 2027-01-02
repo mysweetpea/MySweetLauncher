@@ -134,12 +134,24 @@ async function main() {
     assert.ok(clicked.top > 400, `the hub was still scrolled down when the tile was clicked (top=${clicked.top})`);
 
     await page.waitForSelector('[data-testid="pnd-pane"]', { timeout: 10000 });
+    const hubStillMounted = await page.evaluate(() => {
+      const hub = document.querySelector(".hub-scroll");
+      if (!hub) return false;
+      hub.dataset.hubKept = "1";
+      return true;
+    });
+    assert.equal(hubStillMounted, true, "LibraryHub stays mounted while a game detail is open (no hub remount on Back)");
     await page.locator('[data-testid="pnd-back"]').click();
     await page.waitForSelector(".hub-scroll .hub-tile", { timeout: 10000 });
     // the windowed grid's height estimate can settle a few px after the remount, so allow a small delta
     await waitForTop(page, ".hub-scroll", clicked.top);
     const restored = await page.evaluate(() => document.querySelector(".hub-scroll").scrollTop);
     assert.ok(restored > 400, `back landed scrolled down (restored=${restored})`);
+    assert.equal(
+      await page.evaluate(() => document.querySelector(".hub-scroll")?.dataset.hubKept || ""),
+      "1",
+      "Back restored onto the exact same mounted hub DOM node (not a fresh rebuild)"
+    );
 
     // Hub home → Store full view (RMB) → Back to Library restores the hub position; fresh Store opens at top.
     await page.setViewportSize({ width: 1097, height: 860 });

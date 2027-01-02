@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import Select from "./Select.jsx";
 import PlaytimeDialog from "./PlaytimeDialog.jsx";
-import { getSoundtrack, getTrainers } from "./discoverApi.mjs";
+import { getSoundtrack, getTrainers, peekCache, subscribeCache, trainerCacheKey } from "./discoverApi.mjs";
 import { activityChartData, activityFacts, defaultActivityPeriod, reviewAuthor } from "./gameDetail.mjs";
 import { groupSessionsByDay, playTip } from "./playtimeStats.mjs";
 import { formatPlaytime } from "./playtimeFormat.mjs";
@@ -558,11 +558,14 @@ function CoverBox({ src, className = "st-cover" }) {
   return <img className={className} src={src} alt="" onError={() => setFailed(true)} />;
 }
 
+const soundtrackCombinedCache = new Map(); // name -> { steam, album, mode } so returning to Soundtrack paints instantly
+
 export function FieldGlassSoundtrack({ name }) {
-  const [mode, setMode] = useState("this");
-  const [steam, setSteam] = useState(null);
-  const [album, setAlbum] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const initSound = soundtrackCombinedCache.get(name) || null;
+  const [mode, setMode] = useState(initSound ? initSound.mode : "this");
+  const [steam, setSteam] = useState(() => (initSound ? initSound.steam : null));
+  const [album, setAlbum] = useState(() => (initSound ? initSound.album : null));
+  const [loading, setLoading] = useState(() => !initSound);
   const [err, setErr] = useState("");
   const [discIdx, setDiscIdx] = useState(0);
   const [playing, setPlaying] = useState("");
@@ -576,8 +579,13 @@ export function FieldGlassSoundtrack({ name }) {
   const audioRef = useRef(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    const cached = soundtrackCombinedCache.get(name);
+    setLoading(!cached);
     setErr("");
+    if (cached) {
+      setSteam(cached.steam);
+      setAlbum(cached.album);
+    }
     const bridge = window.electron?.msp?.soundtrack;
     const steamPromise =
       bridge && typeof bridge.steam === "function" ? bridge.steam(name) : Promise.resolve(null);
@@ -592,6 +600,13 @@ export function FieldGlassSoundtrack({ name }) {
     setSteam(hasSteam ? steamRes : null);
     setAlbum(hasStream ? streamRes.album : null);
     setDiscIdx(0);
+    if (hasSteam || hasStream) {
+      soundtrackCombinedCache.set(name, {
+        steam: hasSteam ? steamRes : null,
+        album: hasStream ? streamRes.album : null,
+        mode: hasSteam ? "this" : "stream",
+      });
+    }
     if (!userPickedRef.current) {
       setMode(hasSteam ? "this" : "stream");
     }
@@ -947,13 +962,20 @@ export function FieldGlassSoundtrack({ name }) {
 /* ---------- Trainers (FLiNG real status + prefix info strip, mockup anatomy) ---------- */
 
 export function FieldGlassTrainers({ name, game }) {
-  const [state, setState] = useState({ loading: true, data: null, error: "" });
+  const [state, setState] = useState(() => {
+    const hit = peekCache(trainerCacheKey(name));
+    return hit ? { loading: false, data: hit.data, error: "" } : { loading: true, data: null, error: "" };
+  });
   const [attempt, setAttempt] = useState(0);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    setState(s => ({ ...s, loading: true, error: "" }));
+    const hit = peekCache(trainerCacheKey(name));
+    setState(hit ? { loading: false, data: hit.data, error: "" } : { loading: true, data: null, error: "" });
+    const unsub = subscribeCache(trainerCacheKey(name), data => {
+      if (!cancelled) setState({ loading: false, data, error: "" });
+    });
     getTrainers(name)
       .then(data => {
         if (!cancelled) setState({ loading: false, data, error: "" });
@@ -963,6 +985,7 @@ export function FieldGlassTrainers({ name, game }) {
       });
     return () => {
       cancelled = true;
+      unsub();
     };
   }, [name, attempt]);
 

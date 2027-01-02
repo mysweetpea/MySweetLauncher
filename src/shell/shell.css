@@ -5851,7 +5851,7 @@ button.gd-rcard-ach:hover .gd-rcard-go, button.gd-rcard-ach:focus-visible .gd-rc
 .hub-hero:hover .hub-hero-fan { transform: translateY(-3px); }
 
 /* ---- sections ---- */
-.hub-sec { display: flex; flex-direction: column; gap: 14px; animation: hubRise .42s cubic-bezier(.2, .8, .2, 1) both; }
+.hub-sec { display: flex; flex-direction: column; gap: 14px; animation: hubRise .42s cubic-bezier(.2, .8, .2, 1) backwards; }
 .hub-sec:nth-of-type(2) { animation-delay: .05s; }
 .hub-sec:nth-of-type(3) { animation-delay: .09s; }
 .hub-sec:nth-of-type(4) { animation-delay: .13s; }
@@ -9620,14 +9620,15 @@ body.has-inline-view .topbar:focus-within { opacity: 1; filter: none; }
 .hub .hub-hero-wrap,
 .hub .hub-footnote,
 .hub .hub-sec-head {
-  transition: opacity 320ms cubic-bezier(.22, 1, .36, 1), filter 320ms cubic-bezier(.22, 1, .36, 1);
+  transition: opacity 320ms cubic-bezier(.22, 1, .36, 1);
 }
-/* Base transitions live on the selectors (not the toggled state) so closing the tray animates back. */
+/* Only opacity transitions: animating filter over whole hub sections re-rasterises them every frame.
+   filter changes apply in a single pass while opacity animates on the compositor. */
 .hub .hub-grid > .bstk:not(.bstk-new),
 .hub .hub-grid > .hub-smart-item,
-.hub .hub-grid > .hub-store-item { transition: opacity 320ms cubic-bezier(.22, 1, .36, 1), filter 320ms cubic-bezier(.22, 1, .36, 1); }
+.hub .hub-grid > .hub-store-item { transition: opacity 320ms cubic-bezier(.22, 1, .36, 1); }
 .hub .hub-grid > .bstk-new {
-  transition: opacity 320ms cubic-bezier(.22, 1, .36, 1), filter 320ms cubic-bezier(.22, 1, .36, 1),
+  transition: opacity 320ms cubic-bezier(.22, 1, .36, 1),
     border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out),
     transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
@@ -20605,4 +20606,44 @@ html[data-reduce-motion="true"] .pnd.gd .fg-ov .fg-snapshot .gd-spark i { transi
   background: var(--fg-sticky-pill-bg);
   border-color: var(--fg-hairline-strong);
   color: var(--accent);
+}
+
+/* Sticky Back to Library: same floating pill language as the sticky Show less button, pinned for
+   the whole detail scroll length. Height-0 wrapper avoids shifting hero layout or tab capsule. */
+.pnd.gd > .gd-sticky-back {
+  position: sticky;
+  top: 12px;
+  z-index: 26;
+  height: 0;
+  margin: 12px 0 -12px var(--gd-pad, 24px);
+  pointer-events: none;
+}
+.pnd.gd .gd-back-sticky {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  height: 40px;
+  padding: 0 16px 0 12px;
+  margin: 0;
+  border-radius: 20px;
+  background: var(--fg-sticky-pill-bg);
+  color: var(--accent);
+  border: 1px solid var(--fg-line-soft);
+  box-shadow: 0 12px 28px -12px var(--fg-sticky-pill-shadow);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  font-size: 13px;
+  font-weight: 640;
+  text-shadow: none;
+}
+.pnd.gd .gd-back-sticky:hover {
+  background: var(--fg-sticky-pill-bg);
+  border-color: var(--fg-hairline-strong);
+  color: var(--accent);
+}
+.pnd.gd .gd-topbar:has(> .gd-topbar-r:only-child) { justify-content: flex-end; }
+@media (max-width: 860px) {
+  .pnd.gd > .gd-sticky-back { top: 60px; margin-top: 60px; margin-bottom: -60px; }
 }

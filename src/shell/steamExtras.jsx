@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { getExtras } from "./discoverApi.mjs";
+import { getExtras, peekCache, subscribeCache } from "./discoverApi.mjs";
 import { reviewAuthor } from "./gameDetail.mjs";
 
 function fmtDate(seconds) {
@@ -72,13 +72,20 @@ function TrailerModal({ trailer, onClose }) {
  * service has credentials). Data comes from launcher.mysweetpea.cc /api/game/<id>/extras.
  */
 export function SteamExtras({ appid }) {
-  const [state, setState] = useState({ loading: true });
+  const [state, setState] = useState(() => {
+    const hit = appid ? peekCache(`extras:${appid}`) : null;
+    return hit ? { loading: false, data: hit.data, cached: true, error: "" } : { loading: true };
+  });
   const [trailer, setTrailer] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
     if (!appid) return undefined;
-    setState({ loading: true });
+    const hit = peekCache(`extras:${appid}`);
+    setState(hit ? { loading: false, data: hit.data, cached: true, error: "" } : { loading: true });
+    const unsub = subscribeCache(`extras:${appid}`, data => {
+      if (!cancelled) setState({ loading: false, data, cached: false, error: "" });
+    });
     getExtras(appid)
       .then(result => {
         if (!cancelled) setState({ loading: false, ...result });
@@ -88,6 +95,7 @@ export function SteamExtras({ appid }) {
       });
     return () => {
       cancelled = true;
+      unsub();
     };
   }, [appid]);
 

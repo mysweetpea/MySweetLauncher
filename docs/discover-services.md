@@ -53,10 +53,13 @@ Metadata and prices only: no download links anywhere (policy check in tests + e2
 
 ## Client
 
-- `src/shell/discoverApi.mjs` — fetch + localStorage cache (`msp:meta:v1:<key>`, `{at, data}`).
+- `src/shell/discoverApi.mjs` — fetch + localStorage cache (`msp:meta:v1:<key>`, `{at, data}`) backed by a per-storage-instance memory cache.
   Base URL `https://launcher.mysweetpea.cc`, overridable via `localStorage["msp:servicesUrl"]` (dev/tests).
-  `getGame` / `getGuides` fall back to the cache on failure (`cached: true`, `error` text);
-  with no cache they throw and the UI shows an honest error card with Retry.
+  `getGame` (6 h fresh), `getExtras` (2 min fresh), `getFeatured` (5 min) and `getSoundtrack`/`getTrainers` (24 h) use **stale-while-revalidate (SWR)**:
+  fresh cache returns immediately with zero network calls; stale cache (< 7 d old) returns immediately and revalidates once in the background
+  (concurrent calls share one request via `INFLIGHT`; 1 min backoff after failures; `subscribeCache(key, fn)` listeners notified via `cacheWrite`).
+  Pass `{ fresh: true }` to force a network fetch — on failure it still falls back to cached data (`cached: true`, `error` text); with no cache it throws.
+  `peekCache(key)` seeds React state synchronously on first render; `prefetchGameDetail(appid)` warms both endpoints on tile pointerdown.
 - `src/shell/discover.jsx`:
   - **DiscoverPage** — search box + suggestion chips; results list (image, name, metascore, platforms,
     Steam price); "Add to wishlist" per row; explicit error state when the service is down

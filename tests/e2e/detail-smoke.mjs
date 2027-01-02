@@ -3048,6 +3048,40 @@ async function main() {
   await cdp.send("Emulation.clearDeviceMetricsOverride");
   await page.waitForTimeout(300);
 
+  // Sticky Back to Library stays pinned inside the viewport at deep scroll and never overlaps the tabs capsule.
+  await page.evaluate(() => {
+    const scroller = document.querySelector('.pnd.gd');
+    const spacer = document.createElement('div');
+    spacer.id = 'pnd-sticky-spacer';
+    spacer.style.height = '1800px';
+    scroller.appendChild(spacer);
+    scroller.scrollTop = 900;
+  });
+  await page.waitForTimeout(250);
+  const stickyBack = await page.evaluate(() => {
+    const btn = document.querySelector('[data-testid="pnd-back"]');
+    const wrap = btn?.closest('.gd-sticky-back');
+    const tabs = document.querySelector('.pnd.gd .gd-tabs');
+    const b = btn.getBoundingClientRect();
+    const t = tabs ? tabs.getBoundingClientRect() : null;
+    const overlap = t ? !(b.right <= t.left || b.left >= t.right || b.bottom <= t.top || b.top >= t.bottom) : false;
+    return {
+      scrollTop: document.querySelector('.pnd.gd').scrollTop,
+      pos: wrap ? getComputedStyle(wrap).position : '',
+      top: b.top, bottom: b.bottom,
+      scrollerTop: document.querySelector('.pnd.gd').getBoundingClientRect().top,
+      offsetFromScrollerTop: b.top - document.querySelector('.pnd.gd').getBoundingClientRect().top,
+      vh: window.innerHeight,
+      overlapTabs: overlap,
+    };
+  });
+  assert.ok(stickyBack.scrollTop >= 800, `detail pane scrolled deep before checking sticky Back (${stickyBack.scrollTop})`);
+  assert.equal(stickyBack.pos, 'sticky', 'Back to Library uses sticky positioning inside the detail scroller');
+  assert.ok(stickyBack.top >= 0 && stickyBack.bottom <= stickyBack.vh, `sticky Back stays inside the viewport after scrolling (${stickyBack.top}..${stickyBack.bottom})`);
+  assert.ok(stickyBack.offsetFromScrollerTop >= 0 && stickyBack.offsetFromScrollerTop < 36, `sticky Back stays pinned near the top of the detail pane (${stickyBack.offsetFromScrollerTop}px below pane top)`);
+  assert.equal(stickyBack.overlapTabs, false, 'sticky Back never overlaps the sticky tabs capsule');
+  await page.evaluate(() => document.getElementById('pnd-sticky-spacer')?.remove());
+
   // back closes the detail and returns to the search results grid (hub collections, no split view)
   await page.locator('[data-testid="pnd-back"]').click();
   await page.waitForFunction(() => !document.querySelector(".pnl-page.focused"), null, {

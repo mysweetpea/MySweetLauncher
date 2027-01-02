@@ -1142,22 +1142,28 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
         </p>
       )}
 
-      {section === "games" && !selectedId && (
-        <>
-          {error ? (
-            <p className="pnl-error" data-testid="pnl-error">{error}</p>
-          ) : !data ? (
-            <p className="muted-text">Loading…</p>
-          ) : data.total === 0 ? (
-            <div className="pnl-empty" data-testid="pnl-empty-state">
-              <h2>No library yet</h2>
-              <p className="muted-text">
-                Add a game with the wizard and the collections build themselves: smart rules, play style and store.
-              </p>
-              <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>+ Add game</button>
-            </div>
-          ) : (
-            <LibraryHub
+      {section === "games" && !selectedId && (error || !data || data.total === 0) && (
+        error ? (
+          <p className="pnl-error" data-testid="pnl-error">{error}</p>
+        ) : !data ? (
+          <p className="muted-text">Loading…</p>
+        ) : (
+          <div className="pnl-empty" data-testid="pnl-empty-state">
+            <h2>No library yet</h2>
+            <p className="muted-text">
+              Add a game with the wizard and the collections build themselves: smart rules, play style and store.
+            </p>
+            <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>+ Add game</button>
+          </div>
+        )
+      )}
+      {section === "games" && data && data.total > 0 && !error && (
+        <div
+          className="pnl-hub-keep"
+          style={{ display: selectedId ? "none" : "contents" }}
+          inert={selectedId ? true : undefined}
+        >
+          <LibraryHub
               hub={hub}
               updates={updateMap}
               smartViews={smartViews}
@@ -1194,9 +1200,9 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
               onPeekChange={key => {
                 peekRef.current = key;
               }}
+              suspended={Boolean(selectedId)}
             />
-          )}
-        </>
+        </div>
       )}
 
       {section === "games" && selectedId && (

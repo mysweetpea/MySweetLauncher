@@ -1166,9 +1166,15 @@ function emulatorCardFor(sectionEl) {
   return surface ? surface.querySelector('[data-testid="goldberg-card"]') : null;
 }
 
+const gameDetailCache = new Map(); // gameId -> { json, detail } so reopening a game's Achievements tab paints instantly
+
 export function GameAchievements({ gameId, onChange, onLinked, variant = "default", progressSlot = null }) {
   const isFg = variant === "fieldglass";
-  const [state, setState] = useState({ loading: true });
+  const [state, setState] = useState(() => {
+    const hit = gameDetailCache.get(gameId);
+    return hit ? { loading: false, ...hit.detail } : { loading: true };
+  });
+  const lastJsonRef = useRef(gameDetailCache.get(gameId)?.json || "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [appidInput, setAppidInput] = useState("");
@@ -1211,6 +1217,10 @@ export function GameAchievements({ gameId, onChange, onLinked, variant = "defaul
   const load = useCallback(async () => {
     try {
       const detail = await api().game(gameId);
+      const json = JSON.stringify(detail);
+      gameDetailCache.set(gameId, { json, detail });
+      if (lastJsonRef.current === json) return; // 4s poll unchanged → do not re-render hundreds of rows
+      lastJsonRef.current = json;
       setState({ loading: false, ...detail });
     } catch (e) {
       setState({ loading: false, items: [], counts: { total: 0, unlocked: 0 } });
@@ -1218,11 +1228,18 @@ export function GameAchievements({ gameId, onChange, onLinked, variant = "defaul
     }
   }, [gameId]);
 
+  const loadGameRef = useRef(gameId);
   useEffect(() => {
+    if (loadGameRef.current !== gameId) {
+      loadGameRef.current = gameId;
+      const hit = gameDetailCache.get(gameId);
+      lastJsonRef.current = hit ? hit.json : "";
+      setState(hit ? { loading: false, ...hit.detail } : { loading: true });
+    }
     load();
     const poll = setInterval(load, 4000);
     return () => clearInterval(poll);
-  }, [load]);
+  }, [load, gameId]);
 
   // a new game starts with a clean list state (search, filters, collapsed groups)
   useEffect(() => {

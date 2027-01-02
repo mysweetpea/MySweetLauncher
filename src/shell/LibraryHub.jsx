@@ -19,6 +19,7 @@ import BannerStack from "./BannerStack.jsx";
 import { cardKeyDown, cardShortcuts } from "./cardKeys.mjs";
 import { COLLECTION_CYCLE_DEFAULT_SEC, COLLECTION_CYCLE_MIN_SEC, COLLECTION_CYCLE_MS, HOME_HERO_CYCLE_MS } from "./artCycle.mjs";
 import { HUB_ZOOM, COVER_ZOOM, COVER_TILE_SCALE, COVER_TILE_GAP, coverVariantWidth } from "./libraryZoom.mjs";
+import { prefetchGameDetail } from "./discoverApi.mjs";
 import { useSetting } from "./useSetting.js";
 import { INLINE_TILE_CAPTION_HEIGHT, TILE_CAPTION_HEIGHT, inlineTrayPlacement, tileColumns, tileWindow } from "./tileWindow.mjs";
 import StoreBanner from "./StoreBanner.jsx";
@@ -194,6 +195,9 @@ const HubTile = memo(
         data-testid={`pnl-tile-${game.id}`}
         data-enter={enter == null ? undefined : ""}
         aria-pressed={selected}
+        onPointerDown={event => {
+          if (event.button === 0 && game.steamAppId) prefetchGameDetail(game.steamAppId);
+        }}
         onClick={event => handlers.click(event, game)}
         onContextMenu={event => handlers.menu(event, game)}
       >
@@ -603,7 +607,7 @@ function HomeHero({ shots = [], total, ownedTotal, bytes, onOpen, onExpand, expa
 }
 
 /** One play-style row on the hub home: Multiplayer, Singleplayer or Local — a heading and its cards. */
-function PlayStyleSection({
+const PlayStyleSection = memo(function PlayStyleSection({
   id,
   title,
   hint,
@@ -655,7 +659,7 @@ function PlayStyleSection({
       <HubGrid entries={entries} inlineKey={expandedKey} inlineNode={inlineNode} />
     </section>
   );
-}
+});
 
 /** Collection / smart / search header: an ambient band tinted by the collection's own art, with a
  * small fan of its covers on the right that cycles through the collection. The back pill sits
@@ -715,6 +719,7 @@ export default function LibraryHub({
   onRestoreApplied,
   initialPeekKey = null,
   onPeekChange,
+  suspended = false,
 }) {
   const [modal, setModal] = useState(null);
   const [storeDialog, setStoreDialog] = useState(null);
@@ -726,6 +731,8 @@ export default function LibraryHub({
   const activeStoreQuery = onStoreQueryChange ? storeQuery : localStoreQuery;
   const pickStoreQuery = next => (onStoreQueryChange ? onStoreQueryChange(next) : setLocalStoreQuery(next));
   const scrollRef = useRef(null);
+  const lastScrollTopRef = useRef(0);
+  const wasSuspendedRef = useRef(suspended);
   const [showTop, setShowTop] = useState(false);
   const closeModal = useCallback(() => setModal(null), []);
   const closeStoreDialog = useCallback(() => setStoreDialog(null), []);
@@ -758,8 +765,15 @@ export default function LibraryHub({
   // mounted with; a later viewKey change is always treated as a fresh view. The windowed grid
   // settles over a few frames, so a single assignment can clamp to 0 → retry until it sticks.
   useEffect(() => {
+    if (suspended) {
+      wasSuspendedRef.current = true;
+      return undefined;
+    }
     const scroller = scrollRef.current;
-    const isRestoreView = restoring && (restoreViewKey ? restoreViewKey === viewKey : viewKey === mountViewRef.current);
+    const unhiding = wasSuspendedRef.current;
+    wasSuspendedRef.current = false;
+    const targetTop = unhiding ? lastScrollTopRef.current : (restoreScrollTop || 0);
+    const isRestoreView = unhiding || (restoring && (restoreViewKey ? restoreViewKey === viewKey : viewKey === mountViewRef.current));
     let rafId = 0;
     let cancelled = false;
     // a user wheel/touch/key while the retry is still settling wins over the restore
@@ -781,8 +795,8 @@ export default function LibraryHub({
       onRestoreApplied?.();
     };
     if (scroller) {
-      scroller.scrollTop = isRestoreView ? restoreScrollTop || 0 : 0;
-      if (isRestoreView && restoreScrollTop > 0) {
+      scroller.scrollTop = isRestoreView ? targetTop : 0;
+      if (isRestoreView && targetTop > 0) {
         scroller.addEventListener("wheel", stop, { passive: true, once: true });
         scroller.addEventListener("touchstart", stop, { passive: true, once: true });
         window.addEventListener("keydown", onKey);
@@ -792,8 +806,8 @@ export default function LibraryHub({
             onRestoreApplied?.();
             return;
           }
-          scroller.scrollTop = restoreScrollTop;
-          if (Math.abs(scroller.scrollTop - restoreScrollTop) > 2 && tries < 20) {
+          scroller.scrollTop = targetTop;
+          if (Math.abs(scroller.scrollTop - targetTop) > 2 && tries < 20) {
             tries += 1;
             rafId = requestAnimationFrame(apply);
             return;
@@ -826,13 +840,13 @@ export default function LibraryHub({
       if (isRestoreView) onRestoreApplied?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewKey]);
+  }, [viewKey, suspended]);
 
   // report the mounted view + offset even when nothing scrolled (offset 0 fires no scroll event)
   useEffect(() => {
-    onScrollTop?.(scrollRef.current ? scrollRef.current.scrollTop : 0, viewKey);
+    if (!suspended) onScrollTop?.(scrollRef.current ? scrollRef.current.scrollTop : 0, viewKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewKey]);
+  }, [viewKey, suspended]);
 
   const searchGames = ql ? filterGames(hub.games, ql).sort(byPlaytime) : null;
   const activeSmart = view && view.kind === "smart" ? smartViews.find(item => item.id === view.id) || null : null;
@@ -881,7 +895,6 @@ export default function LibraryHub({
   // first from deriveHub).
   const [cardOrder, setCardOrder] = useState(readCardOrder);
   const cardReorder = useReorderDrag(cardOrder, setCardOrder, writeCardOrder);
-  const arrange = (row, cards) => orderCards(cards, cardOrder[row]);
   const cardDragProps = (row, key, cards) => {
     const { grip, cell } = cardReorder.props(row, key, cards.map(card => card.key));
     return { ...grip, ...cell };
@@ -894,7 +907,7 @@ export default function LibraryHub({
     collectionCycle === false
       ? 0
       : Math.max(COLLECTION_CYCLE_MIN_SEC, Number(collectionCycleSec) || COLLECTION_CYCLE_DEFAULT_SEC) * 1000;
-  const hasSavedOrder = key => Array.isArray(gameOrder[key]) && gameOrder[key].length > 0;
+  const hasSavedOrder = useCallback(key => Array.isArray(gameOrder[key]) && gameOrder[key].length > 0, [gameOrder]);
   // Looking inside a collection (inline or full view) clears its own "N new" badge only.
   const markSeenForKey = key => {
     if (!key || key === "all") return;
@@ -911,11 +924,14 @@ export default function LibraryHub({
   // a tray restored after closing a detail keeps its place — skip the auto-reveal for that key
   // (keyed, not a one-shot flag: StrictMode runs mount effects twice in development)
   const restoredPeekRef = useRef(initialPeekKey || null);
-  const togglePeek = key => {
+  const togglePeekRef = useRef(null);
+  togglePeekRef.current = key => {
     const closing = peekKey === key;
     setPeekKey(closing ? null : key);
     if (!closing) markSeenForKey(key);
   };
+  const togglePeekStable = useCallback(key => togglePeekRef.current(key), []);
+  const togglePeek = togglePeekStable;
   useEffect(() => {
     onPeekChange?.(peekKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -982,11 +998,11 @@ export default function LibraryHub({
       abandoned: orderCards(base.abandoned || [], cardOrder.abandoned),
     };
   }, [hub.rows, cardOrder]);
-  const smartCards = arrange(
-    "smart",
-    smartViews.filter(smart => smart.games.length > 0).map(smart => ({ ...smart, key: `smart:${smart.id}` }))
+  const smartCards = useMemo(
+    () => orderCards(smartViews.filter(smart => smart.games.length > 0).map(smart => ({ ...smart, key: `smart:${smart.id}` })), cardOrder.smart),
+    [smartViews, cardOrder.smart]
   );
-  const orderedStores = arrange("store", stores);
+  const orderedStores = useMemo(() => orderCards(stores, cardOrder.store), [stores, cardOrder.store]);
   const { multiplayer: multiCards, singleplayer: singleCards, local: localCards, completed: completedCards, abandoned: abandonedCards } = rows;
   // The spotlight only applies while hub-home is actually rendering the tray for a card that exists
   // in one of the rendered rows (empty smart collections are filtered out of smartCards).
@@ -1018,12 +1034,15 @@ export default function LibraryHub({
     return map;
   }, [smartViews, rows, stores, newMarks]);
   // Opening a collection clears its own badge only — the same game in another collection stays marked there.
-  function openView(next) {
+  const openViewRef = useRef(null);
+  openViewRef.current = next => {
     setPeekKey(null);
     if (next && next.kind === "collection") markSeenForKey(next.key);
     else if (next && next.kind === "smart" && next.id) markSeenForKey(`smart:${next.id}`);
     onView(next);
-  }
+  };
+  const openViewStable = useCallback(next => openViewRef.current(next), []);
+  const openView = openViewStable;
 
   // hub row order: drag the grip in a row's heading (or press ArrowUp / ArrowDown on it) to reorder
   const [rowOrder, setRowOrder] = useState(readRowOrder);
@@ -1129,6 +1148,77 @@ export default function LibraryHub({
       "data-drop": target ? (target.after ? "after" : "before") : undefined,
     };
   };
+
+  // Reference-stable callbacks and row headers so memoised PlayStyleSection rows bail out unless
+  // their own row was expanded/collapsed inline (instead of re-rendering every row on each inline toggle).
+  const inlineRowId = useMemo(() => {
+    if (!peekKey || viewMode !== "home") return "";
+    if (peekKey === "all") return "hero";
+    if (smartCards.some(c => c.key === peekKey)) return "smart";
+    if (orderedStores.some(item => item.key === peekKey)) return "store";
+    for (const id of ["multiplayer", "singleplayer", "local", "completed", "abandoned"]) {
+      if (rows[id].some(c => c.key === peekKey)) return id;
+    }
+    return "";
+  }, [peekKey, viewMode, smartCards, orderedStores, rows]);
+
+  const rowsLiveRef = useRef(rows);
+  rowsLiveRef.current = rows;
+  const cardReorderLiveRef = useRef(cardReorder);
+  cardReorderLiveRef.current = cardReorder;
+  const stableDragFor = useMemo(() => {
+    const map = {};
+    for (const id of ["multiplayer", "singleplayer", "local", "completed", "abandoned"]) {
+      map[id] = item => {
+        const cards = rowsLiveRef.current[id] || [];
+        const { grip, cell } = cardReorderLiveRef.current.props(id, item.key, cards.map(c => c.key));
+        return { ...grip, ...cell };
+      };
+    }
+    return map;
+  }, []);
+
+  const rowHandlersLiveRef = useRef(null);
+  rowHandlersLiveRef.current = { startRowDrag, endRowDrag, nudgeRow, overRow, dropRow };
+  const rowGrips = useMemo(() => {
+    const make = (id, title) => (
+      <button
+        type="button"
+        className="hub-row-grip"
+        draggable
+        data-testid={`hub-grip-${id}`}
+        aria-label={`Reorder the ${title} row — drag, or press ArrowUp / ArrowDown`}
+        title="Drag to reorder"
+        onDragStart={event => rowHandlersLiveRef.current.startRowDrag(id, event)}
+        onDragEnd={event => rowHandlersLiveRef.current.endRowDrag(event)}
+        onKeyDown={event => rowHandlersLiveRef.current.nudgeRow(id, event)}
+      >
+        <GripVertical size={15} aria-hidden="true" />
+      </button>
+    );
+    return {
+      multiplayer: make("multiplayer", "Multiplayer"),
+      singleplayer: make("singleplayer", "Singleplayer"),
+      local: make("local", "Local"),
+      completed: make("completed", "Completed"),
+      abandoned: make("abandoned", "Abandoned"),
+    };
+  }, []);
+  const rowSectionProps = useMemo(() => {
+    const make = id => ({
+      onDragOver: event => rowHandlersLiveRef.current.overRow(id, event),
+      onDrop: event => rowHandlersLiveRef.current.dropRow(event, id),
+      "data-dragging": dragRow === id ? "true" : undefined,
+      "data-drop": dropAt && dropAt.id === id ? (dropAt.after ? "after" : "before") : undefined,
+    });
+    return {
+      multiplayer: make("multiplayer"),
+      singleplayer: make("singleplayer"),
+      local: make("local"),
+      completed: make("completed"),
+      abandoned: make("abandoned"),
+    };
+  }, [dragRow, dropAt]);
 
   const allChips = [{ key: "all", title: "All games", view: { kind: "collection", key: "all" } }];
   const smartChips = smartViews.map(smart => ({
@@ -1607,17 +1697,17 @@ export default function LibraryHub({
           title="Multiplayer"
           hint="Casual or competitive, set per game"
           cards={multiCards}
-          onView={openView}
+          onView={openViewStable}
           newCounts={newCounts}
-          dragFor={item => cardDragProps("multiplayer", item.key, multiCards)}
-          grip={rowGrip("multiplayer", "Multiplayer")}
-          sectionProps={rowDropProps("multiplayer")}
+          dragFor={stableDragFor.multiplayer}
+          grip={rowGrips.multiplayer}
+          sectionProps={rowSectionProps.multiplayer}
           gameOrder={gameOrder}
           hasSavedOrder={hasSavedOrder}
           cycleMs={collectionCycleMs}
-          expandedKey={peekKey}
-          onToggleExpand={togglePeek}
-          inlineNode={inlineNode}
+          expandedKey={inlineRowId === "multiplayer" ? peekKey : null}
+          onToggleExpand={togglePeekStable}
+          inlineNode={inlineRowId === "multiplayer" ? inlineNode : null}
         />
       ),
       singleplayer: (
@@ -1626,17 +1716,17 @@ export default function LibraryHub({
           title="Singleplayer"
           hint="Grouped by genre"
           cards={singleCards}
-          onView={openView}
+          onView={openViewStable}
           newCounts={newCounts}
-          dragFor={item => cardDragProps("singleplayer", item.key, singleCards)}
-          grip={rowGrip("singleplayer", "Singleplayer")}
-          sectionProps={rowDropProps("singleplayer")}
+          dragFor={stableDragFor.singleplayer}
+          grip={rowGrips.singleplayer}
+          sectionProps={rowSectionProps.singleplayer}
           gameOrder={gameOrder}
           hasSavedOrder={hasSavedOrder}
           cycleMs={collectionCycleMs}
-          expandedKey={peekKey}
-          onToggleExpand={togglePeek}
-          inlineNode={inlineNode}
+          expandedKey={inlineRowId === "singleplayer" ? peekKey : null}
+          onToggleExpand={togglePeekStable}
+          inlineNode={inlineRowId === "singleplayer" ? inlineNode : null}
         />
       ),
       local: (
@@ -1645,17 +1735,17 @@ export default function LibraryHub({
           title="Local"
           hint="Grouped by genre"
           cards={localCards}
-          onView={openView}
+          onView={openViewStable}
           newCounts={newCounts}
-          dragFor={item => cardDragProps("local", item.key, localCards)}
-          grip={rowGrip("local", "Local")}
-          sectionProps={rowDropProps("local")}
+          dragFor={stableDragFor.local}
+          grip={rowGrips.local}
+          sectionProps={rowSectionProps.local}
           gameOrder={gameOrder}
           hasSavedOrder={hasSavedOrder}
           cycleMs={collectionCycleMs}
-          expandedKey={peekKey}
-          onToggleExpand={togglePeek}
-          inlineNode={inlineNode}
+          expandedKey={inlineRowId === "local" ? peekKey : null}
+          onToggleExpand={togglePeekStable}
+          inlineNode={inlineRowId === "local" ? inlineNode : null}
         />
       ),
       completed: (
@@ -1664,17 +1754,17 @@ export default function LibraryHub({
           title="Completed"
           hint="By year and quarter"
           cards={completedCards}
-          onView={openView}
+          onView={openViewStable}
           newCounts={newCounts}
-          dragFor={item => cardDragProps("completed", item.key, completedCards)}
-          grip={rowGrip("completed", "Completed")}
-          sectionProps={rowDropProps("completed")}
+          dragFor={stableDragFor.completed}
+          grip={rowGrips.completed}
+          sectionProps={rowSectionProps.completed}
           gameOrder={gameOrder}
           hasSavedOrder={hasSavedOrder}
           cycleMs={collectionCycleMs}
-          expandedKey={peekKey}
-          onToggleExpand={togglePeek}
-          inlineNode={inlineNode}
+          expandedKey={inlineRowId === "completed" ? peekKey : null}
+          onToggleExpand={togglePeekStable}
+          inlineNode={inlineRowId === "completed" ? inlineNode : null}
         />
       ),
       abandoned: (
@@ -1683,17 +1773,17 @@ export default function LibraryHub({
           title="Abandoned"
           hint="Games you set aside"
           cards={abandonedCards}
-          onView={openView}
+          onView={openViewStable}
           newCounts={newCounts}
-          dragFor={item => cardDragProps("abandoned", item.key, abandonedCards)}
-          grip={rowGrip("abandoned", "Abandoned")}
-          sectionProps={rowDropProps("abandoned")}
+          dragFor={stableDragFor.abandoned}
+          grip={rowGrips.abandoned}
+          sectionProps={rowSectionProps.abandoned}
           gameOrder={gameOrder}
           hasSavedOrder={hasSavedOrder}
           cycleMs={collectionCycleMs}
-          expandedKey={peekKey}
-          onToggleExpand={togglePeek}
-          inlineNode={inlineNode}
+          expandedKey={inlineRowId === "abandoned" ? peekKey : null}
+          onToggleExpand={togglePeekStable}
+          inlineNode={inlineRowId === "abandoned" ? inlineNode : null}
         />
       ),
       store: (
@@ -1789,7 +1879,9 @@ export default function LibraryHub({
       data-testid={testId}
       tabIndex={-1}
       onScroll={event => {
+        if (suspended) return;
         const top = event.currentTarget.scrollTop;
+        lastScrollTopRef.current = top;
         const next = top > BACK_TO_TOP_OFFSET && viewMode !== "home";
         setShowTop(prev => (prev === next ? prev : next));
         onScrollTop?.(top, viewKey);

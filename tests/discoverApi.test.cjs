@@ -70,20 +70,34 @@ test("discoverApi: searchGames encodes the query and surfaces failures honestly"
 test("discoverApi: getGame caches details and falls back to the cache when offline", async () => {
   globalThis.localStorage = new MemoryStorage();
   const api = await import(MODULE_URL);
+  api.clearMetadataCache();
   const detail = { appid: 1145360, name: "Hades", prices: { steam: { currency: "USD", initial: 2499, final: 2499, discountPercent: 0 } } };
 
-  globalThis.fetch = async () => jsonResponse(detail);
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return jsonResponse(detail);
+  };
   const fresh = await api.getGame("1145360");
   assert.equal(fresh.cached, false);
   assert.equal(fresh.data.name, "Hades");
   assert.ok(api.cacheRead("game:1145360"), "detail was cached");
   assert.equal(localStorage.getItem("msp:meta:v1:game:1145360").includes("Hades"), true);
 
-  // service down → cached copy with the offline flag
+  // SWR: a fresh cached copy returns immediately without hitting the network again.
+  globalThis.fetch = async () => {
+    throw new Error("network should not be called for fresh cache");
+  };
+  const warm = await api.getGame("1145360");
+  assert.equal(warm.cached, true);
+  assert.equal(warm.data.name, "Hades");
+  assert.equal(calls, 1, "fresh cache hit made zero network calls");
+
+  // Explicit fresh request when offline → falls back to cached copy with the offline error flag.
   globalThis.fetch = async () => {
     throw new TypeError("network down");
   };
-  const fallback = await api.getGame("1145360");
+  const fallback = await api.getGame("1145360", { fresh: true });
   assert.equal(fallback.cached, true);
   assert.equal(fallback.data.name, "Hades");
   assert.match(fallback.error, /unreachable/);
@@ -91,6 +105,65 @@ test("discoverApi: getGame caches details and falls back to the cache when offli
 
   // nothing cached + service down → throws (component shows the honest error card)
   await assert.rejects(() => api.getGame("999"), /unreachable/);
+});
+
+test("discoverApi: SWR single-flights concurrent calls, revalidates stale cache in background, and notifies subscribers", async () => {
+  globalThis.localStorage = new MemoryStorage();
+  const api = await import(MODULE_URL);
+  api.clearMetadataCache();
+
+  let calls = 0;
+  let releaseFirst = null;
+  globalThis.fetch = async () => {
+    calls += 1;
+    const current = calls;
+    if (current === 1) {
+      await new Promise(resolve => { releaseFirst = resolve; });
+      return jsonResponse({ players: 100, tag: current });
+    }
+    return jsonResponse({ players: 200, tag: current });
+  };
+
+  // Two concurrent callers share one network request.
+  const p1 = api.getExtras("424242");
+  const p2 = api.getExtras("424242");
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(calls, 1, "concurrent getExtras deduplicated to one fetch");
+  releaseFirst();
+  const [r1, r2] = await Promise.all([p1, p2]);
+  assert.equal(r1.data.players, 100);
+  assert.equal(r2.data.players, 100);
+
+  // Fresh within TTL → cached immediately, zero network calls.
+  const fresh = await api.getExtras("424242");
+  assert.equal(fresh.data.players, 100);
+  assert.equal(fresh.stale, false);
+  assert.equal(calls, 1);
+
+  // Stale (ttlMs 0) → returns cached copy instantly AND revalidates in the background, notifying subscriber.
+  let notified = null;
+  const unsub = api.subscribeCache("extras:424242", data => { notified = data; });
+  const stale = await api.getExtras("424242", { ttlMs: 0 });
+  assert.equal(stale.cached, true);
+  assert.equal(stale.data.players, 100);
+  for (let i = 0; i < 50 && !notified; i += 1) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  unsub();
+  assert.ok(notified, "subscriber notified when background revalidation wrote fresh data");
+  assert.equal(notified.players, 200);
+  assert.equal(calls, 2);
+
+  // Synchronous peek + lazy tab caching (soundtrack and trainers) work without hitting network twice.
+  api.cacheWrite(api.soundtrackCacheKey("Hades"), { album: { title: "Hades OST", tracks: [1] }, alternatives: [] });
+  api.cacheWrite(api.trainerCacheKey("Hades"), { supported: true, trainer: { title: "FLiNG" } });
+  assert.equal(api.peekCache(api.soundtrackCacheKey("Hades")).data.album.title, "Hades OST");
+  assert.equal(api.peekCache(api.trainerCacheKey("Hades")).data.supported, true);
+  globalThis.fetch = async () => { throw new Error("lazy caches should serve within TTL"); };
+  const ost = await api.getSoundtrack("Hades");
+  assert.equal(ost.album.title, "Hades OST");
+  const tr = await api.getTrainers("Hades");
+  assert.equal(tr.supported, true);
 });
 
 test("discoverApi: getGuides caches and falls back the same way", async () => {

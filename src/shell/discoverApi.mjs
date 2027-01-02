@@ -10,6 +10,15 @@
 export const DEFAULT_SERVICES_URL = "https://launcher.mysweetpea.cc";
 const BASE_KEY = "msp:servicesUrl";
 const CACHE_PREFIX = "msp:meta:v1:";
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Default freshness windows before SWR revalidates in the background (cached data still renders instantly). */
+export const EXTRAS_FRESH_MS = 2 * 60 * 1000; // live players count / news refresh after 2 min without blocking paint
+export const GAME_FRESH_MS = 6 * 60 * 60 * 1000; // HLTB, synopsis, screenshots, ratings
+export const FEATURED_FRESH_MS = 5 * 60 * 1000;
+export const LAZY_FRESH_MS = DAY_MS; // soundtrack lookup and trainer lookup rarely change
+const MAX_CACHE_AGE_MS = 7 * DAY_MS; // cached copies older than 7 days are not served as primary data (still used offline)
+const FAILED_RETRY_MS = 60 * 1000; // a failed background refresh backs off for 1 min so rapid open/close never hammers the service
+const MEM_MAX_ENTRIES = 400;
 
 function storage() {
   try {
@@ -26,27 +35,138 @@ export function servicesUrl() {
   return (override || DEFAULT_SERVICES_URL).replace(/\/+$/, "");
 }
 
+/** Per-storage-instance memory cache (WeakMap so a replaced/cleared storage object never leaks stale entries). */
+const MEM_BY_STORE = new WeakMap();
+const INFLIGHT = new Map(); // key -> Promise of fresh fetch (single-flight dedupe for concurrent callers)
+const LISTENERS = new Map(); // key -> Set<fn(data, entry)> notified after cacheWrite
+const FAIL_AT = new Map(); // key -> timestamp of last failed fetch
+
+function memStore(store) {
+  if (!store) return null;
+  let map = MEM_BY_STORE.get(store);
+  if (!map) {
+    map = new Map();
+    MEM_BY_STORE.set(store, map);
+  }
+  return map;
+}
+
 export function cacheRead(key) {
   const store = storage();
   if (!store) return null;
+  const mem = memStore(store);
+  if (mem.has(key)) return mem.get(key);
   try {
     const raw = store.getItem(CACHE_PREFIX + key);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return parsed && parsed.data !== undefined ? parsed : null;
+    if (!parsed || parsed.data === undefined) return null;
+    mem.set(key, parsed);
+    if (mem.size > MEM_MAX_ENTRIES) mem.delete(mem.keys().next().value);
+    return parsed;
   } catch {
     return null;
   }
 }
 
 export function cacheWrite(key, data) {
+  const entry = { at: Date.now(), data };
   const store = storage();
-  if (!store) return;
-  try {
-    store.setItem(CACHE_PREFIX + key, JSON.stringify({ at: Date.now(), data }));
-  } catch {
-    // quota exceeded — skip caching, not fatal
+  const mem = memStore(store);
+  if (mem) {
+    mem.set(key, entry);
+    while (mem.size > MEM_MAX_ENTRIES) mem.delete(mem.keys().next().value);
   }
+  try {
+    if (store) store.setItem(CACHE_PREFIX + key, JSON.stringify(entry));
+  } catch {
+    // quota exceeded — memory cache still serves this session
+  }
+  const subs = LISTENERS.get(key);
+  if (subs) {
+    for (const fn of [...subs]) {
+      try {
+        fn(entry.data, entry);
+      } catch {
+        // a listener throwing must never break caching or other listeners
+      }
+    }
+  }
+  return entry;
+}
+
+/** Synchronous cached lookup ({ at, data } | null) — safe to seed React state on first render. */
+export function peekCache(key) {
+  return cacheRead(key);
+}
+
+/** Subscribe to cache refreshes for `key` (fired whenever fresh network data is written). Returns unsubscribe. */
+export function subscribeCache(key, fn) {
+  if (typeof fn !== "function") return () => {};
+  let subs = LISTENERS.get(key);
+  if (!subs) {
+    subs = new Set();
+    LISTENERS.set(key, subs);
+  }
+  subs.add(fn);
+  return () => {
+    subs.delete(fn);
+    if (!subs.size) LISTENERS.delete(key);
+  };
+}
+
+/**
+ * Stale-while-revalidate fetch shared by detail extras, game detail, soundtrack, and trainers:
+ * - fresh cache within `ttlMs` (and !fresh) → returns immediately with zero network traffic;
+ * - stale cache (< 7 days old) → returns cached immediately AND revalidates once in the background,
+ *   notifying `subscribeCache` listeners when fresh data lands (1-min backoff after failures);
+ * - concurrent callers for the same key share one network request;
+ * - offline / service failure falls back to any cached copy (sets `error`), or throws if never cached.
+ */
+async function cachedFetch(key, path, { ttlMs, timeoutMs = 9000, fresh = false } = {}) {
+  const now = Date.now();
+  const hit = peekCache(key);
+  const usable = Boolean(hit && now - (hit.at || 0) <= MAX_CACHE_AGE_MS);
+
+  const runFetch = () => {
+    if (INFLIGHT.has(key)) return INFLIGHT.get(key);
+    const task = (async () => {
+      try {
+        const data = await request(path, { timeoutMs });
+        FAIL_AT.delete(key);
+        cacheWrite(key, data);
+        return { data, cached: false, at: Date.now(), error: "" };
+      } catch (error) {
+        FAIL_AT.set(key, Date.now());
+        const cached = peekCache(key);
+        if (cached) return { data: cached.data, cached: true, at: cached.at, error: error.message || String(error) };
+        throw error;
+      } finally {
+        INFLIGHT.delete(key);
+      }
+    })();
+    INFLIGHT.set(key, task);
+    return task;
+  };
+
+  if (!fresh && usable) {
+    const age = now - (hit.at || 0);
+    if (age >= ttlMs && now - (FAIL_AT.get(key) || 0) >= FAILED_RETRY_MS) {
+      runFetch().catch(() => {});
+    }
+    return { data: hit.data, cached: true, at: hit.at, stale: age >= ttlMs, error: "" };
+  }
+  return runFetch();
+}
+
+export const trainerCacheKey = name => `trainers:${String(name || "").trim().toLowerCase()}`;
+export const soundtrackCacheKey = name => `soundtrack:${String(name || "").trim().toLowerCase()}`;
+
+/** Warm detail caches on intent (tile pointerdown) — joins in-flight requests and skips fresh cache. */
+export function prefetchGameDetail(appid) {
+  if (!appid) return;
+  getExtras(appid).catch(() => {});
+  getGame(appid).catch(() => {});
 }
 
 async function request(path, { timeoutMs = 9000 } = {}) {
@@ -168,58 +288,39 @@ export async function getIgnGame(slug, region = "") {
   }
 }
 
-/** Fetch a game detail. On failure falls back to the cached copy and flags `cached: true`. */
-export async function getGame(appid) {
-  const key = `game:${appid}`;
-  try {
-    const data = await request(`/api/game/${encodeURIComponent(appid)}`);
-    cacheWrite(key, data);
-    return { data, cached: false, at: Date.now(), error: "" };
-  } catch (error) {
-    const cached = cacheRead(key);
-    if (cached) return { data: cached.data, cached: true, at: cached.at, error: error.message };
-    throw error;
-  }
+/** Fetch a game detail (SWR: cached copy renders instantly, stale copy refreshes in background). Pass `{ fresh: true }` to force network. */
+export function getGame(appid, { ttlMs = GAME_FRESH_MS, timeoutMs = 9000, fresh = false } = {}) {
+  return cachedFetch(`game:${appid}`, `/api/game/${encodeURIComponent(appid)}`, { ttlMs, timeoutMs, fresh });
 }
 
-/** Steam extras (news, players, reviews, trailers, optional IGDB) for a Steam appid. Cached like detail. */
-export async function getExtras(appid) {
-  const key = `extras:${appid}`;
-  try {
-    const data = await request(`/api/game/${encodeURIComponent(appid)}/extras`);
-    cacheWrite(key, data);
-    return { data, cached: false, error: "" };
-  } catch (error) {
-    const cached = cacheRead(key);
-    if (cached) return { data: cached.data, cached: true, error: error.message };
-    throw error;
-  }
+/** Steam extras (news, players, reviews, trailers, optional IGDB) — SWR cached so Media/players/reviews render instantly. */
+export function getExtras(appid, { ttlMs = EXTRAS_FRESH_MS, timeoutMs = 9000, fresh = false } = {}) {
+  return cachedFetch(`extras:${appid}`, `/api/game/${encodeURIComponent(appid)}/extras`, { ttlMs, timeoutMs, fresh });
 }
 
-/** KHInsider soundtrack for a game title (album + per-track mp3 URLs). Lazy-loaded: not cached locally. */
+/** KHInsider soundtrack for a game title (album + per-track mp3 URLs). Cached locally + SWR. */
 export async function getSoundtrack(name) {
-  const data = await request(`/api/soundtrack?name=${encodeURIComponent(String(name || ""))}`, { timeoutMs: 30000 });
+  const res = await cachedFetch(soundtrackCacheKey(name), `/api/soundtrack?name=${encodeURIComponent(String(name || ""))}`, {
+    ttlMs: LAZY_FRESH_MS,
+    timeoutMs: 30000,
+  });
+  const data = res.data;
   return data && typeof data === "object" ? data : { album: null, alternatives: [] };
 }
 
-/** FLiNG trainer lookup for a game title. Lazy-loaded: not cached locally. */
+/** FLiNG trainer lookup for a game title. Cached locally + SWR. */
 export async function getTrainers(name) {
-  const data = await request(`/api/trainers?name=${encodeURIComponent(String(name || ""))}`, { timeoutMs: 20000 });
+  const res = await cachedFetch(trainerCacheKey(name), `/api/trainers?name=${encodeURIComponent(String(name || ""))}`, {
+    ttlMs: LAZY_FRESH_MS,
+    timeoutMs: 20000,
+  });
+  const data = res.data;
   return data && typeof data === "object" ? data : { supported: false, trainer: null, searchUrl: "" };
 }
 
-/** Featured Steam categories for the Home page (specials, top sellers, new releases). Cached like detail. */
-export async function getFeatured() {
-  const key = "featured:us";
-  try {
-    const data = await request("/api/home/featured");
-    cacheWrite(key, data);
-    return { data, cached: false, error: "" };
-  } catch (error) {
-    const cached = cacheRead(key);
-    if (cached) return { data: cached.data, cached: true, error: error.message };
-    throw error;
-  }
+/** Featured Steam categories for the Home page (specials, top sellers, new releases). SWR cached. */
+export function getFeatured({ ttlMs = FEATURED_FRESH_MS, timeoutMs = 9000, fresh = false } = {}) {
+  return cachedFetch("featured:us", "/api/home/featured", { ttlMs, timeoutMs, fresh });
 }
 
 export async function getGuides() {
@@ -237,6 +338,9 @@ export async function getGuides() {
 
 export function clearMetadataCache() {
   const store = storage();
+  const mem = memStore(store);
+  if (mem) mem.clear();
+  LISTENERS.clear();
   if (!store) return;
   try {
     const keys = [];
