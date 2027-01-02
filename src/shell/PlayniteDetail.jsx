@@ -1890,12 +1890,15 @@ export default function PlayniteDetail({
   let snapPlaySub = "Not installed on this PC";
   let snapPlaySubTitle = "Not played yet";
   if (game.lastPlayedAt) {
-    const countPart = game.playCount > 0 ? `${game.playCount} ${game.playCount === 1 ? "launch" : "launches"} · ` : "";
-    snapPlaySub = `${countPart}${relativeDays(game.lastPlayedAt)}`;
+    snapPlaySub = relativeDays(game.lastPlayedAt);
     snapPlaySubTitle = `Last played ${fmtDate(game.lastPlayedAt)} · ${relativeDays(game.lastPlayedAt)}`;
   } else if (game.installed !== false) {
     snapPlaySub = "Installed on this PC";
     snapPlaySubTitle = "Installed on this PC";
+  }
+  if (game.playCount > 0) {
+    const launchLabel = `${game.playCount} ${game.playCount === 1 ? "launch" : "launches"}`;
+    snapPlaySub = `${launchLabel} · ${snapPlaySub}`;
   }
   const bgStageStyle = bgRect
     ? {

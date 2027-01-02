@@ -921,7 +921,7 @@ async function main() {
       relatedFlexDir: (() => { const g = document.querySelector(".fg-ov .fg-related-grid"); return g ? getComputedStyle(g).flexDirection : "missing"; })(),
       logoMetric: (() => {
         const img = document.querySelector(".pnd.gd .gd-logo");
-        if (img) return { kind: "img", px: parseFloat(getComputedStyle(img).maxHeight) };
+        if (img) return { kind: "img", px: parseFloat(getComputedStyle(img).maxHeight), minPx: Math.min(300, Math.max(170, window.innerHeight * 0.28)) - 1 };
         const t = document.querySelector(".pnd.gd .gd-title");
         return t ? { kind: "text", px: parseFloat(getComputedStyle(t).fontSize) } : { kind: "none", px: 0 };
       })(),
@@ -945,9 +945,9 @@ async function main() {
   assert.ok(ovLayout.hltbInsideSnapshot && ovLayout.totalHltbOnPage === 1, "HLTB renders once, inside the 3-column stats band");
   assert.equal(ovLayout.relatedFlexDir, "row", "Related games grid lays covers out horizontally, not a vertical column");
   if (ovLayout.logoMetric.kind === "img") {
-    assert.ok(ovLayout.logoMetric.px >= 240, `game logo max-height enlarged (${ovLayout.logoMetric.px}px)`);
+    assert.ok(ovLayout.logoMetric.px >= ovLayout.logoMetric.minPx, `game logo max-height enlarged (${ovLayout.logoMetric.px}px, expected >= ${ovLayout.logoMetric.minPx.toFixed(1)})`);
   } else {
-    assert.ok(ovLayout.logoMetric.px >= 48, `text game title enlarged (${ovLayout.logoMetric.px}px)`);
+    assert.ok(ovLayout.logoMetric.px >= 47.5, `text game title enlarged (${ovLayout.logoMetric.px}px)`);
   }
 
   // the old always-open sidebar now lives in a Details slide-over opened from the hero

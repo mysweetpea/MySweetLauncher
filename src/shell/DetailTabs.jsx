@@ -50,10 +50,31 @@ function pickReviewTip(str) {
   };
 }
 
+function toSummaryPct(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function hasSummaryData(obj) {
+  if (!obj || typeof obj !== "object") return false;
+  return (obj.pct !== null && obj.pct !== undefined && obj.pct !== "") || Boolean(obj.verdict);
+}
+
 function summaryBlockFrom(obj, tipText, fallbackVerdict, defaultLabel) {
   if (obj && typeof obj === "object") {
-    const raw = obj.pct === null || obj.pct === undefined || obj.pct === "" ? null : Number(obj.pct);
-    const pct = raw !== null && Number.isFinite(raw) ? raw : null;
+    const pct = toSummaryPct(obj.pct);
+    if (pct === null) {
+      const tip = pickReviewTip(tipText);
+      if (tip) {
+        return {
+          pct: tip.pct,
+          count: obj.count || tip.count,
+          verdict: obj.verdict || fallbackVerdict || verdictWord(tip.pct),
+          label: obj.label || defaultLabel,
+        };
+      }
+    }
     const verdict = obj.verdict || fallbackVerdict || (pct !== null ? verdictWord(pct) : "");
     return { pct, count: obj.count || "", verdict, label: obj.label || defaultLabel };
   }
@@ -175,7 +196,7 @@ export function FieldGlassReviews({ reviews }) {
   const structAll = reviews.all && typeof reviews.all === "object" ? reviews.all : null;
 
   const recentSpecificTip = tips.find(t => /last 30 days/i.test(String(t))) || "";
-  const hasRecentInfo = Boolean((structRecent && (structRecent.pct !== null || structRecent.verdict)) || recentSpecificTip);
+  const hasRecentInfo = hasSummaryData(structRecent) || Boolean(recentSpecificTip);
   const recentFallbackTip = recentSpecificTip || (!structRecent ? tips[0] || "" : "");
   const recent = summaryBlockFrom(
     structRecent,
@@ -193,10 +214,9 @@ export function FieldGlassReviews({ reviews }) {
     "Overall in your language"
   );
 
-  const rawAll = structAll && structAll.count ? `${structAll.pct || 0}% of the ${structAll.count} user reviews` : "";
   const allTip = structAll
-    ? { pct: structAll.pct, count: structAll.count, raw: rawAll }
-    : (pickReviewTip(tips.find(t => /all languages/i.test(String(t))) || ""));
+    ? { pct: toSummaryPct(structAll.pct), count: structAll.count || "" }
+    : pickReviewTip(tips.find(t => /all languages/i.test(String(t))) || "");
 
   return (
     <div className="fg-tabs fg-reviews" data-testid="pnd-reviews">

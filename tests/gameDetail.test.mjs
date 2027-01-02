@@ -337,8 +337,7 @@ test("descriptionIsHtml tells Steam about HTML from plain blurbs", () => {
   assert.equal(descriptionIsHtml(""), false);
 });
 
-test("activityWindow returns 7 day buckets when Overview sparkline asks for 7 days", async () => {
-  const { activityWindow } = await import("../src/shell/gameDetail.mjs");
+test("activityWindow returns 7 day buckets when Overview sparkline asks for 7 days", () => {
   const now = new Date("2027-01-02T12:00:00");
   const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const activity = [
