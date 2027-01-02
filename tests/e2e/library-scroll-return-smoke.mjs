@@ -141,6 +141,92 @@ async function main() {
     const restored = await page.evaluate(() => document.querySelector(".hub-scroll").scrollTop);
     assert.ok(restored > 400, `back landed scrolled down (restored=${restored})`);
 
+    // Hub home → Store full view (RMB) → Back to Library restores the hub position; fresh Store opens at top.
+    await page.setViewportSize({ width: 1097, height: 860 });
+    await page.fill('[data-testid="pnl-search"]', "");
+    await page.waitForSelector('[data-testid="hub"]', { timeout: 10000 });
+    await page.evaluate(async () => {
+      const list = await window.electron.msp.library.list({});
+      const ids = list.map(g => g.id);
+      await window.electron.msp.library.bulkUpdate(ids, { store: "Store: 🔵Steam🔵" });
+      await window.electron.msp.library.bulkUpdate(ids.slice(0, 24), { category: "Playable: 👥Multiplayer 🐉Casual" });
+      await window.electron.msp.library.bulkUpdate(ids.slice(24, 48), { category: "Playable: 👤Singleplayer 🥊Fighting" });
+      await window.electron.msp.library.bulkUpdate(ids.slice(48, 72), { category: "Playable: 🏠Local Co-op" });
+      await window.electron.msp.library.bulkUpdate(ids.slice(72, 84), { status: "Completed" });
+      await window.electron.msp.library.bulkUpdate(ids.slice(84), { status: "Abandoned" });
+      window.dispatchEvent(new Event("msp:library-changed"));
+    });
+    await page.waitForFunction(
+      () => document.querySelectorAll('[data-sec="store"] .bstb').length >= 1 && document.querySelectorAll('.bstk[data-testid^="hub-col-"]').length >= 1,
+      null,
+      { timeout: 15000 }
+    );
+    await settle(page);
+    await page.waitForTimeout(250);
+    const homeBeforeStore = await page.evaluate(() => {
+      const scroller = document.querySelector(".hub-scroll");
+      scroller.scrollTop = 420;
+      return scroller.scrollTop;
+    });
+    assert.ok(homeBeforeStore > 250, `hub home scrolled down (homeBeforeStore=${homeBeforeStore}, sh=${await page.evaluate(() => { const s = document.querySelector(".hub-scroll"); return s.scrollHeight + "/" + s.clientHeight; })})`);
+    await page.waitForTimeout(200);
+    await page.evaluate(() => {
+      document.querySelector('[data-sec="store"] .bstb').dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    });
+    await page.waitForSelector('[data-testid="hub-collection"]', { timeout: 8000 });
+    await page.waitForTimeout(250);
+    assert.ok(
+      (await page.evaluate(() => document.querySelector(".hub-scroll").scrollTop)) < 5,
+      "fresh Store open still starts at the top of the Store"
+    );
+
+    // Inside Store: scroll down, open a game detail, Back → Store view's own offset comes back
+    const storeScrolled = await page.evaluate(() => {
+      const scroller = document.querySelector(".hub-scroll");
+      scroller.scrollTop = 420;
+      return scroller.scrollTop;
+    });
+    assert.ok(storeScrolled > 200, `store view itself is scrollable (storeScrolled=${storeScrolled})`);
+    await page.waitForTimeout(200);
+    await page.evaluate(() => {
+      const box = document.querySelector(".hub-scroll").getBoundingClientRect();
+      const tile = [...document.querySelectorAll(".hub-scroll .pnl-tile[data-game-id]")].find(el => {
+        const r = el.getBoundingClientRect();
+        return r.top >= box.top + 10 && r.bottom <= box.bottom - 10;
+      });
+      tile.click();
+    });
+    await page.waitForSelector('[data-testid="pnd-pane"]', { timeout: 10000 });
+    await page.locator('[data-testid="pnd-back"]').click();
+    await page.waitForSelector('[data-testid="hub-collection"]', { timeout: 8000 });
+    await waitForTop(page, ".hub-scroll", storeScrolled);
+
+    // Back ("Collections" pill) from Store → original hub home position
+    await page.locator('[data-testid="hub-back"]').click();
+    await page.waitForSelector('[data-testid="hub"]', { timeout: 8000 });
+    await waitForTop(page, ".hub-scroll", homeBeforeStore);
+    assert.equal(await page.locator('[data-testid="pnl-back"]').count(), 0, "returned to main Library hub home");
+
+    // Hub home → genre Collection full view → Back to Library also restores where home was
+    await page.evaluate(prevTop => {
+      const scroller = document.querySelector(".hub-scroll");
+      scroller.scrollTop = Math.max(40, prevTop - 140);
+    }, homeBeforeStore);
+    await page.waitForTimeout(200);
+    const homeBeforeGenre = await page.evaluate(() => document.querySelector(".hub-scroll").scrollTop);
+    await page.evaluate(() => {
+      document.querySelector('.bstk[data-testid^="hub-col-"]').dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    });
+    await page.waitForSelector('[data-testid="hub-collection"]', { timeout: 8000 });
+    await page.waitForTimeout(250);
+    assert.ok(
+      (await page.evaluate(() => document.querySelector(".hub-scroll").scrollTop)) < 5,
+      "fresh collection open starts at the top"
+    );
+    await page.locator('[data-testid="hub-back"]').click();
+    await page.waitForSelector('[data-testid="hub"]', { timeout: 8000 });
+    await waitForTop(page, ".hub-scroll", homeBeforeGenre);
+
     // classic grid (/library/classic) → detail route → Back returns to the same offset too
     await page.evaluate(() => {
       window.location.hash = "#/library/classic";

@@ -99,7 +99,9 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
   const [storeQuery, setStoreQuery] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const hubScrollRef = useRef({ top: 0, section: "" });
+  const homeHubScrollRef = useRef(0); // last scroll offset of the non-search hub home (survives opening a Store/Collection)
   const [pendingRestore, setPendingRestore] = useState(null); // null = none, number (incl. 0) = offset
+  const [restoreViewKey, setRestoreViewKey] = useState(null); // optional explicit target key (in-place hub view Back)
   const peekRef = useRef(null);
   // Remember how far down the hub was scrolled (LibraryHub reports its .hub-scroll offset + view)
   // and which inline tray was open, so closing a detail returns the user exactly where they were.
@@ -108,7 +110,16 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
   const queueReturnRestore = () => {
     const viewKey = hubViewKey(query, view);
     const saved = hubScrollRef.current;
+    setRestoreViewKey(null);
     setPendingRestore(section === "games" && saved.section === section && saved.viewKey === viewKey ? saved.top : null);
+  };
+  // Back from a Store/Collection/smart full view to hub home restores where hub home was scrolled
+  // (LibraryHub stays mounted here, so it needs an explicit target viewKey for the restore).
+  const handleHubViewChange = next => {
+    const backToHome = !next && Boolean(view) && !query.trim();
+    setPendingRestore(backToHome ? homeHubScrollRef.current : null);
+    setRestoreViewKey(backToHome ? "hub" : null);
+    setView(next);
   };
   const restoring = pendingRestore !== null;
   const restoreScrollTop = pendingRestore || 0;
@@ -120,6 +131,7 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
     if (prevSectionRef.current === section) return; // mount: keep the viewKey LibraryHub just reported
     prevSectionRef.current = section;
     setPendingRestore(null);
+    setRestoreViewKey(null);
     // a section entered fresh is at the top; old offsets must not leak into its detail returns
     hubScrollRef.current = { top: 0, section };
   }, [section]);
@@ -1151,7 +1163,7 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
               smartViews={smartViews}
               query={query}
               view={view}
-              onView={setView}
+              onView={handleHubViewChange}
               selection={selection}
               onTileClick={onTileClick}
               onMenu={openMenu}
@@ -1169,11 +1181,14 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
               onStoreQueryChange={setStoreQuery}
               onScrollTop={(top, viewKey) => {
                 hubScrollRef.current = { top, section, viewKey };
+                if (viewKey === "hub") homeHubScrollRef.current = top;
               }}
               restoreScrollTop={restoreScrollTop}
+              restoreViewKey={restoreViewKey}
               restoring={restoring}
               onRestoreApplied={() => {
                 setPendingRestore(null);
+                setRestoreViewKey(null);
               }}
               initialPeekKey={peekRef.current}
               onPeekChange={key => {

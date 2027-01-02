@@ -694,6 +694,7 @@ export default function LibraryHub({
   onStoreQueryChange,
   onScrollTop,
   restoreScrollTop = 0,
+  restoreViewKey = null,
   restoring = false,
   onRestoreApplied,
   initialPeekKey = null,
@@ -742,7 +743,7 @@ export default function LibraryHub({
   // settles over a few frames, so a single assignment can clamp to 0 → retry until it sticks.
   useEffect(() => {
     const scroller = scrollRef.current;
-    const isRestoreView = restoring && viewKey === mountViewRef.current;
+    const isRestoreView = restoring && (restoreViewKey ? restoreViewKey === viewKey : viewKey === mountViewRef.current);
     let rafId = 0;
     let cancelled = false;
     // a user wheel/touch/key while the retry is still settling wins over the restore
