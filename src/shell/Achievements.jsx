@@ -1166,15 +1166,26 @@ function emulatorCardFor(sectionEl) {
   return surface ? surface.querySelector('[data-testid="goldberg-card"]') : null;
 }
 
-const gameDetailCache = new Map(); // gameId -> { json, detail } so reopening a game's Achievements tab paints instantly
+const gameDetailCache = new Map(); // gameId -> detail (bounded to 40 recent games) so reopening paints instantly
+
+function achCachePut(gameId, detail) {
+  gameDetailCache.set(gameId, detail);
+  while (gameDetailCache.size > 40) gameDetailCache.delete(gameDetailCache.keys().next().value);
+}
 
 export function GameAchievements({ gameId, onChange, onLinked, variant = "default", progressSlot = null }) {
   const isFg = variant === "fieldglass";
   const [state, setState] = useState(() => {
     const hit = gameDetailCache.get(gameId);
-    return hit ? { loading: false, ...hit.detail } : { loading: true };
+    return hit ? { loading: false, ...hit } : { loading: true };
   });
-  const lastJsonRef = useRef(gameDetailCache.get(gameId)?.json || "");
+  const lastJsonRef = useRef(gameDetailCache.get(gameId) ? JSON.stringify(gameDetailCache.get(gameId)) : "");
+  const gameIdRef = useRef(gameId);
+  gameIdRef.current = gameId;
+  const requestSeqRef = useRef(0);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const unlockedCountRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [appidInput, setAppidInput] = useState("");
@@ -1215,15 +1226,28 @@ export function GameAchievements({ gameId, onChange, onLinked, variant = "defaul
   const [shot, setShot] = useState(null); // achievement whose unlock screenshot is open
 
   const load = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
+    const forGame = gameId;
     try {
-      const detail = await api().game(gameId);
+      const detail = await api().game(forGame);
+      achCachePut(forGame, detail);
+      if (gameIdRef.current !== forGame || seq !== requestSeqRef.current) return;
+      const unlocked = detail.counts ? Number(detail.counts.unlocked) || 0 : 0;
+      const externalUnlock = unlockedCountRef.current !== null && unlockedCountRef.current !== unlocked;
+      unlockedCountRef.current = unlocked;
       const json = JSON.stringify(detail);
-      gameDetailCache.set(gameId, { json, detail });
-      if (lastJsonRef.current === json) return; // 4s poll unchanged → do not re-render hundreds of rows
-      lastJsonRef.current = json;
-      setState({ loading: false, ...detail });
+      if (lastJsonRef.current !== json) {
+        lastJsonRef.current = json;
+        setError("");
+        setState({ loading: false, ...detail });
+      }
+      // Sync parent badge / Overview counts when the poll observes unlocks made while playing
+      if (externalUnlock && onChangeRef.current) onChangeRef.current();
     } catch (e) {
-      setState({ loading: false, items: [], counts: { total: 0, unlocked: 0 } });
+      if (gameIdRef.current !== forGame || seq !== requestSeqRef.current) return;
+      lastJsonRef.current = ""; // ensure the next successful poll always repaints
+      unlockedCountRef.current = null;
+      setState(prev => (prev && Array.isArray(prev.items) && prev.items.length ? prev : { loading: false, items: [], counts: { total: 0, unlocked: 0 } }));
       setError(errText(e));
     }
   }, [gameId]);
@@ -1233,12 +1257,16 @@ export function GameAchievements({ gameId, onChange, onLinked, variant = "defaul
     if (loadGameRef.current !== gameId) {
       loadGameRef.current = gameId;
       const hit = gameDetailCache.get(gameId);
-      lastJsonRef.current = hit ? hit.json : "";
-      setState(hit ? { loading: false, ...hit.detail } : { loading: true });
+      lastJsonRef.current = hit ? JSON.stringify(hit) : "";
+      unlockedCountRef.current = null;
+      setState(hit ? { loading: false, ...hit } : { loading: true });
     }
     load();
     const poll = setInterval(load, 4000);
-    return () => clearInterval(poll);
+    return () => {
+      clearInterval(poll);
+      requestSeqRef.current += 1; // invalidate any in-flight request on game switch / unmount
+    };
   }, [load, gameId]);
 
   // a new game starts with a clean list state (search, filters, collapsed groups)
@@ -1588,13 +1616,10 @@ export function GameAchievements({ gameId, onChange, onLinked, variant = "defaul
     const lockedPool = ratedLocked.length ? ratedLocked : lockedItems;
     nextUp = lockedPool.reduce((best, item) => ((rarityPct(item) ?? -1) > (rarityPct(best) ?? -1) ? item : best), lockedPool[0]);
   }
-  const isLocalLink = state.emulator === "manual" || state.emulator === "linked";
-  const manualTrack = !state.retro && (!state.watched || state.trackable === false);
-  let trackingLabel = "";
-  if (state.retro) trackingLabel = "Console trophy files";
-  else if (manualTrack) trackingLabel = "Manual checklist";
-  else if (isLocalLink) trackingLabel = "Local tracking";
-  else if (state.emulatorLabel) trackingLabel = `${state.emulatorLabel} tracking`;
+  const latestUnlocked = items.reduce(
+    (best, item) => (item.unlockedAt && (!best || new Date(item.unlockedAt).getTime() > new Date(best.unlockedAt).getTime()) ? item : best),
+    null
+  );
 
   let heroSub = "";
   if (counts.total > 0) {
@@ -2060,9 +2085,6 @@ export function GameAchievements({ gameId, onChange, onLinked, variant = "defaul
           <div className="snap-sub">
             <span><b>{remaining}</b> remaining</span>
             <span>{items.filter(it => it.hidden).length} hidden achievements</span>
-            {trackingLabel && (
-              <span className={"gda-track-chip" + (manualTrack ? " is-manual" : "")} title="How unlocks for this game are recorded">{trackingLabel}</span>
-            )}
             {state.completion?.completed && (
               <span className={`ach-badge ach-badge-${state.completion.badge || "completed"}`} data-testid="ach-completed-badge">
                 {state.completion.badge === "prestige" ? "Prestige" : state.completion.badge === "100" ? "100%" : "Completed"}
@@ -2071,30 +2093,60 @@ export function GameAchievements({ gameId, onChange, onLinked, variant = "defaul
           </div>
         </div>
         <div className="ach-sum-r">
-          {nextUp ? (
-            <>
-              {(() => {
-                const nextIcon = [nextUp.iconLocked, nextUp.iconUnlocked].find(src => src && !badIcons.has(src)) || "";
-                return nextIcon ? (
-                  <img className="ach-next-img" src={nextIcon} alt="" onError={() => setBadIcons(prev => new Set(prev).add(nextIcon))} />
-                ) : (
-                  <div className="ach-next-img ach-hidden-ph" aria-hidden="true"><Trophy size={22} /></div>
-                );
-              })()}
-              <div className="ach-next-meta">
-                <div className="next-k">Closest next achievement</div>
-                <strong>{displayName(nextUp)}</strong>
-                <span className="muted">
-                  {nextUp.description || "No description"}{Number.isFinite(rarityPct(nextUp)) ? ` (${rarityPct(nextUp).toFixed(1)}% of players)` : ""}
-                </span>
+          <div className="ach-sum-col">
+            {nextUp ? (
+              <div className="ach-sum-item" data-testid="ach-next-achievement">
+                {(() => {
+                  const nextIcon = [nextUp.iconLocked, nextUp.iconUnlocked].find(src => src && !badIcons.has(src)) || "";
+                  return nextIcon ? (
+                    <img className="ach-next-img" src={nextIcon} alt="" onError={() => setBadIcons(prev => new Set(prev).add(nextIcon))} />
+                  ) : (
+                    <div className="ach-next-img ach-hidden-ph" aria-hidden="true"><Trophy size={22} /></div>
+                  );
+                })()}
+                <div className="ach-next-meta">
+                  <div className="next-k">Closest next achievement</div>
+                  <strong>{displayName(nextUp)}</strong>
+                  <span className="muted">
+                    {nextUp.description || "No description"}{Number.isFinite(rarityPct(nextUp)) ? ` (${rarityPct(nextUp).toFixed(1)}% of players)` : ""}
+                  </span>
+                </div>
               </div>
-            </>
-          ) : (
-            <div className="ach-next-meta">
-              <div className="next-k">{counts.total && remaining === 0 ? "All achievements unlocked" : "Next achievement"}</div>
-              <span className="muted">{counts.total && remaining === 0 ? "Every listed achievement is earned." : "No remaining unlocked-track candidates right now."}</span>
+            ) : (
+              <div className="ach-sum-item">
+                <div className="ach-next-meta">
+                  <div className="next-k">{counts.total && remaining === 0 ? "All achievements unlocked" : "Next achievement"}</div>
+                  <span className="muted">{counts.total && remaining === 0 ? "Every listed achievement is earned." : "No remaining unlocked-track candidates right now."}</span>
+                </div>
+              </div>
+            )}
+            <div className="ach-sum-item" data-testid="ach-latest-unlocked">
+              {latestUnlocked ? (
+                <>
+                  {(() => {
+                    const lastIcon = [latestUnlocked.iconUnlocked, latestUnlocked.iconLocked].find(src => src && !badIcons.has(src)) || "";
+                    return lastIcon ? (
+                      <img className="ach-next-img" src={lastIcon} alt="" onError={() => setBadIcons(prev => new Set(prev).add(lastIcon))} />
+                    ) : (
+                      <div className="ach-next-img ach-hidden-ph" aria-hidden="true"><Trophy size={22} /></div>
+                    );
+                  })()}
+                  <div className="ach-next-meta">
+                    <div className="next-k">Latest achievement unlocked</div>
+                    <strong>{displayName(latestUnlocked)}</strong>
+                    <span className="muted">
+                      Unlocked {formatDate(latestUnlocked.unlockedAt)}{Number.isFinite(rarityPct(latestUnlocked)) ? ` · ${rarityPct(latestUnlocked).toFixed(1)}% of players` : ""}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <div className="ach-next-meta">
+                  <div className="next-k">Latest achievement unlocked</div>
+                  <span className="muted">No achievements unlocked yet.</span>
+                </div>
+              )}
             </div>
-          )}
+          </div>
         </div>
         {progressSlot && <div className="fg-ach-emulator-row" data-testid="fg-ach-emulator">{progressSlot}</div>}
       </section>
@@ -2267,7 +2319,6 @@ export function GameAchievements({ gameId, onChange, onLinked, variant = "defaul
                 <div className="ach-hero-meta">
                   {countLineEl}
                   <span className="ach-hero-sub">{heroSub}</span>
-                  {trackingLabel && <span className={"gda-track-chip" + (manualTrack ? " is-manual" : "")} title="How unlocks for this game are recorded">{trackingLabel}</span>}
                   {state.completion?.completed && (
                     <span className={`ach-badge ach-badge-${state.completion.badge || "completed"}`} data-testid="ach-completed-badge">
                       {state.completion.badge === "platinum" ? "Platinum" : "Completed"}

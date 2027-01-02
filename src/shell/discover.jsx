@@ -17,7 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { useSetting } from "./useSetting.js";
-import { getGame, getGuides, searchGames } from "./discoverApi.mjs";
+import { getGame, getGuides, searchGames, subscribeCache } from "./discoverApi.mjs";
 import { SteamExtras } from "./steamExtras.jsx";
 import { StoreLogo } from "./wizardIcons.jsx";
 import { isFormTarget } from "../utils/dom.js";
@@ -427,19 +427,29 @@ export function DiscoverDetailPage() {
   const [state, setState] = useState({ loading: true });
   const [showFull, setShowFull] = useState(false);
 
+  // Discover prices/statuses are live data: fetch fresh when online and fall back to cache only on failure
+  // (cachedFetch's fallback sets cached: true + error, which drives the Offline banner).
   const load = useCallback(async () => {
-    setState({ loading: true });
+    setState(prev => (prev && prev.data ? prev : { loading: true }));
     try {
-      const result = await getGame(appid);
+      const result = await getGame(appid, { fresh: true });
       setState({ loading: false, ...result });
     } catch (e) {
-      setState({ loading: false, error: e.message || String(e) });
+      setState(prev => (prev && prev.data ? prev : { loading: false, error: e.message || String(e) }));
     }
   }, [appid]);
 
   useEffect(() => {
+    let cancelled = false;
+    const unsub = subscribeCache(`game:${appid}`, data => {
+      if (!cancelled) setState(prev => ({ ...prev, loading: false, data, cached: false, error: "" }));
+    });
     load();
-  }, [load]);
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, [load, appid]);
 
   if (state.loading) {
     return (
@@ -476,7 +486,7 @@ export function DiscoverDetailPage() {
           </span>
           <h2 className="card-title">Could not load this game</h2>
           <p className="muted-text">{state.error}. Nothing is cached for it yet.</p>
-          <button type="button" className="btn" data-testid="dd-retry" onClick={load}>
+          <button type="button" className="btn" data-testid="dd-retry" onClick={() => load()}>
             Retry
           </button>
         </div>

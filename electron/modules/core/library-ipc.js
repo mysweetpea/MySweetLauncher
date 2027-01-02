@@ -701,14 +701,13 @@ function registerArtworkProtocol() {
       const file = resolveArtworkFile(db, gameId, kind);
       if (!file) return new Response("Not found", { status: 404 });
       const { bytes, type } = await loadArtworkBytes(gameId, kind, file, url.searchParams.get("w"));
-      // Artwork URLs carry ?v=<updatedAt> (and variants embed mtime in filename), so versioned URLs
-      // are immutable — letting Chromium cache them stops every tile remount during windowed scrolling,
-      // collection entry/exit, and inline tray toggles from re-fetching cover bytes over IPC.
+      // Versioned artwork URLs (?v=<updatedAt>) are immutable so windowed tile remounts reuse Chromium's
+      // cache; unversioned legacy callers keep no-cache so replaced art is never hidden for 60s.
       const hasVersion = Boolean(url.searchParams.get("v"));
       return new Response(bytes, {
         headers: {
           "content-type": type,
-          "cache-control": hasVersion ? "private, max-age=31536000, immutable" : "private, max-age=60",
+          "cache-control": hasVersion ? "private, max-age=31536000, immutable" : "no-cache",
         },
       });
     } catch {

@@ -8,6 +8,8 @@ import {
   Pause,
   Pencil,
   Play,
+  RotateCcw,
+  RotateCw,
   RefreshCw,
   ShieldCheck,
   Smile,
@@ -22,7 +24,7 @@ import {
 import Select from "./Select.jsx";
 import PlaytimeDialog from "./PlaytimeDialog.jsx";
 import { getSoundtrack, getTrainers, peekCache, subscribeCache, trainerCacheKey } from "./discoverApi.mjs";
-import { activityChartData, activityFacts, defaultActivityPeriod, reviewAuthor } from "./gameDetail.mjs";
+import { activityChartData, activityFacts, bucketSessionSlices, defaultActivityPeriod, reviewAuthor } from "./gameDetail.mjs";
 import { groupSessionsByDay, playTip } from "./playtimeStats.mjs";
 import { formatPlaytime } from "./playtimeFormat.mjs";
 import { scoreTone, playtimeTone, sessionDurationTone, presenceTone } from "./statColors.mjs";
@@ -480,20 +482,35 @@ export function FieldGlassActivity({ game, onReload, onPlay }) {
           }}
         >
           {buckets.map(b => {
+            const slices = bucketSessionSlices(b, chartData.granularity, sessions);
             const tip = playTip(b.seconds, b.sessions);
+            const tipSub = slices.length > 1 ? `${tip} (${slices.map(sec => formatPlaytime(sec)).join(" + ")})` : tip;
+            const segments = slices.map((sec, idx) => ({ sec, idx })).reverse();
             return (
               <button
                 key={b.key}
                 type="button"
                 className={"chart-col gd-chart-col" + (b.seconds > 0 ? "" : " is-zero")}
                 data-tip={b.fullLabel}
-                data-tip-sub={tip}
+                data-tip-sub={tipSub}
+                data-sessions={b.sessions}
                 aria-label={`${b.fullLabel}: ${tip}`}
               >
-                <span
-                  className="chart-bar gd-chart-bar"
-                  style={{ transform: b.seconds > 0 ? `scaleY(${Math.max(0.06, b.seconds / maxBucket)})` : "none" }}
-                />
+                {b.seconds > 0 && slices.length > 1 ? (
+                  <span
+                    className="chart-bar gd-chart-bar gd-seg-stack"
+                    style={{ height: `${Math.max(8, (b.seconds / maxBucket) * 100)}%`, transform: "none" }}
+                  >
+                    {segments.map(({ sec, idx }) => (
+                      <span key={idx} className={`seg-tone-${idx % 4}`} style={{ flexGrow: Math.max(1, sec) }} />
+                    ))}
+                  </span>
+                ) : (
+                  <span
+                    className="chart-bar gd-chart-bar"
+                    style={{ transform: b.seconds > 0 ? `scaleY(${Math.max(0.06, b.seconds / maxBucket)})` : "none" }}
+                  />
+                )}
               </button>
             );
           })}
@@ -574,9 +591,14 @@ export function FieldGlassSoundtrack({ name }) {
   const [playerOpen, setPlayerOpen] = useState(false);
   const [curTime, setCurTime] = useState(0);
   const [durTime, setDurTime] = useState(0);
+  const [scrubbing, setScrubbing] = useState(false);
+  const [scrubValue, setScrubValue] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const userPickedRef = useRef(false);
   const audioRef = useRef(null);
+  const loadedUrlRef = useRef("");
+  const tracksRef = useRef([]);
+  const playRef = useRef(null);
 
   const load = useCallback(async () => {
     const cached = soundtrackCombinedCache.get(name);
@@ -597,23 +619,26 @@ export function FieldGlassSoundtrack({ name }) {
     const streamRes = streamSettled.status === "fulfilled" ? streamSettled.value : null;
     const hasSteam = Boolean(steamRes && Array.isArray(steamRes.discs) && steamRes.discs.length);
     const hasStream = Boolean(streamRes && streamRes.album && Array.isArray(streamRes.album.tracks) && streamRes.album.tracks.length);
-    setSteam(hasSteam ? steamRes : null);
-    setAlbum(hasStream ? streamRes.album : null);
-    setDiscIdx(0);
-    if (hasSteam || hasStream) {
+    // Keep cached sources that failed to refresh this pass so offline/transient errors never wipe painted tracks.
+    const nextSteam = hasSteam ? steamRes : (cached ? cached.steam : null);
+    const nextAlbum = hasStream ? streamRes.album : (cached ? cached.album : null);
+    setSteam(nextSteam);
+    setAlbum(nextAlbum);
+    if (hasSteam) setDiscIdx(0);
+    if (nextSteam || nextAlbum) {
       soundtrackCombinedCache.set(name, {
-        steam: hasSteam ? steamRes : null,
-        album: hasStream ? streamRes.album : null,
-        mode: hasSteam ? "this" : "stream",
+        steam: nextSteam,
+        album: nextAlbum,
+        mode: nextSteam ? "this" : "stream",
       });
     }
     if (!userPickedRef.current) {
-      setMode(hasSteam ? "this" : "stream");
+      setMode(nextSteam ? "this" : "stream");
     }
     const settledErr = s => (s && s.status === "rejected" && s.reason ? String(s.reason.message || s.reason) : "");
     const steamErrText = (steamRes && steamRes.error) || settledErr(steamSettled);
     const streamErrText = (streamRes && streamRes.error) || settledErr(streamSettled);
-    if (!hasSteam && !hasStream && (steamErrText || streamErrText)) {
+    if (!nextSteam && !nextAlbum && (steamErrText || streamErrText)) {
       setErr(String(steamErrText || streamErrText));
     }
     setLoading(false);
@@ -630,12 +655,42 @@ export function FieldGlassSoundtrack({ name }) {
   useEffect(() => {
     const el = audioRef.current;
     if (!el) return undefined;
+    let raf = 0;
+    const stopLoop = () => {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+    };
+    const tick = () => {
+      setCurTime(el.currentTime || 0);
+      raf = !el.paused && !el.ended ? requestAnimationFrame(tick) : 0;
+    };
     const onTime = () => setCurTime(el.currentTime || 0);
     const onMeta = () => setDurTime(Number.isFinite(el.duration) ? el.duration : 0);
-    const onPlay = () => setAudioPlaying(true);
-    const onPause = () => setAudioPlaying(false);
-    const onEnded = () => {
+    const onPlay = () => {
+      setAudioPlaying(true);
+      stopLoop();
+      raf = requestAnimationFrame(tick);
+    };
+    const onPause = () => {
       setAudioPlaying(false);
+      stopLoop();
+    };
+    const onEnded = () => {
+      stopLoop();
+      setAudioPlaying(false);
+      const list = tracksRef.current || [];
+      if (list.length > 1 && playRef.current) {
+        const idx = Math.max(0, list.findIndex(t => t.url === loadedUrlRef.current));
+        const next = list[(idx + 1) % list.length];
+        if (next) playRef.current(next.url);
+      } else {
+        setCurTime(0);
+      }
+    };
+    const onError = () => {
+      stopLoop();
+      setAudioPlaying(false);
+      if (loadedUrlRef.current) setPlayErr("This track could not be streamed right now.");
     };
     el.addEventListener("timeupdate", onTime);
     el.addEventListener("loadedmetadata", onMeta);
@@ -643,7 +698,9 @@ export function FieldGlassSoundtrack({ name }) {
     el.addEventListener("play", onPlay);
     el.addEventListener("pause", onPause);
     el.addEventListener("ended", onEnded);
+    el.addEventListener("error", onError);
     return () => {
+      stopLoop();
       el.pause();
       el.removeEventListener("timeupdate", onTime);
       el.removeEventListener("loadedmetadata", onMeta);
@@ -651,10 +708,12 @@ export function FieldGlassSoundtrack({ name }) {
       el.removeEventListener("play", onPlay);
       el.removeEventListener("pause", onPause);
       el.removeEventListener("ended", onEnded);
+      el.removeEventListener("error", onError);
     };
   }, []);
 
   const tracks = album && Array.isArray(album.tracks) ? album.tracks : [];
+  tracksRef.current = tracks;
   const currentIdx = Math.max(0, tracks.findIndex(t => t.url === playing));
   const currentTrack = tracks[currentIdx] || null;
 
@@ -662,20 +721,39 @@ export function FieldGlassSoundtrack({ name }) {
     const el = audioRef.current;
     if (!el || !url) return;
     setPlayErr("");
-    if (el.src !== url) {
-      el.src = url;
-      setCurTime(0);
-    }
+    loadedUrlRef.current = url;
+    setCurTime(0);
+    setDurTime(0);
+    el.src = url;
+    el.load();
     setPlaying(url);
     setPlayerOpen(true);
     const p = el.play();
     if (p && typeof p.catch === "function") {
-      p.catch(() => {
-        setAudioPlaying(false);
-        setPlayErr("This track could not be streamed right now.");
+      p.catch(err => {
+        if (err && err.name === "AbortError") return;
+        if (loadedUrlRef.current === url) {
+          setAudioPlaying(false);
+          setPlayErr("This track could not be streamed right now.");
+        }
       });
     }
   }, []);
+  playRef.current = play;
+
+  const seekTo = useCallback(sec => {
+    const el = audioRef.current;
+    if (!el || !(Number.isFinite(el.duration) && el.duration > 0)) return;
+    const clamped = Math.max(0, Math.min(el.duration, Number(sec) || 0));
+    el.currentTime = clamped;
+    setCurTime(clamped);
+  }, []);
+
+  const seekBy = delta => {
+    const el = audioRef.current;
+    if (!el) return;
+    seekTo((Number(el.currentTime) || 0) + delta);
+  };
 
   const stepTrack = delta => {
     if (!tracks.length) return;
@@ -691,7 +769,7 @@ export function FieldGlassSoundtrack({ name }) {
     }
     if (el.paused) {
       const p = el.play();
-      if (p && p.catch) p.catch(() => setPlayErr("Playback paused by the browser."));
+      if (p && p.catch) p.catch(err => { if (!err || err.name !== "AbortError") setPlayErr("Playback could not start for this track."); });
     } else {
       el.pause();
     }
@@ -712,7 +790,7 @@ export function FieldGlassSoundtrack({ name }) {
 
   return (
     <div className={"fg-tabs fg-soundtrack" + (audioPlaying ? " is-playing-audio" : "")} data-testid="pnd-soundtrack">
-      <audio ref={audioRef} preload="none" style={{ display: "none" }} data-testid="gd-audio" />
+      <audio ref={audioRef} preload="metadata" style={{ display: "none" }} data-testid="gd-audio" />
       <div className="panel-switch-row">
         <span className="sec-sub">Official Steam tracklist or community stream player</span>
         <div className="seg" role="group" aria-label="Soundtrack mode">
@@ -909,6 +987,7 @@ export function FieldGlassSoundtrack({ name }) {
 
       {playerOpen && currentTrack && album &&
         createPortal(
+          <div className="fg-tabs">
           <div className="player-bar fg-player-bar" role="region" aria-label="Soundtrack mini player" data-testid="gd-player-bar">
             <div className="pb-who">
               {album.image ? <img src={album.image} alt="" /> : null}
@@ -918,26 +997,41 @@ export function FieldGlassSoundtrack({ name }) {
               </div>
             </div>
             <div className="pb-controls">
+              <button type="button" className="pb-btn" aria-label="Back 15 seconds" title="Back 15 seconds" data-testid="gd-seek-back" onClick={() => seekBy(-15)}><RotateCcw size={14} /></button>
               <button type="button" className="pb-btn" aria-label="Previous track" onClick={() => stepTrack(-1)}><SkipBack size={15} /></button>
               <button type="button" className="pb-btn pb-play" aria-label={audioPlaying ? "Pause" : "Play"} onClick={togglePlay}>
                 {audioPlaying ? <Pause size={16} /> : <Play size={16} />}
               </button>
               <button type="button" className="pb-btn" aria-label="Next track" onClick={() => stepTrack(1)}><SkipForward size={15} /></button>
+              <button type="button" className="pb-btn" aria-label="Forward 15 seconds" title="Forward 15 seconds" data-testid="gd-seek-fwd" onClick={() => seekBy(15)}><RotateCw size={14} /></button>
             </div>
             <div className="pb-seek">
-              <span>{fmtTime(curTime)}</span>
+              <span>{fmtTime(scrubbing ? scrubValue : curTime)}</span>
               <input
                 type="range"
                 aria-label="Seek track"
+                data-testid="gd-seek-range"
                 min="0"
-                max={Math.max(1, durTime)}
-                step="1"
-                value={Math.min(curTime, Math.max(1, durTime))}
+                max={durTime > 0 ? durTime : 1}
+                step="0.5"
+                value={durTime > 0 ? Math.min(scrubbing ? scrubValue : curTime, durTime) : 0}
+                onPointerDown={() => {
+                  setScrubbing(true);
+                  setScrubValue(curTime);
+                }}
                 onChange={e => {
                   const next = Number(e.target.value);
-                  if (audioRef.current) audioRef.current.currentTime = next;
-                  setCurTime(next);
+                  setScrubbing(true);
+                  setScrubValue(next);
+                  seekTo(next);
                 }}
+                onPointerUp={e => {
+                  seekTo(Number(e.currentTarget.value));
+                  setScrubbing(false);
+                }}
+                onPointerCancel={() => setScrubbing(false)}
+                onKeyUp={() => setScrubbing(false)}
+                onBlur={() => setScrubbing(false)}
               />
               <span>{durTime ? fmtTime(durTime) : currentTrack.duration}</span>
             </div>
@@ -952,6 +1046,7 @@ export function FieldGlassSoundtrack({ name }) {
             >
               <X size={14} />
             </button>
+          </div>
           </div>,
           document.body
         )}
@@ -1056,16 +1151,11 @@ export function FieldGlassTrainers({ name, game }) {
                   type="button"
                   className="btn-inline primary"
                   data-testid="gd-trainer-download"
-                  disabled={!tr.downloadUrl}
-                  onClick={() => openExternal(tr.downloadUrl)}
+                  disabled={!(tr.pageUrl || tr.downloadUrl)}
+                  onClick={() => openExternal(tr.pageUrl || tr.downloadUrl)}
                 >
                   Download trainer <Download size={14} aria-hidden="true" />
                 </button>
-                {tr.pageUrl && (
-                  <button type="button" className="btn-inline" data-testid="gd-trainer-page" onClick={() => openExternal(tr.pageUrl)}>
-                    Open trainer page <ExternalLink size={14} aria-hidden="true" />
-                  </button>
-                )}
                 <button type="button" className="btn-inline" onClick={() => openExternal(searchUrl)}>Search FLiNG</button>
               </div>
               <p className="tf-note">

@@ -89,7 +89,8 @@ test("discoverApi: getGame caches details and falls back to the cache when offli
     throw new Error("network should not be called for fresh cache");
   };
   const warm = await api.getGame("1145360");
-  assert.equal(warm.cached, true);
+  assert.equal(warm.cached, false, "online cache hit is not an offline fallback");
+  assert.equal(warm.fromCache, true);
   assert.equal(warm.data.name, "Hades");
   assert.equal(calls, 1, "fresh cache hit made zero network calls");
 
@@ -144,7 +145,8 @@ test("discoverApi: SWR single-flights concurrent calls, revalidates stale cache 
   let notified = null;
   const unsub = api.subscribeCache("extras:424242", data => { notified = data; });
   const stale = await api.getExtras("424242", { ttlMs: 0 });
-  assert.equal(stale.cached, true);
+  assert.equal(stale.cached, false);
+  assert.equal(stale.fromCache, true);
   assert.equal(stale.data.players, 100);
   for (let i = 0; i < 50 && !notified; i += 1) {
     await new Promise(resolve => setTimeout(resolve, 5));
@@ -164,6 +166,14 @@ test("discoverApi: SWR single-flights concurrent calls, revalidates stale cache 
   assert.equal(ost.album.title, "Hades OST");
   const tr = await api.getTrainers("Hades");
   assert.equal(tr.supported, true);
+
+  // Live subscriptions survive clearMetadataCache (only mounted effects own unsubscribe)
+  let gotAfterClear = null;
+  const unsubClear = api.subscribeCache("live-key", d => { gotAfterClear = d; });
+  api.clearMetadataCache();
+  api.cacheWrite("live-key", { ok: 42 });
+  unsubClear();
+  assert.deepEqual(gotAfterClear, { ok: 42 });
 });
 
 test("discoverApi: getGuides caches and falls back the same way", async () => {

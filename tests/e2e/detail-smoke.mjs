@@ -137,6 +137,25 @@ const EXTRAS = {
   fetchedAt: "2026-12-21T12:00:00Z",
 };
 
+const TONE_WAV = (() => {
+  const rate = 8000, secs = 30, n = rate * secs;
+  const buf = Buffer.alloc(44 + n);
+  buf.write("RIFF", 0);
+  buf.writeUInt32LE(36 + n, 4);
+  buf.write("WAVEfmt ", 8);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20); // PCM
+  buf.writeUInt16LE(1, 22); // mono
+  buf.writeUInt32LE(rate, 24);
+  buf.writeUInt32LE(rate, 28);
+  buf.writeUInt16LE(1, 32);
+  buf.writeUInt16LE(8, 34); // 8-bit
+  buf.write("data", 36);
+  buf.writeUInt32LE(n, 40);
+  buf.fill(128, 44); // silence at mid-level
+  return buf;
+})();
+
 const SOUNDTRACK = {
   query: "Hollow Knight",
   album: {
@@ -174,7 +193,36 @@ function startMock() {
     if (url.pathname === "/api/game/367520/extras")
       return res.end(JSON.stringify(EXTRAS));
     if (url.pathname === "/api/trainers") return res.end(JSON.stringify(TRAINERS));
-    if (url.pathname === "/api/soundtrack") return res.end(JSON.stringify(SOUNDTRACK));
+    if (url.pathname === "/tone.wav") {
+      const range = req.headers.range && /bytes=(\d+)-(\d*)/.exec(req.headers.range);
+      if (range) {
+        const start = Number(range[1]);
+        const end = range[2] ? Math.min(Number(range[2]), TONE_WAV.length - 1) : TONE_WAV.length - 1;
+        const slice = TONE_WAV.subarray(start, end + 1);
+        res.writeHead(206, {
+          "Content-Type": "audio/wav",
+          "Content-Range": `bytes ${start}-${end}/${TONE_WAV.length}`,
+          "Accept-Ranges": "bytes",
+          "Content-Length": slice.length,
+        });
+        return res.end(slice);
+      }
+      res.writeHead(200, { "Content-Type": "audio/wav", "Accept-Ranges": "bytes", "Content-Length": TONE_WAV.length });
+      return res.end(TONE_WAV);
+    }
+    if (url.pathname === "/api/soundtrack") {
+      const base = `http://${req.headers.host}`;
+      return res.end(JSON.stringify({
+        ...SOUNDTRACK,
+        album: {
+          ...SOUNDTRACK.album,
+          tracks: [
+            { ...SOUNDTRACK.album.tracks[0], url: `${base}/tone.wav?t=1` },
+            { ...SOUNDTRACK.album.tracks[1], url: `${base}/tone.wav?t=2` },
+          ],
+        },
+      }));
+    }
     if (url.pathname === "/api/search") {
       const port = req.headers.host;
       return res.end(
@@ -540,8 +588,8 @@ async function main() {
       platform: "PC",
     })
   );
-  // two recorded sessions (yesterday + today, local dates) on top of the imported 2h 5m: the total
-  // stays 2h 10m so the tile assertion after the flow keeps its value.
+  // recorded sessions (1 yesterday + 3 today of 60s each = same 180s on today) on top of imported 2h 5m:
+  // total stays 2h 10m, and today exercises multi-session split bars while yesterday stays single-session.
   const localDay = d =>
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const todayLocal = new Date();
@@ -552,11 +600,13 @@ async function main() {
         date: day1,
         seconds: 120,
       });
-      await window.electron.msp.library.addPlaySession({
-        gameId: id,
-        date: day2,
-        seconds: 180,
-      });
+      for (let k = 0; k < 3; k += 1) {
+        await window.electron.msp.library.addPlaySession({
+          gameId: id,
+          date: day2,
+          seconds: 60,
+        });
+      }
     },
     {
       id: hk.id,
@@ -1200,23 +1250,32 @@ async function main() {
   await page.waitForTimeout(300);
   await todayCol.hover();
   await page.waitForSelector('[data-testid="chart-tip"]', { timeout: 4000 });
-  await page.waitForTimeout(200);
+  const waitHoverBg = loc => loc.evaluate(el => new Promise(resolve => {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;width:0;height:0;pointer-events:none;background:var(--fg-ctrl-hover)';
+    el.appendChild(probe);
+    const target = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    const tick = () => (getComputedStyle(el).backgroundColor === target ? resolve() : setTimeout(tick, 25));
+    tick();
+  }));
+  await waitHoverBg(todayCol);
   const sparkTipParts = await page.locator('[data-testid="chart-tip"]').evaluate(el => ({
     title: el.querySelector("b")?.textContent || "",
     sub: el.querySelector("span")?.textContent || "",
   }));
   assert.match(sparkTipParts.title, /^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}, \d{4}$/, `spark tooltip title line is the full date (${sparkTipParts.title})`);
-  assert.equal(sparkTipParts.sub, "3m · 1 session", "spark tooltip sub-line shows playtime and session count");
+  assert.equal(sparkTipParts.sub, "3m · 3 sessions (1m + 1m + 1m)", "multi-session spark tooltip lists total and each session duration");
   const sparkHoverBg = await todayCol.evaluate(el => getComputedStyle(el).backgroundColor);
   assert.notEqual(sparkHoverBg, "rgba(0, 0, 0, 0)", "hovering an Overview spark day shows the dark pillar");
   await page.mouse.move(4, 4);
   await page.waitForFunction(() => !document.querySelector('[data-testid="chart-tip"]'), null, { timeout: 4000 });
-  await todayCol.focus();
+  await page.evaluate(() => document.querySelectorAll('[data-testid="pnd-spark"] .gd-spark-col')[6].focus({ preventScroll: true }));
   await page.waitForSelector('[data-testid="chart-tip"]', { timeout: 4000 });
-  const sparkFocusParts = await page.locator('[data-testid="chart-tip"]').evaluate(el => ({
-    title: el.querySelector("b")?.textContent || "",
-    sub: el.querySelector("span")?.textContent || "",
-  }));
+  const sparkFocusParts = await page.evaluate(() => {
+    const el = document.querySelector('[data-testid="chart-tip"]');
+    return el ? { title: el.querySelector("b")?.textContent || "", sub: el.querySelector("span")?.textContent || "" } : null;
+  });
   assert.deepEqual(sparkFocusParts, sparkTipParts, "keyboard focus shows the same tooltip on Overview spark days");
   await page.locator('[data-testid="pnd-tab-overview"]').focus();
   await page.waitForFunction(() => !document.querySelector('[data-testid="chart-tip"]'), null, { timeout: 4000 });
@@ -1225,7 +1284,7 @@ async function main() {
     const t = document.querySelector('[data-testid="chart-tip"] span');
     return Boolean(t && t.textContent === "No play");
   }, null, { timeout: 4000 });
-  await page.waitForTimeout(200);
+  await waitHoverBg(sparkCols.nth(0));
   const emptyVsPlayedBarBg = await page.evaluate(() => {
     const cols = Array.from(document.querySelectorAll('[data-testid="pnd-spark"] .gd-spark-col'));
     return {
@@ -1236,6 +1295,26 @@ async function main() {
   });
   assert.notEqual(emptyVsPlayedBarBg.hoveredEmptyColBg, "rgba(0, 0, 0, 0)", "No play day hover also shows the dark pillar while its bar stays grey");
   assert.notEqual(emptyVsPlayedBarBg.hoveredEmpty, emptyVsPlayedBarBg.played, "hovering a No play day never paints it accent like a played bar");
+
+  // Multi-session day pillar splits into 1 colored slice per session; 1-session day stays a single bar.
+  const splitCheck = await page.evaluate(() => {
+    const cols = Array.from(document.querySelectorAll('[data-testid="pnd-spark"] .gd-spark-col'));
+    const todayStack = cols[6].querySelector('.gd-seg-stack');
+    const slices = todayStack ? Array.from(todayStack.children) : [];
+    const bgs = new Set(slices.map(el => getComputedStyle(el).backgroundColor));
+    return {
+      stackCount: todayStack ? 1 : 0,
+      slices: slices.length,
+      distinctColors: bgs.size,
+      yesterdaySplit: Boolean(cols[5].querySelector('.gd-seg-stack')),
+      yesterdaySingleOn: Boolean(cols[5].querySelector('i.is-on')),
+    };
+  });
+  assert.equal(splitCheck.stackCount, 1, "3-session day renders a split pillar stack");
+  assert.equal(splitCheck.slices, 3, "3-session day pillar contains exactly 3 session segments");
+  assert.equal(splitCheck.distinctColors, 3, "session segments use distinct conditional colors");
+  assert.equal(splitCheck.yesterdaySplit, false, "1-session day is not split");
+  assert.equal(splitCheck.yesterdaySingleOn, true, "1-session day keeps its single solid bar");
   await page.mouse.move(4, 4);
   await page.waitForFunction(
     () => !document.querySelector('[data-testid="chart-tip"]'),
@@ -2105,7 +2184,14 @@ async function main() {
   await pick("ach-sort", /^Name$/);
   assert.match(await text('[data-testid="ach-row-name"]'), /E2E Alpha/);
 
-  // Organization pass: checklist above emulator card, tracking chip, segmented track purity, emulator jump
+  // Unlock E2E Zeta so the Latest unlocked summary card shows a real latest achievement.
+  await page.evaluate(({ id }) => window.electron.msp.achievements.unlock({ gameId: id, apiName: "A_ZETA", unlocked: true }), { id: hk.id });
+  // Organization pass: checklist above emulator card, no tracking chip, Closest next + Latest unlocked cards
+  await page.waitForFunction(
+    () => (document.querySelector('[data-testid="ach-latest-unlocked"] strong')?.textContent || "").includes("E2E Zeta"),
+    null,
+    { timeout: 10000 }
+  );
   const layoutOrder = await page.evaluate(() => {
     const panel = document.querySelector('[data-testid="gd-ach-panel"]');
     const sec = panel.querySelector('[data-testid="ach-section"]');
@@ -2115,7 +2201,9 @@ async function main() {
       cardAfterList: card
         ? Boolean(sec.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING)
         : false,
-      chipText: chip ? chip.textContent.trim() : "",
+      chipPresent: Boolean(chip),
+      nextPresent: Boolean(panel.querySelector('[data-testid="ach-next-achievement"]')),
+      latestText: panel.querySelector('[data-testid="ach-latest-unlocked"]')?.textContent || "",
       segButtonIds: Array.from(panel.querySelectorAll(".fg-status-seg > button")).map(el =>
         el.getAttribute("data-testid")
       ),
@@ -2126,7 +2214,9 @@ async function main() {
     true,
     "emulator tracking card sits below the checklist"
   );
-  assert.ok(layoutOrder.chipText.length > 0, "summary shows tracking provenance chip");
+  assert.equal(layoutOrder.chipPresent, false, "redundant tracking pill removed from achievement summary");
+  assert.equal(layoutOrder.nextPresent, true, "Closest next achievement card remains");
+  assert.match(layoutOrder.latestText, /Latest achievement unlocked.*E2E Zeta.*Unlocked/s, "Latest unlocked achievement shows name and unlock date");
   assert.deepEqual(
     layoutOrder.segButtonIds,
     ["ach-filter-all", "ach-filter-unlocked", "ach-filter-locked"],
@@ -2599,8 +2689,8 @@ async function main() {
   );
   assert.match(
     await text('[data-testid="gd-stat-sessions"]'),
-    /^2$/,
-    "session count is the recorded session count"
+    /^4$/,
+    "session count is the recorded session count (1 yesterday + 3 today)"
   );
   assert.match(
     await text('[data-testid="pnd-activity-imported"]'),
@@ -2634,6 +2724,17 @@ async function main() {
     return { zero: getComputedStyle(zero).backgroundColor, played: getComputedStyle(played).backgroundColor };
   });
   assert.notEqual(activityZeroVsPlayedBg.zero, activityZeroVsPlayedBg.played, "Activity No-play stubs stay grey, not accent");
+  const actSplit = await page.evaluate(() => {
+    const cols = Array.from(document.querySelectorAll('[data-testid="pnd-chart"] .gd-chart-col'));
+    const today = cols[6];
+    const stack = today.querySelector('.gd-seg-stack');
+    const segs = stack ? Array.from(stack.children) : [];
+    const yStack = cols[5].querySelector('.gd-seg-stack');
+    return { segs: segs.length, colors: new Set(segs.map(s => getComputedStyle(s).backgroundColor)).size, yesterdaySplit: Boolean(yStack) };
+  });
+  assert.equal(actSplit.segs, 3, "Activity chart splits the 3-session day pillar into 3 segments");
+  assert.equal(actSplit.colors, 3, "Activity chart session segments carry distinct conditional colors");
+  assert.equal(actSplit.yesterdaySplit, false, "Activity chart leaves 1-session day unsplit");
   // 7-day chart spans the full plot width (not a fixed 14-column track bunching bars on the left)
   const span7 = await page.evaluate(() => {
     const bars = document.querySelector('[data-testid="pnd-chart"]');
@@ -2651,6 +2752,7 @@ async function main() {
   await playedCol.scrollIntoViewIfNeeded();
   await page.waitForTimeout(300);
   await playedCol.hover();
+  await waitHoverBg(playedCol);
   await page.waitForSelector('[data-testid="chart-tip"]', { timeout: 4000 });
   const actTipParts = await page.locator('[data-testid="chart-tip"]').evaluate(el => ({
     title: el.querySelector("b")?.textContent || "",
@@ -2670,13 +2772,13 @@ async function main() {
     null,
     { timeout: 4000 }
   );
-  await playedCol.focus();
+  await playedCol.evaluate(el => el.focus({ preventScroll: true }));
   await page.waitForSelector('[data-testid="chart-tip"]', { timeout: 4000 });
   assert.deepEqual(
-    await page.locator('[data-testid="chart-tip"]').evaluate(el => ({
-      title: el.querySelector("b")?.textContent || "",
-      sub: el.querySelector("span")?.textContent || "",
-    })),
+    await page.evaluate(() => {
+      const el = document.querySelector('[data-testid="chart-tip"]');
+      return el ? { title: el.querySelector("b")?.textContent || "", sub: el.querySelector("span")?.textContent || "" } : null;
+    }),
     actTipParts,
     "keyboard focus shows the same tooltip on Activity chart days"
   );
@@ -2720,8 +2822,8 @@ async function main() {
   assert.match(await text('[data-testid="gd-chart-summary"]'), /played/);
   assert.equal(
     await page.locator('[data-testid="gd-session-row"]').count(),
-    2,
-    "both recorded sessions are listed"
+    4,
+    "all recorded sessions are listed"
   );
   assert.equal(
     await page.locator(".gd-sess-group").count(),
@@ -2772,6 +2874,63 @@ async function main() {
   );
   await page.locator('[data-testid="gd-track-play"]').first().click();
   await page.waitForSelector('[data-testid="gd-player-bar"]', { state: "visible", timeout: 5000 });
+  // Player bar is portalled to body: verify fixed glass styling and a wide scrub slider, plus real duration loaded
+  await page.waitForFunction(() => {
+    const audio = document.querySelector('[data-testid="gd-audio"]');
+    return Boolean(audio && Number.isFinite(audio.duration) && audio.duration >= 25);
+  }, null, { timeout: 10000 });
+  // Pause playback during scrub/skip assertions so positions are exact (seeking must work while paused too)
+  await page.evaluate(() => document.querySelector('[data-testid="gd-audio"]').pause());
+  const barMetrics = await page.evaluate(() => {
+    const bar = document.querySelector('[data-testid="gd-player-bar"]');
+    const range = document.querySelector('[data-testid="gd-seek-range"]');
+    return {
+      position: getComputedStyle(bar).position,
+      bg: getComputedStyle(bar).backgroundColor,
+      rangeWidth: range.getBoundingClientRect().width,
+      backPresent: Boolean(document.querySelector('[data-testid="gd-seek-back"]')),
+      fwdPresent: Boolean(document.querySelector('[data-testid="gd-seek-fwd"]')),
+    };
+  });
+  assert.equal(barMetrics.position, "fixed", "mini player portal has fixed positioning styles applied");
+  assert.notEqual(barMetrics.bg, "rgba(0, 0, 0, 0)", "mini player portal has an opaque glass background");
+  assert.ok(barMetrics.rangeWidth >= 120, `scrub slider is wide enough to scrub accurately (${barMetrics.rangeWidth}px)`);
+  assert.ok(barMetrics.backPresent && barMetrics.fwdPresent, "±15s forward/backward skip controls render");
+
+  // Scrub to 2s via slider → forward 15s → back 15s, verifying currentTime moves both ways
+  const scrubTo2 = await page.evaluate(() => {
+    const input = document.querySelector('[data-testid="gd-seek-range"]');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    setter.call(input, "2");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  });
+  assert.ok(scrubTo2);
+  await page.waitForTimeout(200);
+  let curAfter = await page.evaluate(() => document.querySelector('[data-testid="gd-audio"]').currentTime);
+  assert.ok(Math.abs(curAfter - 2) < 0.1, `slider scrub set position at 2s (${curAfter})`);
+
+  await page.locator('[data-testid="gd-seek-fwd"]').click();
+  await page.waitForTimeout(150);
+  curAfter = await page.evaluate(() => document.querySelector('[data-testid="gd-audio"]').currentTime);
+  assert.ok(Math.abs(curAfter - 17) < 0.1, `forward skip advanced +15s from 2s to 17s (${curAfter})`);
+
+  await page.locator('[data-testid="gd-seek-back"]').click();
+  await page.waitForTimeout(150);
+  curAfter = await page.evaluate(() => document.querySelector('[data-testid="gd-audio"]').currentTime);
+  assert.ok(Math.abs(curAfter - 2) < 0.1, `back skip rewound -15s from 17s to 2s (${curAfter})`);
+
+  // Reaching track end auto-advances to the next track in the album
+  await page.evaluate(() => {
+    const audio = document.querySelector('[data-testid="gd-audio"]');
+    audio.currentTime = Math.max(0, audio.duration - 0.35);
+    if (audio.paused) audio.play().catch(() => {});
+  });
+  await page.waitForFunction(
+    () => (document.querySelector('.st-track-btn.is-playing')?.textContent || "").includes("Falsehood"),
+    null,
+    { timeout: 8000 }
+  );
   await page.locator('.fg-pb-close').click();
   await page.waitForFunction(
     () => !document.querySelector('[data-testid="gd-player-bar"]'),
@@ -2801,6 +2960,9 @@ async function main() {
     'Trainers',
     ['.fg-trainers .trainer-found', '.fg-trainers .info-strip']
   );
+  assert.equal(await page.locator('[data-testid="gd-trainer-page"]').count(), 0, "separate Open trainer page button removed");
+  assert.equal(await page.locator('[data-testid="gd-trainer-download"]').isDisabled(), false, "Download trainer button enabled");
+  assert.match(await text('[data-testid="gd-trainer-download"]'), /Download trainer/);
 
   // More menu is portalled above the hero stats: items must be hit-testable, not covered
   await page.locator('[data-testid="pnd-more"]').click();
@@ -3080,6 +3242,23 @@ async function main() {
   assert.ok(stickyBack.top >= 0 && stickyBack.bottom <= stickyBack.vh, `sticky Back stays inside the viewport after scrolling (${stickyBack.top}..${stickyBack.bottom})`);
   assert.ok(stickyBack.offsetFromScrollerTop >= 0 && stickyBack.offsetFromScrollerTop < 36, `sticky Back stays pinned near the top of the detail pane (${stickyBack.offsetFromScrollerTop}px below pane top)`);
   assert.equal(stickyBack.overlapTabs, false, 'sticky Back never overlaps the sticky tabs capsule');
+  // Intermediate width (~980px) used to place the centered capsule near the Back pill: must stack without overlap.
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 980, height: 860, deviceScaleFactor: 1, mobile: false });
+  await page.waitForTimeout(250);
+  const midWidth = await page.evaluate(() => {
+    const btn = document.querySelector('[data-testid="pnd-back"]');
+    const tabs = document.querySelector('.pnd.gd .gd-tabs');
+    const b = btn.getBoundingClientRect();
+    const t = tabs.getBoundingClientRect();
+    return {
+      overlap: !(b.right <= t.left || b.left >= t.right || b.bottom <= t.top || b.top >= t.bottom),
+      inPane: b.top >= document.querySelector('.pnd.gd').getBoundingClientRect().top - 1,
+    };
+  });
+  assert.equal(midWidth.overlap, false, "sticky Back never overlaps the tabs capsule at 980px width");
+  assert.equal(midWidth.inPane, true, "sticky Back stays inside detail pane at 980px width");
+  await cdp.send("Emulation.clearDeviceMetricsOverride");
+  await page.waitForTimeout(250);
   await page.evaluate(() => document.getElementById('pnd-sticky-spacer')?.remove());
 
   // back closes the detail and returns to the search results grid (hub collections, no split view)

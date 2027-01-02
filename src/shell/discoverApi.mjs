@@ -121,7 +121,8 @@ export function subscribeCache(key, fn) {
  * - stale cache (< 7 days old) → returns cached immediately AND revalidates once in the background,
  *   notifying `subscribeCache` listeners when fresh data lands (1-min backoff after failures);
  * - concurrent callers for the same key share one network request;
- * - offline / service failure falls back to any cached copy (sets `error`), or throws if never cached.
+ * - cache hits report `fromCache: true` (`cached: false`); `cached: true` stays reserved for offline
+ *   fallback on failure (with `error`) so UI offline banners never fire on normal cache hits.
  */
 async function cachedFetch(key, path, { ttlMs, timeoutMs = 9000, fresh = false } = {}) {
   const now = Date.now();
@@ -154,7 +155,7 @@ async function cachedFetch(key, path, { ttlMs, timeoutMs = 9000, fresh = false }
     if (age >= ttlMs && now - (FAIL_AT.get(key) || 0) >= FAILED_RETRY_MS) {
       runFetch().catch(() => {});
     }
-    return { data: hit.data, cached: true, at: hit.at, stale: age >= ttlMs, error: "" };
+    return { data: hit.data, cached: false, fromCache: true, at: hit.at, stale: age >= ttlMs, error: "" };
   }
   return runFetch();
 }
@@ -340,7 +341,6 @@ export function clearMetadataCache() {
   const store = storage();
   const mem = memStore(store);
   if (mem) mem.clear();
-  LISTENERS.clear();
   if (!store) return;
   try {
     const keys = [];

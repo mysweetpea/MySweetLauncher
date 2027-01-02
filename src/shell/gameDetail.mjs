@@ -229,6 +229,37 @@ function dayBucket(key, date, seconds, sessions, todayKey) {
 }
 
 /**
+ * Per-session duration slices (seconds, chronological: first session first) for one chart bucket,
+ * always of exact length `bucket.sessions`. Uses real session durations from `sessions` where
+ * available and fills any missing sessions (e.g. outside the loaded recent-10 list) with an even
+ * share of the remaining time so the pillar can split into one segment per session.
+ */
+export function bucketSessionSlices(bucket, granularity = "day", sessions = []) {
+  const count = Math.max(0, Math.round(Number(bucket && bucket.sessions) || 0));
+  if (!bucket || count === 0) return [];
+  const matched = [];
+  for (const s of Array.isArray(sessions) ? sessions : []) {
+    if (!s || !s.startedAt) continue;
+    const sec = Math.round(Number(s.seconds) || 0);
+    const d = new Date(s.startedAt);
+    if (!(sec > 0) || !Number.isFinite(d.getTime())) continue;
+    const key = localKey(d);
+    const inBucket =
+      granularity === "month" ? key.slice(0, 7) === bucket.key :
+      granularity === "year" ? key.slice(0, 4) === bucket.key :
+      granularity === "week" ? key >= bucket.key && key <= localKey(shiftDays(keyToDate(bucket.key), 6)) :
+      key === bucket.key;
+    if (inBucket) matched.push({ at: d.getTime(), sec });
+  }
+  matched.sort((a, b) => a.at - b.at);
+  const known = matched.slice(0, count);
+  const missing = Math.max(0, count - known.length);
+  const knownSum = known.reduce((sum, item) => sum + item.sec, 0);
+  const rest = Math.max(1, ((Number(bucket.seconds) || 0) - knownSum) / (missing || 1));
+  return [...known.map(item => item.sec), ...Array.from({ length: missing }, () => rest)];
+}
+
+/**
  * Shared buckets for the detail Play time charts ("7d" feeds both the Overview sparkline and the
  * Activity tab's 7-day view). `period`: "7d" | "30d" (daily, padded to today) or "all" (first recorded
  * day → latest recorded day, bucketed by day/week/month/year so the chart stays under ~80 columns).

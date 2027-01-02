@@ -56,6 +56,7 @@ import { FieldGlassReviews, FieldGlassActivity, FieldGlassSoundtrack, FieldGlass
 import { GoldBergCard } from "./Goldberg.jsx";
 import {
   activityChartData,
+  bucketSessionSlices,
   compareBuilds,
   decodeEntities,
   descriptionIsHtml,
@@ -405,8 +406,9 @@ function relativeDays(value) {
   return `${Math.floor(days / 365)} yr ago`;
 }
 
-function ActivitySpark({ activity }) {
-  const rows = activityChartData(activity, "7d").buckets;
+function ActivitySpark({ activity, sessions = [] }) {
+  const chartData = activityChartData(activity, "7d");
+  const rows = chartData.buckets;
   const total = rows.reduce((sum, row) => sum + row.seconds, 0);
   if (!rows.length) return null;
   const max = Math.max(1, ...rows.map(row => row.seconds));
@@ -421,7 +423,11 @@ function ActivitySpark({ activity }) {
         aria-label={`Play activity, ${range}: ${formatPlaytime(total)} played`}
       >
         {rows.map(row => {
+          const slices = bucketSessionSlices(row, chartData.granularity, sessions);
           const playText = playTip(row.seconds, row.sessions);
+          const tipSub = slices.length > 1 ? `${playText} (${slices.map(sec => formatPlaytime(sec)).join(" + ")})` : playText;
+          const height = `${Math.max(14, Math.round((row.seconds / max) * 100))}%`;
+          const segments = slices.map((sec, idx) => ({ sec, idx })).reverse();
           return (
             <button
               key={row.key}
@@ -429,14 +435,20 @@ function ActivitySpark({ activity }) {
               className="gd-spark-col"
               data-date={row.key}
               data-seconds={row.seconds}
+              data-sessions={row.sessions}
               data-tip={row.fullLabel}
-              data-tip-sub={playText}
+              data-tip-sub={tipSub}
               aria-label={`${row.fullLabel}: ${playText}`}
             >
-              <i
-                className={row.seconds > 0 ? "is-on" : ""}
-                style={{ height: `${Math.max(14, Math.round((row.seconds / max) * 100))}%` }}
-              />
+              {row.seconds > 0 && slices.length > 1 ? (
+                <i className="is-on gd-seg-stack" style={{ height }}>
+                  {segments.map(({ sec, idx }) => (
+                    <span key={idx} className={`seg-tone-${idx % 4}`} style={{ flexGrow: Math.max(1, sec) }} />
+                  ))}
+                </i>
+              ) : (
+                <i className={row.seconds > 0 ? "is-on" : ""} style={{ height }} />
+              )}
             </button>
           );
         })}
@@ -2476,7 +2488,7 @@ export default function PlayniteDetail({
                         {snapPlaySub}
                       </span>
                     </span>
-                    {game.playtimeSeconds > 0 && <ActivitySpark activity={game.activity} />}
+                    {game.playtimeSeconds > 0 && <ActivitySpark activity={game.activity} sessions={game.sessions} />}
                   </div>
                   <div className="snap-zone" data-testid="pnd-rail-ach">
                     <span className="snap-k"><Trophy size={14} aria-hidden="true" /> Achievements</span>

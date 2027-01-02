@@ -108,9 +108,9 @@ export function useArtCycle(total, intervalMs, lead = "", held = false) {
 }
 
 /** A fan of up to four covers that cycles through `games` (newest first; `keepOrder` = as given). */
-export function ArtFan({ games = [], intervalMs = HERO_CYCLE_MS, className = "hub-hero-fan", keepOrder = false }) {
+export function ArtFan({ games = [], intervalMs = HERO_CYCLE_MS, className = "hub-hero-fan", keepOrder = false, held = false }) {
   const covers = useMemo(() => (keepOrder ? games : artOrder(games)).filter(game => game.cover), [games, keepOrder]);
-  const index = useArtCycle(covers.length, intervalMs, covers[0] ? covers[0].id : "");
+  const index = useArtCycle(covers.length, intervalMs, covers[0] ? covers[0].id : "", held);
   const slots = Math.min(covers.length, 4);
   // Decode-ahead the next fan pictures so the crossfade never stalls on a decode.
   const nextUrls = useMemo(
@@ -121,7 +121,7 @@ export function ArtFan({ games = [], intervalMs = HERO_CYCLE_MS, className = "hu
       }).filter(Boolean),
     [index, covers, slots]
   );
-  useArtWarm(nextUrls);
+  useArtWarm(held ? [] : nextUrls);
   if (!covers.length) return null;
   return (
     <span className={className} aria-hidden="true">

@@ -33,12 +33,13 @@ export default function BannerStack({
   cycleMs = COLLECTION_CYCLE_MS,
   expanded = false,
   onExpand,
+  paused = false,
 }) {
   const [held, setHeld] = useState(false);
   // A saved game order in the collection wins (front = the user's first game); otherwise newest first.
   const ordered = useMemo(() => (keepOrder ? games : artOrder(games)), [games, keepOrder]);
   const total = ordered.length;
-  const index = useArtCycle(total, cycleMs, ordered[0] ? ordered[0].id : "", held);
+  const index = useArtCycle(total, cycleMs, ordered[0] ? ordered[0].id : "", held || paused);
   const at = offset => (total ? ordered[(index + offset) % total] : null);
   const size = formatBytes(bytes === undefined ? games.reduce((sum, game) => sum + (game.sizeBytes || 0), 0) : bytes);
   const layer = (game, cls) => {

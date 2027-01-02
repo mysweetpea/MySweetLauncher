@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   activityChartData,
+  bucketSessionSlices,
   activityFacts,
   compareBuilds,
   decodeEntities,
@@ -335,4 +336,43 @@ test("descriptionIsHtml tells Steam about HTML from plain blurbs", () => {
   assert.equal(descriptionIsHtml("Deadlock is a multiplayer game by Valve."), false);
   assert.equal(descriptionIsHtml("Use the <Enter> key to confirm"), false, "a bare angle-bracket word is not HTML");
   assert.equal(descriptionIsHtml(""), false);
+});
+
+test("bucketSessionSlices: exact session count, chronological real durations, and count fallback", () => {
+  const d = new Date();
+  const localDay = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const mk = (hour, seconds) => ({ startedAt: new Date(d.getFullYear(), d.getMonth(), d.getDate(), hour, 0, 0).toISOString(), seconds });
+
+  // 3 sessions on one day → 3 slices in chronological order regardless of input order
+  const dayBucketObj = { key: localDay, seconds: 360, sessions: 3 };
+  assert.deepEqual(
+    bucketSessionSlices(dayBucketObj, "day", [mk(18, 180), mk(9, 60), mk(13, 120)]),
+    [60, 120, 180]
+  );
+
+  // More sessions on the day than the loaded session list holds → exact count, known real durations kept
+  const partial = bucketSessionSlices({ key: localDay, seconds: 1200, sessions: 4 }, "day", [mk(9, 100), mk(10, 200)]);
+  assert.equal(partial.length, 4);
+  assert.equal(partial[0], 100);
+  assert.equal(partial[1], 200);
+
+  // Missing from sessions list entirely (older than recent-10) → even split by exact session count
+  const fallback = bucketSessionSlices({ key: "2000-01-05", seconds: 600, sessions: 3 }, "day", []);
+  assert.equal(fallback.length, 3);
+  assert.ok(fallback.every(v => Math.abs(v - 200) < 0.01));
+  assert.deepEqual(bucketSessionSlices({ key: localDay, seconds: 0, sessions: 0 }, "day", [mk(9, 60)]), []);
+
+  // Week bucket pools sessions across its 7 days
+  const monday = "2026-12-28"; // a Monday
+  const weekSlices = bucketSessionSlices(
+    { key: monday, seconds: 300, sessions: 2 },
+    "week",
+    [
+      { startedAt: new Date(2026, 11, 28, 9).toISOString(), seconds: 100 },
+      { startedAt: new Date(2027, 0, 3, 20).toISOString(), seconds: 200 }, // Sunday of that week
+      { startedAt: new Date(2027, 0, 4, 20).toISOString(), seconds: 50 }, // next Monday excluded
+    ]
+  );
+  assert.equal(weekSlices.length, 2);
+  assert.ok(weekSlices.reduce((a, b) => a + b, 0) === 300);
 });

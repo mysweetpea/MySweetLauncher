@@ -20,6 +20,7 @@ import { cardKeyDown, cardShortcuts } from "./cardKeys.mjs";
 import { COLLECTION_CYCLE_DEFAULT_SEC, COLLECTION_CYCLE_MIN_SEC, COLLECTION_CYCLE_MS, HOME_HERO_CYCLE_MS } from "./artCycle.mjs";
 import { HUB_ZOOM, COVER_ZOOM, COVER_TILE_SCALE, COVER_TILE_GAP, coverVariantWidth } from "./libraryZoom.mjs";
 import { prefetchGameDetail } from "./discoverApi.mjs";
+import { resolveAppId } from "./gameDetail.mjs";
 import { useSetting } from "./useSetting.js";
 import { INLINE_TILE_CAPTION_HEIGHT, TILE_CAPTION_HEIGHT, inlineTrayPlacement, tileColumns, tileWindow } from "./tileWindow.mjs";
 import StoreBanner from "./StoreBanner.jsx";
@@ -170,7 +171,7 @@ function useReorderDrag(store, setStore, persist) {
       },
     };
   };
-  return { props };
+  return { props, drag, drop };
 }
 
 /** Tiles that play the entrance stagger (the rest render at once — 600 animations at once was the cost). */
@@ -196,7 +197,9 @@ const HubTile = memo(
         data-enter={enter == null ? undefined : ""}
         aria-pressed={selected}
         onPointerDown={event => {
-          if (event.button === 0 && game.steamAppId) prefetchGameDetail(game.steamAppId);
+          if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+          const appId = resolveAppId(game);
+          if (appId) prefetchGameDetail(appId);
         }}
         onClick={event => handlers.click(event, game)}
         onContextMenu={event => handlers.menu(event, game)}
@@ -550,11 +553,11 @@ const EMPTY_ROWS = { multiplayer: [], singleplayer: [], local: [], completed: []
  * through them on a slow cadence (hover / focus holds it). Its own component so the cycle tick and
  * hover state never re-render the rest of the hub; the next backdrop is decoded ahead.
  */
-function HomeHero({ shots = [], total, ownedTotal, bytes, onOpen, onExpand, expanded = false }) {
+function HomeHero({ shots = [], total, ownedTotal, bytes, onOpen, onExpand, expanded = false, paused = false }) {
   const [held, setHeld] = useState(false);
-  const index = useArtCycle(shots.length, HOME_HERO_CYCLE_MS, shots[0] || "", held);
+  const index = useArtCycle(shots.length, HOME_HERO_CYCLE_MS, shots[0] || "", held || paused);
   const nextShot = useMemo(() => (shots.length < 2 ? [] : [shots[(index + 1) % shots.length]]), [index, shots]);
-  useArtWarm(nextShot);
+  useArtWarm(paused ? [] : nextShot);
   return (
     <button
       type="button"
@@ -623,6 +626,7 @@ const PlayStyleSection = memo(function PlayStyleSection({
   expandedKey,
   onToggleExpand,
   inlineNode,
+  paused = false,
 }) {
   if (!cards.length) return null;
   const entries = cards.map(item => {
@@ -633,6 +637,7 @@ const PlayStyleSection = memo(function PlayStyleSection({
       key: item.key,
       node: (
         <BannerStack
+          paused={paused}
           testId={`hub-col-${item.key}`}
           title={item.title}
           rules={namesOf(games)}
@@ -664,12 +669,12 @@ const PlayStyleSection = memo(function PlayStyleSection({
 /** Collection / smart / search header: an ambient band tinted by the collection's own art, with a
  * small fan of its covers on the right that cycles through the collection. The back pill sits
  * above the band (hub-backrow). */
-function CollectionHero({ art, games = [], icon, iconClass = "", title, meta, action, keepOrder = false, cycleMs = COLLECTION_CYCLE_MS }) {
+function CollectionHero({ art, games = [], icon, iconClass = "", title, meta, action, keepOrder = false, cycleMs = COLLECTION_CYCLE_MS, paused = false }) {
   const hasFan = games.some(game => game.cover);
   return (
     <div className={"hub-cv-hero" + (hasFan ? " has-fan" : "")}>
       {art ? <span className="hub-cv-aura" style={{ backgroundImage: `url("${art}")` }} aria-hidden="true" /> : null}
-      {hasFan ? <ArtFan games={games} className="hub-cv-fan" intervalMs={cycleMs} keepOrder={keepOrder} /> : null}
+      {hasFan ? <ArtFan games={games} className="hub-cv-fan" intervalMs={cycleMs} keepOrder={keepOrder} held={paused} /> : null}
       <div className="hub-cv-inner">
         <div className="hub-cv-row">
           <span className={"hub-cv-icon" + (iconClass ? ` ${iconClass}` : "")}>{icon}</span>
@@ -733,6 +738,7 @@ export default function LibraryHub({
   const scrollRef = useRef(null);
   const lastScrollTopRef = useRef(0);
   const wasSuspendedRef = useRef(suspended);
+  const lastSuspendedViewKeyRef = useRef("");
   const [showTop, setShowTop] = useState(false);
   const closeModal = useCallback(() => setModal(null), []);
   const closeStoreDialog = useCallback(() => setStoreDialog(null), []);
@@ -767,10 +773,11 @@ export default function LibraryHub({
   useEffect(() => {
     if (suspended) {
       wasSuspendedRef.current = true;
+      lastSuspendedViewKeyRef.current = viewKey;
       return undefined;
     }
     const scroller = scrollRef.current;
-    const unhiding = wasSuspendedRef.current;
+    const unhiding = wasSuspendedRef.current && lastSuspendedViewKeyRef.current === viewKey;
     wasSuspendedRef.current = false;
     const targetTop = unhiding ? lastScrollTopRef.current : (restoreScrollTop || 0);
     const isRestoreView = unhiding || (restoring && (restoreViewKey ? restoreViewKey === viewKey : viewKey === mountViewRef.current));
@@ -1176,7 +1183,8 @@ export default function LibraryHub({
       };
     }
     return map;
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- rebuild closures when card drag/drop state changes so memoised rows refresh drag handlers
+  }, [cardReorder.drag, cardReorder.drop]);
 
   const rowHandlersLiveRef = useRef(null);
   rowHandlersLiveRef.current = { startRowDrag, endRowDrag, nudgeRow, overRow, dropRow };
@@ -1316,6 +1324,7 @@ export default function LibraryHub({
         <div className="hub-view">
           <div className="hub-backrow">{viewBack}</div>
           <CollectionHero
+          paused={suspended}
             art={artOfList(games)}
             games={games}
             keepOrder={hasSavedOrder(scope)}
@@ -1517,6 +1526,7 @@ export default function LibraryHub({
       <div className="hub-view">
         <div className="hub-backrow">{viewBack}</div>
         <CollectionHero
+          paused={suspended}
           art={artOfList(games)}
           games={games}
           keepOrder={hasSavedOrder(coll.key)}
@@ -1570,10 +1580,10 @@ export default function LibraryHub({
     </div>
   ) : null;
   useEffect(() => {
-    if (!inlineOpen) return undefined;
+    if (!inlineOpen || suspended) return undefined;
     document.body.classList.add("has-inline-view");
     return () => document.body.classList.remove("has-inline-view");
-  }, [inlineOpen]);
+  }, [inlineOpen, suspended]);
   useEffect(() => {
     if (!peekKey) {
       restoredPeekRef.current = null;
@@ -1605,6 +1615,7 @@ export default function LibraryHub({
     body = (
       <div className="hub-view">
         <CollectionHero
+          paused={suspended}
           art={artOfList(searchGames)}
           games={searchGames}
           icon={<Search size={20} aria-hidden="true" />}
@@ -1649,6 +1660,7 @@ export default function LibraryHub({
                   node: (
                     <div className="hub-smart-item">
                       <BannerStack
+                        paused={suspended}
                         testId={`hub-smart-${smart.id}`}
                         title={smart.name}
                         smart
@@ -1708,6 +1720,7 @@ export default function LibraryHub({
           expandedKey={inlineRowId === "multiplayer" ? peekKey : null}
           onToggleExpand={togglePeekStable}
           inlineNode={inlineRowId === "multiplayer" ? inlineNode : null}
+          paused={suspended}
         />
       ),
       singleplayer: (
@@ -1727,6 +1740,7 @@ export default function LibraryHub({
           expandedKey={inlineRowId === "singleplayer" ? peekKey : null}
           onToggleExpand={togglePeekStable}
           inlineNode={inlineRowId === "singleplayer" ? inlineNode : null}
+          paused={suspended}
         />
       ),
       local: (
@@ -1746,6 +1760,7 @@ export default function LibraryHub({
           expandedKey={inlineRowId === "local" ? peekKey : null}
           onToggleExpand={togglePeekStable}
           inlineNode={inlineRowId === "local" ? inlineNode : null}
+          paused={suspended}
         />
       ),
       completed: (
@@ -1765,6 +1780,7 @@ export default function LibraryHub({
           expandedKey={inlineRowId === "completed" ? peekKey : null}
           onToggleExpand={togglePeekStable}
           inlineNode={inlineRowId === "completed" ? inlineNode : null}
+          paused={suspended}
         />
       ),
       abandoned: (
@@ -1784,6 +1800,7 @@ export default function LibraryHub({
           expandedKey={inlineRowId === "abandoned" ? peekKey : null}
           onToggleExpand={togglePeekStable}
           inlineNode={inlineRowId === "abandoned" ? inlineNode : null}
+          paused={suspended}
         />
       ),
       store: (
@@ -1851,6 +1868,7 @@ export default function LibraryHub({
       <div className={"hub" + (inlineOpen ? " has-inline" : "")} style={{ "--hub-tile": `${hubZoom}px` }}>
         <div className="hub-hero-wrap">
           <HomeHero
+            paused={suspended}
             shots={heroShots}
             total={total}
             ownedTotal={ownedTotal}

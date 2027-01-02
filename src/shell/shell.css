@@ -20628,22 +20628,95 @@ html[data-reduce-motion="true"] .pnd.gd .fg-ov .fg-snapshot .gd-spark i { transi
   padding: 0 16px 0 12px;
   margin: 0;
   border-radius: 20px;
-  background: var(--fg-sticky-pill-bg);
+  background: var(--tp-fg-pop-bg);
   color: var(--accent);
-  border: 1px solid var(--fg-line-soft);
-  box-shadow: 0 12px 28px -12px var(--fg-sticky-pill-shadow);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--tp-line-soft);
+  box-shadow: var(--tp-fg-elev-sh);
   font-size: 13px;
   font-weight: 640;
   text-shadow: none;
 }
 .pnd.gd .gd-back-sticky:hover {
-  background: var(--fg-sticky-pill-bg);
-  border-color: var(--fg-hairline-strong);
+  background: var(--tp-fg-pop-bg);
+  border-color: var(--tp-line);
   color: var(--accent);
 }
 .pnd.gd .gd-topbar:has(> .gd-topbar-r:only-child) { justify-content: flex-end; }
-@media (max-width: 860px) {
-  .pnd.gd > .gd-sticky-back { top: 60px; margin-top: 60px; margin-bottom: -60px; }
+@media (max-width: 1060px) {
+  .pnd.gd > .gd-sticky-back { top: 64px; margin-top: 64px; margin-bottom: -64px; }
 }
+
+/* Achievements summary: two stacked highlight rows (closest next + latest unlocked). */
+.pnd.gd .fg-tabs .ach-sum-r { flex-direction: column; align-items: stretch; gap: 12px; }
+.pnd.gd .fg-tabs .ach-sum-col { display: flex; flex-direction: column; gap: 12px; width: 100%; min-width: 0; }
+.pnd.gd .fg-tabs .ach-sum-item { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.pnd.gd .fg-tabs .ach-sum-item + .ach-sum-item { padding-top: 12px; border-top: 1px solid var(--fg-line-soft); }
+.pnd.gd .fg-tabs .ach-sum-item .ach-next-meta { min-width: 0; }
+.pnd.gd .fg-tabs .ach-sum-item .ach-next-meta span.muted {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Multi-session day pillars: split into one slice per session (first session at bottom), colored
+   with a 4-tone theme palette so session count and rhythm read at a glance. One-session and no-play
+   days keep their existing single bar / grey stub unchanged. */
+.pnd.gd .gd-seg-stack,
+.pnd.gd .fg-ov .fg-snapshot .gd-spark i.gd-seg-stack,
+.pnd.gd .fg-ov .fg-snapshot .gd-spark-col:hover i.gd-seg-stack,
+.pnd.gd .fg-ov .fg-snapshot .gd-spark-col:focus-visible i.gd-seg-stack,
+.pnd.gd .fg-tabs .chart-bar.gd-seg-stack,
+.pnd.gd .fg-tabs .chart-col:hover:not(.is-zero) .chart-bar.gd-seg-stack,
+.pnd.gd .fg-tabs .chart-col:focus-visible:not(.is-zero) .chart-bar.gd-seg-stack {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 2px;
+  width: 100%;
+  margin: 0 auto;
+  overflow: hidden;
+  background: transparent;
+  box-shadow: none;
+  opacity: 1;
+}
+.pnd.gd .gd-seg-stack > span {
+  flex-basis: 0;
+  min-height: 2px;
+  border-radius: 2px;
+  background: var(--seg-color, var(--tp-fg-ice));
+  opacity: 0.88;
+  transition: opacity 120ms ease;
+}
+.pnd.gd .fg-ov .fg-snapshot .gd-spark-col:hover i.gd-seg-stack > span,
+.pnd.gd .fg-ov .fg-snapshot .gd-spark-col:focus-visible i.gd-seg-stack > span,
+.pnd.gd .fg-tabs .chart-col:hover .gd-seg-stack > span,
+.pnd.gd .fg-tabs .chart-col:focus-visible .gd-seg-stack > span { opacity: 1; }
+.pnd.gd .seg-tone-0 { --seg-color: var(--tp-fg-ice); }
+.pnd.gd .seg-tone-1 { --seg-color: var(--gd-live); }
+.pnd.gd .seg-tone-2 { --seg-color: var(--tp-fg-gold); }
+.pnd.gd .seg-tone-3 { --seg-color: var(--tp-fg-coral); }
+@media (prefers-reduced-motion: reduce) {
+  .pnd.gd .gd-seg-stack > span { transition: none; }
+}
+html[data-reduce-motion="true"] .pnd.gd .gd-seg-stack > span { transition: none; }
+
+/* Soundtrack mini player: portalled outside .pnd.gd, so the inner .fg-tabs wrapper supplies theme
+   tokens and .fg-player-bar lays out track info, transport controls and a wide scrub bar on one row. */
+.fg-tabs .fg-player-bar {
+  width: min(1040px, calc(100% - 32px));
+  grid-template-columns: minmax(0, 1.2fr) auto minmax(200px, 1.4fr) auto;
+  gap: 16px;
+  z-index: 80;
+}
+.fg-tabs .fg-player-bar .pb-controls { flex-wrap: nowrap; }
+.fg-tabs .fg-player-bar .pb-seek { min-width: 0; }
+.fg-tabs .fg-player-bar .pb-seek input[type="range"] { flex: 1 1 auto; min-width: 80px; accent-color: var(--fg-acc); cursor: pointer; }
+@media (max-width: 760px) {
+  .fg-tabs .fg-player-bar { grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; }
+  .fg-tabs .fg-player-bar .pb-seek { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fg-tabs .fg-player-bar { animation: none; }
+}
+html[data-reduce-motion="true"] .fg-tabs .fg-player-bar { animation: none; }
