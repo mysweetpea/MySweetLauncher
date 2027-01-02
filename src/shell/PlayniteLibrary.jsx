@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Circle, CircleSlash, LayoutGrid, Pause, Pin, Plus, RefreshCw, Search, Trophy, X } from "lucide-react";
 import { useSetting } from "./useSetting.js";
@@ -142,7 +142,7 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
   const [bulkLookups, setBulkLookups] = useState(null);
   const [bulkNotice, setBulkNotice] = useState("");
   const [bulkError, setBulkError] = useState("");
-  const bulkBarRef = useRef(null);
+  const bulkRoRef = useRef(null);
   const bulkMoreBtnRef = useRef(null);
   const bulkPanelRef = useRef(null);
   const [bulkPeriod, setBulkPeriod] = useState(currentPeriod);
@@ -371,24 +371,28 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
     }
   }, [selection.size, statuses, bulkLookups, menu]);
 
-  // Collapse the More fields panel when multi-selection ends
+  // Collapse the More fields panel and clear bulk feedback when multi-selection ends
   useEffect(() => {
     if (selection.size < 2) {
       setBulkMoreOpen(false);
       setBulkNotice("");
+      setBulkError("");
     }
   }, [selection.size]);
 
-  // Track wrapped bulk bar height so the More fields panel never extends above the viewport top
-  useLayoutEffect(() => {
-    const bar = bulkBarRef.current;
-    if (!bar || !bulkMoreOpen) return undefined;
-    const sync = () => bar.style.setProperty("--pnl-bulk-bar-h", `${bar.offsetHeight}px`);
+  // Callback ref re-attaches the bar height observer on EVERY bar mount (bar unmounts for Delete confirm etc.)
+  const attachBulkBar = useCallback(node => {
+    if (bulkRoRef.current) {
+      bulkRoRef.current.disconnect();
+      bulkRoRef.current = null;
+    }
+    if (!node) return;
+    const sync = () => node.style.setProperty("--pnl-bulk-bar-h", `${node.offsetHeight}px`);
     sync();
-    const ro = new ResizeObserver(sync);
-    ro.observe(bar);
-    return () => ro.disconnect();
-  }, [bulkMoreOpen]);
+    bulkRoRef.current = new ResizeObserver(sync);
+    bulkRoRef.current.observe(node);
+  }, []);
+  useEffect(() => () => bulkRoRef.current?.disconnect(), []);
 
   // Close More fields on outside pointer or Escape (without clearing the selection; leave open Select menus alone)
   useEffect(() => {
@@ -1289,7 +1293,7 @@ export default function PlayniteLibraryPage({ section = "games" } = {}) {
       )}
 
       {selection.size > 1 && !focusMode && section === "games" && !pendingDelete && (
-        <div ref={bulkBarRef} className="pnl-bulk" data-testid="pnl-bulk" role="toolbar" aria-label="Selection actions">
+        <div ref={attachBulkBar} className="pnl-bulk" data-testid="pnl-bulk" role="toolbar" aria-label="Selection actions">
           <b data-testid="pnl-bulk-count">{selection.size} selected</b>
           {bulkError && <span className="pnl-bulk-error" data-testid="pnl-bulk-error" role="alert">{bulkError}</span>}
           <button type="button" className="btn btn-sm" data-testid="pnl-bulk-fav" disabled={bulkBusy} onClick={() => runBulk({ favorite: true })}>

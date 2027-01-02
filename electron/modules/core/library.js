@@ -378,13 +378,18 @@ function syncStateCategories(db, gameId, state) {
 /** Replace all Store: categories with one canonical store category ("" clears store; other categories untouched). */
 function syncStoreCategories(db, gameId, storeCategoryName) {
   const desired = String(storeCategoryName || "").trim();
-  const cid = desired ? lookupId(db, "categories", desired, "Categories") : null;
   const rows = db
     .prepare(
       `SELECT c.id AS id, c.name AS name FROM categories c
        JOIN game_categories gc ON gc.category_id = c.id WHERE gc.game_id = ?`
     )
     .all(gameId);
+  let cid = null;
+  if (desired) {
+    const exactLinked = rows.find(row => String(row.name || "") === desired);
+    const exactRow = exactLinked || db.prepare("SELECT id FROM categories WHERE name = ? COLLATE BINARY").get(desired);
+    cid = exactRow ? Number(exactRow.id) : lookupId(db, "categories", desired, "Categories");
+  }
   let changed = false;
   for (const row of rows) {
     if (!STORE_CATEGORY_RE.test(String(row.name || ""))) continue;

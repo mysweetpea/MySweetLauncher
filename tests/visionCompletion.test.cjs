@@ -216,12 +216,15 @@ test("bulk edit, tag add/remove, category and delete", async t => {
   assert.ok(library.getGame(db, a.id).tags.some(x => x.name === "keep"), "tags on a survive store change");
   assert.ok(library.getGame(db, b.id).tags.some(x => x.name === "bulk-tag"), "tags on b survive store change");
   assert.ok(!library.lookups(db).categories.some(x => x.name === "Store: 📦Old📦"), "orphan Store category pruned");
-  // casing twin: linking a differently-cased Store category row keeps only the canonical target id
-  library.updateMany(db, [b.id], { category: "store: 🔵gog🔵" });
-  library.updateMany(db, [b.id], { store: "Store: 🔵GOG🔵" });
+  // casing twin: lowercase row with a SMALLER id must still lose to the exact canonical name
+  const twinLow = db.prepare("INSERT INTO categories (guid, name) VALUES (?, ?)").run("00000000-0000-4000-8000-00000000ca01", "store: 🔵itch🔵");
+  const canonHigh = db.prepare("INSERT INTO categories (guid, name) VALUES (?, ?)").run("00000000-0000-4000-8000-00000000ca02", "Store: 🔵Itch🔵");
+  assert.ok(Number(twinLow.lastInsertRowid) < Number(canonHigh.lastInsertRowid), "twin has smaller id than canonical");
+  db.prepare("INSERT INTO game_categories (game_id, category_id) VALUES (?, ?)").run(b.id, Number(twinLow.lastInsertRowid));
+  db.prepare("INSERT INTO game_categories (game_id, category_id) VALUES (?, ?)").run(b.id, Number(canonHigh.lastInsertRowid));
+  library.updateMany(db, [b.id], { store: "Store: 🔵Itch🔵" });
   const bStoreCats = library.getGame(db, b.id).categories.map(x => x.name).filter(n => /^Store\s*:/i.test(n));
-  assert.equal(bStoreCats.length, 1, "case twin leaves exactly one Store link");
-  assert.ok(!bStoreCats.includes("store: 🔵gog🔵"), "non-canonical case twin link removed");
+  assert.deepEqual(bStoreCats, ["Store: 🔵Itch🔵"], "case twin with smaller id replaced by exact canonical Store link");
   assert.ok(library.getGame(db, b.id).categories.some(x => x.name === "singleplayer"), "Playable category still intact");
   library.updateMany(db, [a.id], { store: "" });
   assert.deepEqual(library.getGame(db, a.id).categories.map(x => x.name).filter(n => /^Store\s*:/i.test(n)), [], "empty store clears store");
