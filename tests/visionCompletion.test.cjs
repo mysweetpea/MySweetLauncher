@@ -210,6 +210,8 @@ test("bulk edit, tag add/remove, category and delete", async t => {
     assert.deepEqual(cats.filter(n => /^Store\s*:/i.test(n)), ["Store: 🔵GOG🔵"], "only one Store: category after bulk store change");
   }
   assert.ok(library.getGame(db, b.id).categories.some(x => x.name === "singleplayer"), "non-store category survives store change");
+  assert.ok(library.getGame(db, a.id).tags.some(x => x.name === "keep"), "tags on a survive store change");
+  assert.ok(library.getGame(db, b.id).tags.some(x => x.name === "bulk-tag"), "tags on b survive store change");
   assert.ok(!library.lookups(db).categories.some(x => x.name === "Store: 📦Old📦"), "orphan Store category pruned");
   library.updateMany(db, [a.id], { store: "" });
   assert.deepEqual(library.getGame(db, a.id).categories.map(x => x.name).filter(n => /^Store\s*:/i.test(n)), [], "empty store clears store");
