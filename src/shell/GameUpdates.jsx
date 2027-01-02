@@ -81,7 +81,7 @@ export function GameUpdates({ gameId }) {
   };
 
   return (
-    <section className="gd-sec" data-testid="gd-updates-sec">
+    <section className="gd-sec gd-updates-sec" data-testid="gd-updates-sec">
       <div className="card game-updates" data-testid="game-updates">
         <h2 className="card-title">Game updates</h2>
         {error && <div className="form-error" data-testid="game-updates-error">{error}</div>}

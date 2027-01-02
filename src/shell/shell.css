@@ -19857,7 +19857,7 @@ html[data-reduce-motion="true"] .fg-tabs *, html[data-reduce-motion="true"] .fg-
   color: var(--fg-acc);
   background: var(--fg-ctrl-hover);
 }
-.pnd.gd .fg-ov > [data-testid="gd-updates-sec"] {
+.pnd.gd .fg-ov > .gd-updates-sec {
   position: relative;
   border-top: 0;
   border-bottom: 0;
@@ -20367,7 +20367,7 @@ html[data-reduce-motion="true"] .pnd.gd .fg-ov .fg-snapshot .gd-spark-col { tran
   margin: 0;
 }
 .pnd.gd .fg-ov > .fg-ov-media,
-.pnd.gd .fg-ov > [data-testid="pnd-related"],
+.pnd.gd .fg-ov > .fg-related-sec,
 .pnd.gd .fg-ov > .fg-store-sec {
   position: relative;
   border-top: 0;
@@ -20380,9 +20380,9 @@ html[data-reduce-motion="true"] .pnd.gd .fg-ov .fg-snapshot .gd-spark-col { tran
 .pnd.gd .fg-ov .fg-latest::before,
 .pnd.gd .fg-ov .fg-about-wrap::before,
 .pnd.gd .fg-ov > .fg-ov-media::before,
-.pnd.gd .fg-ov > [data-testid="pnd-related"]::before,
+.pnd.gd .fg-ov > .fg-related-sec::before,
 .pnd.gd .fg-ov > .fg-store-sec::before,
-.pnd.gd .fg-ov > [data-testid="gd-updates-sec"]::before,
+.pnd.gd .fg-ov > .gd-updates-sec::before,
 .pnd.gd .fg-ov .fg-snapshot::after,
 .pnd.gd .fg-ov .fg-latest::after,
 .pnd.gd .fg-ov .fg-about-wrap::after,
@@ -20400,9 +20400,9 @@ html[data-reduce-motion="true"] .pnd.gd .fg-ov .fg-snapshot .gd-spark-col { tran
 .pnd.gd .fg-ov .fg-latest::before,
 .pnd.gd .fg-ov .fg-about-wrap::before,
 .pnd.gd .fg-ov > .fg-ov-media::before,
-.pnd.gd .fg-ov > [data-testid="pnd-related"]::before,
+.pnd.gd .fg-ov > .fg-related-sec::before,
 .pnd.gd .fg-ov > .fg-store-sec::before,
-.pnd.gd .fg-ov > [data-testid="gd-updates-sec"]::before {
+.pnd.gd .fg-ov > .gd-updates-sec::before {
   top: 0;
   background-image: var(--ef-top-l), var(--ef-top-r), linear-gradient(var(--fg-hairline-strong), var(--fg-hairline-strong));
   background-position: left top, right top, center 2px;

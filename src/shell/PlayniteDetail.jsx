@@ -598,7 +598,7 @@ function RelatedSection({ gameId, onSelect }) {
   if (!unique.length) return null;
 
   return (
-    <section className="fg-ov-sec" data-testid="pnd-related">
+    <section className="fg-ov-sec fg-related-sec" data-testid="pnd-related">
       <div className="sec-head fg-ov-sec-head">
         <h3 className="sec-title">Related games</h3>
         <span className="sec-sub">{unique.length} in your library</span>

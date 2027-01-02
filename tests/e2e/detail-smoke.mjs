@@ -1014,15 +1014,18 @@ async function main() {
     const lastRect = last.getBoundingClientRect();
     const kids = Array.from(last.querySelectorAll('button, a')).map(el => el.getBoundingClientRect().bottom);
     const childElBottoms = Array.from(last.children).filter(el => getComputedStyle(el).display !== 'none').map(el => el.getBoundingClientRect().bottom);
-    const contentBottom = Math.max(0, ...kids, ...childElBottoms) || (lastRect.top + parseFloat(getComputedStyle(last).paddingTop));
+    const measured = [...kids, ...childElBottoms];
+    const contentBottom = measured.length ? Math.max(...measured) : lastRect.top + parseFloat(getComputedStyle(last).paddingTop);
     const after = getComputedStyle(last, '::after');
     return {
+      measuredCount: measured.length,
       pos: getComputedStyle(last).position,
       padBottom: parseFloat(getComputedStyle(last).paddingBottom),
       afterBg: after.backgroundImage,
       clearance: Math.round(lastRect.bottom - contentBottom),
     };
   });
+  assert.ok(lastChildEdge.measuredCount > 0, 'last Overview section contains measurable content for clearance check');
   assert.notEqual(lastChildEdge.pos, 'static', 'last visible Overview section is positioned for its bottom end-flick');
   assert.ok(lastChildEdge.padBottom >= 16, `last visible Overview section has bottom padding clearing 16px flick band (${lastChildEdge.padBottom}px)`);
   assert.ok(lastChildEdge.afterBg.includes('data:image/svg'), 'last visible Overview section renders a bottom end-flick');
